@@ -13,7 +13,7 @@
 Repository verification commands:
 
 ```sh
-+git status --short
-+git log --oneline -2
-+git diff --check
+git status --short
+git log --oneline -2
+git diff --check
 ```
