@@ -10,9 +10,17 @@ Build a local desktop app for Windows and macOS that separates a song into instr
 
 ## First version
 
-1. Import a song and separate it using existing open models.
-2. Listen to the stems, select a melodic part and view a basic score.
-3. Add guitar fingering optimisation before expanding the other instrument formats, editing and exports.
+1. Import a song and automatically separate its individual musical parts, including distinct parts played on the same instrument.
+2. Listen in a mixer with per-part volume/mute and overall playback speed.
+3. Use temporary sessions to make a backing track immediately.
+
+There is no arrangement/editing, audio export or session saving in this first scope. Scores, tabs and fingering optimisation follow later; guided separation retries are a possible V2 feature. The import method remains undecided.
+
+Arthur and collaborators intend to develop their own separator in research notebooks. Recovering individual parts reliably is the research goal, not an existing capability. Existing methods provide reading material and comparison baselines.
+
+## Research
+
+The [research folder](research/README.md) starts with a [source-separation guide](research/source-separation.md): timbre, harmonics, transients, repetition, learned sound representations and tracking part identity over time. It includes primary papers, their limits, dataset pointers and proposed notebook experiments. Research and future app code will stay separate.
 
 ## Guitar fingering
 
@@ -27,3 +35,4 @@ Then investigate whether learned fingering preferences improve on search alone. 
 Arthur directs the project and its musical requirements. AI agents assist with planning and documentation; any future agent-assisted implementation will be documented here.
 
 The software licence and dependencies have not been selected. Model and dataset licences will be checked before use. Copyrighted audio, tabs, model weights and secrets must not be committed.
+
