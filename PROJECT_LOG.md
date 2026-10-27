@@ -27,4 +27,3 @@ git diff --check
 - The guide distinguishes instrument-category separation from individual-performance separation. In particular, MuS3D's September 2026 preprint merges equal fine-label tracks and evaluates 10-second segments; it does not establish whole-song, same-instrument part separation.
 - Updated the README to match these decisions and link the research. No application code, notebooks, datasets, model weights or paper PDFs were added. No training, application run or benchmark was performed; there are still no build, run or test commands.
 - Documentation checks passed for UTF-8 decoding, trailing whitespace, balanced code fences and relative links; `git diff --check` passed for the tracked changes. External references were read through primary paper, author, institutional and dataset-provider pages.
-

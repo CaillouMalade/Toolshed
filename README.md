@@ -35,4 +35,3 @@ Then investigate whether learned fingering preferences improve on search alone. 
 Arthur directs the project and its musical requirements. AI agents assist with planning and documentation; any future agent-assisted implementation will be documented here.
 
 The software licence and dependencies have not been selected. Model and dataset licences will be checked before use. Copyrighted audio, tabs, model weights and secrets must not be committed.
-
