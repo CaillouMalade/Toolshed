@@ -1,0 +1,51 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Audio and recordings
+*.mp3
+*.wav
+*.flac
+*.m4a
+*.ogg
+*.aac
+*.aif
+*.aiff
+
+# Model weights and caches
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.safetensors
+*.tflite
+weights/
+model-cache/
+
+# Imported tabs and generated exports
+*.gp
+*.gp3
+*.gp4
+*.gp5
+*.gpx
+imports/
+exports/
+
+# Python, frontend and desktop build output
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+build/
+target/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
