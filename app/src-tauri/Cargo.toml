@@ -1,0 +1,38 @@
+[package]
+name = "music-encoder"
+version = "0.1.0"
+description = "Music Encoder desktop app: separate a track into parts and play them in a mixer"
+edition = "2021"
+rust-version = "1.80"
+publish = false
+
+[lib]
+# The _lib suffix avoids a name clash with the bin target on Windows (Tauri template convention).
+name = "music_encoder_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["process", "io-util", "sync", "time", "macros", "rt", "rt-multi-thread", "fs"] }
+which = "8"
+dunce = "1"
+thiserror = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
