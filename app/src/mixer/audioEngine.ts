@@ -10,6 +10,7 @@
 // Graph: source -> stem gain -> mix bus -> pitch corrector (worklet) -> master -> speakers
 
 import { ClockAnchor, positionAt, stoppedAt, withRate, clamp } from "./clock";
+import type { StemAudio } from "./exportMix";
 import workletUrl from "./pitchCorrector.worklet.ts?worker&url";
 
 /** Scheduling headroom so all sources get the same start time even if the main thread is busy. */
@@ -94,6 +95,19 @@ export class AudioEngine {
     this.tracks.set(name, { buffer, gain, source: null, scheduled: null });
     this.duration = Math.max(this.duration, buffer.duration);
     return buffer;
+  }
+
+  /** The decoded samples of every stem, in load order, for the offline export (no copy is made). */
+  stemAudio(): StemAudio[] {
+    return Array.from(this.tracks, ([name, track]) => ({
+      name,
+      channels: Array.from({ length: track.buffer.numberOfChannels }, (_, ch) => track.buffer.getChannelData(ch)),
+    }));
+  }
+
+  /** Sample rate of the decoded stems (the context was created at the stems' rate). */
+  get sampleRate(): number {
+    return this.ctx.sampleRate;
   }
 
   /** Current playhead in seconds. */

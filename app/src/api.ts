@@ -2,10 +2,10 @@
 // rejection is normalised to AppError so the UI has one error shape.
 
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { EngineStatus, RunMessage, RunOutcome } from "./contract";
+import type { EngineStatus, ExportDone, ExportTarget, ModelList, RunMessage, RunOutcome, StemsExported } from "./contract";
 import { toAppError } from "./contract";
 
-async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+async function call<T>(cmd: string, args?: Record<string, unknown> | Uint8Array): Promise<T> {
   try {
     return await invoke<T>(cmd, args);
   } catch (err) {
@@ -21,6 +21,16 @@ export function setEngineCommand(command: string | null, extraArgs: string | nul
   return call("set_engine_command", { command, extraArgs });
 }
 
+/** Save the separation model (null = the engine's default). */
+export function setEngineModel(model: string | null): Promise<EngineStatus> {
+  return call("set_engine_model", { model });
+}
+
+/** The separators the configured engine offers (takes a few seconds: the engine starts Python). */
+export function engineModels(): Promise<ModelList> {
+  return call("engine_models");
+}
+
 export function startRun(input: string, onMessage: (m: RunMessage) => void): Promise<RunOutcome> {
   const channel = new Channel<RunMessage>();
   channel.onmessage = onMessage;
@@ -34,6 +44,49 @@ export function cancelRun(): Promise<boolean> {
 /** Raw WAV bytes of a stem (Tauri returns an ArrayBuffer for ipc::Response). */
 export function readStem(path: string): Promise<ArrayBuffer> {
   return call("read_stem", { path });
+}
+
+/** Bytes sent per `export_chunk` call. */
+export const EXPORT_CHUNK_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Ask where to save (native dialog on the Rust side) and open the file.
+ * Resolves with null if the user closed the dialog.
+ */
+export function exportBegin(suggestedName: string): Promise<ExportTarget | null> {
+  return call("export_begin", { suggestedName });
+}
+
+/** Append raw bytes to the export in progress; resolves with the total written so far. */
+export function exportChunk(bytes: Uint8Array): Promise<number> {
+  return call("export_chunk", bytes);
+}
+
+export function exportFinish(): Promise<ExportDone> {
+  return call("export_finish");
+}
+
+export function exportAbort(): Promise<boolean> {
+  return call("export_abort");
+}
+
+/** Copy stem files into a folder the user picks. Resolves with null if the dialog was closed. */
+export function exportStems(stems: { name: string; path: string }[], baseName: string): Promise<StemsExported | null> {
+  return call("export_stems", { stems, baseName });
+}
+
+/** Send a finished file to the Rust side in chunks. Aborts the export if a chunk fails. */
+export async function writeExport(bytes: Uint8Array, onProgress?: (fraction: number) => void): Promise<ExportDone> {
+  try {
+    for (let offset = 0; offset < bytes.length; offset += EXPORT_CHUNK_BYTES) {
+      await exportChunk(bytes.subarray(offset, Math.min(bytes.length, offset + EXPORT_CHUNK_BYTES)));
+      onProgress?.(Math.min(1, (offset + EXPORT_CHUNK_BYTES) / bytes.length));
+    }
+    return await exportFinish();
+  } catch (err) {
+    await exportAbort().catch(() => false);
+    throw err;
+  }
 }
 
 /** True when running inside the Tauri webview (false in a plain browser tab). */

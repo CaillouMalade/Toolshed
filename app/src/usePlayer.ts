@@ -6,6 +6,7 @@ import { Dispatch, useCallback, useEffect, useRef, useState } from "react";
 import { readStem } from "./api";
 import { toAppError } from "./contract";
 import { AudioEngine } from "./mixer/audioEngine";
+import type { StemAudio } from "./mixer/exportMix";
 import { effectiveGains } from "./mixer/gains";
 import { computePeaks, normalizePeaks } from "./mixer/peaks";
 import type { Action, AppState } from "./state";
@@ -23,6 +24,8 @@ export interface Player {
   toggle: () => void;
   seek: (seconds: number) => void;
   stop: () => void;
+  /** Decoded stems and their sample rate, for the offline export; null until the mixer is ready. */
+  audioForExport: () => { stems: StemAudio[]; sampleRate: number } | null;
 }
 
 export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
@@ -147,5 +150,10 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
     setPosition(0);
   }, []);
 
-  return { playing, position, duration, peaks, pitchCorrectionAvailable: pitchOk, loaded, toggle, seek, stop };
+  const audioForExport = useCallback(() => {
+    const engine = engineRef.current;
+    return engine ? { stems: engine.stemAudio(), sampleRate: engine.sampleRate } : null;
+  }, []);
+
+  return { playing, position, duration, peaks, pitchCorrectionAvailable: pitchOk, loaded, toggle, seek, stop, audioForExport };
 }

@@ -1,5 +1,14 @@
 import { useState } from "react";
-import type { AppError, EngineStatus } from "../contract";
+import type { AppError, EngineModel, EngineStatus, ModelList } from "../contract";
+import { stemLabel } from "../describe";
+import { errorMessage, explainError } from "../errors";
+
+/** What the app knows about the engine's separators. */
+export type ModelsState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ready"; list: ModelList }
+  | { status: "error"; message: string };
 
 export const ACCEPTED_EXTENSIONS = ["mp4", "m4v", "mov", "mkv", "webm", "avi", "mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "aiff", "aif"];
 
@@ -34,30 +43,14 @@ function EngineLine({ status, onOpenSettings }: { status: EngineStatus | null; o
   return (
     <p className={`engine-line ${status.found ? "ok" : "warn"}`}>
       {status.found ? "Engine ready: " : "Engine not found: "}
-      <code>{status.command.join(" ")}</code>{" "}
+      <code>{status.command.join(" ")}</code>
+      {status.found && <span data-testid="engine-model"> · model: {status.model ?? "engine default"}</span>}{" "}
       <button className="link" onClick={onOpenSettings}>
         {status.found ? "change" : "configure"}
       </button>
     </p>
   );
 }
-
-const HINTS: Partial<Record<AppError["kind"], string>> = {
-  engine_not_found: "Set the engine command in Settings (or the MUSIC_ENCODER_ENGINE environment variable).",
-  spawn_failed: "The engine program exists but could not start. Check the command in Settings.",
-  bad_result: "The engine finished but its output does not match what this app expects. The app and engine versions may differ.",
-  invalid_input: "Pick a file that exists and contains audio.",
-  busy: "Wait for the current track to finish or cancel it.",
-};
-
-const ENGINE_HINTS: Record<string, string> = {
-  input: "The file could not be used as input.",
-  decode: "ffmpeg could not read audio from this file. Is there an audio track?",
-  device: "The GPU was not usable. The engine can run on CPU instead.",
-  model: "The separator model could not be loaded (first run downloads it: check the connection).",
-  separation: "Separation failed part-way.",
-  io: "The engine could not write its output.",
-};
 
 export function ErrorPanel({
   error,
@@ -70,22 +63,23 @@ export function ErrorPanel({
   onNewFile: () => void;
   onOpenSettings: () => void;
 }) {
-  const hint = (error.engine_error_type && ENGINE_HINTS[error.engine_error_type]) || HINTS[error.kind];
+  const view = explainError(error);
+  const retry = view.canRetry ? onRetry : null;
   return (
-    <section className="panel error-panel" role="alert">
-      <h2>Something went wrong</h2>
+    <section className="panel error-panel" role="alert" data-kind={error.kind} data-engine-error={error.engine_error_type ?? undefined}>
+      <h2>{view.title}</h2>
       <p className="error-message">{error.message}</p>
-      {hint && <p className="muted">{hint}</p>}
+      {view.hint && <p className="muted">{view.hint}</p>}
       <div className="actions">
-        {onRetry && (
-          <button className="btn btn-primary" onClick={onRetry}>
+        {retry && (
+          <button className="btn btn-primary" onClick={retry}>
             Try again
           </button>
         )}
-        <button className="btn" onClick={onNewFile}>
+        <button className={retry ? "btn" : "btn btn-primary"} onClick={onNewFile}>
           Choose another file
         </button>
-        {(error.kind === "engine_not_found" || error.kind === "spawn_failed") && (
+        {view.showSettings && (
           <button className="btn" onClick={onOpenSettings}>
             Settings
           </button>
@@ -101,13 +95,116 @@ export function ErrorPanel({
   );
 }
 
+/** Models a user may pick: development helpers only show in development builds, or when already chosen. */
+export function offeredModels(list: ModelList, current: string | null, devBuild: boolean): EngineModel[] {
+  return list.models.filter((m) => !m.development_only || devBuild || m.name === current);
+}
+
+export function modelOptionLabel(m: EngineModel): string {
+  const parts = m.sources ? `${m.sources.length} parts: ${m.sources.map(stemLabel).join(", ")}` : "parts unknown";
+  return `${m.name} (${parts})${m.development_only ? " [development]" : ""}`;
+}
+
+function ModelField({
+  status,
+  models,
+  onChoose,
+  onReload,
+}: {
+  status: EngineStatus | null;
+  models: ModelsState;
+  onChoose: (model: string | null) => Promise<void>;
+  onReload: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const current = status?.model ?? null;
+  const choose = async (value: string) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await onChoose(value === "" ? null : value);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const list = models.status === "ready" ? models.list : null;
+  const offered = list ? offeredModels(list, current, import.meta.env.DEV) : [];
+  const known = current === null || offered.some((m) => m.name === current);
+  const chosen = offered.find((m) => m.name === (current ?? list?.default));
+  const overridden = status?.extra_args.includes("--model") ?? false;
+
+  return (
+    <div className="field" data-testid="model-field" data-state={models.status}>
+      <label htmlFor="model-select">
+        <span>Separation model</span>
+      </label>
+      {models.status === "loading" && <p className="muted small">Asking the engine which models it has (a few seconds)...</p>}
+      {models.status === "error" && (
+        <p className="warn small">
+          {models.message}{" "}
+          <button className="link" onClick={onReload}>
+            Try again
+          </button>
+        </p>
+      )}
+      {list && (
+        <>
+          <select id="model-select" value={current ?? ""} disabled={saving} onChange={(e) => void choose(e.target.value)}>
+            <option value="">Engine default{list.default ? ` (${list.default})` : ""}</option>
+            {!known && current && <option value={current}>{current} (not offered by this engine)</option>}
+            {offered.map((m) => (
+              <option key={m.name} value={m.name} disabled={m.sources === null}>
+                {modelOptionLabel(m)}
+              </option>
+            ))}
+          </select>
+          {chosen?.description && <p className="muted small">{chosen.description}</p>}
+          {chosen?.problem && <p className="warn small">The engine could not load this model's details: {chosen.problem}</p>}
+          {!known && (
+            <p className="warn small">
+              The saved model "{current}" is not in this engine's list. Processing will fail until you pick another one.
+            </p>
+          )}
+        </>
+      )}
+      {!list && current && models.status !== "loading" && (
+        <p className="small">
+          Saved choice: <code>{current}</code>{" "}
+          <button className="link" disabled={saving} onClick={() => void choose("")}>
+            use the engine default
+          </button>
+        </p>
+      )}
+      {overridden && <p className="warn small">The extra engine options below also contain --model, which takes priority over this choice.</p>}
+      {error && <p className="warn small">{error}</p>}
+    </div>
+  );
+}
+
+const SOURCE_LABELS: Record<EngineStatus["source"], string> = {
+  env: "MUSIC_ENCODER_ENGINE",
+  settings: "these settings",
+  dev_venv: "engine/.venv of this source checkout",
+  default: "the default: PATH",
+};
+
 export function SettingsPanel({
   status,
+  models,
   onSave,
+  onChooseModel,
+  onReloadModels,
   onClose,
 }: {
   status: EngineStatus | null;
+  models: ModelsState;
   onSave: (command: string | null, extraArgs: string | null) => Promise<void>;
+  onChooseModel: (model: string | null) => Promise<void>;
+  onReloadModels: () => void;
   onClose: () => void;
 }) {
   const [value, setValue] = useState(status && status.source === "settings" ? status.command.join(" ") : "");
@@ -121,7 +218,7 @@ export function SettingsPanel({
     try {
       await onSave(command, extraArgs);
     } catch (e) {
-      setError(e instanceof Error ? e.message : (e as { message?: string }).message ?? String(e));
+      setError(errorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -131,6 +228,7 @@ export function SettingsPanel({
     <div className="modal-backdrop" onClick={onClose}>
       <section className="panel modal" role="dialog" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="settings-title">Settings</h2>
+        <ModelField status={status} models={models} onChoose={onChooseModel} onReload={onReloadModels} />
         <label className="field">
           <span>Engine command</span>
           <input
@@ -152,7 +250,7 @@ export function SettingsPanel({
           />
         </label>
         <p className="muted small">
-          The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json &lt;extra options&gt;</code>. Use quotes around paths with
+          The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json [--model &lt;model&gt;] &lt;extra options&gt;</code>. Use quotes around paths with
           spaces. Example for the mock engine: <code>node "C:\path\to\app\mock-engine\mock-engine.mjs"</code>
         </p>
         {status && (
@@ -160,7 +258,7 @@ export function SettingsPanel({
             <dt>In use</dt>
             <dd>
               <code>{[...status.command, "...", ...status.extra_args].join(" ")}</code> (from{" "}
-              {status.source === "env" ? "MUSIC_ENCODER_ENGINE" : status.source})
+              {SOURCE_LABELS[status.source]})
             </dd>
             <dt>Program</dt>
             <dd>{status.found ? <code>{status.resolved_program}</code> : <span className="warn">not found</span>}</dd>

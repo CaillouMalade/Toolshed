@@ -11,7 +11,7 @@
 
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { Channel } from "@tauri-apps/api/core";
-import type { AppError, EngineResult, RunMessage } from "../contract";
+import type { AppError, EngineResult, ModelList, RunMessage } from "../contract";
 
 const STEPS: [string, number, string][] = [
   ["start", 0, "Arguments accepted (browser preview)"],
@@ -25,23 +25,110 @@ const STEPS: [string, number, string][] = [
   ["describe", 99, "Description written"],
 ];
 
+/** Stand-in for `<engine> models --json`, with a development-only entry and one the engine could not inspect. */
+const PREVIEW_MODELS: ModelList = {
+  default: "htdemucs_6s",
+  models: [
+    { name: "htdemucs_6s", default: true, sources: ["drums", "bass", "other", "vocals", "guitar", "piano"], uses_accelerator: true, development_only: false, description: "" },
+    { name: "preview-duo", default: false, sources: ["vocals", "other"], uses_accelerator: false, development_only: false, description: "Two parts (browser preview stand-in)." },
+    { name: "preview-dev", default: false, sources: ["drums", "bass", "other"], uses_accelerator: false, development_only: true, description: "Development-only entry." },
+  ],
+};
+
+/** A file "saved" in the preview: kept in memory so a script can check its bytes. */
+export interface PreviewExport {
+  path: string;
+  bytes: Uint8Array;
+}
+
 export function installBrowserPreview(runFolder: string): void {
   const base = `/${runFolder.replace(/^\/+|\/+$/g, "")}`;
   let cancelled = false;
+  let model: string | null = null;
+  let pending: { path: string; chunks: Uint8Array[] } | null = null;
+  // Knobs and results for scripts/e2e-cdp.mjs: what the Rust side and the dialogs would do.
+  const preview = {
+    /** Files written by export_finish / export_stems, newest last. */
+    exports: [] as PreviewExport[],
+    /** Set true to make the next save/folder dialog behave as if the user closed it. */
+    dismissNextDialog: false,
+    /** Set true to make `engine_models` fail like an engine without the command. */
+    modelsUnsupported: false,
+  };
+  (window as unknown as Record<string, unknown>).__musicEncoderPreview = preview;
+  const status = () => ({
+    command: ["(browser preview)"],
+    extra_args: [],
+    model,
+    source: "default",
+    resolved_program: null,
+    found: true,
+    runs_dir: base,
+  });
 
   mockWindows("main");
   mockIPC(async (cmd, args) => {
     const a = (args ?? {}) as Record<string, unknown>;
     switch (cmd) {
       case "engine_status":
-        return {
-          command: ["(browser preview)"],
-          extra_args: [],
-          source: "default",
-          resolved_program: null,
-          found: true,
-          runs_dir: base,
-        };
+      case "set_engine_command":
+        return status();
+      case "set_engine_model":
+        model = typeof a.model === "string" && a.model.trim() ? a.model.trim() : null;
+        return status();
+      case "engine_models":
+        await new Promise((r) => setTimeout(r, 300));
+        if (preview.modelsUnsupported) {
+          throw { kind: "engine_failed", message: "This engine cannot list its models (it predates the `models` command). The default model will be used." } satisfies AppError;
+        }
+        return PREVIEW_MODELS;
+      case "export_begin": {
+        if (preview.dismissNextDialog) {
+          preview.dismissNextDialog = false;
+          return null;
+        }
+        pending = { path: `(browser preview)/${String(a.suggestedName)}`, chunks: [] };
+        return { path: pending.path };
+      }
+      case "export_chunk": {
+        if (!pending) throw { kind: "invalid_input", message: "No export is in progress." } satisfies AppError;
+        const chunk = args as unknown as Uint8Array;
+        pending.chunks.push(chunk.slice());
+        return pending.chunks.reduce((n, c) => n + c.length, 0);
+      }
+      case "export_finish": {
+        if (!pending) throw { kind: "invalid_input", message: "No export is in progress." } satisfies AppError;
+        const bytes = new Uint8Array(pending.chunks.reduce((n, c) => n + c.length, 0));
+        let offset = 0;
+        for (const c of pending.chunks) {
+          bytes.set(c, offset);
+          offset += c.length;
+        }
+        const done = { path: pending.path, bytes: bytes.length };
+        preview.exports.push({ path: pending.path, bytes });
+        pending = null;
+        return done;
+      }
+      case "export_abort": {
+        const had = pending !== null;
+        pending = null;
+        return had;
+      }
+      case "export_stems": {
+        if (preview.dismissNextDialog) {
+          preview.dismissNextDialog = false;
+          return null;
+        }
+        const files: string[] = [];
+        for (const stem of a.stems as { name: string; path: string }[]) {
+          const res = await fetch(stem.path);
+          if (!res.ok) throw { kind: "io", message: `copying the ${stem.name} part: HTTP ${res.status}` } satisfies AppError;
+          const path = `(browser preview)/${String(a.baseName)}-${stem.name}.wav`;
+          preview.exports.push({ path, bytes: new Uint8Array(await res.arrayBuffer()) });
+          files.push(path);
+        }
+        return { folder: "(browser preview)", files };
+      }
       case "start_run": {
         const input = String(a.input);
         if (input.endsWith(".missing")) {

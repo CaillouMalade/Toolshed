@@ -1,21 +1,26 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { cancelRun, engineStatus, inTauri, setEngineCommand, startRun } from "./api";
+import { cancelRun, engineModels, engineStatus, inTauri, setEngineCommand, setEngineModel, startRun } from "./api";
 import type { EngineStatus, RunMessage } from "./contract";
 import { toAppError } from "./contract";
 import { baseName } from "./describe";
+import { errorMessage } from "./errors";
+import { shortcutFor } from "./mixer/shortcuts";
 import { initialState, reducer } from "./state";
 import { usePlayer } from "./usePlayer";
 import { DescriptionPanel } from "./components/DescriptionPanel";
+import { ExportPanel } from "./components/ExportPanel";
 import { Mixer } from "./components/Mixer";
 import { ProgressPanel } from "./components/ProgressPanel";
-import { ACCEPTED_EXTENSIONS, DropZone, ErrorPanel, SettingsPanel } from "./components/Panels";
+import { ACCEPTED_EXTENSIONS, DropZone, ErrorPanel, SettingsPanel, type ModelsState } from "./components/Panels";
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [status, setStatus] = useState<EngineStatus | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [models, setModels] = useState<ModelsState>({ status: "idle" });
   const [dragging, setDragging] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const player = usePlayer(state, dispatch);
@@ -26,6 +31,31 @@ export function App() {
     engineStatus().then(setStatus, (e) => console.error("engine_status failed", e));
   }, [tauri]);
   useEffect(refreshStatus, [refreshStatus]);
+
+  // The engine's model list. Asked once per engine command (it takes a few
+  // seconds: the engine has to start Python), when Settings is first opened.
+  const modelsFor = useRef<string | null>(null);
+  const commandKey = status ? status.command.join("\u0000") : null;
+  const loadModels = useCallback(
+    (force = false) => {
+      if (!tauri || commandKey === null) return;
+      if (!force && modelsFor.current === commandKey) return;
+      modelsFor.current = commandKey;
+      if (status && !status.found) {
+        setModels({ status: "error", message: "The engine was not found, so its models cannot be listed." });
+        return;
+      }
+      setModels({ status: "loading" });
+      engineModels().then(
+        (list) => modelsFor.current === commandKey && setModels({ status: "ready", list }),
+        (e) => modelsFor.current === commandKey && setModels({ status: "error", message: errorMessage(e) }),
+      );
+    },
+    [tauri, commandKey, status],
+  );
+  useEffect(() => {
+    if (settingsOpen) loadModels();
+  }, [settingsOpen, loadModels]);
 
   const busy = state.phase === "running" || state.phase === "loading_audio";
   const busyRef = useRef(busy);
@@ -93,18 +123,34 @@ export function App() {
     };
   }, [tauri, processFile]);
 
-  // Space bar = play/pause (unless typing in a text field).
+  // Mixer keyboard shortcuts (the rules are in mixer/shortcuts.ts). Off while a dialog is open.
+  const dialogOpen = settingsOpen || exportOpen;
   useEffect(() => {
+    if (state.phase !== "ready" || dialogOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || state.phase !== "ready") return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" && (t as HTMLInputElement).type === "text")) return;
+      const shortcut = shortcutFor({
+        key: e.key,
+        code: e.code,
+        ctrlKey: e.ctrlKey,
+        altKey: e.altKey,
+        metaKey: e.metaKey,
+        repeat: e.repeat,
+        target: e.target instanceof HTMLElement ? e.target : null,
+      });
+      if (!shortcut) return;
       e.preventDefault();
-      player.toggle();
+      if (shortcut === "toggle_play") player.toggle();
+      else if (shortcut === "mute" || shortcut === "solo") dispatch({ type: "toggle_focused", what: shortcut });
+      else dispatch({ type: "focus_step", delta: shortcut === "row_up" ? -1 : 1 });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.phase, player.toggle]);
+  }, [state.phase, dialogOpen, player.toggle]);
+
+  // The export dialog belongs to the loaded track: close it when the track goes away.
+  useEffect(() => {
+    if (state.phase !== "ready") setExportOpen(false);
+  }, [state.phase]);
 
   // Test hook for automated end-to-end checks in development builds only:
   // lets a script start a run on a known file and read the UI state.
@@ -122,8 +168,9 @@ export function App() {
         return { ...rest, peakCounts: Object.fromEntries(Object.entries(peaks).map(([k, v]) => [k, v.length])) };
       },
       dispatch,
+      reloadModels: () => loadModels(true),
     };
-  }, [processFile]);
+  }, [processFile, loadModels]);
 
   const newFile = () => {
     dispatch({ type: "reset" });
@@ -185,7 +232,7 @@ export function App() {
         {state.phase === "ready" && state.result && (
           <div className="results">
             <DescriptionPanel result={state.result} />
-            <Mixer stems={state.result.stems} mixer={state.mixer} player={player} dispatch={dispatch} />
+            <Mixer stems={state.result.stems} mixer={state.mixer} player={player} dispatch={dispatch} onExport={() => setExportOpen(true)} />
           </div>
         )}
 
@@ -205,13 +252,23 @@ export function App() {
         </div>
       )}
 
+      {exportOpen && state.phase === "ready" && state.result && (
+        <ExportPanel result={state.result} inputPath={state.inputPath} mixer={state.mixer} player={player} onClose={() => setExportOpen(false)} />
+      )}
+
       {settingsOpen && (
         <SettingsPanel
           status={status}
+          models={models}
           onClose={() => setSettingsOpen(false)}
           onSave={async (command, extraArgs) => {
+            // A new engine command means a new model list: the effect above reloads it.
             setStatus(await setEngineCommand(command, extraArgs));
           }}
+          onChooseModel={async (model) => {
+            setStatus(await setEngineModel(model));
+          }}
+          onReloadModels={() => loadModels(true)}
         />
       )}
     </div>

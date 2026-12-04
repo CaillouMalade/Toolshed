@@ -131,12 +131,47 @@ export interface EngineStatus {
   command: string[];
   /** Engine options appended after `--json` (e.g. ["--device", "cpu"]). */
   extra_args: string[];
-  /** Where the command came from. */
-  source: "env" | "settings" | "default";
+  /** Separation model chosen in Settings; null = the engine's default. */
+  model: string | null;
+  /** Where the command came from ("dev_venv": engine/.venv of this checkout, development builds only). */
+  source: "env" | "settings" | "dev_venv" | "default";
   /** Absolute path of the program if it was found. */
   resolved_program: string | null;
   found: boolean;
   runs_dir: string;
+}
+
+/** One separator offered by the engine (`music-encoder-engine models --json`). */
+export interface EngineModel {
+  name: string;
+  default: boolean;
+  /** Stems the model outputs, or null if the engine could not inspect it. */
+  sources: string[] | null;
+  uses_accelerator: boolean | null;
+  /** Test helpers that must not be offered to users. */
+  development_only: boolean;
+  description: string;
+  problem?: string | null;
+}
+
+export interface ModelList {
+  default: string | null;
+  models: EngineModel[];
+}
+
+/** Where the mix will be written (chosen in the native save dialog). */
+export interface ExportTarget {
+  path: string;
+}
+
+export interface ExportDone {
+  path: string;
+  bytes: number;
+}
+
+export interface StemsExported {
+  folder: string;
+  files: string[];
 }
 
 export function isAppError(value: unknown): value is AppError {
