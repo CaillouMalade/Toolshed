@@ -44,6 +44,8 @@ REGISTRY: dict[str, Callable[[], Separator]] = {
     "bs_roformer_sw": _msst("bs_roformer_sw"),
     "bs_roformer_4stems_ft": _msst("bs_roformer_4stems_ft"),
     "scnet_xl_ihf": _msst("scnet_xl_ihf"),
+    "melband_guitar": _msst("melband_guitar"),
+    "melband_vocals_kj": _msst("melband_vocals_kj"),
     "hpss-baseline": _hpss,
 }
 
@@ -76,6 +78,14 @@ MODEL_INFO: dict[str, dict] = {
         label="SCNet XL (4 stems, MUSDB only)", stems=_FOUR, download_mb=204, for_users=True,
         commercial_use=False,
         licence="Code MIT; weights trained on MUSDB18-HQ, which is for non-commercial research."),
+    "melband_guitar": dict(
+        label="Guitar only (guitar / everything else)", stems=["guitar", "other"], download_mb=43,
+        for_users=True, commercial_use=False,
+        licence="No licence declared, training data unknown: non-commercial, personal use only."),
+    "melband_vocals_kj": dict(
+        label="Vocals only (vocals / instrumental)", stems=["vocals", "other"], download_mb=871,
+        for_users=True, commercial_use=False,
+        licence="Tagged MIT by its author, but training data is undisclosed: treat as non-commercial."),
     "hpss-baseline": dict(
         label="Signal-processing baseline (development only)", stems=["drums", "bass", "other"],
         download_mb=0, for_users=False, commercial_use=True, licence="No weights; engine code only."),
