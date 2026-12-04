@@ -158,4 +158,7 @@ def check_models(listing: dict) -> list[str]:
             problems.append(f"model {m.get('name')}.development_only must be a boolean")
         if not isinstance(m.get("description"), str):
             problems.append(f"model {m.get('name')}.description must be a string")
+        for key, kind in (("label", str), ("licence", str), ("download_mb", (int, float))):
+            if key in m and (not isinstance(m[key], kind) or isinstance(m[key], bool)):
+                problems.append(f"model {m.get('name')}.{key} has the wrong type")
     return problems

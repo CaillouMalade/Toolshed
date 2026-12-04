@@ -33,10 +33,23 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# Optional display fields copied from `separation.MODEL_INFO` when the engine has that table
+# (name -> dict). Each is left out when absent or of the wrong type.
+_DISPLAY_FIELDS = (("label", str), ("download_mb", (int, float)), ("licence", str))
+
+
+def _display_info() -> dict:
+    from . import separation
+
+    info = getattr(separation, "MODEL_INFO", None)
+    return info if isinstance(info, dict) else {}
+
+
 def list_models() -> dict:
     """What `models --json` prints. Built from the separator registry, so a separator added
     there appears here (and in the app's model list) with no other change."""
     models = []
+    display = _display_info()
     for name in REGISTRY:
         entry: dict = {"name": name, "default": name == DEFAULT_MODEL}
         try:
@@ -49,6 +62,14 @@ def list_models() -> dict:
             logging.getLogger(__name__).warning("could not inspect model %s: %s", name, exc)
             entry.update({"sources": None, "uses_accelerator": None, "development_only": False,
                           "description": "", "problem": str(exc)})
+        meta = display.get(name)
+        if isinstance(meta, dict):
+            for key, kind in _DISPLAY_FIELDS:
+                value = meta.get(key)
+                if isinstance(value, kind) and not isinstance(value, bool):
+                    entry[key] = value
+            if meta.get("for_users") is False:
+                entry["development_only"] = True
         models.append(entry)
     # Default first, then real models, then development-only ones; names break ties.
     models.sort(key=lambda e: (not e["default"], e["development_only"], e["name"]))

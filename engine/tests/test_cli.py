@@ -96,3 +96,24 @@ def test_a_broken_separator_is_still_listed(monkeypatch):
     assert check_models(listing) == []
     entry = {m["name"]: m for m in listing["models"]}["broken-model"]
     assert entry["sources"] is None and "weights file missing" in entry["problem"]
+
+
+def test_models_carry_optional_display_fields_when_the_engine_has_them(monkeypatch):
+    from music_encoder_engine import cli, separation
+    from music_encoder_engine.contract import check_models
+
+    assert all("label" not in m for m in cli.list_models()["models"]) or hasattr(separation, "MODEL_INFO")
+    monkeypatch.setattr(separation, "MODEL_INFO", {
+        "htdemucs_6s": {"label": "HT Demucs 6-stem", "download_mb": 53, "licence": "Non-commercial.",
+                        "for_users": True, "stems": ["ignored"]},
+        "hpss-baseline": {"label": 7, "download_mb": True, "for_users": False},  # wrong types are dropped
+    }, raising=False)
+    listing = cli.list_models()
+    assert check_models(listing) == []
+    by_name = {m["name"]: m for m in listing["models"]}
+    assert by_name["htdemucs_6s"]["label"] == "HT Demucs 6-stem"
+    assert by_name["htdemucs_6s"]["download_mb"] == 53 and by_name["htdemucs_6s"]["licence"] == "Non-commercial."
+    assert by_name["htdemucs_6s"]["sources"][0] == "drums", "stems still come from the separator itself"
+    assert "label" not in by_name["hpss-baseline"] and "download_mb" not in by_name["hpss-baseline"]
+    assert by_name["hpss-baseline"]["development_only"] is True
+    assert check_models({**listing, "models": [{**listing["models"][0], "label": 3}]}) != []

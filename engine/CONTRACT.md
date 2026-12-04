@@ -69,6 +69,10 @@ Python has to import PyTorch (measured 2.7 to 2.8 s on the development laptop).
 - `uses_accelerator`: false for CPU-only separators (`--device` is then ignored). May be `null`.
 - `development_only`: true for helpers that must not be offered to users.
 - `description`: one short sentence, possibly empty. Safe to display as is.
+- Optional, present only when the engine knows them: `label` (string, a display name),
+  `download_mb` (number, approximate size of the weights fetched on first use, 0 for none)
+  and `licence` (string, a short note on what the weights may be used for). A reader must
+  work without them.
 
 An engine older than this command exits with code 2 (`models` is not a known command); the
 app must treat that as "no model list" and keep working with the default model.
