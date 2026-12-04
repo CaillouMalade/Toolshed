@@ -71,7 +71,10 @@ def place(target: np.ndarray, event: np.ndarray, start_s: float, sr: int, gain: 
 
 
 def band_mix(duration: float, sr: int = 44100, bpm: float = 120.0, seed: int = 0) -> dict[str, np.ndarray]:
-    """A synthetic 'band' in A minor at `bpm`: drums, bass and a chord pad, each mono.
+    """A synthetic 'band' at `bpm`: drums, bass and a chord pad, each mono.
+
+    Chords loop Am F C G, one per bar. That progression uses exactly the notes of C major /
+    A minor, so either key is a fair answer (profile-based key finding picks C major).
 
     Layout, so stem activity can be checked:
       drums  : whole track
