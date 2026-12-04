@@ -17,8 +17,10 @@ music-encoder-engine process <input> --out <dir> [--device auto|cuda|cpu] [--mod
 - `--out <dir>`: output directory. Created if missing. Existing `stems/*.wav` and
   `result.json` in it are overwritten; nothing else in it is touched.
 - `--device`: `auto` (default) uses CUDA when available, else CPU. In `auto` mode a CUDA
-  out-of-memory error makes the engine retry on CPU (a `separate` progress event says so).
-  `cuda` fails with an error if CUDA is not available; it never silently uses CPU.
+  out-of-memory error, while loading the model or while separating, makes the engine retry on
+  CPU (a progress event of the current stage says so). `cuda` fails with an error if CUDA is
+  not available or runs out of memory; it never silently uses CPU. `cpu` hides the GPU from
+  the engine entirely.
 - `--model`: separator to use, one of the names in [Models](#models); `models` prints the
   same list for a program to read (see [Listing the separators](#listing-the-separators)).
   Omitted, the engine picks its default for the device: `bs_roformer_sw` when the run will
@@ -44,7 +46,7 @@ other models' weights are cached, in a `models` subfolder; default `~/.cache/mus
 | `bs_roformer_4stems_ft` | drums, bass, other, vocals | 527 MB | 4.4x real time | 1.8 GB |
 | `melband_guitar` | guitar, other | 45 MB | 10x real time | 1.1 GB |
 | `melband_vocals_kj` | vocals, other | 913 MB | 5.4x real time | 1.9 GB |
-| `hpss-baseline` | drums, bass, other | none | CPU only, a few seconds | none |
+| `hpss-baseline` | drums, bass, other | none | CPU only, 5.7x real time | none |
 
 - Speed and memory were measured on an RTX 4050 Laptop GPU (6 GB) with a 2:57 file; "4.2x real
   time" means 3 minutes of music take about 43 s to separate. Quality measurements and the
@@ -58,15 +60,15 @@ other models' weights are cached, in a `models` subfolder; default `~/.cache/mus
   `--device auto` on a machine without CUDA), the engine uses `htdemucs_6s`, which has the
   same six stems, and a second `start` progress event says so (`No CUDA graphics card for
   this run: using htdemucs_6s, ...`). `--device cuda` without CUDA is still a `device` error.
-  An app has nothing to do: it leaves `--model` out and reads the model that ran from
-  `separator.name` in `result.json`. Two cases still run `bs_roformer_sw` on the CPU: when
-  it is named with `--model`, and the out-of-memory fallback of `--device auto`, which
-  keeps the model it started with.
+  The same swap happens when a run that started on the GPU with the default model falls
+  back to the CPU after an out-of-memory error. An app has nothing to do: it leaves `--model`
+  out and reads the model that ran from `separator.name` in `result.json`. A model named
+  with `--model` is never replaced, so `--model bs_roformer_sw` on the CPU is slow by choice.
 - The stems differ per model: six, four or two. For the two single-target models, `other` is
   everything except the target (the mix minus the target). As before, read the stem list
   from `result.json`.
 - `hpss-baseline` is a weightless signal-processing splitter for developing and testing the
-  app; never show it to users.
+  app (no download; a 10 s clip takes about 4 s, a 3-minute file 31 s); never show it to users.
 - **No pretrained model here is cleared for commercial use.** The engine's Python module
   `music_encoder_engine.separation` exposes `MODEL_INFO`, a dict `name -> {label, stems,
   download_mb, for_users, commercial_use, licence, default}` (all JSON-serialisable; `licence`
@@ -283,7 +285,7 @@ Field notes:
   `docs/justification/engine.md` for the rule). Use it to collapse or grey out a channel, not
   to hide its file.
 - `energy_share`: this stem's energy divided by the summed energy of all stems, 0 to 1. Shares
-  sum to 1 (up to rounding).
+  sum to 1 (up to rounding), except when every stem is digital silence: then they are all 0.
 - `rms_dbfs`: whole-stem RMS level in dB relative to full scale. `-120.0` for digital silence.
 - `active_ranges`: sorted, non-overlapping `[start, end]` pairs in seconds. Empty list when
   the stem is never active. `active_seconds` is their total length.

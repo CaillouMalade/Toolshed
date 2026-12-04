@@ -52,6 +52,49 @@ def test_fetch_rejects_a_file_with_the_wrong_hash(tmp_path, cache):
     assert not list(cache.glob("*"))  # neither the file nor a .part is left behind
 
 
+def test_two_downloads_of_the_same_model_do_not_share_a_temporary_file(tmp_path, cache):
+    """Another engine process may be downloading the same model: its file is left alone."""
+    w = make_remote(tmp_path, b"weights" * 1000)
+    cache.mkdir(parents=True)
+    other = cache / "model.ckpt.part"  # the fixed name every process used before
+    with open(other, "wb") as held_open:
+        held_open.write(b"half a download")
+        held_open.flush()
+        path = weights.fetch(w)
+        assert weights.sha256_of(path) == w.sha256
+    assert other.read_bytes() == b"half a download"
+    assert sorted(p.name for p in cache.iterdir()) == ["model.ckpt", "model.ckpt.part"]
+
+
+def test_losing_the_race_to_store_a_file_is_not_an_error(tmp_path, cache, monkeypatch):
+    w = make_remote(tmp_path, b"weights" * 1000)
+
+    def someone_else_was_first(src, dst):
+        (cache / "model.ckpt").write_bytes(b"weights" * 1000)
+        raise PermissionError("[WinError 32] the file is being used by another process")
+
+    monkeypatch.setattr(weights.os, "replace", someone_else_was_first)
+    assert weights.fetch(w) == cache / "model.ckpt"
+    assert [p.name for p in cache.iterdir()] == ["model.ckpt"]  # the temporary file is gone
+
+    (cache / "model.ckpt").unlink()
+    monkeypatch.setattr(weights.os, "replace", lambda src, dst: (_ for _ in ()).throw(PermissionError("denied")))
+    with pytest.raises(EngineError) as err:
+        weights.fetch(w)
+    assert err.value.error_type == "model" and not list(cache.iterdir())
+
+
+def test_a_damaged_cached_file_is_found_by_its_hash_and_removed(tmp_path, cache):
+    w = make_remote(tmp_path, b"weights" * 1000)
+    assert weights.evict_if_corrupt(w) is False  # nothing cached
+    path = weights.fetch(w)
+    assert weights.evict_if_corrupt(w) is False and path.is_file()  # the pinned file stays
+    path.write_bytes(bytes(w.size))  # same size, other content: `is_cached` cannot tell
+    assert weights.is_cached(w)
+    assert weights.evict_if_corrupt(w) is True and not path.exists()
+    assert weights.sha256_of(weights.fetch(w)) == w.sha256
+
+
 def test_fetch_reports_a_failed_download_as_a_model_error(tmp_path, cache):
     w = WeightFile("model.ckpt", (tmp_path / "missing.bin").as_uri(), "0" * 64, 10)
     with pytest.raises(EngineError) as err:

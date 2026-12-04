@@ -130,15 +130,24 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)  # exits with code 2 on bad usage
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(levelname)s %(name)s: %(message)s")
     warnings.simplefilter("default")
+    if not args.json and hasattr(sys.stdout, "reconfigure"):
+        # Human mode into a file or pipe uses the console code page on Windows: a file name
+        # outside it must not end the run with an encoding error.
+        sys.stdout.reconfigure(errors="backslashreplace")
     if args.command == "models":
         return print_models(args.json)
+    if args.device == "cpu":
+        # Set before torch is imported: a CPU run then never creates a CUDA context (the
+        # vendored attention code would query the GPU), so it also works with a broken driver.
+        # "-1" and not "": on Windows an empty value deletes the variable instead of setting it.
+        os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
     stream = _reserve_stdout_for_events() if args.json else sys.stdout
     reporter = Reporter(stream, args.json)
 
-    from .pipeline import process
-
     t0 = time.perf_counter()
     try:
+        from .pipeline import process  # inside the try: a broken install still ends with an error event
+
         result_path = process(args.input, args.out, args.device, args.model, reporter)
     except EngineError as exc:
         reporter.error(exc.stage or reporter.stage, exc.message, exc.error_type)

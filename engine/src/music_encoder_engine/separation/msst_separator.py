@@ -21,7 +21,7 @@ import torch
 from ..errors import EngineError
 from .base import ProgressFn, Separator
 from .chunking import overlap_add
-from .weights import WeightFile, fetch, is_cached
+from .weights import WeightFile, evict_if_corrupt, fetch, is_cached
 
 log = logging.getLogger(__name__)
 
@@ -206,15 +206,22 @@ class MsstSeparator(Separator):
 
     def load(self, device: str) -> None:
         if self.model is None:
-            path = fetch(self.spec.weight, self.on_download)
-            try:
-                model = _build(self.spec)
-                state = _state_dict(torch.load(path, map_location="cpu", weights_only=True))
-                model.load_state_dict(state, strict=True)
-            except EngineError:
-                raise
-            except Exception as exc:
-                raise EngineError(f"could not load model {self.name}: {exc}", "model", "load_model") from exc
+            for attempt in (1, 2):
+                path = fetch(self.spec.weight, self.on_download)
+                try:
+                    model = _build(self.spec)
+                    state = _state_dict(torch.load(path, map_location="cpu", weights_only=True))
+                    model.load_state_dict(state, strict=True)
+                    break
+                except EngineError:
+                    raise
+                except Exception as exc:
+                    # A cached file is trusted by its size; if it does not load, check it
+                    # against the pinned hash and fetch it again once when it is damaged.
+                    if attempt == 1 and evict_if_corrupt(self.spec.weight):
+                        log.warning("cached %s was damaged; downloading it again", self.spec.weight.filename)
+                        continue
+                    raise EngineError(f"could not load model {self.name}: {exc}", "model", "load_model") from exc
             self.model = model.eval()
         self.model.to(device)
         self.device = device

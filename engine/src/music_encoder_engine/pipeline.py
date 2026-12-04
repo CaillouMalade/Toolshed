@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import logging
 import tempfile
@@ -9,12 +10,14 @@ import threading
 import time
 from pathlib import Path
 
+import numpy as np
+
 from . import __version__
 from .decode import CHANNELS, decode_to_wav, load_wav, probe, write_wav
 from .describe import describe, warm_up
 from .errors import EngineError
 from .progress import Reporter
-from .separation import DEFAULT_MODEL, Separator, default_model, get_separator
+from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL, Separator, default_model, get_separator
 
 log = logging.getLogger(__name__)
 SCHEMA_VERSION = 1
@@ -32,24 +35,57 @@ def resolve_device(requested: str) -> str:
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
-def _separate(separator: Separator, mix, device: str, requested: str, reporter: Reporter):
-    """Run separation; in auto mode a CUDA out-of-memory error retries on the CPU."""
+def _release_gpu() -> None:
+    """Give back GPU memory no longer referenced (after a model left the GPU or was dropped)."""
     import torch
 
-    def progress(fraction: float, message: str) -> None:
-        reporter.update("separate", fraction, f"Separating ({device}): {message}")
+    gc.collect()
+    torch.cuda.empty_cache()
 
-    reporter.update("separate", 0.0, f"Separating on {device}")
+
+def _cpu_fallback(separator: Separator, defaulted: bool, reporter: Reporter, stage: str) -> Separator:
+    """After a CUDA out-of-memory error in auto mode: a separator loaded on the CPU.
+
+    It is the same model, unless the engine chose the model itself (`--model` absent,
+    `defaulted`): then it is the CPU default, exactly as on a machine without CUDA, because
+    the GPU default is several times slower than real time on a processor. A download or a
+    load during the retry is reported under `stage`, so the stream never goes back a stage.
+    """
+    log.warning("CUDA out of memory, retrying on CPU")
+    message = "GPU ran out of memory, retrying on CPU (slower)"
+    if defaulted and separator.name != CPU_DEFAULT_MODEL:
+        candidate = get_separator(CPU_DEFAULT_MODEL)
+        if (candidate.sample_rate, candidate.channels) == (separator.sample_rate, separator.channels):
+            message = (f"GPU ran out of memory, retrying on CPU with {candidate.name} "
+                       f"({separator.name} is very slow on a processor)")
+            separator = candidate
+    reporter.update(stage, 0.0, message)
+    separator.on_download = lambda fraction, text: reporter.update(stage, 0.0, text)
+    separator.load("cpu")
+    return separator
+
+
+def _separate(separator: Separator, mix, device: str, requested: str, reporter: Reporter,
+              defaulted: bool = False):
+    """Run separation; in auto mode a CUDA out-of-memory error retries on the CPU.
+    Returns (stems, device used, separator used)."""
+    import torch
+
+    def attempt(sep: Separator, dev: str):
+        reporter.update("separate", 0.0, f"Separating on {dev}")
+        return sep.separate(mix, lambda fraction, message: reporter.update(
+            "separate", fraction, f"Separating ({dev}): {message}"))
+
     try:
-        return separator.separate(mix, progress), device
+        return attempt(separator, device), device, separator
     except torch.cuda.OutOfMemoryError:
         if requested != "auto" or device == "cpu":
-            raise EngineError("GPU ran out of memory during separation", "separation", "separate")
-        log.warning("CUDA out of memory, retrying on CPU")
-        torch.cuda.empty_cache()
-        reporter.update("separate", 0.0, "GPU ran out of memory, retrying on CPU (slower)")
-        separator.load("cpu")
-        return separator.separate(mix, progress), "cpu"
+            raise EngineError("GPU ran out of memory during separation", "separation", "separate") from None
+    # The retry runs outside the `except` block: inside it, the traceback would keep the failed
+    # attempt's GPU tensors and its full-length output alive for the whole CPU run.
+    separator = _cpu_fallback(separator, defaulted, reporter, "separate")
+    _release_gpu()
+    return attempt(separator, "cpu"), "cpu", separator
 
 
 def process(input_path: Path, out_dir: Path, requested_device: str, model: str | None,
@@ -71,7 +107,8 @@ def process(input_path: Path, out_dir: Path, requested_device: str, model: str |
     warm = threading.Thread(target=warm_up, name="describe-warm-up", daemon=True)
     warm.start()
 
-    if model is None:
+    defaulted = model is None
+    if defaulted:
         model = default_model(requested_device)
         if model != DEFAULT_MODEL:
             log.warning("no CUDA device for this run: using %s instead of %s", model, DEFAULT_MODEL)
@@ -94,23 +131,41 @@ def process(input_path: Path, out_dir: Path, requested_device: str, model: str |
     reporter.update("decode", 1.0, f"Decoded {duration:.1f} s of audio")
 
     # 2. load model
+    import torch
+
     t = time.perf_counter()
     device = resolve_device(requested_device) if separator.uses_accelerator else "cpu"
     reporter.update("load_model", 0.0, f"Loading {separator.name} on {device}")
     # A first-run download moves the bar through the first 90 % of this stage.
     separator.on_download = lambda fraction, message: reporter.update("load_model", 0.9 * fraction, message)
-    separator.load(device)
+    out_of_memory = False
+    try:
+        separator.load(device)
+    except torch.cuda.OutOfMemoryError:
+        if requested_device != "auto" or device == "cpu":
+            raise EngineError("GPU ran out of memory while loading the model", "device", "load_model") from None
+        out_of_memory = True
+    if out_of_memory:  # outside the `except` block, see _separate
+        separator = _cpu_fallback(separator, defaulted, reporter, "load_model")
+        device = "cpu"
+        _release_gpu()
     timings["load_model_s"] = time.perf_counter() - t
     reporter.update("load_model", 1.0, f"{separator.name} ready")
 
     # 3. separate
     t = time.perf_counter()
     try:
-        stems, device = _separate(separator, mix, device, requested_device, reporter)
+        stems, device, separator = _separate(separator, mix, device, requested_device, reporter, defaulted)
     except EngineError:
         raise
     except Exception as exc:
         raise EngineError(f"separation failed: {exc}", "separation", "separate") from exc
+    # A NaN or infinity (possible in half precision) would make every level below meaningless
+    # and result.json invalid JSON, so it is an error here, before anything is written.
+    broken = [name for name in separator.sources if not np.isfinite(stems[name]).all()]
+    if broken:
+        raise EngineError("the separator produced invalid audio (not-a-number samples) in: "
+                          + ", ".join(broken), "separation", "separate")
     timings["separate_s"] = time.perf_counter() - t
     reporter.update("separate", 1.0, "Separation finished")
 
@@ -158,7 +213,8 @@ def process(input_path: Path, out_dir: Path, requested_device: str, model: str |
     }
     result_path = out_dir / "result.json"
     try:
-        result_path.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
-    except OSError as exc:
+        result_path.write_text(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False),
+                               encoding="utf-8")
+    except (OSError, ValueError) as exc:
         raise EngineError(f"could not write result.json: {exc}", "io", "describe") from exc
     return result_path

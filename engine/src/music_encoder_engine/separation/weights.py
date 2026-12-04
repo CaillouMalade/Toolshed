@@ -2,8 +2,11 @@
 
 Nothing here writes inside the repository. Every file is described by a `WeightFile`: an
 immutable URL (a Hugging Face commit or a GitHub release asset), its size and its SHA-256.
-A download goes to `<name>.part`, is hashed, and is renamed only when the hash matches, so
-a half-finished or tampered file is never loaded.
+A download goes to a temporary file of its own (so two engine processes can fetch the same
+model at once), is hashed, and is renamed only when the hash matches, so a half-finished or
+tampered download never enters the cache. A file already in the cache is recognised by its
+size alone, which keeps a normal start fast; if such a file then fails to load, `evict_if_corrupt`
+hashes it and removes it when it is not the pinned file, and it is downloaded again.
 
 Cache location: `$MUSIC_ENCODER_CACHE/models` if the variable is set, else
 `~/.cache/music-encoder/models`.
@@ -14,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import tempfile
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,14 +65,20 @@ def fetch(weight: WeightFile, progress: Callable[[float, str], None] | None = No
     path = cache_dir() / weight.filename
     if is_cached(weight):
         return path
-    path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_name(path.name + ".part")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # A name of its own: another engine process downloading the same model must not write
+        # into, or rename away, this one's file.
+        handle, part_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".part", dir=path.parent)
+    except OSError as exc:
+        raise EngineError(f"cannot write to the model cache {path.parent}: {exc}", "model", "load_model") from exc
+    part = Path(part_name)
     log.info("downloading %s (%.0f MB) to %s", weight.filename, weight.size / 2**20, path.parent)
     digest = hashlib.sha256()
     done, reported = 0, -1
     try:
         request = urllib.request.Request(weight.url, headers={"User-Agent": "music-encoder-engine"})
-        with urllib.request.urlopen(request, timeout=60) as response, open(part, "wb") as out:
+        with os.fdopen(handle, "wb") as out, urllib.request.urlopen(request, timeout=60) as response:
             while block := response.read(_CHUNK):
                 out.write(block)
                 digest.update(block)
@@ -84,5 +94,26 @@ def fetch(weight: WeightFile, progress: Callable[[float, str], None] | None = No
         part.unlink(missing_ok=True)
         raise EngineError(f"{weight.filename}: downloaded file does not match its pinned SHA-256; "
                           "refusing to load it", "model", "load_model")
-    os.replace(part, path)
+    try:
+        os.replace(part, path)
+    except OSError as exc:
+        part.unlink(missing_ok=True)
+        if is_cached(weight):  # another process put the same verified file there first
+            return path
+        raise EngineError(f"could not store {weight.filename} in the model cache: {exc}",
+                          "model", "load_model") from exc
     return path
+
+
+def evict_if_corrupt(weight: WeightFile) -> bool:
+    """Hash the cached file; delete it and return True if it is not the pinned file."""
+    path = cache_dir() / weight.filename
+    try:
+        if not path.is_file() or sha256_of(path) == weight.sha256:
+            return False
+        log.warning("%s in the model cache does not match its pinned SHA-256; removing it", path)
+        path.unlink()
+        return True
+    except OSError as exc:
+        log.warning("could not check or remove %s: %s", path, exc)
+        return False

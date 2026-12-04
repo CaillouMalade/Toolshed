@@ -1,15 +1,15 @@
 """Pretrained Demucs (Hybrid Transformer Demucs v4) behind the Separator interface.
 
 Weights come from the author's Hugging Face repositories at a pinned commit, as safetensors
-files, into the user's Hugging Face cache (`~/.cache/huggingface/hub`, or `$HF_HOME/hub`). If
-that fails, `demucs.pretrained.get_model` is tried (unpinned Hugging Face, then Meta's legacy
-URL). Nothing is written inside the repository. See docs/justification/engine.md for the
-licence status of the weights.
+files, into the user's Hugging Face cache (`~/.cache/huggingface/hub`, or `$HF_HOME/hub`).
+There is no other source: demucs' own loader would fall back to the repository's moving
+`main` and then to a legacy URL whose files are Python pickles, which is what pinning is
+there to avoid. Nothing is written inside the repository. See docs/justification/engine.md
+for the licence status of the weights.
 """
 
 from __future__ import annotations
 
-import logging
 import os
 from fractions import Fraction
 
@@ -20,8 +20,6 @@ from ..errors import EngineError
 from .base import ProgressFn, Separator
 from .chunking import overlap_add
 
-log = logging.getLogger(__name__)
-
 # model name -> (Hugging Face repo, pinned commit, bag definition file, sources)
 MODELS = {
     "htdemucs_6s": ("adefossez/HTDemucs-6s", "3c5ee475be622df764938de97e4281a7b07ffa58",
@@ -30,16 +28,26 @@ MODELS = {
     "htdemucs_ft": ("adefossez/HTDemucs-ft", "d74ac89c3a1e874fc78f152555cf4d8533f06cd4",
                     "htdemucs_ft.yaml", ["drums", "bass", "other", "vocals"]),
 }
-HF_REPOS = {name: (repo, yaml_name) for name, (repo, _, yaml_name, _) in MODELS.items()}
 
 
 def weights_cached(model_name: str = "htdemucs_6s") -> bool:
-    """True if the model's files are already in the Hugging Face cache (no network)."""
+    """True if every file of the model is in the Hugging Face cache at the pinned commit
+    (no network), i.e. `load` will not download anything."""
+    import yaml
     from huggingface_hub import try_to_load_from_cache
 
-    repo, yaml_name = HF_REPOS[model_name]
-    path = try_to_load_from_cache(repo, yaml_name)
-    return isinstance(path, str) and os.path.isfile(path)
+    repo, revision, yaml_name, _ = MODELS[model_name]
+
+    def cached(filename: str) -> str | None:
+        path = try_to_load_from_cache(repo, filename, revision=revision)
+        return path if isinstance(path, str) and os.path.isfile(path) else None
+
+    bag_path = cached(yaml_name)
+    if bag_path is None:
+        return False
+    with open(bag_path) as fh:
+        bag = yaml.safe_load(fh)
+    return all(cached(f"{sig}.safetensors") for sig in bag["models"])
 
 
 def _load_pinned(model_name: str):
@@ -79,18 +87,11 @@ class DemucsSeparator(Separator):
 
     def load(self, device: str) -> None:
         os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
-        from demucs.pretrained import get_model
-
         if self.model is None:
             try:
                 self.model = _load_pinned(self.name)
-            except Exception as pinned_exc:  # network, cache or format failure
-                log.warning("pinned download of %s failed (%s), trying demucs' own loader",
-                            self.name, pinned_exc)
-                try:
-                    self.model = get_model(self.name)
-                except Exception as exc:
-                    raise EngineError(f"could not load model {self.name}: {exc}", "model", "load_model") from exc
+            except Exception as exc:  # network, cache or format failure
+                raise EngineError(f"could not load model {self.name}: {exc}", "model", "load_model") from exc
             self.model.eval()
             self._sources = list(self.model.sources)
             # HTDemucs only accepts windows up to its training length (39/5 = 7.8 s) and pads
@@ -134,5 +135,5 @@ class DemucsSeparator(Separator):
         # demucs.api adds the full mean back to every source; with a DC offset in the mix that
         # gives silent stems a fake constant level (measured: -49.5 dBFS on a synthetic mix
         # with mean 0.0034). Splitting it equally keeps sum(stems) == mix without that.
-        out = out * std + mean / len(self._sources)
+        out.mul_(std).add_(mean / len(self._sources))  # in place: no extra full-length copy
         return {name: out[i].numpy() for i, name in enumerate(self._sources)}

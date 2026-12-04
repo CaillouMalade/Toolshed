@@ -60,6 +60,37 @@ def test_tiny_scnet_runs():
     assert all(a.shape == mix.shape and np.isfinite(a).all() for a in stems.values())
 
 
+def test_a_damaged_cached_checkpoint_is_downloaded_again(tmp_path, monkeypatch):
+    """A cached file is trusted by its size. If it does not load, it is checked against the
+    pinned hash, removed and fetched once more; a file that is the pinned one is kept."""
+    import hashlib
+
+    monkeypatch.setenv("MUSIC_ENCODER_CACHE", str(tmp_path / "cache"))
+    kwargs = dict(num_stems=6, **ROFORMER)
+    blank = MsstSpec(name="tiny", arch="bs_roformer", weight=NO_WEIGHTS, model_kwargs=kwargs,
+                     outputs=("bass", "drums", "other", "vocals", "guitar", "piano"), chunk_size=22050)
+    remote = tmp_path / "tiny.ckpt"
+    torch.save(msst_separator._build(blank).state_dict(), remote)
+    data = remote.read_bytes()
+    weight = WeightFile("tiny.ckpt", remote.as_uri(), hashlib.sha256(data).hexdigest(), len(data))
+    spec = MsstSpec(name="tiny", arch="bs_roformer", weight=weight, model_kwargs=kwargs,
+                    outputs=blank.outputs, chunk_size=22050)
+    cached = tmp_path / "cache" / "models" / "tiny.ckpt"
+    cached.parent.mkdir(parents=True)
+    cached.write_bytes(bytes(len(data)))  # right size, wrong content
+
+    sep = MsstSeparator(spec)
+    sep.load("cpu")
+    assert cached.read_bytes() == data and sep.model is not None
+
+    # The pinned file itself, with a network that does not fit it: an error, and the file stays.
+    wrong = MsstSpec(name="tiny", arch="bs_roformer", weight=weight, model_kwargs=dict(kwargs, dim=24),
+                     outputs=blank.outputs, chunk_size=22050)
+    with pytest.raises(msst_separator.EngineError) as err:
+        MsstSeparator(wrong).load("cpu")
+    assert err.value.error_type == "model" and cached.read_bytes() == data
+
+
 def test_every_weight_file_is_pinned():
     for spec in SPECS.values():
         w = spec.weight

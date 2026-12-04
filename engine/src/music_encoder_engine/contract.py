@@ -108,7 +108,8 @@ def check_result(result_path: Path, check_files: bool = True) -> list[str]:
                 if (info.samplerate, info.channels, info.frames, info.subtype) != (sr, channels, num_samples, "FLOAT"):
                     problems.append(f"{wav.name}: {info.samplerate} Hz {info.channels} ch {info.frames} frames "
                                     f"{info.subtype}, expected {sr} Hz {channels} ch {num_samples} FLOAT")
-    if stems and abs(share_sum - 1) > 0.01:
+    all_silent = all(s.get("energy_share") == 0 and s.get("rms_dbfs", 0) <= -120 for s in stems)
+    if stems and abs(share_sum - 1) > 0.01 and not all_silent:  # all 0 when every stem is digital silence
         problems.append(f"energy shares sum to {share_sum}")
     desc = need(r, "description", dict, "") or {}
     need(desc, "duration_s", NUMBER, "description")

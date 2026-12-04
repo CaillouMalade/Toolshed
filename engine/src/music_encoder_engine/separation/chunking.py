@@ -81,4 +81,4 @@ def overlap_add(
             done = min(start + batch_size, len(offsets))
             progress(done / len(offsets), f"chunk {done}/{len(offsets)}")
 
-    return out / total_weight
+    return out.div_(total_weight)  # in place: no second full-length copy (0.6 GB per 10 minutes, 6 stems)

@@ -2,6 +2,7 @@
 without downloading a model; the pipeline and JSON contract are the same for every model."""
 
 import json
+import os
 import subprocess
 import sys
 
@@ -147,3 +148,41 @@ def test_models_carry_optional_display_fields_when_the_engine_has_them(monkeypat
     assert "label" not in by_name["hpss-baseline"] and "download_mb" not in by_name["hpss-baseline"]
     assert by_name["hpss-baseline"]["development_only"] is True
     assert check_models({**listing, "models": [{**listing["models"][0], "label": 3}]}) != []
+
+
+def test_human_mode_survives_a_file_name_the_console_code_page_cannot_show(tmp_path):
+    """Human mode redirected to a pipe uses the Windows code page; a name outside it must not
+    end the run with an encoding error."""
+    wav = write_wav(tmp_path / "\u66f2 \u03bc.wav", synth.tone(220.0, 2.0, 44100) * 0.3)
+    proc = subprocess.run([sys.executable, "-m", "music_encoder_engine", "process", str(wav), "--out",
+                           str(tmp_path / "o"), "--model", "hpss-baseline"],
+                          capture_output=True, timeout=600, env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+    assert proc.returncode == 0, proc.stderr.decode("utf-8", "replace")
+    assert b"Processing " in proc.stdout and (tmp_path / "o" / "result.json").is_file()
+
+
+def test_cpu_runs_hide_the_gpu_from_torch(tmp_path):
+    """--device cpu must not create a CUDA context (and so works with a broken GPU driver)."""
+    wav = write_wav(tmp_path / "tone.wav", synth.tone(220.0, 2.0, 44100) * 0.3)
+    code = ("import sys, os\nfrom music_encoder_engine.cli import main\nrc = main(sys.argv[1:])\n"
+            "import torch\nprint('CUDA', torch.cuda.is_available(), repr(os.environ.get('CUDA_VISIBLE_DEVICES')), "
+            "file=sys.stderr)\nsys.exit(rc)")
+    proc = subprocess.run([sys.executable, "-c", code, "process", str(wav), "--out", str(tmp_path / "o"),
+                           "--model", "hpss-baseline", "--device", "cpu", "--json"],
+                          capture_output=True, text=True, encoding="utf-8", timeout=600)
+    assert proc.returncode == 0, proc.stderr
+    assert "CUDA False '-1'" in proc.stderr
+
+
+def test_a_silent_track_is_described_without_breaking_the_contract(tmp_path):
+    """Digital silence: every energy share is 0 (there is nothing to share), the rest still holds."""
+    import numpy as np
+
+    wav = write_wav(tmp_path / "silence.wav", np.zeros((2, 3 * 44100), np.float32))
+    out = tmp_path / "o"
+    proc = run_cli("process", wav, "--out", out, "--model", "hpss-baseline", "--json")
+    assert proc.returncode == 0, proc.stderr
+    assert check_events(proc.stdout.splitlines()) == [] and check_result(out / "result.json") == []
+    result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    assert all(s["energy_share"] == 0 and s["rms_dbfs"] == -120.0 and not s["present"] for s in result["stems"])
+    assert result["description"]["key"] is None and result["description"]["tempo_bpm"] is None

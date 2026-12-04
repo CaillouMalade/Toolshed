@@ -14,6 +14,11 @@ dependencies = [
     "einops>=0.8",
     "rotary-embedding-torch>=0.6",
     "beartype>=0.18",
+    # Imported directly by the engine (they used to arrive only through demucs and librosa).
+    "huggingface-hub>=0.23",
+    "pyyaml>=6",
+    "scipy>=1.11",
+    "packaging>=23",
 ]
 
 [project.scripts]

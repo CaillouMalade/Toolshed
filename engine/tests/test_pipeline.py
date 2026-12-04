@@ -7,16 +7,22 @@ import numpy as np
 import pytest
 import torch
 
-from music_encoder_engine import pipeline
+from music_encoder_engine import pipeline, synth
+from music_encoder_engine.contract import check_events, check_result
 from music_encoder_engine.errors import EngineError
 from music_encoder_engine.progress import Reporter
 from music_encoder_engine.separation.base import Separator
 
+from .conftest import needs_ffmpeg
+
 
 class OomOnCuda(Separator):
-    """Raises CUDA out-of-memory when loaded on cuda, splits the mix in two halves on cpu."""
+    """Raises CUDA out-of-memory when loaded on cuda, splits the mix in two halves on cpu.
+    With `at_load`, the error comes while loading the model instead of while separating."""
 
-    def __init__(self):
+    def __init__(self, name="fake", at_load=False):
+        self.name = name
+        self.at_load = at_load
         self.devices = []
 
     @property
@@ -29,11 +35,18 @@ class OomOnCuda(Separator):
 
     def load(self, device):
         self.devices.append(device)
+        if self.at_load and device == "cuda":
+            raise torch.cuda.OutOfMemoryError("CUDA out of memory (simulated)")
 
     def separate(self, mix, progress=None):
         if self.devices[-1] == "cuda":
             raise torch.cuda.OutOfMemoryError("CUDA out of memory (simulated)")
+        if progress:
+            progress(1.0, "chunk 1/1")
         return {"a": mix / 2, "b": mix / 2}
+
+
+DONE = json.dumps({"event": "done", "stage": "done", "percent": 100, "message": "", "result_path": "x"})
 
 
 def events(stream):
@@ -44,10 +57,31 @@ def test_auto_mode_retries_on_cpu_after_oom():
     sep, out = OomOnCuda(), io.StringIO()
     sep.load("cuda")
     mix = np.ones((2, 100), np.float32)
-    stems, device = pipeline._separate(sep, mix, "cuda", "auto", Reporter(out, json_mode=True))
-    assert device == "cpu" and sep.devices == ["cuda", "cpu"]
+    stems, device, used = pipeline._separate(sep, mix, "cuda", "auto", Reporter(out, json_mode=True))
+    assert device == "cpu" and used is sep and sep.devices == ["cuda", "cpu"]
     np.testing.assert_allclose(stems["a"] + stems["b"], mix)
-    assert any("retrying on CPU" in e["message"] for e in events(out))
+    messages = [e["message"] for e in events(out)]
+    assert any("retrying on CPU" in m for m in messages)
+    assert messages[-1] == "Separating (cpu): chunk 1/1", "progress names the device really used"
+    assert check_events([json.dumps(e) for e in events(out)] + [DONE]) == []
+
+
+def test_out_of_memory_with_the_default_model_retries_with_the_cpu_default(monkeypatch):
+    """`--model` absent: the CPU retry uses the CPU default, as on a machine without CUDA.
+    A model named by the user is kept (previous test)."""
+    cpu_model = OomOnCuda("htdemucs_6s")
+    monkeypatch.setattr(pipeline, "get_separator", lambda name: {"htdemucs_6s": cpu_model}[name])
+    gpu_model, out = OomOnCuda("bs_roformer_sw"), io.StringIO()
+    gpu_model.load("cuda")
+    mix = np.ones((2, 100), np.float32)
+    stems, device, used = pipeline._separate(gpu_model, mix, "cuda", "auto", Reporter(out, True), defaulted=True)
+    assert device == "cpu" and used is cpu_model
+    assert gpu_model.devices == ["cuda"] and cpu_model.devices == ["cpu"]
+    assert any("retrying on CPU with htdemucs_6s" in e["message"] for e in events(out))
+    # Already the CPU default: nothing to swap.
+    same = OomOnCuda("htdemucs_6s")
+    same.load("cuda")
+    assert pipeline._separate(same, mix, "cuda", "auto", Reporter(io.StringIO(), True), defaulted=True)[2] is same
 
 
 def test_explicit_cuda_does_not_fall_back():
@@ -56,6 +90,52 @@ def test_explicit_cuda_does_not_fall_back():
     with pytest.raises(EngineError) as err:
         pipeline._separate(sep, np.ones((2, 100), np.float32), "cuda", "cuda", Reporter(io.StringIO(), True))
     assert err.value.error_type == "separation"
+
+
+def run_process(monkeypatch, tmp_path, separator, device="auto", model="fake", has_cuda=True):
+    """`pipeline.process` on a short generated WAV with a fake separator and a pretend GPU."""
+    from .conftest import write_wav
+
+    wav = write_wav(tmp_path / "tone.wav", synth.to_stereo(synth.tone(220.0, 3.0, 44100) * 0.3))
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: has_cuda)
+    monkeypatch.setattr(pipeline, "get_separator", lambda name: separator)
+    out = io.StringIO()
+    result_path = pipeline.process(wav, tmp_path / "out", device, model, Reporter(out, json_mode=True))
+    return result_path, events(out)
+
+
+@needs_ffmpeg
+def test_out_of_memory_while_loading_the_model_also_retries_on_cpu(monkeypatch, tmp_path):
+    sep = OomOnCuda(at_load=True)
+    result_path, evs = run_process(monkeypatch, tmp_path, sep)
+    assert sep.devices == ["cuda", "cpu"]
+    assert check_events([json.dumps(e) for e in evs] + [DONE]) == [] and check_result(result_path) == []
+    assert json.loads(result_path.read_text(encoding="utf-8"))["separator"]["device"] == "cpu"
+    retry = [e for e in evs if "retrying on CPU" in e["message"]]
+    assert [e["stage"] for e in retry] == ["load_model"]
+
+
+@needs_ffmpeg
+def test_out_of_memory_while_loading_with_explicit_cuda_is_a_device_error(monkeypatch, tmp_path):
+    with pytest.raises(EngineError) as err:
+        run_process(monkeypatch, tmp_path, OomOnCuda(at_load=True), device="cuda")
+    assert (err.value.error_type, err.value.stage) == ("device", "load_model")
+
+
+class NotANumber(OomOnCuda):
+    def separate(self, mix, progress=None):
+        broken = mix / 2
+        broken[0, 10] = np.nan
+        return {"a": broken, "b": mix / 2}
+
+
+@needs_ffmpeg
+def test_invalid_samples_from_the_separator_are_an_error_not_a_broken_result(monkeypatch, tmp_path):
+    with pytest.raises(EngineError) as err:
+        run_process(monkeypatch, tmp_path, NotANumber(), device="cpu")
+    assert err.value.error_type == "separation" and "a" in err.value.message
+    assert not (tmp_path / "out" / "result.json").exists()
+    assert not list((tmp_path / "out" / "stems").glob("*.wav"))
 
 
 def test_default_model_depends_on_the_device(monkeypatch):
