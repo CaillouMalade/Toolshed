@@ -28,3 +28,29 @@ def test_offsets_cover_the_whole_track():
         offs = chunk_offsets(length, 1000, 0.25)
         assert offs[0] == 0 and offs[-1] + 1000 >= length
         assert all(b - a == 750 for a, b in zip(offs, offs[1:]))
+
+
+@pytest.mark.parametrize("length", [400, 501, 999, 1000, 1600, 4321])
+def test_reflect_pad_still_reconstructs_exactly(length):
+    """Mirror-padding the last window changes what the model sees, not what is kept."""
+    torch.manual_seed(0)
+    mix = torch.randn(2, length)
+    out = overlap_add(fake_model, mix, num_sources=2, segment=1000, overlap=0.5, device="cpu",
+                      reflect_pad=True)
+    torch.testing.assert_close(out.sum(0), mix)
+
+
+def test_reflect_pad_fills_the_last_window_with_a_mirror_image():
+    seen = []
+
+    def spy(batch: torch.Tensor) -> torch.Tensor:
+        seen.append(batch.clone())
+        return batch.unsqueeze(1)
+
+    mix = torch.arange(1, 701, dtype=torch.float32).repeat(2, 1)  # 700 samples, segment 1000
+    overlap_add(spy, mix, num_sources=1, segment=1000, overlap=0.5, device="cpu", reflect_pad=True)
+    window = seen[0][0, 0]
+    assert window[699] == 700 and window[700] == 699 and window[999] == 400  # mirrored, not zeros
+    seen.clear()
+    overlap_add(spy, mix, num_sources=1, segment=1000, overlap=0.5, device="cpu")
+    assert seen[0][0, 0, 700:].abs().sum() == 0  # default stays zero padding
