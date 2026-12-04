@@ -163,6 +163,68 @@ pub struct EngineResult {
     pub resources: Option<Resources>,
 }
 
+// ---------- `models --json` ----------
+
+/// One separator the engine can run (engine/CONTRACT.md, "Listing the separators").
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelInfo {
+    pub name: String,
+    #[serde(default)]
+    pub default: bool,
+    /// Stems the model outputs, or `None` if the engine could not inspect it.
+    #[serde(default)]
+    pub sources: Option<Vec<String>>,
+    #[serde(default)]
+    pub uses_accelerator: Option<bool>,
+    /// Test helpers that must not be offered to users.
+    #[serde(default)]
+    pub development_only: bool,
+    #[serde(default)]
+    pub description: String,
+    /// Why the engine could not inspect the model, if it could not.
+    #[serde(default)]
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelList {
+    #[serde(default)]
+    pub default: Option<String>,
+    pub models: Vec<ModelInfo>,
+}
+
+/// Parse the stdout of `<engine> models --json`: one JSON object on one line.
+/// Other lines (a stray print from a library) are skipped rather than fatal.
+pub fn parse_model_list(stdout: &str) -> Result<ModelList, AppError> {
+    let mut last_error = None;
+    for line in stdout.lines().rev() {
+        let line = line.trim_start_matches('\u{feff}').trim();
+        if line.is_empty() {
+            continue;
+        }
+        match serde_json::from_str::<ModelList>(line) {
+            Ok(mut list) => {
+                list.models.retain(|m| !m.name.trim().is_empty());
+                if list.models.is_empty() {
+                    return Err(AppError::new(ErrorKind::BadResult, "The engine listed no models."));
+                }
+                if list.default.is_none() {
+                    list.default = list.models.iter().find(|m| m.default).map(|m| m.name.clone());
+                }
+                return Ok(list);
+            }
+            Err(e) => last_error = last_error.or(Some(e.to_string())),
+        }
+    }
+    Err(AppError::new(
+        ErrorKind::BadResult,
+        match last_error {
+            Some(e) => format!("The engine's model list does not match the contract: {e}"),
+            None => "The engine printed no model list.".to_string(),
+        },
+    ))
+}
+
 /// Parse result.json text and rewrite every stem path to an absolute path
 /// inside `run_dir`, checking that each file exists.
 pub fn load_result(json: &str, run_dir: &Path) -> Result<EngineResult, AppError> {
@@ -336,6 +398,37 @@ mod tests {
         assert!(r.description.tempo_bpm.is_none());
         assert!(r.description.key.is_none());
         assert!(r.description.loudness_lufs.is_none());
+    }
+
+    #[test]
+    fn parses_the_contract_model_list() {
+        let stdout = concat!(
+            "some library banner\n",
+            r#"{"schema_version": 1, "engine": {"name": "music-encoder-engine", "version": "0.1.0"}, "default": "htdemucs_6s", "models": ["#,
+            r#"{"name": "htdemucs_6s", "default": true, "sources": ["drums", "bass", "other", "vocals", "guitar", "piano"], "uses_accelerator": true, "development_only": false, "description": ""},"#,
+            r#"{"name": "hpss-baseline", "default": false, "sources": ["drums", "bass", "other"], "uses_accelerator": false, "development_only": true, "description": "Fast split.", "future": 1},"#,
+            r#"{"name": "broken", "sources": null, "uses_accelerator": null, "problem": "weights missing"}]}"#,
+            "\r\n\r\n"
+        );
+        let list = parse_model_list(stdout).unwrap();
+        assert_eq!(list.default.as_deref(), Some("htdemucs_6s"));
+        assert_eq!(list.models.len(), 3);
+        assert!(list.models[0].default && !list.models[0].development_only);
+        assert_eq!(list.models[0].sources.as_ref().unwrap().len(), 6);
+        assert!(list.models[1].development_only);
+        assert_eq!(list.models[2].sources, None);
+        assert_eq!(list.models[2].problem.as_deref(), Some("weights missing"));
+        assert!(!list.models[2].default && list.models[2].description.is_empty());
+    }
+
+    #[test]
+    fn model_list_default_falls_back_to_the_flagged_entry_and_bad_output_is_rejected() {
+        let list = parse_model_list(r#"{"models": [{"name": "a"}, {"name": "b", "default": true}, {"name": " "}]}"#).unwrap();
+        assert_eq!(list.default.as_deref(), Some("b"));
+        assert_eq!(list.models.len(), 2);
+        for bad in ["", "usage: engine process ...", r#"{"models": []}"#, r#"{"default": "x"}"#] {
+            assert_eq!(parse_model_list(bad).unwrap_err().kind, ErrorKind::BadResult, "{bad}");
+        }
     }
 
     #[test]

@@ -1,10 +1,12 @@
 //! Which engine command to run, and where runs are stored.
 //!
 //! Precedence: `MUSIC_ENCODER_ENGINE` env var > `engine_command` in
-//! settings.json (app config dir, editable from the UI) > the default
-//! `music-encoder-engine` on PATH. Extra engine options that must come after
-//! `process ...` (e.g. `--device cpu`, `--model hpss-baseline` for testing)
-//! come from `MUSIC_ENCODER_ENGINE_ARGS` > `engine_extra_args` in settings.
+//! settings.json (app config dir, editable from the UI) > in development
+//! builds, the engine's virtualenv in this source checkout (`engine/.venv`) >
+//! the default `music-encoder-engine` on PATH. Extra engine options that must
+//! come after `process ...` (e.g. `--device cpu`) come from
+//! `MUSIC_ENCODER_ENGINE_ARGS` > `engine_extra_args` in settings. The
+//! separation model chosen in the UI is `engine_model` in settings.
 //!
 //! The command is a command line, so a script can be used directly, e.g.
 //! `node C:\path\app\mock-engine\mock-engine.mjs` or
@@ -28,6 +30,8 @@ pub const KEEP_RUNS: usize = 5;
 pub enum CommandSource {
     Env,
     Settings,
+    /// The engine virtualenv of this source checkout (development builds only).
+    DevVenv,
     Default,
 }
 
@@ -38,6 +42,8 @@ pub struct EngineCommand {
     pub args: Vec<String>,
     /// Arguments appended after `--json` (engine options such as `--device cpu`).
     pub extra_args: Vec<String>,
+    /// Separation model chosen in Settings (`--model <name>`); `None` = the engine's default.
+    pub model: Option<String>,
     pub source: CommandSource,
 }
 
@@ -53,6 +59,9 @@ pub struct Settings {
     pub engine_command: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engine_extra_args: Option<String>,
+    /// Name from `music-encoder-engine models`; absent = the engine's default model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine_model: Option<String>,
 }
 
 pub fn load_settings(path: &Path) -> Settings {
@@ -104,20 +113,39 @@ pub fn split_command_line(s: &str) -> Result<Vec<String>, String> {
     Ok(words)
 }
 
-/// Pick the command (and extra options) from env / settings / default.
-pub fn resolve_command(
-    env: Option<&str>,
-    settings: Option<&str>,
-    extra_env: Option<&str>,
-    extra_settings: Option<&str>,
-) -> Result<EngineCommand, AppError> {
+/// Where the command comes from, highest priority first.
+#[derive(Debug, Clone, Default)]
+pub struct CommandInputs<'a> {
+    /// `MUSIC_ENCODER_ENGINE`.
+    pub env: Option<&'a str>,
+    /// `engine_command` in settings.json.
+    pub settings: Option<&'a str>,
+    /// `MUSIC_ENCODER_ENGINE_ARGS`.
+    pub extra_env: Option<&'a str>,
+    /// `engine_extra_args` in settings.json.
+    pub extra_settings: Option<&'a str>,
+    /// `engine_model` in settings.json.
+    pub model: Option<&'a str>,
+    /// Engine program found in this checkout's `engine/.venv` (see `dev_engine_program`).
+    pub dev_program: Option<&'a Path>,
+}
+
+/// Pick the command (and extra options) from env / settings / dev checkout / default.
+pub fn resolve_command(inputs: CommandInputs<'_>) -> Result<EngineCommand, AppError> {
+    let CommandInputs { env, settings, extra_env, extra_settings, model, dev_program } = inputs;
     let (line, source) = match (env.map(str::trim), settings.map(str::trim)) {
-        (Some(e), _) if !e.is_empty() => (e.to_string(), CommandSource::Env),
-        (_, Some(s)) if !s.is_empty() => (s.to_string(), CommandSource::Settings),
-        _ => (DEFAULT_PROGRAM.to_string(), CommandSource::Default),
+        (Some(e), _) if !e.is_empty() => (Some(e.to_string()), CommandSource::Env),
+        (_, Some(s)) if !s.is_empty() => (Some(s.to_string()), CommandSource::Settings),
+        _ if dev_program.is_some() => (None, CommandSource::DevVenv),
+        _ => (Some(DEFAULT_PROGRAM.to_string()), CommandSource::Default),
     };
-    let mut words = split_command_line(&line)
-        .map_err(|e| AppError::new(ErrorKind::EngineNotFound, format!("engine command {line:?}: {e}")))?;
+    let mut words = match (&line, dev_program) {
+        (Some(line), _) => split_command_line(line)
+            .map_err(|e| AppError::new(ErrorKind::EngineNotFound, format!("engine command {line:?}: {e}")))?,
+        // A path is used as is: it may contain spaces and must not be split.
+        (None, Some(program)) => vec![program.to_string_lossy().into_owned()],
+        (None, None) => unreachable!("a missing command line implies a dev program"),
+    };
     if words.is_empty() {
         return Err(AppError::new(ErrorKind::EngineNotFound, "engine command is empty"));
     }
@@ -130,7 +158,35 @@ pub fn resolve_command(
         .unwrap_or("");
     let extra_args = split_command_line(extra_line)
         .map_err(|e| AppError::new(ErrorKind::InvalidInput, format!("extra engine arguments {extra_line:?}: {e}")))?;
-    Ok(EngineCommand { program, args: words, extra_args, source })
+    let model = model.map(str::trim).filter(|m| !m.is_empty()).map(str::to_string);
+    Ok(EngineCommand { program, args: words, extra_args, model, source })
+}
+
+/// Where `uv sync` puts the engine's console script inside `engine/`.
+#[cfg(windows)]
+const VENV_ENGINE: &[&str] = &[".venv", "Scripts", "music-encoder-engine.exe"];
+#[cfg(not(windows))]
+const VENV_ENGINE: &[&str] = &[".venv", "bin", "music-encoder-engine"];
+
+/// The engine console script in `<repo>/engine/.venv`, if it has been created.
+/// `app_manifest_dir` is `<repo>/app/src-tauri`.
+pub fn venv_engine_in(app_manifest_dir: &Path) -> Option<PathBuf> {
+    let repo = app_manifest_dir.parent()?.parent()?;
+    let mut path = repo.join("engine");
+    path.extend(VENV_ENGINE);
+    path.is_file().then(|| dunce::canonicalize(&path).unwrap_or(path))
+}
+
+/// Development builds (`tauri dev`, `cargo test`) use the engine of the source
+/// checkout they were built from, so the app works right after `uv sync` with
+/// nothing to configure. Release builds return `None`: an installed app must
+/// not depend on, or reveal, the path of the machine that built it.
+pub fn dev_engine_program() -> Option<PathBuf> {
+    if cfg!(debug_assertions) {
+        venv_engine_in(Path::new(env!("CARGO_MANIFEST_DIR")))
+    } else {
+        None
+    }
 }
 
 /// Absolute path of `program` if it exists: a path is checked directly, a
@@ -242,19 +298,57 @@ mod tests {
         assert!(split_command_line("   ").unwrap().is_empty());
     }
 
+    fn inputs<'a>(env: Option<&'a str>, settings: Option<&'a str>, extra_env: Option<&'a str>, extra_settings: Option<&'a str>) -> CommandInputs<'a> {
+        CommandInputs { env, settings, extra_env, extra_settings, ..Default::default() }
+    }
+
     #[test]
     fn env_beats_settings_beats_default() {
-        let c = resolve_command(Some("node mock.mjs"), Some("engine.exe"), None, None).unwrap();
+        let c = resolve_command(inputs(Some("node mock.mjs"), Some("engine.exe"), None, None)).unwrap();
         assert_eq!((c.program.as_str(), c.args.clone(), c.source), ("node", vec!["mock.mjs".to_string()], CommandSource::Env));
-        assert!(c.extra_args.is_empty());
-        let c = resolve_command(Some("  "), Some("engine.exe"), None, Some("--device cpu")).unwrap();
+        assert!(c.extra_args.is_empty() && c.model.is_none());
+        let c = resolve_command(inputs(Some("  "), Some("engine.exe"), None, Some("--device cpu"))).unwrap();
         assert_eq!((c.program.as_str(), c.source), ("engine.exe", CommandSource::Settings));
         assert_eq!(c.extra_args, vec!["--device", "cpu"]);
-        let c = resolve_command(None, None, Some("--model hpss-baseline"), Some("--device cpu")).unwrap();
+        let c = resolve_command(inputs(None, None, Some("--model hpss-baseline"), Some("--device cpu"))).unwrap();
         assert_eq!((c.program.as_str(), c.source), (DEFAULT_PROGRAM, CommandSource::Default));
         assert_eq!(c.extra_args, vec!["--model", "hpss-baseline"]);
-        assert_eq!(resolve_command(Some("\"x"), None, None, None).unwrap_err().kind, ErrorKind::EngineNotFound);
-        assert_eq!(resolve_command(None, None, Some("\"x"), None).unwrap_err().kind, ErrorKind::InvalidInput);
+        assert_eq!(resolve_command(inputs(Some("\"x"), None, None, None)).unwrap_err().kind, ErrorKind::EngineNotFound);
+        assert_eq!(resolve_command(inputs(None, None, Some("\"x"), None)).unwrap_err().kind, ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn dev_checkout_engine_sits_between_settings_and_path() {
+        let venv = Path::new(r"C:\My Repo\engine\.venv\Scripts\music-encoder-engine.exe");
+        fn dev<'a>(venv: &'a Path, env: Option<&'a str>, settings: Option<&'a str>) -> CommandInputs<'a> {
+            CommandInputs { env, settings, dev_program: Some(venv), ..Default::default() }
+        }
+        let c = resolve_command(dev(venv, None, None)).unwrap();
+        // The path contains a space and must stay one word.
+        assert_eq!((c.program.as_str(), c.args.len(), c.source), (venv.to_str().unwrap(), 0, CommandSource::DevVenv));
+        assert_eq!(resolve_command(dev(venv, None, Some("engine.exe"))).unwrap().source, CommandSource::Settings);
+        assert_eq!(resolve_command(dev(venv, Some("node m.mjs"), Some("engine.exe"))).unwrap().source, CommandSource::Env);
+    }
+
+    #[test]
+    fn model_setting_is_trimmed_and_optional() {
+        let with = |model: Option<&str>| resolve_command(CommandInputs { model, ..Default::default() }).unwrap().model;
+        assert_eq!(with(Some(" htdemucs_6s ")), Some("htdemucs_6s".to_string()));
+        assert_eq!(with(Some("  ")), None);
+        assert_eq!(with(None), None);
+    }
+
+    #[test]
+    fn finds_the_engine_virtualenv_of_a_checkout() {
+        let repo = tempfile::tempdir().unwrap();
+        let manifest_dir = repo.path().join("app").join("src-tauri");
+        std::fs::create_dir_all(&manifest_dir).unwrap();
+        assert_eq!(venv_engine_in(&manifest_dir), None);
+        let mut script = repo.path().join("engine");
+        script.extend(VENV_ENGINE);
+        std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+        std::fs::write(&script, b"").unwrap();
+        assert_eq!(venv_engine_in(&manifest_dir), Some(dunce::canonicalize(&script).unwrap()));
     }
 
     #[test]
@@ -310,8 +404,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sub").join("settings.json");
         assert_eq!(load_settings(&path), Settings::default());
-        let s = Settings { engine_command: Some("node x.mjs".into()), engine_extra_args: Some("--device cpu".into()) };
+        let s = Settings {
+            engine_command: Some("node x.mjs".into()),
+            engine_extra_args: Some("--device cpu".into()),
+            engine_model: Some("htdemucs_6s".into()),
+        };
         save_settings(&path, &s).unwrap();
         assert_eq!(load_settings(&path), s);
+        // A settings file written by V1 (no model) still loads.
+        std::fs::write(&path, r#"{"engine_command": "node x.mjs"}"#).unwrap();
+        assert_eq!(load_settings(&path).engine_model, None);
     }
 }

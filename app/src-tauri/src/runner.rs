@@ -19,7 +19,9 @@ use tokio::process::{Child, Command};
 use tokio::sync::Notify;
 
 use crate::config::EngineCommand;
-use crate::contract::{load_result, parse_event_line, EngineEvent, EngineResult, EventKind, ParsedLine};
+use crate::contract::{
+    load_result, parse_event_line, parse_model_list, EngineEvent, EngineResult, EventKind, ModelList, ParsedLine,
+};
 use crate::error::{AppError, ErrorKind};
 
 /// Lines of stderr kept for the error details.
@@ -65,8 +67,9 @@ pub struct RunSpec<'a> {
 }
 
 /// Arguments passed after the configured program/args:
-/// `process <input> --out <dir> --json [extra...]` (engine/CONTRACT.md).
-pub fn engine_args(input: &Path, run_dir: &Path, extra: &[String]) -> Vec<String> {
+/// `process <input> --out <dir> --json [--model <name>] [extra...]` (engine/CONTRACT.md).
+/// The extra options come last, so a `--model` typed there overrides the chosen one.
+pub fn engine_args(input: &Path, run_dir: &Path, model: Option<&str>, extra: &[String]) -> Vec<String> {
     let mut args = vec![
         "process".into(),
         input.to_string_lossy().into_owned(),
@@ -74,8 +77,61 @@ pub fn engine_args(input: &Path, run_dir: &Path, extra: &[String]) -> Vec<String
         run_dir.to_string_lossy().into_owned(),
         "--json".into(),
     ];
+    if let Some(model) = model {
+        args.push("--model".into());
+        args.push(model.to_string());
+    }
     args.extend(extra.iter().cloned());
     args
+}
+
+/// How long `models --json` may take (measured about 3 s: Python has to import PyTorch).
+pub const MODELS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Ask the engine which separators it offers: `<engine> models --json`.
+pub async fn list_models(
+    command: &EngineCommand,
+    extra_env: &[(String, String)],
+    timeout: std::time::Duration,
+) -> Result<ModelList, AppError> {
+    let mut cmd = Command::new(&command.program);
+    cmd.args(&command.args)
+        .args(["models", "--json"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .env("PYTHONUNBUFFERED", "1")
+        .env("PYTHONIOENCODING", "utf-8");
+    for (k, v) in extra_env {
+        cmd.env(k, v);
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let child = cmd.spawn().map_err(|e| spawn_error(&command.program, e))?;
+    // Dropping the future on timeout drops the child, and kill_on_drop stops it.
+    let output = match tokio::time::timeout(timeout, child.wait_with_output()).await {
+        Ok(out) => out.map_err(|e| AppError::io("waiting for the engine's model list", e))?,
+        Err(_) => {
+            return Err(AppError::new(
+                ErrorKind::EngineFailed,
+                format!("The engine did not list its models within {} s.", timeout.as_secs()),
+            ))
+        }
+    };
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let tail: Vec<&str> = stderr.lines().rev().take(STDERR_TAIL).collect();
+    let details = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
+    if !output.status.success() {
+        let message = if output.status.code() == Some(2) {
+            "This engine cannot list its models (it predates the `models` command). The default model will be used.".to_string()
+        } else {
+            let code = output.status.code().map(|c| c.to_string()).unwrap_or_else(|| "killed".into());
+            format!("The engine could not list its models (exit code {code}).")
+        };
+        return Err(AppError::new(ErrorKind::EngineFailed, message).with_details(details));
+    }
+    parse_model_list(&String::from_utf8_lossy(&output.stdout)).map_err(|e| e.with_details(details))
 }
 
 pub async fn run_engine(
@@ -85,7 +141,7 @@ pub async fn run_engine(
 ) -> Result<EngineResult, AppError> {
     let mut cmd = Command::new(&spec.command.program);
     cmd.args(&spec.command.args)
-        .args(engine_args(spec.input, spec.run_dir, &spec.command.extra_args))
+        .args(engine_args(spec.input, spec.run_dir, spec.command.model.as_deref(), &spec.command.extra_args))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -171,9 +227,15 @@ pub async fn run_engine(
         return Err(match error_event {
             Some(ev) => AppError::new(ErrorKind::EngineFailed, format!("{} (stage: {})", ev.message, ev.stage))
                 .with_engine_error_type(ev.error_type),
-            None if status.code() == Some(2) => {
-                AppError::new(ErrorKind::EngineFailed, "The engine rejected its arguments (exit code 2): the app and engine versions may not match.")
-            }
+            None if status.code() == Some(2) => AppError::new(
+                ErrorKind::EngineFailed,
+                match &spec.command.model {
+                    Some(model) => format!(
+                        "The engine rejected its arguments (exit code 2). It may not know the model \"{model}\": choose another model in Settings."
+                    ),
+                    None => "The engine rejected its arguments (exit code 2): the app and engine versions may not match, or an extra engine option is wrong.".to_string(),
+                },
+            ),
             None => AppError::new(ErrorKind::EngineFailed, format!("The engine stopped unexpectedly (exit code {code}).")),
         }
         .with_details(details));
@@ -273,8 +335,72 @@ mod tests {
             program: "node".into(),
             args: vec![script.to_string_lossy().into_owned()],
             extra_args: vec!["--device".into(), "cpu".into()],
+            model: None,
             source: CommandSource::Env,
         })
+    }
+
+    #[test]
+    fn builds_engine_arguments_with_the_chosen_model_before_the_extras() {
+        let extra = vec!["--device".to_string(), "cpu".to_string()];
+        let args = engine_args(Path::new("in.mp4"), Path::new("out"), Some("htdemucs_6s"), &extra);
+        assert_eq!(args, ["process", "in.mp4", "--out", "out", "--json", "--model", "htdemucs_6s", "--device", "cpu"]);
+        let args = engine_args(Path::new("in.mp4"), Path::new("out"), None, &[]);
+        assert_eq!(args, ["process", "in.mp4", "--out", "out", "--json"]);
+    }
+
+    #[tokio::test]
+    async fn lists_the_mock_engines_models() {
+        let Some(cmd) = mock_command() else { return };
+        let list = list_models(&cmd, &[], MODELS_TIMEOUT).await.expect("mock lists models");
+        assert_eq!(list.default.as_deref(), Some("htdemucs_6s"));
+        let names: Vec<_> = list.models.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["htdemucs_6s", "mock-duo", "mock-dev"]);
+        assert!(list.models[2].development_only);
+        assert_eq!(list.models[1].sources.as_deref(), Some(&["vocals".to_string(), "other".to_string()][..]));
+    }
+
+    #[tokio::test]
+    async fn an_engine_without_the_models_command_is_reported_clearly() {
+        let Some(cmd) = mock_command() else { return };
+        let err = list_models(&cmd, &env(&[("MOCK_ENGINE_NO_MODELS", "1")]), MODELS_TIMEOUT).await.unwrap_err();
+        assert_eq!(err.kind, ErrorKind::EngineFailed);
+        assert!(err.message.contains("cannot list its models"), "{}", err.message);
+
+        let missing = EngineCommand { program: "definitely-not-an-engine-4821".into(), ..cmd };
+        assert_eq!(list_models(&missing, &[], MODELS_TIMEOUT).await.unwrap_err().kind, ErrorKind::EngineNotFound);
+    }
+
+    #[tokio::test]
+    async fn the_chosen_model_reaches_the_engine() {
+        let Some(mut cmd) = mock_command() else { return };
+        cmd.model = Some("mock-duo".into());
+        let fx = fixture();
+        let result = run_engine(
+            RunSpec {
+                command: &cmd,
+                input: &fx.input,
+                run_dir: &fx.run_dir,
+                extra_env: env(&[("MOCK_ENGINE_DURATION", "3"), ("MOCK_ENGINE_STEP_MS", "1")]),
+            },
+            Arc::new(CancelToken::default()),
+            |_| {},
+        )
+        .await
+        .expect("mock run with a chosen model succeeds");
+        assert_eq!(result.separator.name, "mock-duo");
+        let names: Vec<_> = result.stems.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["vocals", "other"]);
+
+        cmd.model = Some("no-such-model".into());
+        let err = run_engine(
+            RunSpec { command: &cmd, input: &fx.input, run_dir: &fx.run_dir, extra_env: vec![] },
+            Arc::new(CancelToken::default()),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+        assert!(err.message.contains("no-such-model"), "{}", err.message);
     }
 
     struct Fixture {
@@ -424,6 +550,7 @@ mod tests {
             program: "definitely-not-an-engine-4821".into(),
             args: vec![],
             extra_args: vec![],
+            model: None,
             source: CommandSource::Default,
         };
         let err = run_engine(
