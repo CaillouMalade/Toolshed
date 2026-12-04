@@ -14,6 +14,9 @@
 // while that tap is silent. Cost: O(1) per sample. Price: some "warble" and
 // smearing on sustained notes; see docs/justification/app.md.
 
+/** About 60 ms grains: long enough to keep bass notes intact, short enough to limit echo. */
+export const GRAIN_SECONDS = 0.06;
+
 export class GranularPitchShifter {
   readonly windowSize: number;
   private readonly buffers: Float32Array[];
