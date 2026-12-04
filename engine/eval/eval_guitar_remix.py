@@ -31,9 +31,12 @@ work directory outside the repository.
 """
 import argparse
 import json
+import os
+import shutil
 import statistics
 import subprocess
 import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 import musdb
@@ -75,63 +78,97 @@ def sdr_of(reference: np.ndarray, rest: np.ndarray, estimate: np.ndarray, mix: n
     return float(np.median(v)) if len(v) else None
 
 
+_CACHE = {}
+
+
+def _inputs(musdb_dir: str, guitarset: str):
+    key = (musdb_dir, guitarset)
+    if key not in _CACHE:
+        takes = sorted(Path(guitarset).glob("*_mic.wav"))
+        assert len(takes) == 360, f"expected the 360 GuitarSet mic takes, found {len(takes)}"
+        _CACHE[key] = (musdb.DB(root=musdb_dir, subsets="test").tracks, takes)
+    return _CACHE[key]
+
+
+def take_for(index: int, takes: list) -> Path:
+    return takes[(index * 7) % len(takes)]  # 7 is coprime with 360: spreads over players and styles
+
+
+def score_clip(musdb_dir: str, guitarset: str, index: int, clip_dir: str, keep: bool, wall: float) -> dict:
+    """Runs in a worker process: rebuild the (deterministic) mix and score the engine's stems."""
+    tracks, takes = _inputs(musdb_dir, guitarset)
+    tr, take, d = tracks[index], take_for(index, takes), Path(clip_dir)
+    mix, guitar, backing = build_mix(tr, take)
+    res = json.loads((d / "out" / "result.json").read_text(encoding="utf-8"))
+    n = len(mix)
+    stems = {}
+    for s in res["stems"]:
+        x, _ = sf.read(d / "out" / s["path"], dtype="float32")
+        stems[s["name"]] = x[:n] if len(x) >= n else np.pad(x, ((0, n - len(x)), (0, 0)))
+    non_vbd = sum(stems[k] for k in ("guitar", "piano", "other") if k in stems)
+    row = {"track": tr.name, "take": take.name,
+           "guitar_rel_backing_db": round(20 * np.log10(rms(guitar) / rms(backing)), 1), "wall_s": round(wall, 1)}
+    if {"vocals", "drums", "bass"} <= set(stems):  # a guitar-only model has no such stem
+        row["non_vbd"] = sdr_of(guitar, backing, non_vbd, mix)
+    if "guitar" in stems:
+        row["guitar"] = sdr_of(guitar, backing, stems["guitar"], mix)
+        row["guitar_share"] = float(np.sum(stems["guitar"] ** 2) / (sum(
+            np.sum(stems[k] ** 2) for k in ("guitar", "piano", "other") if k in stems) + 1e-12))
+    if not keep:
+        shutil.rmtree(d / "out")
+    return row
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("musdb"), ap.add_argument("guitarset"), ap.add_argument("work"), ap.add_argument("exe")
     ap.add_argument("limit", nargs="?", type=int)
     ap.add_argument("--model")
     ap.add_argument("--keep-stems", action="store_true")
+    ap.add_argument("--score-workers", type=int, default=4)
     a = ap.parse_args()
     work = Path(a.work)
     work.mkdir(parents=True, exist_ok=True)
-    mus = musdb.DB(root=a.musdb, subsets="test")
-    tracks = mus.tracks[: a.limit] if a.limit else mus.tracks
-    takes = sorted(Path(a.guitarset).glob("*_mic.wav"))
-    assert len(takes) == 360, f"expected the 360 GuitarSet mic takes, found {len(takes)}"
-    rows = []
-    for i, tr in enumerate(tracks):
-        take = takes[(i * 7) % len(takes)]  # 7 is coprime with 360: spreads over players and styles
-        mix, guitar, backing = build_mix(tr, take)
-        d = work / f"t{i:02d}"
-        d.mkdir(exist_ok=True)
-        wav, mp4 = d / "mix.wav", d / "mix.mp4"
-        sf.write(wav, mix, 44100, subtype="FLOAT")
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=320x240:r=10",
-                        "-i", str(wav), "-shortest", "-c:v", "libx264", "-c:a", "aac", "-b:a", "256k", str(mp4)],
-                       check=True)
-        cmd = [a.exe, "process", str(mp4), "--out", str(d / "out"), "--json"]
-        if a.model:
-            cmd += ["--model", a.model]
-        t0 = time.time()
-        p = subprocess.run(cmd, capture_output=True, text=True)
-        if p.returncode != 0:
-            rows.append({"track": tr.name, "take": take.name, "error": p.stdout[-500:] + p.stderr[-500:]})
-            print(f"[{i}] ENGINE ERROR", flush=True)
-            continue
-        res = json.loads((d / "out" / "result.json").read_text(encoding="utf-8"))
-        n = len(mix)
-        stems = {}
-        for s in res["stems"]:
-            x, _ = sf.read(d / "out" / s["path"], dtype="float32")
-            stems[s["name"]] = x[:n] if len(x) >= n else np.pad(x, ((0, n - len(x)), (0, 0)))
-        non_vbd = sum(stems[k] for k in ("guitar", "piano", "other") if k in stems)
-        row = {"track": tr.name, "take": take.name,
-               "guitar_rel_backing_db": round(20 * np.log10(rms(guitar) / rms(backing)), 1),
-               "non_vbd": sdr_of(guitar, backing, non_vbd, mix), "wall_s": round(time.time() - t0, 1)}
-        if "guitar" in stems:
-            row["guitar"] = sdr_of(guitar, backing, stems["guitar"], mix)
-            row["guitar_share"] = float(np.sum(stems["guitar"] ** 2) / (sum(
-                np.sum(stems[k] ** 2) for k in ("guitar", "piano", "other") if k in stems) + 1e-12))
-        rows.append(row)
-        print(f"[{i}] {take.name[:28]:28s} over {tr.name[:30]:30s} "
-              + " ".join(f"{k}={row[k]:.2f}" for k in ("guitar", "non_vbd", "guitar_share") if row.get(k) is not None),
-              flush=True)
-        if not a.keep_stems:
-            import shutil
-            shutil.rmtree(d / "out")
-        wav.unlink()
-        mp4.unlink()
-    ok = [r for r in rows if "non_vbd" in r]
+    tracks, takes = _inputs(a.musdb, a.guitarset)
+    tracks = tracks[: a.limit] if a.limit else tracks
+    engine_env = dict(os.environ)  # scoring workers get one maths thread each; the engine does not
+    for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[var] = "1"
+    rows: list = [None] * len(tracks)
+    pending = {}
+    with ProcessPoolExecutor(max_workers=a.score_workers) as pool:
+        for i, tr in enumerate(tracks):
+            mix, _, _ = build_mix(tr, take_for(i, takes))
+            d = work / f"t{i:02d}"
+            d.mkdir(exist_ok=True)
+            wav, mp4 = d / "mix.wav", d / "mix.mp4"
+            sf.write(wav, mix, 44100, subtype="FLOAT")
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=320x240:r=10",
+                            "-i", str(wav), "-shortest", "-c:v", "libx264", "-c:a", "aac", "-b:a", "256k", str(mp4)],
+                           check=True)
+            wav.unlink()
+            cmd = [a.exe, "process", str(mp4), "--out", str(d / "out"), "--json"]
+            if a.model:
+                cmd += ["--model", a.model]
+            t0 = time.time()
+            p = subprocess.run(cmd, capture_output=True, text=True, env=engine_env)
+            mp4.unlink()
+            if p.returncode != 0:
+                rows[i] = {"track": tr.name, "error": p.stdout[-500:] + p.stderr[-500:]}
+                print(f"[{i}] ENGINE ERROR", flush=True)
+                continue
+            pending[pool.submit(score_clip, a.musdb, a.guitarset, i, str(d), a.keep_stems, time.time() - t0)] = i
+        for fut in as_completed(pending):
+            i = pending[fut]
+            try:
+                rows[i] = row = fut.result()
+            except Exception as exc:
+                rows[i] = {"track": tracks[i].name, "error": f"scoring failed: {exc!r}"}
+                print(f"[{i}] {rows[i]['error']}", flush=True)
+                continue
+            print(f"[{i}] {row['take'][:28]:28s} over {row['track'][:30]:30s} " + " ".join(
+                f"{k}={row[k]:.2f}" for k in ("guitar", "non_vbd", "guitar_share") if row.get(k) is not None), flush=True)
+    ok = [r for r in rows if "error" not in r]
     summary = {"model": a.model or "(engine default)", "clips_ok": len(ok), "clips": len(rows)}
     for k in ("guitar", "non_vbd", "guitar_share"):
         v = [r[k] for r in ok if r.get(k) is not None]
