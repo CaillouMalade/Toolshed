@@ -1,27 +1,35 @@
 //! Tauri core: commands the UI calls (see src/api.ts).
 //!
-//! - `engine_status` / `set_engine_command`: which engine will run, and whether it exists.
+//! - `engine_status` / `set_engine_command` / `set_engine_model`: which engine and
+//!   model will run, and whether the engine exists.
+//! - `engine_models`: the separators the engine offers (`<engine> models --json`).
 //! - `start_run`: run the engine on one file, streaming progress over a Channel;
 //!   resolves with the parsed result.json once the engine exits.
 //! - `cancel_run`: kill the running engine.
 //! - `read_stem`: hand a stem WAV's bytes to the webview (only from the runs folder).
+//! - `export_begin` / `export_chunk` / `export_finish` / `export_abort`: save the
+//!   mix rendered by the webview to a file the user picks in a native dialog.
+//! - `export_stems`: copy chosen stem files into a folder the user picks.
 
 pub mod config;
 pub mod contract;
 pub mod error;
+pub mod export;
 pub mod runner;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use serde::Serialize;
-use tauri::ipc::{Channel, Response};
+use serde::{Deserialize, Serialize};
+use tauri::ipc::{Channel, InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 
-use config::{CommandSource, Settings};
-use contract::EngineResult;
+use config::{CommandInputs, CommandSource};
+use contract::{EngineResult, ModelList};
 use error::{AppError, ErrorKind};
+use export::ActiveExport;
 use runner::{CancelToken, RunMessage, RunSpec};
 
 #[derive(Default)]
@@ -38,10 +46,18 @@ impl Drop for ActiveGuard<'_> {
     }
 }
 
+/// The export being written, if any (one at a time).
+#[derive(Default)]
+struct ExportState {
+    active: Mutex<Option<ActiveExport>>,
+}
+
 #[derive(Debug, Serialize)]
 struct EngineStatus {
     command: Vec<String>,
     extra_args: Vec<String>,
+    /// Model chosen in Settings; `None` = the engine's default.
+    model: Option<String>,
     source: CommandSource,
     resolved_program: Option<String>,
     found: bool,
@@ -74,12 +90,15 @@ fn current_command(app: &AppHandle) -> Result<config::EngineCommand, AppError> {
     let settings = config::load_settings(&settings_path(app)?);
     let env = std::env::var(config::ENV_VAR).ok();
     let env_args = std::env::var(config::ENV_VAR_ARGS).ok();
-    config::resolve_command(
-        env.as_deref(),
-        settings.engine_command.as_deref(),
-        env_args.as_deref(),
-        settings.engine_extra_args.as_deref(),
-    )
+    let dev_program = config::dev_engine_program();
+    config::resolve_command(CommandInputs {
+        env: env.as_deref(),
+        settings: settings.engine_command.as_deref(),
+        extra_env: env_args.as_deref(),
+        extra_settings: settings.engine_extra_args.as_deref(),
+        model: settings.engine_model.as_deref(),
+        dev_program: dev_program.as_deref(),
+    })
 }
 
 fn status(app: &AppHandle) -> Result<EngineStatus, AppError> {
@@ -88,6 +107,7 @@ fn status(app: &AppHandle) -> Result<EngineStatus, AppError> {
     Ok(EngineStatus {
         command: cmd.argv(),
         extra_args: cmd.extra_args.clone(),
+        model: cmd.model.clone(),
         source: cmd.source,
         found: resolved.is_some(),
         resolved_program: resolved.map(|p| p.to_string_lossy().into_owned()),
@@ -111,8 +131,39 @@ fn set_engine_command(app: AppHandle, command: Option<String>, extra_args: Optio
             config::split_command_line(c).map_err(|e| AppError::new(ErrorKind::InvalidInput, format!("{what}: {e}")))?;
         }
     }
-    config::save_settings(&settings_path(&app)?, &Settings { engine_command: command, engine_extra_args: extra_args })?;
+    let path = settings_path(&app)?;
+    let mut settings = config::load_settings(&path);
+    settings.engine_command = command;
+    settings.engine_extra_args = extra_args;
+    config::save_settings(&path, &settings)?;
     status(&app)
+}
+
+/// Save the separation model (`None` or empty = the engine's default).
+#[tauri::command]
+fn set_engine_model(app: AppHandle, model: Option<String>) -> Result<EngineStatus, AppError> {
+    let model = model.map(|m| m.trim().to_string()).filter(|m| !m.is_empty());
+    if let Some(m) = &model {
+        // A model name becomes a command-line argument: keep it to one plain word.
+        if m.starts_with('-') || m.chars().any(|c| c.is_whitespace() || c == '"') {
+            return Err(AppError::new(ErrorKind::InvalidInput, format!("Not a model name: {m:?}")));
+        }
+    }
+    let path = settings_path(&app)?;
+    let mut settings = config::load_settings(&path);
+    settings.engine_model = model;
+    config::save_settings(&path, &settings)?;
+    status(&app)
+}
+
+/// The separators the configured engine offers.
+#[tauri::command]
+async fn engine_models(app: AppHandle) -> Result<ModelList, AppError> {
+    let cmd = current_command(&app)?;
+    if config::find_program(&cmd.program).is_none() {
+        return Err(AppError::new(ErrorKind::EngineNotFound, format!("Engine not found: '{}'.", cmd.program)));
+    }
+    runner::list_models(&cmd, &[], runner::MODELS_TIMEOUT).await
 }
 
 #[tauri::command]
@@ -156,7 +207,7 @@ async fn start_run(
     std::fs::create_dir_all(&run_dir).map_err(|e| AppError::io("creating the run folder", e))?;
 
     let mut argv = cmd.argv();
-    argv.extend(runner::engine_args(&input, &run_dir, &cmd.extra_args));
+    argv.extend(runner::engine_args(&input, &run_dir, cmd.model.as_deref(), &cmd.extra_args));
     let _ = on_event.send(RunMessage::Started {
         run_dir: run_dir.to_string_lossy().into_owned(),
         command: argv.join(" "),
@@ -221,12 +272,166 @@ fn checked_stem_path(root: &Path, path: &Path) -> Result<PathBuf, AppError> {
     }
 }
 
+// ---------- export ----------
+
+#[derive(Debug, Serialize)]
+struct ExportTarget {
+    path: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ExportDone {
+    path: String,
+    bytes: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct StemRef {
+    name: String,
+    path: String,
+}
+
+#[derive(Debug, Serialize)]
+struct StemsExported {
+    folder: String,
+    files: Vec<String>,
+}
+
+/// Folder for exports without a dialog, when `MUSIC_ENCODER_EXPORT_DIR` is set (automation).
+fn export_dir_override() -> Result<Option<PathBuf>, AppError> {
+    match std::env::var(export::ENV_EXPORT_DIR) {
+        Ok(dir) if !dir.trim().is_empty() => {
+            let dir = PathBuf::from(dir.trim());
+            std::fs::create_dir_all(&dir).map_err(|e| AppError::io("creating the export folder", e))?;
+            Ok(Some(dir))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Ask where to save the mix and open the file. `None` = the user closed the dialog.
+/// (`async` attribute: runs off the main thread, as the blocking dialog requires.)
+#[tauri::command(async)]
+fn export_begin(app: AppHandle, state: State<'_, ExportState>, suggested_name: String) -> Result<Option<ExportTarget>, AppError> {
+    let name = export::safe_wav_name(&suggested_name);
+    let dest = match export_dir_override()? {
+        Some(dir) => export::unique_path(&dir, &name),
+        None => {
+            let picked = app
+                .dialog()
+                .file()
+                .set_title("Save the mix")
+                .set_file_name(&name)
+                .add_filter("WAV audio", &["wav"])
+                .blocking_save_file();
+            let Some(picked) = picked else { return Ok(None) };
+            let path = picked
+                .into_path()
+                .map_err(|e| AppError::new(ErrorKind::InvalidInput, format!("Cannot save to that location: {e}")))?;
+            export::with_wav_extension(path)
+        }
+    };
+    let export = ActiveExport::begin(dest)?;
+    let target = ExportTarget { path: export.dest().to_string_lossy().into_owned() };
+    // A previous export that never finished is abandoned.
+    if let Some(old) = state.active.lock().unwrap().replace(export) {
+        old.abort();
+    }
+    Ok(Some(target))
+}
+
+/// Append raw bytes (the request body) to the export in progress.
+#[tauri::command]
+fn export_chunk(request: Request<'_>, state: State<'_, ExportState>) -> Result<u64, AppError> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(AppError::new(ErrorKind::InvalidInput, "export_chunk expects raw bytes"));
+    };
+    let mut active = state.active.lock().unwrap();
+    let Some(export) = active.as_mut() else {
+        return Err(AppError::new(ErrorKind::InvalidInput, "No export is in progress."));
+    };
+    match export.write(bytes) {
+        Ok(total) => Ok(total),
+        Err(e) => {
+            if let Some(failed) = active.take() {
+                failed.abort();
+            }
+            Err(e)
+        }
+    }
+}
+
+#[tauri::command]
+fn export_finish(state: State<'_, ExportState>) -> Result<ExportDone, AppError> {
+    let Some(export) = state.active.lock().unwrap().take() else {
+        return Err(AppError::new(ErrorKind::InvalidInput, "No export is in progress."));
+    };
+    let (path, bytes) = export.finish()?;
+    Ok(ExportDone { path: path.to_string_lossy().into_owned(), bytes })
+}
+
+#[tauri::command]
+fn export_abort(state: State<'_, ExportState>) -> bool {
+    match state.active.lock().unwrap().take() {
+        Some(export) => {
+            export.abort();
+            true
+        }
+        None => false,
+    }
+}
+
+/// Copy the chosen stems (files inside the runs folder) into a folder the user
+/// picks. `None` = the user closed the dialog.
+#[tauri::command(async)]
+fn export_stems(app: AppHandle, stems: Vec<StemRef>, base_name: String) -> Result<Option<StemsExported>, AppError> {
+    let root = runs_root(&app)?;
+    let mut sources = Vec::with_capacity(stems.len());
+    for stem in &stems {
+        sources.push((stem.name.clone(), checked_stem_path(&root, Path::new(&stem.path))?));
+    }
+    if sources.is_empty() {
+        return Err(AppError::new(ErrorKind::InvalidInput, "No part was selected for export."));
+    }
+    let folder = match export_dir_override()? {
+        Some(dir) => dir,
+        None => {
+            let picked = app.dialog().file().set_title("Choose a folder for the parts").blocking_pick_folder();
+            let Some(picked) = picked else { return Ok(None) };
+            picked
+                .into_path()
+                .map_err(|e| AppError::new(ErrorKind::InvalidInput, format!("Cannot save to that location: {e}")))?
+        }
+    };
+    let base = export::safe_wav_name(&base_name);
+    let base = base.trim_end_matches(".wav");
+    let files = export::copy_stems(&sources, &folder, base)?;
+    Ok(Some(StemsExported {
+        folder: folder.to_string_lossy().into_owned(),
+        files: files.into_iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+    }))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(RunState::default())
-        .invoke_handler(tauri::generate_handler![engine_status, set_engine_command, start_run, cancel_run, read_stem])
+        .manage(ExportState::default())
+        .invoke_handler(tauri::generate_handler![
+            engine_status,
+            set_engine_command,
+            set_engine_model,
+            engine_models,
+            start_run,
+            cancel_run,
+            read_stem,
+            export_begin,
+            export_chunk,
+            export_finish,
+            export_abort,
+            export_stems
+        ])
         .run(tauri::generate_context!())
         .expect("error while running the Music Encoder app");
 }
