@@ -63,3 +63,78 @@ git status --short
 git diff --check
 git ls-files | grep -iE '\.(wav|mp3|mp4|mov|mkv|webm|flac|th|pt|pth|safetensors|ckpt|onnx)$'   # expect no output
 ```
+
+## 2026-12-04: V1 integration and V2 app (branch `v2`)
+
+Branch `v2` starts from `v1-app` and merges `v1-engine` (no conflicts). Local only: nothing pushed.
+
+**What changed**
+
+- V1 integration: the app's Rust core (`app/src-tauri/`) was never committed on `v1-app`; it is now. In debug builds the app uses the engine in this checkout's `engine/.venv` when neither `MUSIC_ENCODER_ENGINE` nor the Settings field names one (order: env, settings, checkout venv in debug builds, `PATH`).
+- Engine, describe speed: 6.95 / 7.02 s before, 1.48 / 1.56 / 1.98 / 1.42 s after, on the same 3:00 generated MP4 on CUDA (`timings.describe_s`). Engine total 17.77 s before, 12.49 to 13.66 s after (17.45 s once on a busy machine). Same `result.json` description and stems. How: the harmonic filter of the key detector on 8 threads, one cache-sized pass for stem levels, tempo/key/loudness/activity at the same time, and a warm-up on a spare thread while the separator runs. Details and alternatives: `docs/justification/engine.md` section 11.
+- **Contract change (additive, schema stays 1):** new command `music-encoder-engine models [--json]`, documented in `engine/CONTRACT.md` ("Listing the separators"). One JSON line listing every `--model` value with `name`, `default`, `sources`, `uses_accelerator`, `development_only`, `description`, and optional `label`, `download_mb`, `licence`. `process` and `result.json` are unchanged. An engine without the command exits with code 2 and the app carries on with the default model.
+- App, export: the mix you hear (chosen parts, volumes, mute/solo, speed, optional pitch correction) as one WAV, 16-bit (default, turned down only if it would clip) or 32-bit float; chosen parts copied to a folder as separate files. Rendered in TypeScript as plain arithmetic; the Rust side shows the dialogs and writes the file in 8 MB pieces to `<name>.part`, renamed when complete.
+- App, model choice: Settings lists what `models --json` reports and stores the choice (`engine_model` in `settings.json`, passed as `--model`).
+- App, keyboard: Space play/pause, Up/Down choose a row, M mute and S solo on the highlighted row. Per-stem waveforms already existed in V1.
+- App, errors: every failure gets a plain title, a hint and only the buttons that can help.
+- Docs: `docs/justification/README.md` (new, ties the two documents together), `app.md` sections 9 to 16, `engine.md` sections 11 and 12.
+
+**Verified (all on generated audio; no real music)**
+
+- Engine: `uv run pytest` 53 passed (41 in V1).
+- App: `npm test` 84 passed in 12 files; `npx tsc --noEmit` clean; `npm run build` clean.
+- Rust: `cargo check` clean and `cargo test --lib` 40 passed, **with the GNU toolchain** (see Build Tools below). This is the first time the Rust core was compiled.
+- Export test (the brief's requirement): `src/mixer/exportMix.test.ts`, "equals the sum of the stems when every stem is at 0 dB", difference below 1e-6. Also checked on files: in the desktop app with real engine output (3:00, six stems), the exported float WAV read back from disk differs from the sum of the six stem files by at most 1.43e-7.
+- End to end, `app/scripts/e2e-cdp.mjs`: browser preview with mock-engine output, 63 checks passed; browser preview with real-engine output of the 3:00 generated MP4, 63 passed; **desktop app (debug build) with the real engine on the 3:00 generated MP4, 62 passed** (run twice; the second time after the last code change). The desktop run found the engine through the checkout default, listed the real models (`htdemucs_6s`, `hpss-baseline`), ran `hpss-baseline` when chosen in Settings, exported four mixes and two stem copies to disk (stem copies byte-identical), cancelled a run and showed the error panel for a missing file.
+- Export speed change against Chromium's `playbackRate` (OfflineAudioContext, four speeds): difference 0.
+- Model list against the separation branch: on a trial merge of `v2-separation` (4bcb531) into `v2` (clean, not committed), `models --json` listed its eight models with labels, stems and download sizes and passed `contract.check_models`. That branch has not changed `engine/CONTRACT.md`.
+
+**Build Tools status**
+
+- The Visual Studio 2022 Build Tools (VCTools workload) install was started with winget and then with the same Microsoft-signed bootstrapper (`--passive`). It was still waiting for the Windows administrator prompt when this entry was written: `C:\Program Files (x86)\Microsoft Visual Studio` does not exist. So the MSVC toolchain cannot link, and `npm run tauri build` was **not** run.
+- To compile and test the Rust code anyway, a GNU Rust toolchain (`stable-x86_64-pc-windows-gnu` 1.100.1) and MinGW gcc/binutils (conda-forge) were put in a temporary folder outside the repository; the user's rustup setup was not changed. The debug desktop binary was built with them. One temporary, uncommitted edit was needed: `crate-type = ["rlib"]` in `app/src-tauri/Cargo.toml`, because the GNU linker cannot build the debug DLL ("export ordinal too large").
+
+**Not verified**
+
+- The MSVC build, the release build and the NSIS installer (so no installer size, and none of the release-only behaviour: no checkout engine path, development models hidden, production CSP).
+- Native open/save/folder dialogs and OS drag-and-drop (exports in the automated run used `MUSIC_ENCODER_EXPORT_DIR`).
+- Anything on real music; macOS; the app running the separation branch's new models.
+- Whether the pitch-kept export is sample for sample what the playback worklet produces (same class and grain; only pitch and length were tested).
+- Desktop time from choosing the 3:00 file to a ready mixer was 28.9 s and 29.7 s (engine about 14 s of it); the rest, loading six 63.5 MB stems into the webview, was not broken down.
+
+**Commands** (PowerShell unless noted; ffmpeg on `PATH`)
+
+```sh
+# engine (from engine/)
+uv sync
+uv run pytest
+uv run music-encoder-engine models --json
+uv run python scripts/bench_describe.py --seconds 180
+uv run python scripts/e2e.py --seconds 180 --device cuda --workdir <dir outside the repo>
+
+# app (from app/)
+npm install
+npm test
+npx tsc --noEmit
+npm run build
+cd src-tauri && cargo check && cargo test --lib
+
+# browser preview end to end (no Rust needed)
+node mock-engine/mock-engine.mjs process package.json --out mock-output/preview --json
+npx vite --port 1431 --strictPort
+msedge --headless=new --remote-debugging-port=9333 --user-data-dir=<temp dir> "http://localhost:1431/?preview=mock-output/preview"
+node scripts/e2e-cdp.mjs package.json --port 9333 --out <dir>
+# real engine output in the preview: write it into the git-ignored mock-output/ first
+..\engine\.venv\Scripts\music-encoder-engine.exe process <generated.mp4> --out mock-output\real --json
+
+# desktop end to end with the real engine (once the Build Tools are installed)
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
+$env:MUSIC_ENCODER_EXPORT_DIR = "<temp dir>"
+npm run tauri dev
+node scripts/e2e-cdp.mjs <generated.mp4> --port 9222 --out <dir> --export-dir <temp dir> --pick-model hpss-baseline
+npm run tauri build
+```
+
+The desktop run recorded above used the GNU-built binary directly instead of `npm run tauri dev` (`cargo build` with `TAURI_CONFIG={"build":{"devUrl":"http://localhost:1431"}}`, then `music-encoder.exe` with the two variables above), because port 1420 was in use by another checkout's dev server.
+
+Repository checks: `git status --short`, `git diff --check`, and `git ls-files | grep -iE '\.(wav|mp3|mp4|mov|mkv|webm|flac|th|pt|pth|safetensors|ckpt|onnx)$'` (no output).
