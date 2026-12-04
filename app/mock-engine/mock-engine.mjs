@@ -359,6 +359,8 @@ async function main() {
       device: opts.device === "cuda" ? "cuda" : "cpu",
       segment_s: 7.8,
       overlap: 0.25,
+      batch_size: 1,
+      shifts: 0,
       sources: SOURCES.map(([name]) => name),
     },
     stems: stemInfos,

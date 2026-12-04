@@ -107,18 +107,19 @@ export function SettingsPanel({
   onClose,
 }: {
   status: EngineStatus | null;
-  onSave: (command: string | null) => Promise<void>;
+  onSave: (command: string | null, extraArgs: string | null) => Promise<void>;
   onClose: () => void;
 }) {
   const [value, setValue] = useState(status && status.source === "settings" ? status.command.join(" ") : "");
+  const [extra, setExtra] = useState(status ? status.extra_args.join(" ") : "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const save = async (command: string | null) => {
+  const save = async (command: string | null, extraArgs: string | null) => {
     setSaving(true);
     setError(null);
     try {
-      await onSave(command);
+      await onSave(command, extraArgs);
     } catch (e) {
       setError(e instanceof Error ? e.message : (e as { message?: string }).message ?? String(e));
     } finally {
@@ -140,15 +141,26 @@ export function SettingsPanel({
             onChange={(e) => setValue(e.target.value)}
           />
         </label>
+        <label className="field">
+          <span>Extra engine options</span>
+          <input
+            type="text"
+            value={extra}
+            placeholder="for example --device cpu"
+            spellCheck={false}
+            onChange={(e) => setExtra(e.target.value)}
+          />
+        </label>
         <p className="muted small">
-          The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json</code>. Use quotes around paths with
+          The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json &lt;extra options&gt;</code>. Use quotes around paths with
           spaces. Example for the mock engine: <code>node "C:\path\to\app\mock-engine\mock-engine.mjs"</code>
         </p>
         {status && (
           <dl className="status-list small">
             <dt>In use</dt>
             <dd>
-              <code>{status.command.join(" ")}</code> (from {status.source === "env" ? "MUSIC_ENCODER_ENGINE" : status.source})
+              <code>{[...status.command, "...", ...status.extra_args].join(" ")}</code> (from{" "}
+              {status.source === "env" ? "MUSIC_ENCODER_ENGINE" : status.source})
             </dd>
             <dt>Program</dt>
             <dd>{status.found ? <code>{status.resolved_program}</code> : <span className="warn">not found</span>}</dd>
@@ -159,14 +171,14 @@ export function SettingsPanel({
           </dl>
         )}
         {status?.source === "env" && (
-          <p className="warn small">MUSIC_ENCODER_ENGINE is set, so it overrides the value saved here.</p>
+          <p className="warn small">MUSIC_ENCODER_ENGINE is set, so it overrides the command saved here.</p>
         )}
         {error && <p className="warn small">{error}</p>}
         <div className="actions">
-          <button className="btn btn-primary" disabled={saving} onClick={() => save(value.trim() || null)}>
+          <button className="btn btn-primary" disabled={saving} onClick={() => save(value.trim() || null, extra.trim() || null)}>
             Save
           </button>
-          <button className="btn" disabled={saving} onClick={() => save(null).then(() => setValue(""))}>
+          <button className="btn" disabled={saving} onClick={() => save(null, null).then(() => { setValue(""); setExtra(""); })}>
             Use default
           </button>
           <button className="btn" onClick={onClose}>

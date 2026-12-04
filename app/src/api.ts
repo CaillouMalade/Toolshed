@@ -17,8 +17,8 @@ export function engineStatus(): Promise<EngineStatus> {
   return call("engine_status");
 }
 
-export function setEngineCommand(command: string | null): Promise<EngineStatus> {
-  return call("set_engine_command", { command });
+export function setEngineCommand(command: string | null, extraArgs: string | null): Promise<EngineStatus> {
+  return call("set_engine_command", { command, extraArgs });
 }
 
 export function startRun(input: string, onMessage: (m: RunMessage) => void): Promise<RunOutcome> {

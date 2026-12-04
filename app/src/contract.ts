@@ -81,8 +81,11 @@ export interface EngineResult {
   separator: {
     name: string;
     device: string;
-    segment_s?: number;
-    overlap?: number;
+    /** Model-specific settings: may be null or absent (null for hpss-baseline). */
+    segment_s?: number | null;
+    overlap?: number | null;
+    batch_size?: number | null;
+    shifts?: number | null;
     sources: string[];
   };
   stems: StemInfo[];
@@ -126,6 +129,8 @@ export interface AppError {
 export interface EngineStatus {
   /** The command line as configured (program + arguments). */
   command: string[];
+  /** Engine options appended after `--json` (e.g. ["--device", "cpu"]). */
+  extra_args: string[];
   /** Where the command came from. */
   source: "env" | "settings" | "default";
   /** Absolute path of the program if it was found. */

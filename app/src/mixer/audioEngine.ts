@@ -20,6 +20,8 @@ interface Track {
   buffer: AudioBuffer;
   gain: GainNode;
   source: AudioBufferSourceNode | null;
+  /** What the current source was scheduled with (for diagnostics). */
+  scheduled: { when: number; offset: number } | null;
 }
 
 export class AudioEngine {
@@ -89,7 +91,7 @@ export class AudioEngine {
     const buffer = await this.ctx.decodeAudioData(bytes);
     const gain = this.ctx.createGain();
     gain.connect(this.mixBus);
-    this.tracks.set(name, { buffer, gain, source: null });
+    this.tracks.set(name, { buffer, gain, source: null, scheduled: null });
     this.duration = Math.max(this.duration, buffer.duration);
     return buffer;
   }
@@ -112,8 +114,10 @@ export class AudioEngine {
       source.playbackRate.value = rate;
       source.connect(track.gain);
       // Same `when` and `offset` for every stem: the audio thread aligns them to the sample.
-      source.start(when, Math.min(offset, track.buffer.duration));
+      const trackOffset = Math.min(offset, track.buffer.duration);
+      source.start(when, trackOffset);
       track.source = source;
+      track.scheduled = { when, offset: trackOffset };
     }
     this.anchor = { ctxTime: when, offset, rate, playing: true };
   }
@@ -170,6 +174,33 @@ export class AudioEngine {
     return false;
   }
 
+  /** Current graph values, for automated checks and debugging. */
+  debugSnapshot() {
+    const tracks: Record<string, unknown> = {};
+    for (const [name, t] of this.tracks) {
+      tracks[name] = {
+        gain: t.gain.gain.value,
+        rate: t.source?.playbackRate.value ?? null,
+        scheduled: t.scheduled,
+        length: t.buffer.length,
+        sampleRate: t.buffer.sampleRate,
+        channels: t.buffer.numberOfChannels,
+      };
+    }
+    return {
+      state: this.ctx.state,
+      sampleRate: this.ctx.sampleRate,
+      currentTime: this.ctx.currentTime,
+      position: this.position,
+      duration: this.duration,
+      playing: this.playing,
+      rate: this.rate,
+      keepPitch: this.keepPitch,
+      correctorRatio: this.corrector?.parameters.get("ratio")?.value ?? null,
+      tracks,
+    };
+  }
+
   async dispose(): Promise<void> {
     this.disposed = true;
     this.stopSources();
@@ -192,6 +223,7 @@ export class AudioEngine {
         }
         track.source.disconnect();
         track.source = null;
+        track.scheduled = null;
       }
     }
   }

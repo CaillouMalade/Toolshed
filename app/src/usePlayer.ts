@@ -58,6 +58,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
         }
         if (cancelled) return;
         engineRef.current = engine;
+        if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__musicEncoderEngine = engine;
         setPeaks(newPeaks);
         setDuration(engine.duration);
         setPosition(0);

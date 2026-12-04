@@ -73,15 +73,21 @@ export function App() {
   // OS drag and drop (Tauri gives real file paths; HTML5 drop events do not).
   useEffect(() => {
     if (!tauri) return;
-    const unlisten = getCurrentWebview().onDragDropEvent((event) => {
-      const p = event.payload;
-      if (p.type === "enter" || p.type === "over") setDragging(!busyRef.current);
-      else if (p.type === "leave") setDragging(false);
-      else if (p.type === "drop") {
-        setDragging(false);
-        if (p.paths.length > 0) void processFile(p.paths[0]);
-      }
-    });
+    let unlisten: Promise<() => void>;
+    try {
+      unlisten = getCurrentWebview().onDragDropEvent((event) => {
+        const p = event.payload;
+        if (p.type === "enter" || p.type === "over") setDragging(!busyRef.current);
+        else if (p.type === "leave") setDragging(false);
+        else if (p.type === "drop") {
+          setDragging(false);
+          if (p.paths.length > 0) void processFile(p.paths[0]);
+        }
+      });
+    } catch (err) {
+      console.warn("drag and drop unavailable:", err);
+      return;
+    }
     return () => {
       void unlisten.then((f) => f());
     };
@@ -203,8 +209,8 @@ export function App() {
         <SettingsPanel
           status={status}
           onClose={() => setSettingsOpen(false)}
-          onSave={async (command) => {
-            setStatus(await setEngineCommand(command));
+          onSave={async (command, extraArgs) => {
+            setStatus(await setEngineCommand(command, extraArgs));
           }}
         />
       )}
