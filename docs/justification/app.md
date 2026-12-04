@@ -53,7 +53,8 @@ engine. Until then the command is configurable (section 3).
 ## 3. Engine command, output folders, cancel
 
 - **Command:** env `MUSIC_ENCODER_ENGINE` first, then `engine_command` in `settings.json` (editable
-  in the app's Settings), then `music-encoder-engine` on `PATH`. The value is a command line, so
+  in the app's Settings), then (V2, debug builds only) the engine in this checkout's `engine/.venv`
+  (section 13), then `music-encoder-engine` on `PATH`. The value is a command line, so
   `node ...\mock-engine.mjs` and `...\.venv\Scripts\music-encoder-engine.exe` both work: switching
   to the real engine is a one-line change. Options the engine only accepts after `process`
   (`--device cpu`, `--model hpss-baseline`) come from `MUSIC_ENCODER_ENGINE_ARGS` or the settings
@@ -222,4 +223,283 @@ time constant (`setTargetAtTime`) to avoid clicks.
 - **E2E script** (`app/scripts/e2e-cdp.mjs`). It drives the app through the Chrome DevTools
   Protocol, which Edge and WebView2 both expose, using only Node built-ins. It does not drive the
   native file dialog or OS drag-and-drop. Those call the same `processFile` function the script
-  calls.
+  calls. V2 added real key events, the model list, and export checks that read the written files
+  back and compare them with the stems (sections 9 to 14).
+
+---
+
+# V2 additions (2026-12-04)
+
+Sections 9 to 16 cover what V2 added: export, the model picker, keyboard shortcuts, clearer
+errors, and how the app finds the engine in a development checkout. **Measured** now also covers
+the real desktop app talking to the real engine (section 16 says exactly which build).
+
+## 9. Export of the mix: plain arithmetic in TypeScript
+
+**Decision.** "Save mix as WAV" renders the mix with a small pure function
+(`src/mixer/exportMix.ts`): for each output sample, add up `gain x stem sample` over the stems
+you can hear. The gains are the same ones the mixer plays with (`effectiveGains`: volume, mute,
+solo). No `AudioContext` is involved.
+
+**Why.**
+- *It can be tested without a browser.* The requirement "all stems at unity equals the sum of the
+  stems" is a vitest test that runs in Node in milliseconds.
+- *It is exact at 1.00x.* The export is the float sum of the samples, nothing else. There is no
+  resampler, limiter or smoothing in the path.
+- *It gives the same file every time.* No audio clock, no render quantum, no worklet timing.
+- The stems are already decoded in memory for playback, so the export reads the same
+  `AudioBuffer` channels (`AudioEngine.stemAudio()`); nothing is loaded twice.
+
+**Speed.** Playback changes speed with `AudioBufferSourceNode.playbackRate`, which reads the
+buffer faster or slower (section 6). The export does the same thing explicitly: output sample `i`
+reads the source at position `i x speed`, interpolating linearly between the two neighbours.
+With "Keep pitch" on, the summed mix then goes through the same `GranularPitchShifter` class the
+player's worklet uses, with ratio `1 / speed`. The shifter delays audio by half a grain (30 ms);
+the export feeds it that much extra silence and drops the same amount at the start, so the file
+stays lined up with the track. The file is `ceil(frames / speed)` samples long.
+
+**Alternatives.**
+- **`OfflineAudioContext`** (render the real audio graph offline). It is the obvious choice and
+  it was rejected for three reasons. It does not exist in Node, so the equality test would need a
+  browser. The pitch corrector is an `AudioWorklet`, which must be loaded into each offline
+  context, and its output depends on 128-sample render blocks. And the mixer's gain smoothing
+  (15 ms, section 7) would be rendered into the start of the file.
+- **Render in Rust.** Rust already has the stem files, and the result would not cross the IPC
+  boundary. But the mixer state lives in the UI, and the resampler and the pitch shifter would
+  exist twice, in two languages, and could drift apart. One implementation of each is worth one
+  60 MB transfer.
+- **Record the live output** (`MediaRecorder`). Takes as long as the song, depends on the audio
+  device, and gives a lossy format. Rejected.
+
+**Evidence (measured).**
+- Unit test `equals the sum of the stems when every stem is at 0 dB`: six stereo noise stems, the
+  render against a float64 reference sum, maximum difference below 1e-6 (float32 rounding of a
+  six-term sum). `exportFlow.test.ts` repeats it through the whole export path, including the WAV
+  writer.
+- Desktop app, real engine, 3:00 track (six stems of 7,938,000 samples): the exported float WAV
+  was read back from disk and compared with the sum of the six stem files. Maximum absolute
+  difference 1.43e-7; same sample rate, same length. Mock-engine stems: 2.09e-7.
+- Volume, mute and solo: one stem at -6 dB and one muted, 16-bit export, compared with the
+  weighted sum: maximum difference 1.53e-5, which is half a 16-bit step.
+- The linear interpolation matches Chromium's own `playbackRate` rendering: a two-tone signal
+  rendered by `OfflineAudioContext` at 0.5x, 0.75x, 1.25x and 1.5x against `addResampled`,
+  maximum difference 0 at all four speeds (Edge 158 and WebView2). So the exported speed change
+  is what you heard.
+- Time for the 3:00 mix in the desktop app, from click to file on disk (two runs): 1.7 and 1.8 s
+  at 1.00x (60.6 MB float), 3.6 and 3.4 s at 0.80x with pitch kept. In the browser preview, where nothing is written to
+  disk, the render and encode alone took 0.3 s.
+- Lengths: 0.5x gives exactly twice the samples; 0.8x gives `ceil(frames / 0.8)`.
+
+**Unmeasured.** Whether the pitch-kept export is sample for sample what the worklet plays. It is
+the same class with the same grain, but the worklet processes 128-sample blocks starting wherever
+playback started, so grain boundaries can fall elsewhere. The test only checks that the note
+stays at its pitch and the length follows the speed. Exports longer than a few minutes, and
+memory use on long tracks (the render holds the whole mix in memory: about 21 MB per minute of
+output, twice that with pitch correction, plus the encoded file).
+
+## 10. File formats: 16-bit by default, 32-bit float on request
+
+**Decision.** Two WAV formats (`src/mixer/wav.ts`). 16-bit is the default: every player opens
+it and it is half the size (about 10 MB per minute). 32-bit float is the exact mix, the same
+format as the engine's stems (about 21 MB per minute).
+
+**Mixes louder than full scale.** Six stems at 0 dB can add up above 1.0 (the mock stems peak at
+1.97). Float keeps such values. 16-bit cannot, so a mix that would clip is turned down by exactly
+`1 / peak`, and the dialog says by how many dB. A mix that fits is written at unity gain.
+
+**Alternatives.**
+- *Always normalise to full scale.* It would change the level of every export, including quiet
+  mixes the user set on purpose. Rejected.
+- *Let it clip.* Audible distortion from a button that says "save what I hear". Rejected.
+- *A limiter.* It changes the sound and needs tuning. Turning the whole file down is transparent.
+- *MP3, FLAC, Ogg.* Each needs an encoder dependency. WAV needs 44 bytes of header. Not in V2.
+- *Dither for 16-bit.* Not done: the rounding error is at -96 dB. *Unmeasured* whether anyone
+  can hear the difference on this material.
+
+**Evidence.** `wav.test.ts` (5 tests): header layout including the `fact` chunk float WAV needs,
+exact float round trip, the turn-down rule, no change when nothing clips, and refusal of empty,
+ragged or NaN input. In the end-to-end run the dialog showed the turn-down note exactly when the
+reference peak was above 1.0 (1.125 with mock stems: "turned down by 1.0 dB"; 0.452 with the real
+track: no note).
+
+## 11. Getting the file onto disk
+
+**Decision.**
+1. The **Rust side shows the save dialog** (`export_begin`). The webview never chooses a path and
+   never gets general write access to the disk.
+2. The WAV travels in **raw 8 MB pieces** (`export_chunk`, a binary request body, no JSON).
+3. Rust writes to **`<name>.part`** and renames it when the last piece has arrived
+   (`export_finish`). A cancelled or failed export deletes the `.part` file and leaves any
+   existing file with that name untouched.
+
+**Why.** A 3-minute float mix is 60 MB and a half-speed one is 127 MB. Sent as one JSON message
+it would be an array of numbers several times that size, copied more than once. Pieces keep
+memory flat and give a progress bar. The `.part` file means a half-written export never looks
+like a finished one.
+
+**Alternatives.** The Tauri `fs` plugin with a path picked in the webview: it works, but it
+needs a write permission scope wide enough for wherever the user saves, which is the whole disk.
+A single `invoke` with the whole file: simplest, rejected for the memory reason above. Base64:
+33 % bigger and slower for no benefit when raw bodies exist.
+
+**Separate parts.** "Save parts to a folder" copies the engine's stem files as they are (`fs::copy`)
+under the names `<song>-<stem>.wav`. They are not re-rendered: a stem export is for use in other
+software, where the original, unprocessed file is what is wanted, and a copy is exact and
+instant. The mixer's volume and speed are deliberately not applied, and the dialog says so. A
+name that already exists is never overwritten: the copy becomes `name (2).wav`. If one copy
+fails, the copies already made in that call are removed. Paths are checked the same way as for
+playback: only files inside the runs folder can be copied (section 4).
+
+**Automation.** With `MUSIC_ENCODER_EXPORT_DIR` set, exports go to that folder without a dialog.
+It exists so the end-to-end script can check real files; native dialogs cannot be driven.
+
+**Evidence (measured).** Rust tests `export::tests::*` (8): the `.part` and rename sequence,
+abort and empty exports leaving an existing file alone, a missing folder failing cleanly, safe
+file names, unique names, stems copied without overwriting, a failed copy cleaning up. Desktop
+run: four mix files written (63.5 MB, 31.8 MB, 127 MB, 79.4 MB), the second one saved as
+`band-mix (2).wav` beside the first, and two stem copies byte-identical to the engine's files.
+
+**Unmeasured.** The native save and folder dialogs themselves (not automatable here), and what
+happens when the disk fills up mid-export (the write error is passed to the UI and the `.part`
+file is removed, by code reading only).
+
+## 12. Model choice comes from the engine
+
+**Decision.** Settings has a "Separation model" list. The app fills it by running
+`<engine> models --json` (`engine_models`), stores the choice as `engine_model` in
+`settings.json`, and passes it as `--model <name>` right after `--json`.
+
+**Why.** New separators are being added to the engine in parallel. Because the list comes from
+the engine, a model registered there shows up in the app with no app change, and a model the
+installed engine lacks is never offered. See `docs/justification/engine.md` section 12 for the
+command itself.
+
+**Details.**
+- The list is asked for when Settings opens, not at start-up: it takes about 3 s (Python has to
+  import PyTorch) and most sessions never open Settings. It is remembered per engine command.
+- "Engine default" is its own first entry and stores nothing, so a future engine can change its
+  default without the app pinning the old one.
+- Models the engine marks `development_only` are hidden in release builds and labelled
+  `[development]` in debug builds.
+- When the engine provides them, the picker shows a readable name, the download size on first
+  use and a licence note. All three are optional.
+- A saved model the current engine does not list stays selected with a warning, instead of
+  being silently replaced.
+- Extra engine options are appended after the model, so a `--model` typed there wins; the dialog
+  says so when that is the case.
+- An engine older than the `models` command exits with code 2. The app shows "This engine cannot
+  list its models" and keeps working with the default.
+
+**Alternatives.** A hard-coded list in the app (drifts from the engine). Reading names from
+`--help` (no stems, no flags). Asking at start-up (3 s of Python for every launch).
+
+**Evidence (measured).** Rust tests: `lists_the_mock_engines_models`,
+`an_engine_without_the_models_command_is_reported_clearly`, `the_chosen_model_reaches_the_engine`,
+`builds_engine_arguments_with_the_chosen_model_before_the_extras`, `parses_the_contract_model_list`.
+Desktop app with the real engine: the list showed `htdemucs_6s` and `hpss-baseline [development]`;
+with `hpss-baseline` chosen, the next run's `result.json` named that separator and the mixer had
+its three rows. On a trial merge with the separation branch the engine listed eight models; the
+app has not been run against that merged engine (*unmeasured*).
+
+## 13. Finding the engine in a development checkout
+
+**Decision.** Order of precedence: `MUSIC_ENCODER_ENGINE`, then the Settings field, then, **in
+debug builds only**, `engine/.venv/Scripts/music-encoder-engine.exe` of the checkout the app was
+built from, then `music-encoder-engine` on `PATH`.
+
+**Why.** After `uv sync` in `engine/`, `npm run tauri dev` should just work. The path is derived
+from the source folder at compile time, which is right for a developer's build and wrong for an
+installed app: a release build would carry the path of the machine that built it. So release
+builds skip this step.
+
+**Evidence (measured).** `config::tests::dev_checkout_engine_sits_between_settings_and_path`,
+`finds_the_engine_virtualenv_of_a_checkout`. The desktop end-to-end run set no engine variable
+and no setting; the app found the real engine by this rule and Settings showed where it came
+from.
+
+## 14. Keyboard shortcuts and the highlighted row
+
+**Decision.** Space plays or pauses. Up and Down move a highlight through the mixer rows. M and S
+mute and solo the highlighted row. The mapping is one pure function (`mixer/shortcuts.ts`), and
+the highlighted row is part of the reducer state (`mixer.focused`).
+
+**Why.** "M mutes the focused row" needs a definition of focus that survives clicking a slider
+or a waveform. Browser focus does not: it moves to whatever was clicked last. A highlight held in
+state, moved by arrows or by clicking a row, is always visible and never lost. The first row is
+highlighted when a track loads, so M and S work immediately.
+
+**Shortcuts never steal keys.** Typing in a text field does nothing. Space on a focused button,
+checkbox or list is left to that control. Arrows on a slider move the slider. Keys with Ctrl, Alt
+or the Windows key are ignored. Shortcuts are off while a dialog is open or no track is loaded.
+
+**Alternatives.** Key handlers on each row (needs DOM focus on the row, lost as soon as a slider
+is used). Number keys per stem (does not scale to models with other stem counts, and the stems
+are not numbered on screen). Global M and S acting on "the last touched row" (invisible state).
+
+**Evidence (measured).** `shortcuts.test.ts` and the row-focus tests in `state.test.ts`. The
+end-to-end script sends real key events through the browser's input pipeline: Down moves the
+highlight, M mutes only that row, S solos it and the other gains in the audio graph drop to 0,
+Up stops at the first row, Space starts and pauses playback, Space on a focused Mute button
+presses that button and does not start playback, and M does nothing while Settings is open.
+
+**Per-stem waveforms** were already in V1 (drawn from the decoded samples, with the playhead and
+click-to-seek); V2 did not change them.
+
+## 15. Error states say what happened and what to do
+
+**Decision.** Every failure goes through one function (`src/errors.ts`, `explainError`) that
+returns a title in plain words, a hint, and which buttons make sense. The engine's own message is
+always shown unchanged below, with the technical details one click away.
+
+| what went wrong | title | offered |
+|---|---|---|
+| engine program missing | The engine was not found | retry, Settings |
+| file unreadable, or no audio in it | This file could not be opened / No audio could be read from this file | another file |
+| GPU unusable | The graphics card could not be used | retry, Settings (to remove `--device cuda`) |
+| model download or load failed | The separation model could not be loaded | retry, Settings |
+| engine crashed without an error event | The engine stopped unexpectedly | retry |
+| options rejected (exit code 2) | The engine did not accept its options | retry, Settings |
+| missing or invalid input path | This file cannot be used | another file only |
+
+**Why.** V1 showed the raw message and the same two buttons for everything. "Try again" on a file
+that does not exist cannot help, and "exit code 2" does not tell anyone that the chosen model is
+unknown to this engine.
+
+**Evidence (measured).** `errors.test.ts` covers every kind and engine error type. End to end:
+a missing input shows "This file cannot be used" with only "Choose another file". During
+testing the real engine also crashed once for real (a DLL clash caused by the test environment's
+`PATH`, not by the app): the app showed "The engine stopped unexpectedly (exit code -1)" with the
+engine's last log lines and the run folder, which is the intended behaviour for a crash.
+
+**Unmeasured.** The wording has not been tried on anyone but its author.
+
+## 16. How V2 was verified, and what was not
+
+| check | result |
+|---|---|
+| `npm test` (vitest) | 84 tests in 12 files pass |
+| `npx tsc --noEmit`, `npm run build` | clean |
+| `cargo check`, `cargo test --lib` | clean; 40 tests pass (GNU toolchain, see below) |
+| browser preview, mock-engine output | 63 end-to-end checks pass |
+| browser preview, real-engine output (3:00 generated track) | 63 checks pass |
+| **desktop app (debug build), real engine, 3:00 generated MP4** | 62 checks pass |
+
+**Which desktop build.** The Microsoft C++ Build Tools were not installed when V2 was verified
+(the installer was waiting for an administrator approval), so the MSVC Rust toolchain could not
+link anything. The Rust code was compiled instead with the GNU Rust toolchain
+(`stable-x86_64-pc-windows-gnu` 1.100.1) and MinGW binutils, both kept in a temporary folder
+outside the repository. That produced a working debug `music-encoder.exe` using the same
+WebView2 runtime. One temporary, uncommitted change was needed for it: the library's crate type
+was reduced to `rlib`, because the GNU linker cannot build the debug DLL ("export ordinal too
+large"). Nothing in the repository depends on the GNU toolchain.
+
+**Not verified.**
+- The MSVC build, the release build and the NSIS installer (`npm run tauri build`), and
+  therefore installer size and the release-only behaviour (no dev engine path, development
+  models hidden, production CSP).
+- The native file, save and folder dialogs and OS drag-and-drop (not automatable; they call the
+  same functions the script calls).
+- Anything on real music, and macOS.
+- From the desktop run: time from choosing the 3:00 file to a ready mixer was 28.9 s and 29.7 s (two runs), of which
+  the engine reports 13 to 14 s. The rest is loading and decoding six 63.5 MB stems in the
+  webview; it was not broken down further.
