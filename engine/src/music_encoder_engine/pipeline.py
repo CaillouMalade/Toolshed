@@ -14,7 +14,7 @@ from .decode import CHANNELS, decode_to_wav, load_wav, probe, write_wav
 from .describe import describe, warm_up
 from .errors import EngineError
 from .progress import Reporter
-from .separation import Separator, get_separator
+from .separation import DEFAULT_MODEL, Separator, default_model, get_separator
 
 log = logging.getLogger(__name__)
 SCHEMA_VERSION = 1
@@ -52,7 +52,9 @@ def _separate(separator: Separator, mix, device: str, requested: str, reporter: 
         return separator.separate(mix, progress), "cpu"
 
 
-def process(input_path: Path, out_dir: Path, requested_device: str, model: str, reporter: Reporter) -> Path:
+def process(input_path: Path, out_dir: Path, requested_device: str, model: str | None,
+            reporter: Reporter) -> Path:
+    """`model=None` means "the default for this device" (see `separation.default_model`)."""
     t_start = time.perf_counter()
     timings: dict[str, float] = {}
     input_path = input_path.resolve()
@@ -69,6 +71,12 @@ def process(input_path: Path, out_dir: Path, requested_device: str, model: str, 
     warm = threading.Thread(target=warm_up, name="describe-warm-up", daemon=True)
     warm.start()
 
+    if model is None:
+        model = default_model(requested_device)
+        if model != DEFAULT_MODEL:
+            log.warning("no CUDA device for this run: using %s instead of %s", model, DEFAULT_MODEL)
+            reporter.update("start", 0.0, f"No CUDA graphics card for this run: using {model}, "
+                                          f"because {DEFAULT_MODEL} is very slow on a processor")
     separator = get_separator(model)
 
     # 1. decode

@@ -17,11 +17,13 @@ uv run music-encoder-engine models          # which separators --model accepts
 - [uv](https://docs.astral.sh/uv/) (installs Python 3.12 and the dependencies, including a CUDA
   12.6 build of PyTorch on Windows and Linux).
 - `ffmpeg` and `ffprobe` on `PATH`, or set `MUSIC_ENCODER_FFMPEG` / `MUSIC_ENCODER_FFPROBE`.
-- Optional NVIDIA GPU. Without one, separation runs on the CPU (about 3x faster than real time
-  measured on this laptop's CPU, see the justification doc).
+- Optional NVIDIA GPU (CUDA). Without one the engine runs on the CPU and, unless `--model`
+  says otherwise, uses `htdemucs_6s` there (about 3.4x faster than real time on this laptop's
+  CPU; the default `bs_roformer_sw` would be 4.4x *slower* than real time, see the
+  justification doc).
 
 The first run with a model downloads its weights into a per-user cache; they are never
-stored in this repository. The default model, `bs_roformer_sw`, is a 699 MB download into
+stored in this repository. The default model with a GPU, `bs_roformer_sw`, is a 699 MB download into
 `~/.cache/music-encoder/models` (or `$MUSIC_ENCODER_CACHE/models`), checked against a pinned
 SHA-256 before it is loaded. The two Demucs models go to the Hugging Face cache
 (`~/.cache/huggingface/hub`, or `$HF_HOME/hub`).

@@ -61,7 +61,7 @@ def test_bad_usage_exits_2(tmp_path):
 
 def test_models_json_lists_every_registered_separator():
     from music_encoder_engine.contract import check_models
-    from music_encoder_engine.separation import DEFAULT_MODEL, REGISTRY
+    from music_encoder_engine.separation import REGISTRY, default_model
 
     proc = run_cli("models", "--json")
     assert proc.returncode == 0, proc.stderr
@@ -70,19 +70,48 @@ def test_models_json_lists_every_registered_separator():
     listing = json.loads(lines[0])
     assert check_models(listing) == []
     assert {m["name"] for m in listing["models"]} == set(REGISTRY)
-    assert listing["default"] == DEFAULT_MODEL and listing["models"][0]["name"] == DEFAULT_MODEL
+    default = default_model("auto")  # depends on whether this machine has CUDA
+    assert listing["default"] == default and listing["models"][0]["name"] == default
     by_name = {m["name"]: m for m in listing["models"]}
     assert by_name["hpss-baseline"]["development_only"] is True
     assert by_name["hpss-baseline"]["sources"] == ["drums", "bass", "other"]
-    assert by_name[DEFAULT_MODEL]["development_only"] is False
+    assert by_name[default]["development_only"] is False
+    assert by_name["bs_roformer_sw"]["label"] and by_name["bs_roformer_sw"]["download_mb"] == 699
+    assert all(m.get("licence") for m in listing["models"]), "every model carries its licence note"
 
 
 def test_models_plain_text():
+    from music_encoder_engine.separation import default_model
+
     proc = run_cli("models")
     assert proc.returncode == 0, proc.stderr
-    assert "bs_roformer_sw (default): drums, bass, other, vocals, guitar, piano" in proc.stdout
-    assert "htdemucs_6s: drums, bass, other, vocals, guitar, piano" in proc.stdout
+    six = "drums, bass, other, vocals, guitar, piano"
+    for name in ("bs_roformer_sw", "htdemucs_6s"):
+        tag = " (default)" if name == default_model("auto") else ""
+        assert f"{name}{tag}: {six}" in proc.stdout
     assert "hpss-baseline (development only)" in proc.stdout
+
+
+def test_models_default_follows_the_machine(monkeypatch):
+    """With CUDA the default is bs_roformer_sw; without it htdemucs_6s, with a note saying why."""
+    from music_encoder_engine import cli
+    from music_encoder_engine.contract import check_models
+
+    monkeypatch.setattr(cli, "cuda_available", lambda: True)
+    with_gpu = cli.list_models()
+    assert check_models(with_gpu) == []
+    assert with_gpu["default"] == "bs_roformer_sw" and with_gpu["models"][0]["name"] == "bs_roformer_sw"
+    assert with_gpu["accelerator"] == "cuda" and "note" not in with_gpu
+
+    monkeypatch.setattr(cli, "cuda_available", lambda: False)
+    without = cli.list_models()
+    assert check_models(without) == []
+    assert without["default"] == "htdemucs_6s" and without["models"][0]["name"] == "htdemucs_6s"
+    assert [m["name"] for m in without["models"] if m["default"]] == ["htdemucs_6s"]
+    assert without["accelerator"] is None
+    assert "HT Demucs" in without["note"] and "BS-RoFormer SW" in without["note"]
+    assert {m["name"] for m in without["models"]} == {m["name"] for m in with_gpu["models"]}
+    assert check_models({**without, "accelerator": "mps"}) != [] and check_models({**without, "note": 3}) != []
 
 
 def test_a_broken_separator_is_still_listed(monkeypatch):

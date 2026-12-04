@@ -15,7 +15,7 @@ from pathlib import Path
 from . import __version__
 from .errors import EngineError
 from .progress import Reporter
-from .separation import DEFAULT_MODEL, REGISTRY
+from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL, REGISTRY, cuda_available
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -26,7 +26,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("input", type=Path, help="audio or video file ffmpeg can read")
     p.add_argument("--out", type=Path, required=True, help="output directory")
     p.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
-    p.add_argument("--model", choices=sorted(REGISTRY), default=DEFAULT_MODEL)
+    p.add_argument("--model", choices=sorted(REGISTRY), default=None,
+                   help=f"separator (default: {DEFAULT_MODEL} with CUDA, {CPU_DEFAULT_MODEL} on the CPU)")
     p.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
     m = sub.add_parser("models", help="list the separators this engine can run")
     m.add_argument("--json", action="store_true", help="one JSON object on stdout")
@@ -50,8 +51,11 @@ def list_models() -> dict:
     there appears here (and in the app's model list) with no other change."""
     models = []
     display = _display_info()
+    # The default is the one `process` would pick on this machine with `--device auto`.
+    has_cuda = cuda_available()
+    default = DEFAULT_MODEL if has_cuda else CPU_DEFAULT_MODEL
     for name in REGISTRY:
-        entry: dict = {"name": name, "default": name == DEFAULT_MODEL}
+        entry: dict = {"name": name, "default": name == default}
         try:
             separator = REGISTRY[name]()  # constructing never loads or downloads weights
             entry["sources"] = list(separator.sources)
@@ -73,8 +77,24 @@ def list_models() -> dict:
         models.append(entry)
     # Default first, then real models, then development-only ones; names break ties.
     models.sort(key=lambda e: (not e["default"], e["development_only"], e["name"]))
-    return {"schema_version": 1, "engine": {"name": "music-encoder-engine", "version": __version__},
-            "default": DEFAULT_MODEL, "models": models}
+    listing = {"schema_version": 1, "engine": {"name": "music-encoder-engine", "version": __version__},
+               "default": default, "accelerator": "cuda" if has_cuda else None, "models": models}
+    if default != DEFAULT_MODEL:
+        listing["note"] = _cpu_default_note(display)
+    return listing
+
+
+def _cpu_default_note(display: dict) -> str:
+    """Why the default is not DEFAULT_MODEL on this machine; shown as is by the app."""
+
+    def shown(name: str) -> str:
+        meta = display.get(name)
+        label = meta.get("label") if isinstance(meta, dict) else None
+        return label if isinstance(label, str) else name
+
+    return (f"No CUDA graphics card was found, so the default is {shown(CPU_DEFAULT_MODEL)}. "
+            f"{shown(DEFAULT_MODEL)} separates better but is very slow without one: measured on one "
+            f"laptop processor, about 13 minutes for a 3-minute song against under a minute.")
 
 
 def print_models(as_json: bool) -> int:

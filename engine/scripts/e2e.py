@@ -40,7 +40,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seconds", type=float, default=180.0)
     ap.add_argument("--device", default="auto")
-    ap.add_argument("--model", default="htdemucs_6s")
+    ap.add_argument("--model", help="separator; omitted, the engine picks its default for the device")
     ap.add_argument("--workdir", type=Path)
     args = ap.parse_args()
     work = args.workdir or Path(tempfile.mkdtemp(prefix="music-encoder-e2e-"))
@@ -69,9 +69,11 @@ def main() -> int:
     if baseline is not None:
         sampler.start()
     t0 = time.perf_counter()
-    proc = subprocess.run([sys.executable, "-m", "music_encoder_engine", "process", str(mp4), "--out", str(out),
-                           "--device", args.device, "--model", args.model, "--json"],
-                          capture_output=True, text=True, encoding="utf-8")
+    command = [sys.executable, "-m", "music_encoder_engine", "process", str(mp4), "--out", str(out),
+               "--device", args.device, "--json"]
+    if args.model:
+        command += ["--model", args.model]
+    proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
     wall = time.perf_counter() - t0
     stop.set()
 
@@ -94,6 +96,7 @@ def main() -> int:
     }
     if result:
         report.update({
+            "model": result["separator"]["name"],
             "device": result["separator"]["device"],
             "timings": result["timings"],
             "torch_peak_reserved_mb": result["resources"]["peak_vram_mb"],

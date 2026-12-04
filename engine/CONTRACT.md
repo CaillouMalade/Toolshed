@@ -21,7 +21,9 @@ music-encoder-engine process <input> --out <dir> [--device auto|cuda|cpu] [--mod
   `cuda` fails with an error if CUDA is not available; it never silently uses CPU.
 - `--model`: separator to use, one of the names in [Models](#models); `models` prints the
   same list for a program to read (see [Listing the separators](#listing-the-separators)).
-  Omitted, the engine uses its default model. An unknown name is a usage error (exit code 2).
+  Omitted, the engine picks its default for the device: `bs_roformer_sw` when the run will
+  use CUDA, `htdemucs_6s` when it will not (see [Models](#models)). A model named here is
+  never replaced. An unknown name is a usage error (exit code 2).
 - `--json`: machine mode, see below. Without it, human-readable progress lines go to stdout.
 
 Equivalent module form (same arguments): `python -m music_encoder_engine process ...`.
@@ -35,8 +37,8 @@ other models' weights are cached, in a `models` subfolder; default `~/.cache/mus
 
 | `--model` | stems, in output order | first-run download | separation speed | peak GPU memory |
 |---|---|---|---|---|
-| `bs_roformer_sw` (**default since V2**) | drums, bass, other, vocals, guitar, piano | 699 MB | 4.2x real time | 1.7 GB |
-| `htdemucs_6s` (the V1 default) | drums, bass, other, vocals, guitar, piano | 55 MB | 27x real time | 0.8 GB |
+| `bs_roformer_sw` (**default since V2**, with CUDA) | drums, bass, other, vocals, guitar, piano | 699 MB | 4.2x real time | 1.7 GB |
+| `htdemucs_6s` (the V1 default; the default without CUDA) | drums, bass, other, vocals, guitar, piano | 55 MB | 27x real time | 0.8 GB |
 | `htdemucs_ft` | drums, bass, other, vocals | 336 MB | 6.9x real time | 1.3 GB |
 | `scnet_xl_ihf` | drums, bass, other, vocals | 214 MB | 5.5x real time | 2.5 GB |
 | `bs_roformer_4stems_ft` | drums, bass, other, vocals | 527 MB | 4.4x real time | 1.8 GB |
@@ -50,10 +52,16 @@ other models' weights are cached, in a `models` subfolder; default `~/.cache/mus
 - **The default changed in V2** from `htdemucs_6s` to `bs_roformer_sw` (better separation,
   about 6.5x slower, 699 MB first-run download). An app that wants the V1 behaviour passes
   `--model htdemucs_6s`; nothing else about that model changed.
-- **On the CPU the default is very slow**: 777 s for that 2:57 file (4.4x *slower* than real
-  time), where `htdemucs_6s` takes 50 s. That is what a machine without CUDA gets, and what
-  the out-of-memory fallback of `--device auto` falls back to. An app running on a machine
-  without a supported GPU should pass `--model htdemucs_6s`.
+- **On the CPU `bs_roformer_sw` is very slow**: 777 s for that 2:57 file (4.4x *slower* than
+  real time), where `htdemucs_6s` takes 50 s. So since 2026-12-04 the default depends on the
+  device: when `--model` is absent and the run will be on the CPU (`--device cpu`, or
+  `--device auto` on a machine without CUDA), the engine uses `htdemucs_6s`, which has the
+  same six stems, and a second `start` progress event says so (`No CUDA graphics card for
+  this run: using htdemucs_6s, ...`). `--device cuda` without CUDA is still a `device` error.
+  An app has nothing to do: it leaves `--model` out and reads the model that ran from
+  `separator.name` in `result.json`. Two cases still run `bs_roformer_sw` on the CPU: when
+  it is named with `--model`, and the out-of-memory fallback of `--device auto`, which
+  keeps the model it started with.
 - The stems differ per model: six, four or two. For the two single-target models, `other` is
   everything except the target (the mix minus the target). As before, read the stem list
   from `result.json`.
@@ -62,7 +70,8 @@ other models' weights are cached, in a `models` subfolder; default `~/.cache/mus
 - **No pretrained model here is cleared for commercial use.** The engine's Python module
   `music_encoder_engine.separation` exposes `MODEL_INFO`, a dict `name -> {label, stems,
   download_mb, for_users, commercial_use, licence, default}` (all JSON-serialisable; `licence`
-  is a one-line note to show next to the model), plus `DEFAULT_MODEL` and `REGISTRY`. The
+  is a one-line note to show next to the model; `default` marks the default with CUDA),
+  plus `DEFAULT_MODEL`, `CPU_DEFAULT_MODEL`, `default_model(device)` and `REGISTRY`. The
   `models --json` command below passes `label`, `download_mb` and `licence` on to the app.
   Names may be added in later versions; a name is never removed or given a different
   meaning without a note in `PROJECT_LOG.md`.
@@ -86,6 +95,7 @@ Python has to import PyTorch (measured 2.7 to 2.8 s on the development laptop).
   "schema_version": 1,
   "engine": {"name": "music-encoder-engine", "version": "0.1.0"},
   "default": "bs_roformer_sw",
+  "accelerator": "cuda",
   "models": [
     {"name": "bs_roformer_sw", "default": true, "sources": ["drums", "bass", "other", "vocals", "guitar", "piano"],
      "uses_accelerator": true, "development_only": false, "description": "",
@@ -109,7 +119,13 @@ Python has to import PyTorch (measured 2.7 to 2.8 s on the development laptop).
 - `models`: every value `--model` accepts. The default comes first, then the other real
   models, then development-only ones.
 - `name`: pass it to `process --model`. `default`: true for exactly one entry, the one
-  `process` uses when `--model` is absent (also given as the top-level `default`).
+  `process` uses on this machine when `--model` is absent and `--device` is `auto` (also
+  given as the top-level `default`). It depends on the machine: `bs_roformer_sw` with CUDA,
+  `htdemucs_6s` without.
+- Optional top-level fields, added 2026-12-04 with the device-dependent default:
+  `accelerator` (`"cuda"`, or `null` when the engine found no CUDA device) and `note` (a
+  sentence saying why the default is not `bs_roformer_sw`; present only then; safe to
+  display as is). A reader must work without them.
 - `sources`: the stems the model outputs, in order, or `null` if the engine could not
   inspect the model (then a `problem` string says why, and choosing it will likely fail).
 - `uses_accelerator`: false for CPU-only separators (`--device` is then ignored). May be `null`.

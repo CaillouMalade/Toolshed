@@ -150,6 +150,10 @@ def check_models(listing: dict) -> list[str]:
         problems.append("default must name one of the models")
     if [m.get("name") for m in models if m.get("default") is True] != [listing.get("default")]:
         problems.append("exactly the default model must have default: true")
+    if "accelerator" in listing and listing["accelerator"] not in ("cuda", None):
+        problems.append("accelerator must be \"cuda\" or null")
+    if "note" in listing and not isinstance(listing["note"], str):
+        problems.append("note must be a string")
     for m in models:
         sources = m.get("sources")
         if sources is not None and not (isinstance(sources, list) and all(isinstance(s, str) for s in sources)):

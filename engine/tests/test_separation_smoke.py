@@ -3,10 +3,15 @@ local Hugging Face cache, so the test suite never downloads a model by itself.
 Download them once with: uv run python -c "from demucs.pretrained import get_model; get_model('htdemucs_6s')"
 """
 
+import json
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
 from music_encoder_engine import synth
+from music_encoder_engine.contract import check_events, check_result
 from music_encoder_engine.separation.demucs_separator import DemucsSeparator, weights_cached
 
 pytestmark = [
@@ -37,3 +42,21 @@ def test_htdemucs_6s_separates_synthetic_band():
     assert power(stems["drums"]) > 0.5 * power(synth.to_stereo(band["drums"]))
     assert power(stems["bass"]) > 0.5 * power(synth.to_stereo(band["bass"]))
     assert power(stems["vocals"]) < 1e-3 * power(mix)
+
+
+def test_cli_on_the_cpu_without_a_model_runs_htdemucs_6s(tmp_path):
+    """The no-GPU default, through the real CLI: `--device cpu` and no `--model`."""
+    import soundfile as sf
+
+    wav = tmp_path / "band.wav"
+    sf.write(str(wav), synth.to_stereo(sum(synth.band_mix(8.0, 44100).values())).T, 44100, subtype="FLOAT")
+    out = tmp_path / "out"
+    proc = subprocess.run([sys.executable, "-m", "music_encoder_engine", "process", str(wav), "--out", str(out),
+                           "--device", "cpu", "--json"], capture_output=True, text=True, encoding="utf-8", timeout=600)
+    assert proc.returncode == 0, proc.stderr
+    lines = proc.stdout.splitlines()
+    assert check_events(lines) == [] and check_result(out / "result.json") == []
+    assert any("using htdemucs_6s" in json.loads(line)["message"] for line in lines)
+    result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    assert result["separator"]["name"] == "htdemucs_6s" and result["separator"]["device"] == "cpu"
+    assert [s["name"] for s in result["stems"]] == ["drums", "bass", "other", "vocals", "guitar", "piano"]

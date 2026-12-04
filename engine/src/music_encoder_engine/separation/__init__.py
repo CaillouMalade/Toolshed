@@ -1,6 +1,6 @@
 """Separator registry. Add a new model by writing a Separator subclass and one entry here.
 
-`REGISTRY`, `DEFAULT_MODEL` and `get_separator` are what the CLI uses. `MODEL_INFO` holds
+`REGISTRY`, `default_model` and `get_separator` are what the CLI uses. `MODEL_INFO` holds
 display metadata for each model (stems, download size, licence note); it is there for the
 app's model picker and for the docs, and nothing in the pipeline depends on it.
 """
@@ -14,6 +14,27 @@ from .base import ProgressFn, Separator
 # Chosen by measurement (docs/justification/engine.md, section 11): best on every MUSDB part and
 # on the guitar test, 1.7 GB of GPU memory. htdemucs_6s, the V1 default, is about 6x faster.
 DEFAULT_MODEL = "bs_roformer_sw"
+# What `--model` defaults to when the run will be on the CPU. Measured on a 2:57 file
+# (Ryzen 9 8945HS, section 11.7): bs_roformer_sw 777 s, htdemucs_6s 50 s. Same six stems.
+CPU_DEFAULT_MODEL = "htdemucs_6s"
+
+
+def cuda_available() -> bool:
+    import torch
+
+    return bool(torch.cuda.is_available())
+
+
+def default_model(device: str = "auto") -> str:
+    """The model `process` uses when `--model` is absent, for a `--device` value.
+
+    `DEFAULT_MODEL` when the run will use CUDA, `CPU_DEFAULT_MODEL` when it will not
+    (`--device cpu`, or `auto` on a machine without CUDA). `--device cuda` keeps
+    `DEFAULT_MODEL`: without CUDA that run fails with a device error either way.
+    """
+    if device == "cuda" or (device != "cpu" and cuda_available()):
+        return DEFAULT_MODEL
+    return CPU_DEFAULT_MODEL
 
 
 def _demucs(name: str) -> Callable[[], Separator]:
@@ -62,6 +83,7 @@ _NC = "No clear licence on the weights: treat as non-commercial, personal use on
 # name -> display metadata. `commercial_use` is False unless the weights carry a licence that
 # clearly allows it AND their training data does; today that is true of none of the real models
 # (docs/justification/engine.md, V2 section). `for_users` is False for development-only entries.
+# `default` marks DEFAULT_MODEL, the default on a machine with CUDA; see `default_model`.
 MODEL_INFO: dict[str, dict] = {
     "htdemucs_6s": dict(
         label="HT Demucs (6 stems, fast)", stems=_SIX, download_mb=55, for_users=True,
@@ -103,4 +125,5 @@ def get_separator(name: str) -> Separator:
     return REGISTRY[name]()
 
 
-__all__ = ["DEFAULT_MODEL", "MODEL_INFO", "REGISTRY", "ProgressFn", "Separator", "get_separator"]
+__all__ = ["CPU_DEFAULT_MODEL", "DEFAULT_MODEL", "MODEL_INFO", "REGISTRY", "ProgressFn", "Separator",
+           "cuda_available", "default_model", "get_separator"]
