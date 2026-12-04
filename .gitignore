@@ -15,6 +15,12 @@
 *.aif
 *.aiff
 
+# Video
+*.mp4
+*.mov
+*.mkv
+*.webm
+
 # Model weights and caches
 *.pt
 *.pth

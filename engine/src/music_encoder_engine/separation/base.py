@@ -1,0 +1,57 @@
+"""The model-agnostic separator interface.
+
+A separator takes a mixture as a NumPy array shaped (channels, samples) at its own
+`sample_rate` and returns one array of the same shape per source. Nothing outside this
+package knows which model is used: the pipeline only reads `name`, `sources`,
+`sample_rate`, `channels` and `info()`. A future SCNet-based model implements the same
+four members and registers itself in `separation/__init__.py`.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import Callable
+
+import numpy as np
+
+# progress(fraction within the separation stage 0..1, short message)
+ProgressFn = Callable[[float, str], None]
+
+
+class Separator(ABC):
+    name: str = "separator"
+
+    @property
+    @abstractmethod
+    def sources(self) -> list[str]:
+        """Output names, in output order. Used as stem file names."""
+
+    @property
+    @abstractmethod
+    def sample_rate(self) -> int:
+        """Sample rate the separator expects and returns."""
+
+    @property
+    def channels(self) -> int:
+        return 2
+
+    @property
+    def uses_accelerator(self) -> bool:
+        """False for CPU-only separators; the pipeline then reports and uses device "cpu"."""
+        return True
+
+    @abstractmethod
+    def load(self, device: str) -> None:
+        """Prepare the model on `device` ("cuda" or "cpu"). May download weights."""
+
+    @abstractmethod
+    def separate(self, mix: np.ndarray, progress: ProgressFn | None = None) -> dict[str, np.ndarray]:
+        """Return {source name: (channels, samples) float32}, same length as `mix`."""
+
+    def info(self) -> dict:
+        """Settings recorded in result.json under `separator` (besides name/device/sources)."""
+        return {}
+
+    def peak_memory_mb(self) -> float | None:
+        """Peak accelerator memory used by the last `separate` call, if measurable."""
+        return None

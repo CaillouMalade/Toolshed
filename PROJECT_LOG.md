@@ -34,3 +34,32 @@ git diff --check
 - Explained numerical spectrograms versus images, phase and mask-based reconstruction, and training versus inference on new songs. Kept Demucs as a reference/baseline, with category-versus-instance and repository maintenance limits explicit; no architecture was selected.
 - Documentation-only change. No application, training or benchmark was run. Validation: `git diff --check`, UTF-8 decoding, balanced code fences, trailing whitespace and local Markdown links.
 - Arthur clarified that Demucs references should use `https://github.com/adefossez/demucs`; updated the repository, implementation and pretrained-model documentation links, and verified the three destination pages.
+
+## 2026-12-04: V1 engine (branch `v1-engine`)
+
+- Built `engine/`: a uv-managed Python 3.12 package and CLI, `music-encoder-engine process <input> --out <dir> [--device auto|cuda|cpu] [--model htdemucs_6s|hpss-baseline] [--json]`. Pipeline: ffprobe/ffmpeg decode to 44.1 kHz stereo float WAV in a temp dir, separation, one 32-bit float WAV per source in `stems/`, description, `result.json`, newline-delimited JSON progress on stdout.
+- Separator: pretrained `htdemucs_6s` (demucs 4.1.0) behind a model-agnostic `Separator` interface (NumPy in/out) with a reusable overlap-add chunker (7.8 s windows, 25 % overlap, batch 1, no shifts). A weightless `hpss-baseline` separator exists for app development and contract tests only.
+- Licences: Demucs code is MIT. The `htdemucs_6s` weights have no clear licence: the author says it "likely means CC-NC-BY license is applicable", and the Hugging Face repo states none. Weights download at runtime to the user's Hugging Face cache (about 55 MB) and are never committed. Treat V1 as non-commercial. Details and quotes in `docs/justification/engine.md`.
+- Description: duration, BPM (slope of tracked beat times; mean-over-bands onset envelope), key (HPSS on the CQT, chroma, Krumhansl-Schmuckler, with correlation, confidence margin and runner-up, and no key for flat/noise-like chroma), integrated loudness (BS.1770-4 via pyloudnorm), sample peak, per-stem presence, energy share and active ranges, and a template summary sentence.
+- Contract: `engine/CONTRACT.md` (schema version 1) was committed first. Later the same day it gained additive clarifications only: the `hpss-baseline` model, `MUSIC_ENCODER_FFMPEG`/`MUSIC_ENCODER_FFPROBE`/`HF_HOME` environment variables, and model-specific `separator` fields (`batch_size`, `shifts`; settings may be null). No existing field changed meaning; schema stays 1. Any future change must be noted here.
+- Fixes found by measurement: Demucs' API adds the mix's DC offset to every stem, which gave silent stems a fake -49.5 dBFS level (now split equally across stems); librosa's `beat_track(y=...)` halved the tempo of the synthetic band (60 vs 120 BPM); white noise was given a key before the chroma-peakiness gate; ffmpeg's default mono upmix lowered mono files by 3 dB per channel (now duplicated at full level).
+- Verified: `uv run pytest` passes (41 tests, including the real `htdemucs_6s` smoke test, which skips if weights are not cached). All test audio is synthetic. End-to-end on a generated 3:00 synthetic MP4 (black video + AAC), CUDA: exit 0, 6 stems, `result.json` and the event stream pass `contract.py` checks. Separation 6.4-6.7 s (27-28x real time), total in engine 17.7-19.0 s, torch peak reserved 848 MB, whole-GPU increase 959 MB (nvidia-smi). CPU: separation 52.4 s (3.4x real time), total 63.5 s. Stems are 63.5 MB each for 3 minutes. Detected ranges matched the generator (bass from 46.0 s, chords to 136.05 s, absent stems at -71 dBFS).
+- Not verified: anything on real music (separation quality, tempo/key accuracy, presence thresholds under real bleed, especially piano), surround input, macOS/MPS, an actual CUDA out-of-memory event (only simulated), and float-WAV playback in the app's WebView.
+- Environment note: in this session pytest could not scan `%TEMP%\pytest-of-Main` (access denied), so tests were run with `--basetemp` pointing to a scratch directory. A normal `uv run pytest` should not need it.
+
+Run and test commands (from `engine/`; ffmpeg and ffprobe on `PATH`):
+
+```sh
+uv sync
+uv run pytest
+uv run music-encoder-engine process <input.mp4> --out <out-dir> --json
+uv run python scripts/e2e.py --seconds 180 --device cuda --workdir <dir outside the repo>
+```
+
+Repository checks used:
+
+```sh
+git status --short
+git diff --check
+git ls-files | grep -iE '\.(wav|mp3|mp4|mov|mkv|webm|flac|th|pt|pth|safetensors|ckpt|onnx)$'   # expect no output
+```
