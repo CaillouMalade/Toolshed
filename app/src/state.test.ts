@@ -89,6 +89,47 @@ describe("mixer actions", () => {
     let s = apply([{ type: "set_speed", speed: 3 }, { type: "set_keep_pitch", keepPitch: false }], ready);
     expect(s.mixer.speed).toBe(1.5);
     s = reducer(s, { type: "run_requested", inputPath: "y" });
-    expect(s.mixer).toEqual({ channels: [], speed: 1.5, keepPitch: false });
+    expect(s.mixer).toEqual({ channels: [], speed: 1.5, keepPitch: false, focused: null });
+  });
+});
+
+describe("keyboard focus on mixer rows", () => {
+  const ready = () =>
+    apply([
+      { type: "run_requested", inputPath: "x" },
+      { type: "run_succeeded", outcome: { run_dir: "d", result: sampleResult() } },
+      { type: "audio_loaded" },
+    ]);
+
+  it("starts on the first row and moves without wrapping", () => {
+    let s = ready();
+    expect(s.mixer.focused).toBe("drums");
+    s = reducer(s, { type: "focus_step", delta: -1 });
+    expect(s.mixer.focused).toBe("drums");
+    s = apply([{ type: "focus_step", delta: 1 }, { type: "focus_step", delta: 1 }, { type: "focus_step", delta: 1 }], s);
+    expect(s.mixer.focused).toBe("piano");
+    s = reducer(s, { type: "focus_channel", name: "bass" });
+    expect(s.mixer.focused).toBe("bass");
+    expect(reducer(s, { type: "focus_channel", name: "no-such-stem" })).toBe(s);
+  });
+
+  it("mutes and solos the focused row only", () => {
+    let s = apply([{ type: "focus_channel", name: "bass" }, { type: "toggle_focused", what: "mute" }, { type: "toggle_focused", what: "solo" }], ready());
+    expect(s.mixer.channels.find((c) => c.name === "bass")).toMatchObject({ muted: true, solo: true });
+    expect(s.mixer.channels.filter((c) => c.name !== "bass").every((c) => !c.muted && !c.solo)).toBe(true);
+    s = reducer(s, { type: "toggle_focused", what: "mute" });
+    expect(s.mixer.channels.find((c) => c.name === "bass")?.muted).toBe(false);
+  });
+
+  it("does nothing before a track is ready", () => {
+    expect(reducer(initialState, { type: "toggle_focused", what: "mute" })).toBe(initialState);
+    expect(reducer(initialState, { type: "focus_step", delta: 1 })).toBe(initialState);
+    const loading = apply([{ type: "run_requested", inputPath: "x" }, { type: "run_succeeded", outcome: { run_dir: "d", result: sampleResult() } }]);
+    expect(reducer(loading, { type: "toggle_focused", what: "solo" })).toBe(loading);
+  });
+
+  it("forgets the focus when a new track starts", () => {
+    const s = reducer(ready(), { type: "run_requested", inputPath: "y" });
+    expect(s.mixer.focused).toBeNull();
   });
 });

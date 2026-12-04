@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { shortcutFor, type KeyPress } from "./shortcuts";
+
+const on = (tagName: string, type?: string) => ({ tagName, type });
+const press = (key: string, extra: Partial<KeyPress> = {}): KeyPress => ({ key, code: key === " " ? "Space" : undefined, ...extra });
+
+describe("shortcutFor", () => {
+  it("maps the mixer keys when nothing special has the focus", () => {
+    expect(shortcutFor(press(" "))).toBe("toggle_play");
+    expect(shortcutFor(press("m"))).toBe("mute");
+    expect(shortcutFor(press("M"))).toBe("mute"); // caps lock or shift
+    expect(shortcutFor(press("s"))).toBe("solo");
+    expect(shortcutFor(press("ArrowUp"))).toBe("row_up");
+    expect(shortcutFor(press("ArrowDown", { target: on("LI") }))).toBe("row_down");
+    expect(shortcutFor(press("x"))).toBeNull();
+    expect(shortcutFor(press("Enter"))).toBeNull();
+  });
+
+  it("never fires while typing", () => {
+    for (const target of [on("INPUT", "text"), on("INPUT", "search"), on("INPUT"), on("textarea"), { tagName: "DIV", isContentEditable: true }]) {
+      for (const key of [" ", "m", "s", "ArrowUp"]) expect(shortcutFor(press(key, { target }))).toBeNull();
+    }
+  });
+
+  it("leaves Space to buttons, checkboxes and lists, and arrows to sliders", () => {
+    expect(shortcutFor(press(" ", { target: on("BUTTON") }))).toBeNull();
+    expect(shortcutFor(press(" ", { target: on("INPUT", "checkbox") }))).toBeNull();
+    expect(shortcutFor(press(" ", { target: on("SELECT") }))).toBeNull();
+    expect(shortcutFor(press("ArrowUp", { target: on("INPUT", "range") }))).toBeNull();
+    expect(shortcutFor(press("ArrowDown", { target: on("SELECT") }))).toBeNull();
+    expect(shortcutFor(press("m", { target: on("SELECT") }))).toBeNull();
+    // ...but letters still work on buttons and sliders, and Space on a slider plays.
+    expect(shortcutFor(press("m", { target: on("BUTTON") }))).toBe("mute");
+    expect(shortcutFor(press("s", { target: on("INPUT", "range") }))).toBe("solo");
+    expect(shortcutFor(press(" ", { target: on("INPUT", "range") }))).toBe("toggle_play");
+    expect(shortcutFor(press("ArrowDown", { target: on("BUTTON") }))).toBe("row_down");
+  });
+
+  it("ignores modifier combinations and key repeat", () => {
+    expect(shortcutFor(press("s", { ctrlKey: true }))).toBeNull(); // Ctrl+S is not solo
+    expect(shortcutFor(press("m", { metaKey: true }))).toBeNull();
+    expect(shortcutFor(press(" ", { altKey: true }))).toBeNull();
+    expect(shortcutFor(press("m", { repeat: true }))).toBeNull();
+    expect(shortcutFor(press(" ", { repeat: true }))).toBeNull();
+    expect(shortcutFor(press("ArrowDown", { repeat: true }))).toBe("row_down"); // holding the arrow walks the rows
+  });
+});

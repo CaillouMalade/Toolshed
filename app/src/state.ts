@@ -25,6 +25,8 @@ export interface MixerState {
   channels: ChannelState[];
   speed: number;
   keepPitch: boolean;
+  /** The row keyboard shortcuts (M, S) act on; null before a track is loaded. */
+  focused: string | null;
 }
 
 export interface AppState {
@@ -55,6 +57,9 @@ export type Action =
   | { type: "toggle_mute"; name: string }
   | { type: "toggle_solo"; name: string }
   | { type: "clear_solo" }
+  | { type: "focus_channel"; name: string }
+  | { type: "focus_step"; delta: number }
+  | { type: "toggle_focused"; what: "mute" | "solo" }
   | { type: "set_speed"; speed: number }
   | { type: "set_keep_pitch"; keepPitch: boolean };
 
@@ -70,7 +75,7 @@ export const initialState: AppState = {
   result: null,
   error: null,
   stderrTail: [],
-  mixer: { channels: [], speed: 1, keepPitch: true },
+  mixer: { channels: [], speed: 1, keepPitch: true, focused: null },
   warnings: [],
 };
 
@@ -139,7 +144,7 @@ export function reducer(state: AppState, action: Action): AppState {
         runDir: run_dir,
         result,
         progress: { ...state.progress, percent: 100, stage: "done" },
-        mixer: { ...state.mixer, channels: channelsFor(result) },
+        mixer: { ...state.mixer, channels: channelsFor(result), focused: result.stems[0]?.name ?? null },
         warnings,
       };
     }
@@ -172,6 +177,25 @@ export function reducer(state: AppState, action: Action): AppState {
         ...state,
         mixer: { ...state.mixer, channels: state.mixer.channels.map((c) => ({ ...c, solo: false })) },
       };
+
+    case "focus_channel":
+      if (state.mixer.focused === action.name || !state.mixer.channels.some((c) => c.name === action.name)) return state;
+      return { ...state, mixer: { ...state.mixer, focused: action.name } };
+
+    case "focus_step": {
+      const names = state.mixer.channels.map((c) => c.name);
+      if (names.length === 0) return state;
+      const at = state.mixer.focused === null ? -1 : names.indexOf(state.mixer.focused);
+      // From "no row" the first press lands on the first (down) or last (up) row; no wrap-around after that.
+      const next = at < 0 ? (action.delta > 0 ? 0 : names.length - 1) : Math.min(names.length - 1, Math.max(0, at + action.delta));
+      return next === at ? state : { ...state, mixer: { ...state.mixer, focused: names[next] } };
+    }
+
+    case "toggle_focused": {
+      const name = state.mixer.focused;
+      if (state.phase !== "ready" || name === null) return state;
+      return updateChannel(state, name, (c) => (action.what === "mute" ? { ...c, muted: !c.muted } : { ...c, solo: !c.solo }));
+    }
 
     case "set_speed":
       return { ...state, mixer: { ...state.mixer, speed: clampSpeed(action.speed) } };
