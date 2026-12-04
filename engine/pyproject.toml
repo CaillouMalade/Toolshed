@@ -11,6 +11,9 @@ dependencies = [
     "soundfile>=0.12",
     "librosa>=0.10.2",
     "pyloudnorm>=0.1.1",
+    "einops>=0.8",
+    "rotary-embedding-torch>=0.6",
+    "beartype>=0.18",
 ]
 
 [project.scripts]
@@ -18,6 +21,10 @@ music-encoder-engine = "music_encoder_engine.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]
+eval = [
+    "musdb>=0.4",
+    "museval>=0.4",
+]
 
 [build-system]
 requires = ["hatchling"]

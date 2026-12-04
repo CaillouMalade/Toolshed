@@ -1,0 +1,6255 @@
+{
+ "about": "Measurements behind docs/justification/engine.md section 11 (2026-12-04, RTX 4050 Laptop GPU 6 GB). Numbers only; produced by the scripts in engine/eval/. SDR in dB.",
+ "musdb": {
+  "bs_roformer_4stems_ft": {
+   "summary": {
+    "clips_ok": 50,
+    "clips": 50,
+    "median_sdr": {
+     "vocals": 10.44,
+     "drums": 9.81,
+     "bass": 5.84,
+     "other": 6.05
+    },
+    "mean_sdr": {
+     "vocals": 9.68,
+     "drums": 9.82,
+     "bass": 5.78,
+     "other": 5.25
+    },
+    "separate_s_median": 3.0549999999999997,
+    "total_s_median": 12.855,
+    "peak_vram_mb_max": 1756.0,
+    "model": "bs_roformer_4stems_ft"
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "vocals": 12.869,
+     "drums": 9.154,
+     "bass": 4.642,
+     "other": 1.659
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "vocals": 10.363,
+     "drums": 6.434,
+     "bass": 9.267,
+     "other": 6.16
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "vocals": 11.918,
+     "drums": 7.551,
+     "bass": 5.144,
+     "other": 7.77
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "vocals": 11.528,
+     "drums": 7.681,
+     "bass": 3.792,
+     "other": 3.53
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "vocals": 7.504,
+     "drums": 10.764,
+     "bass": 7.229,
+     "other": 5.858
+    },
+    {
+     "track": "BKS - Too Much",
+     "vocals": 11.78,
+     "drums": 10.389,
+     "bass": 11.309,
+     "other": 6.197
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "vocals": 7.71,
+     "drums": 9.832,
+     "bass": 9.751,
+     "other": 6.011
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "vocals": 10.762,
+     "drums": 5.804,
+     "bass": 0.012,
+     "other": 3.502
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "vocals": 7.222,
+     "drums": 14.567,
+     "bass": 8.37,
+     "other": 8.544
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "vocals": 9.367,
+     "drums": 7.684,
+     "bass": 0.036,
+     "other": 6.097
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "vocals": 17.48,
+     "drums": 14.085,
+     "bass": 0.585,
+     "other": 2.1
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "vocals": 13.285,
+     "drums": 10.755,
+     "bass": 0.003,
+     "other": 1.924
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "vocals": 15.157,
+     "drums": 0.537,
+     "bass": 0.659,
+     "other": 11.222
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "vocals": 9.24,
+     "drums": 8.788,
+     "bass": 7.778,
+     "other": 7.213
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "vocals": 9.118,
+     "drums": 9.76,
+     "bass": 9.49,
+     "other": 7.014
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "vocals": 6.282,
+     "drums": 6.866,
+     "bass": 0.001,
+     "other": 2.638
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "vocals": 8.028,
+     "drums": 7.635,
+     "bass": 0.706,
+     "other": 2.638
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "vocals": 5.967,
+     "drums": 6.829,
+     "bass": 8.054,
+     "other": 5.403
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "vocals": 12.03,
+     "drums": 17.922,
+     "bass": 0.001,
+     "other": 7.498
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "vocals": 12.184,
+     "drums": 15.308,
+     "bass": 11.996,
+     "other": 9.013
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "vocals": 10.521,
+     "drums": 9.182,
+     "bass": 9.249,
+     "other": 10.28
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "vocals": 13.729,
+     "drums": 10.259,
+     "bass": 8.883,
+     "other": 6.487
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "vocals": 9.764,
+     "drums": 9.779,
+     "bass": 11.487,
+     "other": 6.103
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "vocals": 15.321,
+     "drums": 12.556,
+     "bass": 10.605,
+     "other": 8.156
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "vocals": -1.69,
+     "drums": 11.446,
+     "bass": 9.256,
+     "other": 7.257
+    },
+    {
+     "track": "Mu - Too Bright",
+     "vocals": 15.75,
+     "drums": 17.678,
+     "bass": 6.918,
+     "other": 9.122
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "vocals": 6.951,
+     "drums": 14.203,
+     "bass": 4.195,
+     "other": 2.945
+    },
+    {
+     "track": "PR - Happy Daze",
+     "vocals": -0.001,
+     "drums": 10.648,
+     "bass": 0.174,
+     "other": -1.018
+    },
+    {
+     "track": "PR - Oh No",
+     "vocals": 0.307,
+     "drums": 7.77,
+     "bass": 0.001,
+     "other": -0.346
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "vocals": 11.058,
+     "drums": 2.176,
+     "bass": 1.723,
+     "other": 3.604
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "vocals": 7.267,
+     "drums": 6.511,
+     "bass": 3.966,
+     "other": 4.026
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "vocals": 14.97,
+     "drums": 13.529,
+     "bass": 3.067,
+     "other": 3.251
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "vocals": 10.694,
+     "drums": 4.789,
+     "bass": 3.62,
+     "other": 7.372
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "vocals": 11.624,
+     "drums": 9.585,
+     "bass": 7.953,
+     "other": 4.806
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "vocals": 13.708,
+     "drums": 15.835,
+     "bass": 10.172,
+     "other": 3.432
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "vocals": 12.011,
+     "drums": 1.51,
+     "bass": -0.232,
+     "other": 6.739
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "vocals": -0.0,
+     "drums": 10.0,
+     "bass": 11.118,
+     "other": -1.929
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "vocals": 10.342,
+     "drums": 11.207,
+     "bass": 7.138,
+     "other": 4.236
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "vocals": 8.641,
+     "drums": 8.733,
+     "bass": 15.99,
+     "other": 8.077
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "vocals": 9.629,
+     "drums": 12.895,
+     "bass": 1.872,
+     "other": 5.473
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "vocals": 5.966,
+     "drums": 10.95,
+     "bass": 0.01,
+     "other": -1.884
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "vocals": 5.133,
+     "drums": 9.634,
+     "bass": 6.542,
+     "other": 4.324
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "vocals": 11.084,
+     "drums": 9.851,
+     "bass": 9.139,
+     "other": 7.249
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "vocals": 10.547,
+     "drums": 12.251,
+     "bass": 11.0,
+     "other": 5.206
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "vocals": 15.028,
+     "drums": 11.734,
+     "bass": 12.228,
+     "other": 10.88
+    },
+    {
+     "track": "Timboz - Pony",
+     "vocals": 5.687,
+     "drums": 5.177,
+     "bass": 3.629,
+     "other": 8.7
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "vocals": 9.146,
+     "drums": 14.619,
+     "bass": 0.001,
+     "other": -4.231
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "vocals": 11.929,
+     "drums": 6.771,
+     "bass": 13.481,
+     "other": 6.126
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "vocals": 7.656,
+     "drums": 11.908,
+     "bass": 3.522,
+     "other": 8.745
+    },
+    {
+     "track": "Zeno - Signs",
+     "vocals": 11.376,
+     "drums": 9.673,
+     "bass": 3.675,
+     "other": 7.201
+    }
+   ]
+  },
+  "bs_roformer_sw": {
+   "summary": {
+    "clips_ok": 50,
+    "clips": 50,
+    "median_sdr": {
+     "vocals": 12.13,
+     "drums": 11.28,
+     "bass": 10.17,
+     "other": 8.0
+    },
+    "mean_sdr": {
+     "vocals": 11.44,
+     "drums": 11.71,
+     "bass": 9.88,
+     "other": 7.49
+    },
+    "separate_s_median": 3.4450000000000003,
+    "total_s_median": 13.645,
+    "peak_vram_mb_max": 1656.0,
+    "model": "bs_roformer_sw"
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "vocals": 14.455,
+     "drums": 11.172,
+     "bass": 4.842,
+     "other": 0.45
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "vocals": 11.765,
+     "drums": 8.069,
+     "bass": 14.489,
+     "other": 7.902
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "vocals": 13.001,
+     "drums": 9.346,
+     "bass": 8.298,
+     "other": 9.816
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "vocals": 14.138,
+     "drums": 8.265,
+     "bass": 0.131,
+     "other": 0.869
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "vocals": 8.515,
+     "drums": 11.852,
+     "bass": 9.273,
+     "other": 6.827
+    },
+    {
+     "track": "BKS - Too Much",
+     "vocals": 14.129,
+     "drums": 11.806,
+     "bass": 14.581,
+     "other": 7.981
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "vocals": 9.33,
+     "drums": 11.307,
+     "bass": 14.472,
+     "other": 7.787
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "vocals": 12.212,
+     "drums": 8.246,
+     "bass": 7.104,
+     "other": 8.096
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "vocals": 7.878,
+     "drums": 16.624,
+     "bass": 11.79,
+     "other": 9.648
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "vocals": 10.957,
+     "drums": 8.132,
+     "bass": 1.332,
+     "other": 7.393
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "vocals": 19.699,
+     "drums": 16.32,
+     "bass": 9.311,
+     "other": 7.419
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "vocals": 15.419,
+     "drums": 12.536,
+     "bass": 8.292,
+     "other": 5.575
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "vocals": 17.707,
+     "drums": 16.925,
+     "bass": 13.067,
+     "other": 13.491
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "vocals": 9.913,
+     "drums": 9.853,
+     "bass": 10.57,
+     "other": 8.109
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "vocals": 10.661,
+     "drums": 11.718,
+     "bass": 13.134,
+     "other": 8.129
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "vocals": 7.163,
+     "drums": 9.642,
+     "bass": -0.0,
+     "other": 1.618
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "vocals": 8.268,
+     "drums": 8.127,
+     "bass": 0.304,
+     "other": 2.676
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "vocals": 8.676,
+     "drums": 7.623,
+     "bass": 10.539,
+     "other": 7.973
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "vocals": 13.449,
+     "drums": 20.011,
+     "bass": -3.888,
+     "other": 4.056
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "vocals": 14.662,
+     "drums": 18.043,
+     "bass": 20.105,
+     "other": 11.426
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "vocals": 12.057,
+     "drums": 9.959,
+     "bass": 12.58,
+     "other": 11.467
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "vocals": 16.001,
+     "drums": 12.287,
+     "bass": 11.923,
+     "other": 8.013
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "vocals": 12.272,
+     "drums": 11.243,
+     "bass": 16.336,
+     "other": 8.554
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "vocals": 16.492,
+     "drums": 14.213,
+     "bass": 13.2,
+     "other": 9.144
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "vocals": 0.0,
+     "drums": 12.438,
+     "bass": 12.289,
+     "other": 9.793
+    },
+    {
+     "track": "Mu - Too Bright",
+     "vocals": 17.621,
+     "drums": 19.885,
+     "bass": 11.659,
+     "other": 11.846
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "vocals": 12.451,
+     "drums": 15.123,
+     "bass": 5.842,
+     "other": 7.042
+    },
+    {
+     "track": "PR - Happy Daze",
+     "vocals": 0.604,
+     "drums": 7.711,
+     "bass": 0.0,
+     "other": 1.371
+    },
+    {
+     "track": "PR - Oh No",
+     "vocals": 1.851,
+     "drums": 8.613,
+     "bass": 0.0,
+     "other": -0.078
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "vocals": 14.156,
+     "drums": 2.312,
+     "bass": 2.454,
+     "other": 3.883
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "vocals": 8.406,
+     "drums": 9.753,
+     "bass": 7.625,
+     "other": 5.108
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "vocals": 17.539,
+     "drums": 18.198,
+     "bass": 18.688,
+     "other": 13.762
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "vocals": 12.206,
+     "drums": 5.983,
+     "bass": 8.115,
+     "other": 9.699
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "vocals": 12.671,
+     "drums": 10.78,
+     "bass": 13.033,
+     "other": 7.223
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "vocals": 16.512,
+     "drums": 18.171,
+     "bass": 17.689,
+     "other": 9.146
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "vocals": 13.351,
+     "drums": 5.362,
+     "bass": 4.0,
+     "other": 8.575
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "vocals": 6.847,
+     "drums": 11.72,
+     "bass": 14.126,
+     "other": 4.269
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "vocals": 12.644,
+     "drums": 14.801,
+     "bass": 24.44,
+     "other": 15.959
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "vocals": 9.097,
+     "drums": 11.257,
+     "bass": 22.749,
+     "other": 9.767
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "vocals": 10.114,
+     "drums": 13.901,
+     "bass": 7.342,
+     "other": 8.012
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "vocals": 7.806,
+     "drums": 11.583,
+     "bass": 8.304,
+     "other": 3.099
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "vocals": 7.811,
+     "drums": 10.867,
+     "bass": 6.329,
+     "other": 4.71
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "vocals": 12.759,
+     "drums": 11.165,
+     "bass": 12.682,
+     "other": 9.112
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "vocals": 11.638,
+     "drums": 14.547,
+     "bass": 14.356,
+     "other": 6.167
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "vocals": 17.387,
+     "drums": 13.135,
+     "bass": 17.051,
+     "other": 13.206
+    },
+    {
+     "track": "Timboz - Pony",
+     "vocals": 6.649,
+     "drums": 6.906,
+     "bass": 5.193,
+     "other": 9.387
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "vocals": 10.41,
+     "drums": 17.465,
+     "bass": 9.803,
+     "other": 5.665
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "vocals": 11.525,
+     "drums": 7.535,
+     "bass": 17.7,
+     "other": 5.326
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "vocals": 8.349,
+     "drums": 12.511,
+     "bass": 4.95,
+     "other": 9.353
+    },
+    {
+     "track": "Zeno - Signs",
+     "vocals": 12.682,
+     "drums": 10.562,
+     "bass": 5.922,
+     "other": 8.916
+    }
+   ]
+  },
+  "cascade_kj_sw": {
+   "summary": {
+    "clips_ok": 50,
+    "clips": 50,
+    "median_sdr": {
+     "vocals": 12.01,
+     "drums": 11.54,
+     "bass": 10.07,
+     "other": 8.04
+    },
+    "mean_sdr": {
+     "vocals": 11.39,
+     "drums": 11.99,
+     "bass": 10.04,
+     "other": 7.37
+    },
+    "separate_s_median": 6.865,
+    "total_s_median": 18.955,
+    "peak_vram_mb_max": 1878.0,
+    "model": "cascade_kj_sw"
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "vocals": 14.497,
+     "drums": 11.253,
+     "bass": 4.841,
+     "other": 0.442
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "vocals": 11.637,
+     "drums": 8.136,
+     "bass": 14.572,
+     "other": 7.764
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "vocals": 13.602,
+     "drums": 9.007,
+     "bass": 8.998,
+     "other": 9.892
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "vocals": 14.914,
+     "drums": 8.803,
+     "bass": 0.148,
+     "other": 0.922
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "vocals": 8.048,
+     "drums": 11.896,
+     "bass": 9.231,
+     "other": 6.679
+    },
+    {
+     "track": "BKS - Too Much",
+     "vocals": 13.951,
+     "drums": 12.127,
+     "bass": 14.912,
+     "other": 8.037
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "vocals": 9.447,
+     "drums": 11.458,
+     "bass": 13.905,
+     "other": 8.052
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "vocals": 12.63,
+     "drums": 8.322,
+     "bass": 7.658,
+     "other": 8.126
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "vocals": 8.601,
+     "drums": 16.733,
+     "bass": 11.881,
+     "other": 9.893
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "vocals": 10.454,
+     "drums": 8.258,
+     "bass": 1.237,
+     "other": 7.187
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "vocals": 19.483,
+     "drums": 16.227,
+     "bass": 9.354,
+     "other": 7.539
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "vocals": 15.989,
+     "drums": 12.707,
+     "bass": 8.566,
+     "other": 5.72
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "vocals": 17.699,
+     "drums": 17.027,
+     "bass": 13.512,
+     "other": 13.593
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "vocals": 10.376,
+     "drums": 9.948,
+     "bass": 10.345,
+     "other": 8.15
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "vocals": 10.503,
+     "drums": 12.025,
+     "bass": 14.026,
+     "other": 7.934
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "vocals": 7.401,
+     "drums": 11.616,
+     "bass": 0.0,
+     "other": 1.965
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "vocals": 8.587,
+     "drums": 8.294,
+     "bass": 2.647,
+     "other": 4.495
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "vocals": 9.567,
+     "drums": 7.621,
+     "bass": 10.753,
+     "other": 8.505
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "vocals": 13.693,
+     "drums": 20.278,
+     "bass": -3.381,
+     "other": 4.412
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "vocals": 12.408,
+     "drums": 18.313,
+     "bass": 19.794,
+     "other": 9.793
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "vocals": 12.876,
+     "drums": 10.275,
+     "bass": 12.703,
+     "other": 10.066
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "vocals": 13.185,
+     "drums": 12.103,
+     "bass": 12.028,
+     "other": 7.646
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "vocals": 11.843,
+     "drums": 11.453,
+     "bass": 16.098,
+     "other": 8.177
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "vocals": 17.19,
+     "drums": 14.416,
+     "bass": 13.171,
+     "other": 9.577
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "vocals": 0.002,
+     "drums": 12.442,
+     "bass": 12.3,
+     "other": 9.794
+    },
+    {
+     "track": "Mu - Too Bright",
+     "vocals": 17.948,
+     "drums": 20.143,
+     "bass": 12.097,
+     "other": 12.256
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "vocals": 12.657,
+     "drums": 15.401,
+     "bass": 6.147,
+     "other": 7.309
+    },
+    {
+     "track": "PR - Happy Daze",
+     "vocals": 0.131,
+     "drums": 7.624,
+     "bass": 0.0,
+     "other": 1.585
+    },
+    {
+     "track": "PR - Oh No",
+     "vocals": 1.634,
+     "drums": 8.606,
+     "bass": 0.0,
+     "other": -0.08
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "vocals": 14.341,
+     "drums": 8.747,
+     "bass": 5.492,
+     "other": -1.823
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "vocals": 8.482,
+     "drums": 9.913,
+     "bass": 7.486,
+     "other": 5.232
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "vocals": 16.358,
+     "drums": 18.421,
+     "bass": 18.124,
+     "other": 13.085
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "vocals": 12.15,
+     "drums": 5.723,
+     "bass": 7.65,
+     "other": 9.172
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "vocals": 12.861,
+     "drums": 10.784,
+     "bass": 13.597,
+     "other": 7.774
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "vocals": 16.472,
+     "drums": 18.651,
+     "bass": 18.068,
+     "other": 8.284
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "vocals": 13.711,
+     "drums": 5.219,
+     "bass": 4.245,
+     "other": 8.999
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "vocals": 4.236,
+     "drums": 11.712,
+     "bass": 13.814,
+     "other": 2.641
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "vocals": 13.003,
+     "drums": 15.128,
+     "bass": 24.513,
+     "other": 15.663
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "vocals": 9.639,
+     "drums": 11.284,
+     "bass": 22.83,
+     "other": 9.719
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "vocals": 10.235,
+     "drums": 14.163,
+     "bass": 7.399,
+     "other": 8.404
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "vocals": 7.706,
+     "drums": 12.464,
+     "bass": 8.113,
+     "other": 3.367
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "vocals": 6.931,
+     "drums": 11.06,
+     "bass": 6.025,
+     "other": 4.41
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "vocals": 11.862,
+     "drums": 11.098,
+     "bass": 12.592,
+     "other": 8.776
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "vocals": 11.556,
+     "drums": 14.385,
+     "bass": 14.261,
+     "other": 6.303
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "vocals": 17.427,
+     "drums": 13.893,
+     "bass": 17.194,
+     "other": 12.721
+    },
+    {
+     "track": "Timboz - Pony",
+     "vocals": 6.723,
+     "drums": 6.837,
+     "bass": 5.233,
+     "other": 9.523
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "vocals": 9.539,
+     "drums": 17.146,
+     "bass": 9.799,
+     "other": 5.769
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "vocals": 13.425,
+     "drums": 7.118,
+     "bass": 17.368,
+     "other": 6.508
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "vocals": 9.228,
+     "drums": 12.456,
+     "bass": 4.887,
+     "other": 9.685
+    },
+    {
+     "track": "Zeno - Signs",
+     "vocals": 12.674,
+     "drums": 10.64,
+     "bass": 5.971,
+     "other": 8.757
+    }
+   ]
+  },
+  "htdemucs_6s": {
+   "summary": {
+    "clips_ok": 50,
+    "clips": 50,
+    "median_sdr": {
+     "vocals": 8.78,
+     "drums": 9.07,
+     "bass": 8.37,
+     "other": 5.01
+    },
+    "mean_sdr": {
+     "vocals": 8.61,
+     "drums": 9.31,
+     "bass": 8.06,
+     "other": 4.62
+    },
+    "separate_s_median": 0.745,
+    "total_s_median": 9.055,
+    "peak_vram_mb_max": 848.0,
+    "model": "htdemucs_6s"
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "vocals": 11.529,
+     "drums": 7.567,
+     "bass": 4.33,
+     "other": 0.319
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "vocals": 9.336,
+     "drums": 6.204,
+     "bass": 12.762,
+     "other": 4.722
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "vocals": 10.91,
+     "drums": 6.766,
+     "bass": 9.843,
+     "other": 6.886
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "vocals": 9.398,
+     "drums": 6.431,
+     "bass": 1.392,
+     "other": 0.839
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "vocals": 6.078,
+     "drums": 10.123,
+     "bass": 7.982,
+     "other": 4.172
+    },
+    {
+     "track": "BKS - Too Much",
+     "vocals": 11.4,
+     "drums": 9.221,
+     "bass": 13.023,
+     "other": 5.538
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "vocals": 6.042,
+     "drums": 9.948,
+     "bass": 15.321,
+     "other": 5.339
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "vocals": 9.806,
+     "drums": 5.564,
+     "bass": 5.913,
+     "other": 6.461
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "vocals": 4.631,
+     "drums": 13.54,
+     "bass": 10.501,
+     "other": 7.008
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "vocals": 8.066,
+     "drums": 6.895,
+     "bass": 0.01,
+     "other": 4.685
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "vocals": 16.185,
+     "drums": 13.814,
+     "bass": 5.634,
+     "other": 5.342
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "vocals": 10.19,
+     "drums": 9.634,
+     "bass": 5.141,
+     "other": 2.011
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "vocals": 12.485,
+     "drums": 14.009,
+     "bass": 9.303,
+     "other": 7.861
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "vocals": 8.784,
+     "drums": 8.093,
+     "bass": 8.757,
+     "other": 6.67
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "vocals": 8.742,
+     "drums": 9.507,
+     "bass": 9.692,
+     "other": 5.353
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "vocals": 5.776,
+     "drums": 7.946,
+     "bass": 1.686,
+     "other": 3.636
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "vocals": 7.189,
+     "drums": 3.394,
+     "bass": 0.899,
+     "other": 3.176
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "vocals": 6.407,
+     "drums": 6.041,
+     "bass": 10.482,
+     "other": 5.987
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "vocals": 11.07,
+     "drums": 17.697,
+     "bass": -3.702,
+     "other": 4.178
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "vocals": 8.85,
+     "drums": 12.951,
+     "bass": 15.869,
+     "other": 4.923
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "vocals": 9.334,
+     "drums": 7.905,
+     "bass": 10.917,
+     "other": 5.888
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "vocals": 13.034,
+     "drums": 9.017,
+     "bass": 10.798,
+     "other": 5.975
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "vocals": 8.346,
+     "drums": 9.011,
+     "bass": 12.843,
+     "other": 4.415
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "vocals": 13.638,
+     "drums": 11.3,
+     "bass": 12.542,
+     "other": 5.528
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "vocals": 0.188,
+     "drums": 10.344,
+     "bass": 9.184,
+     "other": 10.171
+    },
+    {
+     "track": "Mu - Too Bright",
+     "vocals": 14.804,
+     "drums": 15.596,
+     "bass": 7.884,
+     "other": 3.333
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "vocals": 7.442,
+     "drums": 13.285,
+     "bass": 4.38,
+     "other": 3.204
+    },
+    {
+     "track": "PR - Happy Daze",
+     "vocals": 1.173,
+     "drums": 9.73,
+     "bass": 2.639,
+     "other": 0.344
+    },
+    {
+     "track": "PR - Oh No",
+     "vocals": 0.199,
+     "drums": 7.535,
+     "bass": 0.003,
+     "other": 0.182
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "vocals": 8.879,
+     "drums": 5.376,
+     "bass": 5.171,
+     "other": 3.795
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "vocals": 6.741,
+     "drums": 7.809,
+     "bass": 5.921,
+     "other": 3.047
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "vocals": 11.962,
+     "drums": 12.751,
+     "bass": 10.209,
+     "other": 5.901
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "vocals": 8.526,
+     "drums": 4.546,
+     "bass": 6.869,
+     "other": 7.581
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "vocals": 10.983,
+     "drums": 8.544,
+     "bass": 10.48,
+     "other": 5.149
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "vocals": 13.301,
+     "drums": 14.171,
+     "bass": 13.601,
+     "other": 4.049
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "vocals": 11.081,
+     "drums": 4.179,
+     "bass": -2.79,
+     "other": 2.966
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "vocals": 3.241,
+     "drums": 10.132,
+     "bass": 13.428,
+     "other": 1.272
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "vocals": 7.584,
+     "drums": 8.531,
+     "bass": 17.22,
+     "other": 6.478
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "vocals": 8.179,
+     "drums": 7.077,
+     "bass": 21.235,
+     "other": 6.402
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "vocals": 7.532,
+     "drums": 10.903,
+     "bass": 5.054,
+     "other": 5.096
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "vocals": 5.323,
+     "drums": 9.993,
+     "bass": 6.373,
+     "other": 0.226
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "vocals": 4.425,
+     "drums": 8.661,
+     "bass": 6.328,
+     "other": 3.125
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "vocals": 8.989,
+     "drums": 8.591,
+     "bass": 11.623,
+     "other": 6.596
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "vocals": 9.57,
+     "drums": 11.815,
+     "bass": 12.676,
+     "other": 4.533
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "vocals": 12.61,
+     "drums": 10.456,
+     "bass": 14.809,
+     "other": 8.631
+    },
+    {
+     "track": "Timboz - Pony",
+     "vocals": 5.516,
+     "drums": 1.444,
+     "bass": -0.275,
+     "other": 7.961
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "vocals": 8.698,
+     "drums": 15.429,
+     "bass": 2.641,
+     "other": -1.819
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "vocals": 11.015,
+     "drums": 5.801,
+     "bass": 15.761,
+     "other": 1.84
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "vocals": 6.757,
+     "drums": 11.293,
+     "bass": 5.104,
+     "other": 7.866
+    },
+    {
+     "track": "Zeno - Signs",
+     "vocals": 8.769,
+     "drums": 9.128,
+     "bass": 5.333,
+     "other": 6.314
+    }
+   ]
+  },
+  "htdemucs_ft": {
+   "summary": {
+    "clips_ok": 50,
+    "clips": 50,
+    "median_sdr": {
+     "vocals": 8.73,
+     "drums": 9.42,
+     "bass": 9.67,
+     "other": 5.52
+    },
+    "mean_sdr": {
+     "vocals": 8.43,
+     "drums": 9.74,
+     "bass": 9.06,
+     "other": 5.29
+    },
+    "separate_s_median": 1.4,
+    "total_s_median": 10.42,
+    "peak_vram_mb_max": 1328.0,
+    "model": "htdemucs_ft"
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "vocals": 11.689,
+     "drums": 7.963,
+     "bass": 4.917,
+     "other": 0.789
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "vocals": 9.392,
+     "drums": 6.638,
+     "bass": 13.852,
+     "other": 5.758
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "vocals": 10.759,
+     "drums": 6.363,
+     "bass": 9.727,
+     "other": 7.453
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "vocals": 9.696,
+     "drums": -2.16,
+     "bass": 13.38,
+     "other": 0.993
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "vocals": 6.65,
+     "drums": 10.719,
+     "bass": 9.085,
+     "other": 5.151
+    },
+    {
+     "track": "BKS - Too Much",
+     "vocals": 11.198,
+     "drums": 9.897,
+     "bass": 13.948,
+     "other": 6.136
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "vocals": 6.24,
+     "drums": 10.133,
+     "bass": 15.855,
+     "other": 5.868
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "vocals": 9.893,
+     "drums": 7.004,
+     "bass": 6.356,
+     "other": 6.246
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "vocals": 4.646,
+     "drums": 13.539,
+     "bass": 10.92,
+     "other": 7.067
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "vocals": 8.003,
+     "drums": 6.963,
+     "bass": 0.8,
+     "other": 5.282
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "vocals": 15.935,
+     "drums": 14.165,
+     "bass": 6.279,
+     "other": 4.373
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "vocals": 11.197,
+     "drums": 8.554,
+     "bass": 4.789,
+     "other": 2.066
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "vocals": 13.126,
+     "drums": 14.554,
+     "bass": 10.262,
+     "other": 8.961
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "vocals": 9.127,
+     "drums": 8.66,
+     "bass": 9.15,
+     "other": 7.044
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "vocals": 8.768,
+     "drums": 10.649,
+     "bass": 10.091,
+     "other": 6.156
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "vocals": 6.088,
+     "drums": 7.553,
+     "bass": 2.49,
+     "other": 4.415
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "vocals": 7.664,
+     "drums": 7.152,
+     "bass": 4.333,
+     "other": 4.444
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "vocals": 6.069,
+     "drums": 6.68,
+     "bass": 11.35,
+     "other": 5.923
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "vocals": 11.363,
+     "drums": 17.781,
+     "bass": -4.041,
+     "other": 4.12
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "vocals": 8.554,
+     "drums": 13.826,
+     "bass": 18.511,
+     "other": 7.146
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "vocals": 8.544,
+     "drums": 8.66,
+     "bass": 11.708,
+     "other": 8.022
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "vocals": 12.25,
+     "drums": 8.631,
+     "bass": 10.212,
+     "other": 5.91
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "vocals": 8.055,
+     "drums": 9.374,
+     "bass": 16.332,
+     "other": 5.09
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "vocals": 13.544,
+     "drums": 11.661,
+     "bass": 11.358,
+     "other": 5.683
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "vocals": 0.001,
+     "drums": 10.84,
+     "bass": 9.606,
+     "other": 9.749
+    },
+    {
+     "track": "Mu - Too Bright",
+     "vocals": 15.51,
+     "drums": 16.172,
+     "bass": 7.65,
+     "other": 7.712
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "vocals": 8.337,
+     "drums": 14.168,
+     "bass": 7.049,
+     "other": 4.598
+    },
+    {
+     "track": "PR - Happy Daze",
+     "vocals": -9.655,
+     "drums": 14.505,
+     "bass": 10.582,
+     "other": 5.017
+    },
+    {
+     "track": "PR - Oh No",
+     "vocals": 0.338,
+     "drums": 7.873,
+     "bass": 0.006,
+     "other": -0.088
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "vocals": 10.612,
+     "drums": 2.284,
+     "bass": 2.482,
+     "other": -0.442
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "vocals": 6.672,
+     "drums": 7.924,
+     "bass": 6.296,
+     "other": 3.609
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "vocals": 11.878,
+     "drums": 17.454,
+     "bass": 10.474,
+     "other": 7.138
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "vocals": 8.684,
+     "drums": 4.824,
+     "bass": 7.028,
+     "other": 7.186
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "vocals": 11.27,
+     "drums": 9.417,
+     "bass": 10.591,
+     "other": 5.097
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "vocals": 13.094,
+     "drums": 14.48,
+     "bass": 14.611,
+     "other": 4.854
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "vocals": 11.404,
+     "drums": 4.504,
+     "bass": -1.551,
+     "other": 3.549
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "vocals": 3.229,
+     "drums": 10.236,
+     "bass": 13.765,
+     "other": 1.138
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "vocals": 7.49,
+     "drums": 8.854,
+     "bass": 17.812,
+     "other": 8.508
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "vocals": 5.174,
+     "drums": 6.962,
+     "bass": 21.086,
+     "other": 5.352
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "vocals": 7.4,
+     "drums": 11.135,
+     "bass": 6.174,
+     "other": 5.84
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "vocals": 4.402,
+     "drums": 10.935,
+     "bass": 6.666,
+     "other": 1.429
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "vocals": 5.276,
+     "drums": 9.55,
+     "bass": 7.247,
+     "other": 3.671
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "vocals": 9.796,
+     "drums": 9.201,
+     "bass": 11.459,
+     "other": 6.71
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "vocals": 9.883,
+     "drums": 12.343,
+     "bass": 13.017,
+     "other": 4.851
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "vocals": 12.243,
+     "drums": 11.027,
+     "bass": 14.809,
+     "other": 9.196
+    },
+    {
+     "track": "Timboz - Pony",
+     "vocals": 5.637,
+     "drums": 4.607,
+     "bass": 1.471,
+     "other": 8.227
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "vocals": 7.517,
+     "drums": 15.494,
+     "bass": 6.536,
+     "other": 1.81
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "vocals": 10.89,
+     "drums": 6.028,
+     "bass": 16.765,
+     "other": 4.641
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "vocals": 6.995,
+     "drums": 11.783,
+     "bass": 4.146,
+     "other": 8.256
+    },
+    {
+     "track": "Zeno - Signs",
+     "vocals": 9.106,
+     "drums": 9.431,
+     "bass": 5.326,
+     "other": 6.759
+    }
+   ]
+  },
+  "melband_vocals_kj": {
+   "summary": {
+    "clips_ok": 50,
+    "clips": 50,
+    "median_sdr": {
+     "vocals": 12.01
+    },
+    "mean_sdr": {
+     "vocals": 11.4
+    },
+    "separate_s_median": 2.2699999999999996,
+    "total_s_median": 11.899999999999999,
+    "peak_vram_mb_max": 1878.0,
+    "model": "melband_vocals_kj"
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "vocals": 14.497
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "vocals": 11.637
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "vocals": 13.602
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "vocals": 14.914
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "vocals": 8.048
+    },
+    {
+     "track": "BKS - Too Much",
+     "vocals": 13.951
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "vocals": 9.447
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "vocals": 12.63
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "vocals": 8.601
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "vocals": 10.454
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "vocals": 19.483
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "vocals": 15.989
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "vocals": 17.699
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "vocals": 10.376
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "vocals": 10.503
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "vocals": 7.401
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "vocals": 8.587
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "vocals": 9.567
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "vocals": 13.693
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "vocals": 12.408
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "vocals": 12.876
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "vocals": 13.185
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "vocals": 11.843
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "vocals": 17.19
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "vocals": 0.002
+    },
+    {
+     "track": "Mu - Too Bright",
+     "vocals": 17.948
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "vocals": 12.657
+    },
+    {
+     "track": "PR - Happy Daze",
+     "vocals": 0.131
+    },
+    {
+     "track": "PR - Oh No",
+     "vocals": 1.634
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "vocals": 14.341
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "vocals": 8.482
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "vocals": 16.358
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "vocals": 12.15
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "vocals": 12.861
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "vocals": 16.472
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "vocals": 13.711
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "vocals": 4.236
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "vocals": 13.003
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "vocals": 9.639
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "vocals": 10.235
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "vocals": 7.706
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "vocals": 7.265
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "vocals": 11.862
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "vocals": 11.556
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "vocals": 17.427
+    },
+    {
+     "track": "Timboz - Pony",
+     "vocals": 6.723
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "vocals": 9.539
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "vocals": 13.425
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "vocals": 9.228
+    },
+    {
+     "track": "Zeno - Signs",
+     "vocals": 12.674
+    }
+   ]
+  },
+  "scnet_xl_ihf": {
+   "summary": {
+    "clips_ok": 50,
+    "clips": 50,
+    "median_sdr": {
+     "vocals": 11.35,
+     "drums": 10.64,
+     "bass": 8.21,
+     "other": 6.98
+    },
+    "mean_sdr": {
+     "vocals": 10.6,
+     "drums": 10.99,
+     "bass": 8.8,
+     "other": 6.73
+    },
+    "separate_s_median": 4.07,
+    "total_s_median": 11.844999999999999,
+    "peak_vram_mb_max": 2518.0,
+    "model": "scnet_xl_ihf"
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "vocals": 13.573,
+     "drums": 10.409,
+     "bass": 4.742,
+     "other": 0.429
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "vocals": 11.197,
+     "drums": 6.679,
+     "bass": 13.973,
+     "other": 6.953
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "vocals": 12.662,
+     "drums": 7.96,
+     "bass": 7.144,
+     "other": 8.605
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "vocals": 14.559,
+     "drums": 6.753,
+     "bass": 0.102,
+     "other": 0.738
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "vocals": 7.925,
+     "drums": 11.317,
+     "bass": 8.793,
+     "other": 6.06
+    },
+    {
+     "track": "BKS - Too Much",
+     "vocals": 13.671,
+     "drums": 11.851,
+     "bass": 13.567,
+     "other": 6.95
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "vocals": 8.843,
+     "drums": 10.567,
+     "bass": 13.734,
+     "other": 6.198
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "vocals": 11.99,
+     "drums": 6.618,
+     "bass": 7.165,
+     "other": 7.53
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "vocals": 7.254,
+     "drums": 15.696,
+     "bass": 11.042,
+     "other": 9.3
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "vocals": 10.077,
+     "drums": 7.942,
+     "bass": 0.21,
+     "other": 7.001
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "vocals": 18.91,
+     "drums": 15.904,
+     "bass": 8.315,
+     "other": 6.739
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "vocals": 14.077,
+     "drums": 12.354,
+     "bass": 7.74,
+     "other": 4.554
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "vocals": 16.501,
+     "drums": 15.864,
+     "bass": 11.457,
+     "other": 11.698
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "vocals": 9.864,
+     "drums": 9.704,
+     "bass": 10.395,
+     "other": 7.81
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "vocals": 10.223,
+     "drums": 10.909,
+     "bass": 11.397,
+     "other": 7.957
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "vocals": 6.895,
+     "drums": 8.704,
+     "bass": 0.0,
+     "other": 2.018
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "vocals": 8.249,
+     "drums": 7.916,
+     "bass": 4.761,
+     "other": 5.079
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "vocals": 6.236,
+     "drums": 7.445,
+     "bass": 7.38,
+     "other": 5.683
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "vocals": 12.793,
+     "drums": 18.936,
+     "bass": -0.006,
+     "other": 7.827
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "vocals": 13.68,
+     "drums": 15.507,
+     "bass": 19.5,
+     "other": 9.51
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "vocals": 12.974,
+     "drums": 10.663,
+     "bass": 12.947,
+     "other": 11.238
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "vocals": 15.935,
+     "drums": 11.834,
+     "bass": 11.052,
+     "other": 7.521
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "vocals": 9.715,
+     "drums": 10.052,
+     "bass": 16.512,
+     "other": 6.434
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "vocals": 15.801,
+     "drums": 13.451,
+     "bass": 13.241,
+     "other": 7.888
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "vocals": 0.003,
+     "drums": 11.189,
+     "bass": 9.976,
+     "other": 9.762
+    },
+    {
+     "track": "Mu - Too Bright",
+     "vocals": 17.632,
+     "drums": 19.672,
+     "bass": 8.53,
+     "other": 9.857
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "vocals": 11.037,
+     "drums": 15.308,
+     "bass": 6.783,
+     "other": 6.555
+    },
+    {
+     "track": "PR - Happy Daze",
+     "vocals": -4.073,
+     "drums": 8.172,
+     "bass": -0.005,
+     "other": 9.593
+    },
+    {
+     "track": "PR - Oh No",
+     "vocals": 0.231,
+     "drums": 8.251,
+     "bass": -0.013,
+     "other": -0.349
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "vocals": 12.811,
+     "drums": 5.968,
+     "bass": 6.281,
+     "other": 4.728
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "vocals": 7.775,
+     "drums": 9.077,
+     "bass": 5.5,
+     "other": 4.404
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "vocals": 16.244,
+     "drums": 14.009,
+     "bass": 14.316,
+     "other": 10.817
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "vocals": 12.031,
+     "drums": 6.24,
+     "bass": 7.16,
+     "other": 9.341
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "vocals": 12.473,
+     "drums": 10.193,
+     "bass": 12.473,
+     "other": 6.829
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "vocals": 15.067,
+     "drums": 16.421,
+     "bass": 13.526,
+     "other": 8.864
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "vocals": 13.272,
+     "drums": 1.277,
+     "bass": -2.383,
+     "other": 5.254
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "vocals": 0.011,
+     "drums": 10.744,
+     "bass": 11.576,
+     "other": -1.893
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "vocals": 11.808,
+     "drums": 12.461,
+     "bass": 8.105,
+     "other": 4.12
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "vocals": 9.438,
+     "drums": 10.616,
+     "bass": 21.445,
+     "other": 9.858
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "vocals": 9.954,
+     "drums": 12.796,
+     "bass": 6.271,
+     "other": 7.395
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "vocals": 6.361,
+     "drums": 10.906,
+     "bass": 7.648,
+     "other": 2.336
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "vocals": 6.913,
+     "drums": 10.112,
+     "bass": 7.551,
+     "other": 5.098
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "vocals": 12.334,
+     "drums": 10.414,
+     "bass": 12.224,
+     "other": 8.157
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "vocals": 11.192,
+     "drums": 14.289,
+     "bass": 12.598,
+     "other": 5.678
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "vocals": 15.7,
+     "drums": 12.713,
+     "bass": 15.687,
+     "other": 13.155
+    },
+    {
+     "track": "Timboz - Pony",
+     "vocals": 6.31,
+     "drums": 6.135,
+     "bass": 5.43,
+     "other": 9.15
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "vocals": 9.895,
+     "drums": 17.83,
+     "bass": 6.829,
+     "other": 2.924
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "vocals": 11.509,
+     "drums": 7.522,
+     "bass": 17.347,
+     "other": 5.863
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "vocals": 8.156,
+     "drums": 12.077,
+     "bass": 4.889,
+     "other": 9.115
+    },
+    {
+     "track": "Zeno - Signs",
+     "vocals": 12.454,
+     "drums": 10.12,
+     "bass": 5.195,
+     "other": 8.096
+    }
+   ]
+  }
+ },
+ "guitar_remix": {
+  "bs_roformer_sw": {
+   "summary": {
+    "model": "bs_roformer_sw",
+    "clips_ok": 50,
+    "clips": 50,
+    "median_guitar": 14.83,
+    "mean_guitar": 14.54,
+    "median_non_vbd": 14.8,
+    "mean_non_vbd": 14.08,
+    "median_guitar_share": 1.0,
+    "mean_guitar_share": 0.99
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "take": "00_BN1-129-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.4,
+     "guitar": 12.522,
+     "non_vbd": 12.522,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "take": "00_BN2-166-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -5.9,
+     "guitar": 14.071,
+     "non_vbd": 14.071,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "take": "00_Funk1-97-C_comp_mic.wav",
+     "guitar_rel_backing_db": -2.9,
+     "guitar": 15.265,
+     "non_vbd": 15.265,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "take": "00_Funk3-112-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -2.0,
+     "guitar": 19.415,
+     "non_vbd": 19.415,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "take": "00_Jazz2-110-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -4.3,
+     "guitar": 14.827,
+     "non_vbd": 14.828,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "BKS - Too Much",
+     "take": "00_Jazz3-150-C_solo_mic.wav",
+     "guitar_rel_backing_db": -8.6,
+     "guitar": 12.918,
+     "non_vbd": 12.918,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "take": "00_Rock2-85-F_comp_mic.wav",
+     "guitar_rel_backing_db": -6.2,
+     "guitar": 12.14,
+     "non_vbd": 12.14,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "take": "00_SS1-100-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -2.4,
+     "guitar": 16.82,
+     "non_vbd": 16.82,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "take": "00_SS3-84-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -2.9,
+     "guitar": 18.058,
+     "non_vbd": 18.058,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "take": "01_BN1-147-Gb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.0,
+     "guitar": 13.705,
+     "non_vbd": 13.705,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "take": "01_BN3-154-E_comp_mic.wav",
+     "guitar_rel_backing_db": -8.3,
+     "guitar": 11.904,
+     "non_vbd": 11.904,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "take": "01_Funk2-108-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.7,
+     "guitar": 10.717,
+     "non_vbd": 10.717,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "take": "01_Jazz1-130-D_comp_mic.wav",
+     "guitar_rel_backing_db": -5.3,
+     "guitar": 16.49,
+     "non_vbd": 16.49,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "take": "01_Jazz2-187-F#_solo_mic.wav",
+     "guitar_rel_backing_db": -3.8,
+     "guitar": 13.671,
+     "non_vbd": 13.671,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "take": "01_Rock1-90-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -4.9,
+     "guitar": 15.49,
+     "non_vbd": 15.49,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "take": "01_Rock3-117-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.3,
+     "guitar": 13.72,
+     "non_vbd": 3.089,
+     "guitar_share": 0.679
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "take": "01_SS2-107-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -1.9,
+     "guitar": 12.479,
+     "non_vbd": 12.479,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "take": "01_SS3-98-C_solo_mic.wav",
+     "guitar_rel_backing_db": -2.0,
+     "guitar": 15.597,
+     "non_vbd": 15.597,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "take": "02_BN2-166-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -3.8,
+     "guitar": 19.06,
+     "non_vbd": 19.06,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "take": "02_Funk1-114-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -8.2,
+     "guitar": 18.295,
+     "non_vbd": 18.295,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "take": "02_Funk3-112-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -2.1,
+     "guitar": 15.613,
+     "non_vbd": 15.613,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "take": "02_Jazz1-200-B_solo_mic.wav",
+     "guitar_rel_backing_db": -7.7,
+     "guitar": 15.88,
+     "non_vbd": 15.88,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "take": "02_Jazz3-150-C_comp_mic.wav",
+     "guitar_rel_backing_db": -4.8,
+     "guitar": 9.98,
+     "non_vbd": 9.98,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "take": "02_Rock2-142-D_solo_mic.wav",
+     "guitar_rel_backing_db": -7.4,
+     "guitar": 15.441,
+     "non_vbd": 15.441,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "take": "02_SS1-100-C#_comp_mic.wav",
+     "guitar_rel_backing_db": 3.4,
+     "guitar": 16.232,
+     "non_vbd": 8.068,
+     "guitar_share": 0.904
+    },
+    {
+     "track": "Mu - Too Bright",
+     "take": "02_SS2-88-F_solo_mic.wav",
+     "guitar_rel_backing_db": -8.6,
+     "guitar": 16.699,
+     "non_vbd": 16.699,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "take": "03_BN1-147-Gb_comp_mic.wav",
+     "guitar_rel_backing_db": -4.6,
+     "guitar": 16.542,
+     "non_vbd": 16.175,
+     "guitar_share": 0.999
+    },
+    {
+     "track": "PR - Happy Daze",
+     "take": "03_BN3-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -12.4,
+     "guitar": 16.626,
+     "non_vbd": 16.627,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "PR - Oh No",
+     "take": "03_Funk2-108-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.2,
+     "guitar": 16.457,
+     "non_vbd": 16.457,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "take": "03_Funk3-98-A_solo_mic.wav",
+     "guitar_rel_backing_db": -13.3,
+     "guitar": 11.886,
+     "non_vbd": 7.799,
+     "guitar_share": 0.919
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "take": "03_Jazz2-187-F#_comp_mic.wav",
+     "guitar_rel_backing_db": -4.4,
+     "guitar": 11.447,
+     "non_vbd": 11.448,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "take": "03_Rock1-130-A_solo_mic.wav",
+     "guitar_rel_backing_db": -8.0,
+     "guitar": 15.91,
+     "non_vbd": 15.91,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "take": "03_Rock3-117-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -1.0,
+     "guitar": 14.143,
+     "non_vbd": 14.143,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "take": "03_SS1-68-E_solo_mic.wav",
+     "guitar_rel_backing_db": -7.6,
+     "guitar": 16.17,
+     "non_vbd": 16.305,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "take": "03_SS3-98-C_comp_mic.wav",
+     "guitar_rel_backing_db": -13.0,
+     "guitar": 10.343,
+     "non_vbd": 10.343,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "take": "04_BN2-131-B_solo_mic.wav",
+     "guitar_rel_backing_db": 0.0,
+     "guitar": 15.943,
+     "non_vbd": 15.943,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "take": "04_Funk1-114-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -9.1,
+     "guitar": 10.585,
+     "non_vbd": 10.585,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "take": "04_Funk2-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -6.1,
+     "guitar": 18.199,
+     "non_vbd": 18.199,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "take": "04_Jazz1-200-B_comp_mic.wav",
+     "guitar_rel_backing_db": -4.9,
+     "guitar": 14.823,
+     "non_vbd": 14.823,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "take": "04_Jazz3-137-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.1,
+     "guitar": 16.364,
+     "non_vbd": 16.364,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "take": "04_Rock2-142-D_comp_mic.wav",
+     "guitar_rel_backing_db": -7.8,
+     "guitar": 8.871,
+     "non_vbd": 8.87,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "take": "04_Rock3-148-C_solo_mic.wav",
+     "guitar_rel_backing_db": -5.0,
+     "guitar": 14.691,
+     "non_vbd": 14.782,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "take": "04_SS2-88-F_comp_mic.wav",
+     "guitar_rel_backing_db": -4.7,
+     "guitar": 12.645,
+     "non_vbd": 12.645,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "take": "05_BN1-129-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.8,
+     "guitar": 12.376,
+     "non_vbd": 12.376,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "take": "05_BN3-119-G_comp_mic.wav",
+     "guitar_rel_backing_db": -8.5,
+     "guitar": 15.153,
+     "non_vbd": 15.153,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Timboz - Pony",
+     "take": "05_Funk1-97-C_solo_mic.wav",
+     "guitar_rel_backing_db": 2.0,
+     "guitar": 14.393,
+     "non_vbd": 14.393,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "take": "05_Funk3-98-A_comp_mic.wav",
+     "guitar_rel_backing_db": -10.0,
+     "guitar": 14.663,
+     "non_vbd": 14.663,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "take": "05_Jazz2-110-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.3,
+     "guitar": 12.282,
+     "non_vbd": 12.282,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "take": "05_Rock1-130-A_comp_mic.wav",
+     "guitar_rel_backing_db": -2.1,
+     "guitar": 15.569,
+     "non_vbd": 15.569,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Zeno - Signs",
+     "take": "05_Rock2-85-F_solo_mic.wav",
+     "guitar_rel_backing_db": -2.2,
+     "guitar": 13.846,
+     "non_vbd": 13.846,
+     "guitar_share": 1.0
+    }
+   ]
+  },
+  "cascade_kj_sw": {
+   "summary": {
+    "model": "cascade_kj_sw",
+    "with_other": false,
+    "clips_ok": 50,
+    "clips": 50,
+    "median_guitar": 14.78,
+    "mean_guitar": 14.51,
+    "median_non_vbd": 14.57,
+    "mean_non_vbd": 14.0,
+    "median_guitar_share": 1.0,
+    "mean_guitar_share": 0.98
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "take": "00_BN1-129-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.4,
+     "guitar": 12.979,
+     "non_vbd": 12.979,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "take": "00_BN2-166-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -5.9,
+     "guitar": 14.277,
+     "non_vbd": 14.277,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "take": "00_Funk1-97-C_comp_mic.wav",
+     "guitar_rel_backing_db": -2.9,
+     "guitar": 15.53,
+     "non_vbd": 15.529,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "take": "00_Funk3-112-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -2.0,
+     "guitar": 19.234,
+     "non_vbd": 19.235,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "take": "00_Jazz2-110-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -4.3,
+     "guitar": 15.129,
+     "non_vbd": 15.129,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "BKS - Too Much",
+     "take": "00_Jazz3-150-C_solo_mic.wav",
+     "guitar_rel_backing_db": -8.6,
+     "guitar": 12.949,
+     "non_vbd": 12.949,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "take": "00_Rock2-85-F_comp_mic.wav",
+     "guitar_rel_backing_db": -6.2,
+     "guitar": 12.774,
+     "non_vbd": 12.774,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "take": "00_SS1-100-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -2.4,
+     "guitar": 16.48,
+     "non_vbd": 16.48,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "take": "00_SS3-84-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -2.9,
+     "guitar": 17.384,
+     "non_vbd": 17.384,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "take": "01_BN1-147-Gb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.0,
+     "guitar": 13.968,
+     "non_vbd": 13.969,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "take": "01_BN3-154-E_comp_mic.wav",
+     "guitar_rel_backing_db": -8.3,
+     "guitar": 11.879,
+     "non_vbd": 11.879,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "take": "01_Funk2-108-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.7,
+     "guitar": 11.162,
+     "non_vbd": 11.162,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "take": "01_Jazz1-130-D_comp_mic.wav",
+     "guitar_rel_backing_db": -5.3,
+     "guitar": 16.361,
+     "non_vbd": 16.361,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "take": "01_Jazz2-187-F#_solo_mic.wav",
+     "guitar_rel_backing_db": -3.8,
+     "guitar": 13.912,
+     "non_vbd": 13.913,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "take": "01_Rock1-90-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -4.9,
+     "guitar": 14.203,
+     "non_vbd": 14.203,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "take": "01_Rock3-117-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.3,
+     "guitar": 13.827,
+     "non_vbd": 2.901,
+     "guitar_share": 0.669
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "take": "01_SS2-107-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -1.9,
+     "guitar": 12.738,
+     "non_vbd": 12.738,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "take": "01_SS3-98-C_solo_mic.wav",
+     "guitar_rel_backing_db": -2.0,
+     "guitar": 16.021,
+     "non_vbd": 16.021,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "take": "02_BN2-166-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -3.8,
+     "guitar": 19.318,
+     "non_vbd": 19.318,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "take": "02_Funk1-114-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -8.2,
+     "guitar": 16.001,
+     "non_vbd": 16.001,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "take": "02_Funk3-112-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -2.1,
+     "guitar": 14.912,
+     "non_vbd": 14.912,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "take": "02_Jazz1-200-B_solo_mic.wav",
+     "guitar_rel_backing_db": -7.7,
+     "guitar": 15.374,
+     "non_vbd": 15.374,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "take": "02_Jazz3-150-C_comp_mic.wav",
+     "guitar_rel_backing_db": -4.8,
+     "guitar": 10.469,
+     "non_vbd": 10.469,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "take": "02_Rock2-142-D_solo_mic.wav",
+     "guitar_rel_backing_db": -7.4,
+     "guitar": 16.104,
+     "non_vbd": 16.104,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "take": "02_SS1-100-C#_comp_mic.wav",
+     "guitar_rel_backing_db": 3.4,
+     "guitar": 16.051,
+     "non_vbd": 13.05,
+     "guitar_share": 0.971
+    },
+    {
+     "track": "Mu - Too Bright",
+     "take": "02_SS2-88-F_solo_mic.wav",
+     "guitar_rel_backing_db": -8.6,
+     "guitar": 17.401,
+     "non_vbd": 17.401,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "take": "03_BN1-147-Gb_comp_mic.wav",
+     "guitar_rel_backing_db": -4.6,
+     "guitar": 16.56,
+     "non_vbd": 16.561,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "PR - Happy Daze",
+     "take": "03_BN3-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -12.4,
+     "guitar": 16.555,
+     "non_vbd": 16.556,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "PR - Oh No",
+     "take": "03_Funk2-108-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.2,
+     "guitar": 16.009,
+     "non_vbd": 16.009,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "take": "03_Funk3-98-A_solo_mic.wav",
+     "guitar_rel_backing_db": -13.3,
+     "guitar": 11.284,
+     "non_vbd": -1.285,
+     "guitar_share": 0.478
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "take": "03_Jazz2-187-F#_comp_mic.wav",
+     "guitar_rel_backing_db": -4.4,
+     "guitar": 11.596,
+     "non_vbd": 11.596,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "take": "03_Rock1-130-A_solo_mic.wav",
+     "guitar_rel_backing_db": -8.0,
+     "guitar": 16.235,
+     "non_vbd": 16.235,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "take": "03_Rock3-117-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -1.0,
+     "guitar": 13.915,
+     "non_vbd": 13.915,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "take": "03_SS1-68-E_solo_mic.wav",
+     "guitar_rel_backing_db": -7.6,
+     "guitar": 16.345,
+     "non_vbd": 16.958,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "take": "03_SS3-98-C_comp_mic.wav",
+     "guitar_rel_backing_db": -13.0,
+     "guitar": 10.602,
+     "non_vbd": 10.602,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "take": "04_BN2-131-B_solo_mic.wav",
+     "guitar_rel_backing_db": 0.0,
+     "guitar": 16.163,
+     "non_vbd": 16.164,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "take": "04_Funk1-114-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -9.1,
+     "guitar": 9.985,
+     "non_vbd": 9.988,
+     "guitar_share": 0.826
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "take": "04_Funk2-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -6.1,
+     "guitar": 17.246,
+     "non_vbd": 17.248,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "take": "04_Jazz1-200-B_comp_mic.wav",
+     "guitar_rel_backing_db": -4.9,
+     "guitar": 14.495,
+     "non_vbd": 14.495,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "take": "04_Jazz3-137-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.1,
+     "guitar": 17.319,
+     "non_vbd": 17.319,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "take": "04_Rock2-142-D_comp_mic.wav",
+     "guitar_rel_backing_db": -7.8,
+     "guitar": 8.842,
+     "non_vbd": 8.841,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "take": "04_Rock3-148-C_solo_mic.wav",
+     "guitar_rel_backing_db": -5.0,
+     "guitar": 15.001,
+     "non_vbd": 15.043,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "take": "04_SS2-88-F_comp_mic.wav",
+     "guitar_rel_backing_db": -4.7,
+     "guitar": 12.057,
+     "non_vbd": 12.057,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "take": "05_BN1-129-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.8,
+     "guitar": 12.333,
+     "non_vbd": 12.333,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "take": "05_BN3-119-G_comp_mic.wav",
+     "guitar_rel_backing_db": -8.5,
+     "guitar": 14.975,
+     "non_vbd": 14.975,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Timboz - Pony",
+     "take": "05_Funk1-97-C_solo_mic.wav",
+     "guitar_rel_backing_db": 2.0,
+     "guitar": 14.403,
+     "non_vbd": 14.403,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "take": "05_Funk3-98-A_comp_mic.wav",
+     "guitar_rel_backing_db": -10.0,
+     "guitar": 14.654,
+     "non_vbd": 14.654,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "take": "05_Jazz2-110-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.3,
+     "guitar": 12.206,
+     "non_vbd": 12.206,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "take": "05_Rock1-130-A_comp_mic.wav",
+     "guitar_rel_backing_db": -2.1,
+     "guitar": 16.21,
+     "non_vbd": 16.21,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Zeno - Signs",
+     "take": "05_Rock2-85-F_solo_mic.wav",
+     "guitar_rel_backing_db": -2.2,
+     "guitar": 14.185,
+     "non_vbd": 14.185,
+     "guitar_share": 1.0
+    }
+   ]
+  },
+  "htdemucs_6s": {
+   "summary": {
+    "model": "htdemucs_6s",
+    "clips_ok": 50,
+    "clips": 50,
+    "median_guitar": 9.9,
+    "mean_guitar": 9.74,
+    "median_non_vbd": 9.79,
+    "mean_non_vbd": 9.6,
+    "median_guitar_share": 1.0,
+    "mean_guitar_share": 0.99
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "take": "00_BN1-129-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.4,
+     "guitar": 6.076,
+     "non_vbd": 6.077,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "take": "00_BN2-166-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -5.9,
+     "guitar": 10.596,
+     "non_vbd": 10.595,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "take": "00_Funk1-97-C_comp_mic.wav",
+     "guitar_rel_backing_db": -2.9,
+     "guitar": 11.392,
+     "non_vbd": 11.385,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "take": "00_Funk3-112-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -2.0,
+     "guitar": 15.031,
+     "non_vbd": 15.036,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "take": "00_Jazz2-110-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -4.3,
+     "guitar": 11.516,
+     "non_vbd": 11.522,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "BKS - Too Much",
+     "take": "00_Jazz3-150-C_solo_mic.wav",
+     "guitar_rel_backing_db": -8.6,
+     "guitar": 8.354,
+     "non_vbd": 8.358,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "take": "00_Rock2-85-F_comp_mic.wav",
+     "guitar_rel_backing_db": -6.2,
+     "guitar": 9.694,
+     "non_vbd": 9.697,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "take": "00_SS1-100-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -2.4,
+     "guitar": 12.396,
+     "non_vbd": 12.398,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "take": "00_SS3-84-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -2.9,
+     "guitar": 10.892,
+     "non_vbd": 10.888,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "take": "01_BN1-147-Gb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.0,
+     "guitar": 9.621,
+     "non_vbd": 9.617,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "take": "01_BN3-154-E_comp_mic.wav",
+     "guitar_rel_backing_db": -8.3,
+     "guitar": 9.145,
+     "non_vbd": 9.146,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "take": "01_Funk2-108-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.7,
+     "guitar": 6.563,
+     "non_vbd": 6.454,
+     "guitar_share": 0.998
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "take": "01_Jazz1-130-D_comp_mic.wav",
+     "guitar_rel_backing_db": -5.3,
+     "guitar": 9.356,
+     "non_vbd": 9.364,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "take": "01_Jazz2-187-F#_solo_mic.wav",
+     "guitar_rel_backing_db": -3.8,
+     "guitar": 10.938,
+     "non_vbd": 10.941,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "take": "01_Rock1-90-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -4.9,
+     "guitar": 9.815,
+     "non_vbd": 9.817,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "take": "01_Rock3-117-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.3,
+     "guitar": 9.331,
+     "non_vbd": 7.922,
+     "guitar_share": 0.947
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "take": "01_SS2-107-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -1.9,
+     "guitar": 7.668,
+     "non_vbd": 7.671,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "take": "01_SS3-98-C_solo_mic.wav",
+     "guitar_rel_backing_db": -2.0,
+     "guitar": 11.991,
+     "non_vbd": 9.314,
+     "guitar_share": 0.927
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "take": "02_BN2-166-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -3.8,
+     "guitar": 6.663,
+     "non_vbd": 6.654,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "take": "02_Funk1-114-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -8.2,
+     "guitar": 10.806,
+     "non_vbd": 10.787,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "take": "02_Funk3-112-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -2.1,
+     "guitar": 8.58,
+     "non_vbd": 8.583,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "take": "02_Jazz1-200-B_solo_mic.wav",
+     "guitar_rel_backing_db": -7.7,
+     "guitar": 10.662,
+     "non_vbd": 10.663,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "take": "02_Jazz3-150-C_comp_mic.wav",
+     "guitar_rel_backing_db": -4.8,
+     "guitar": 4.649,
+     "non_vbd": 4.648,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "take": "02_Rock2-142-D_solo_mic.wav",
+     "guitar_rel_backing_db": -7.4,
+     "guitar": 10.484,
+     "non_vbd": 10.489,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "take": "02_SS1-100-C#_comp_mic.wav",
+     "guitar_rel_backing_db": 3.4,
+     "guitar": 9.978,
+     "non_vbd": 9.977,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Mu - Too Bright",
+     "take": "02_SS2-88-F_solo_mic.wav",
+     "guitar_rel_backing_db": -8.6,
+     "guitar": 11.691,
+     "non_vbd": 11.692,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "take": "03_BN1-147-Gb_comp_mic.wav",
+     "guitar_rel_backing_db": -4.6,
+     "guitar": 7.422,
+     "non_vbd": 6.746,
+     "guitar_share": 0.993
+    },
+    {
+     "track": "PR - Happy Daze",
+     "take": "03_BN3-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -12.4,
+     "guitar": 13.192,
+     "non_vbd": 13.2,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "PR - Oh No",
+     "take": "03_Funk2-108-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.2,
+     "guitar": 8.957,
+     "non_vbd": 8.934,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "take": "03_Funk3-98-A_solo_mic.wav",
+     "guitar_rel_backing_db": -13.3,
+     "guitar": 4.057,
+     "non_vbd": 3.815,
+     "guitar_share": 0.995
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "take": "03_Jazz2-187-F#_comp_mic.wav",
+     "guitar_rel_backing_db": -4.4,
+     "guitar": 7.685,
+     "non_vbd": 7.688,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "take": "03_Rock1-130-A_solo_mic.wav",
+     "guitar_rel_backing_db": -8.0,
+     "guitar": 11.545,
+     "non_vbd": 11.547,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "take": "03_Rock3-117-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -1.0,
+     "guitar": 11.184,
+     "non_vbd": 11.189,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "take": "03_SS1-68-E_solo_mic.wav",
+     "guitar_rel_backing_db": -7.6,
+     "guitar": 14.426,
+     "non_vbd": 14.432,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "take": "03_SS3-98-C_comp_mic.wav",
+     "guitar_rel_backing_db": -13.0,
+     "guitar": 6.533,
+     "non_vbd": 6.537,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "take": "04_BN2-131-B_solo_mic.wav",
+     "guitar_rel_backing_db": 0.0,
+     "guitar": 12.254,
+     "non_vbd": 12.259,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "take": "04_Funk1-114-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -9.1,
+     "guitar": 6.61,
+     "non_vbd": 4.838,
+     "guitar_share": 0.883
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "take": "04_Funk2-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -6.1,
+     "guitar": 12.294,
+     "non_vbd": 12.081,
+     "guitar_share": 0.993
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "take": "04_Jazz1-200-B_comp_mic.wav",
+     "guitar_rel_backing_db": -4.9,
+     "guitar": 10.62,
+     "non_vbd": 10.581,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "take": "04_Jazz3-137-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.1,
+     "guitar": 13.305,
+     "non_vbd": 13.308,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "take": "04_Rock2-142-D_comp_mic.wav",
+     "guitar_rel_backing_db": -7.8,
+     "guitar": 5.513,
+     "non_vbd": 5.486,
+     "guitar_share": 0.998
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "take": "04_Rock3-148-C_solo_mic.wav",
+     "guitar_rel_backing_db": -5.0,
+     "guitar": 10.816,
+     "non_vbd": 10.817,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "take": "04_SS2-88-F_comp_mic.wav",
+     "guitar_rel_backing_db": -4.7,
+     "guitar": 8.786,
+     "non_vbd": 8.787,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "take": "05_BN1-129-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.8,
+     "guitar": 7.397,
+     "non_vbd": 7.391,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "take": "05_BN3-119-G_comp_mic.wav",
+     "guitar_rel_backing_db": -8.5,
+     "guitar": 10.5,
+     "non_vbd": 10.503,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Timboz - Pony",
+     "take": "05_Funk1-97-C_solo_mic.wav",
+     "guitar_rel_backing_db": 2.0,
+     "guitar": 11.971,
+     "non_vbd": 11.973,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "take": "05_Funk3-98-A_comp_mic.wav",
+     "guitar_rel_backing_db": -10.0,
+     "guitar": 8.729,
+     "non_vbd": 8.728,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "take": "05_Jazz2-110-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.3,
+     "guitar": 7.291,
+     "non_vbd": 7.218,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "take": "05_Rock1-130-A_comp_mic.wav",
+     "guitar_rel_backing_db": -2.1,
+     "guitar": 12.287,
+     "non_vbd": 12.291,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Zeno - Signs",
+     "take": "05_Rock2-85-F_solo_mic.wav",
+     "guitar_rel_backing_db": -2.2,
+     "guitar": 9.758,
+     "non_vbd": 9.757,
+     "guitar_share": 1.0
+    }
+   ]
+  },
+  "melband_guitar": {
+   "summary": {
+    "model": "melband_guitar",
+    "clips_ok": 50,
+    "clips": 50,
+    "median_guitar": 10.52,
+    "mean_guitar": 9.91,
+    "median_guitar_share": 0.2,
+    "mean_guitar_share": 0.22
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "take": "00_BN1-129-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.4,
+     "guitar": 3.732,
+     "guitar_share": 0.047
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "take": "00_BN2-166-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -5.9,
+     "guitar": 11.259,
+     "guitar_share": 0.2
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "take": "00_Funk1-97-C_comp_mic.wav",
+     "guitar_rel_backing_db": -2.9,
+     "guitar": 11.469,
+     "guitar_share": 0.302
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "take": "00_Funk3-112-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -2.0,
+     "guitar": 15.071,
+     "guitar_share": 0.385
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "take": "00_Jazz2-110-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -4.3,
+     "guitar": 11.455,
+     "guitar_share": 0.24
+    },
+    {
+     "track": "BKS - Too Much",
+     "take": "00_Jazz3-150-C_solo_mic.wav",
+     "guitar_rel_backing_db": -8.6,
+     "guitar": 9.584,
+     "guitar_share": 0.111
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "take": "00_Rock2-85-F_comp_mic.wav",
+     "guitar_rel_backing_db": -6.2,
+     "guitar": 9.474,
+     "guitar_share": 0.182
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "take": "00_SS1-100-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -2.4,
+     "guitar": 11.806,
+     "guitar_share": 0.331
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "take": "00_SS3-84-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -2.9,
+     "guitar": 12.934,
+     "guitar_share": 0.329
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "take": "01_BN1-147-Gb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.0,
+     "guitar": 9.403,
+     "guitar_share": 0.261
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "take": "01_BN3-154-E_comp_mic.wav",
+     "guitar_rel_backing_db": -8.3,
+     "guitar": 7.451,
+     "guitar_share": 0.114
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "take": "01_Funk2-108-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.7,
+     "guitar": 3.788,
+     "guitar_share": 0.122
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "take": "01_Jazz1-130-D_comp_mic.wav",
+     "guitar_rel_backing_db": -5.3,
+     "guitar": 11.218,
+     "guitar_share": 0.227
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "take": "01_Jazz2-187-F#_solo_mic.wav",
+     "guitar_rel_backing_db": -3.8,
+     "guitar": 10.301,
+     "guitar_share": 0.275
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "take": "01_Rock1-90-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -4.9,
+     "guitar": 9.629,
+     "guitar_share": 0.233
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "take": "01_Rock3-117-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.3,
+     "guitar": 10.574,
+     "guitar_share": 0.257
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "take": "01_SS2-107-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -1.9,
+     "guitar": 4.965,
+     "guitar_share": 0.168
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "take": "01_SS3-98-C_solo_mic.wav",
+     "guitar_rel_backing_db": -2.0,
+     "guitar": 12.007,
+     "guitar_share": 0.385
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "take": "02_BN2-166-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -3.8,
+     "guitar": 5.79,
+     "guitar_share": 0.093
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "take": "02_Funk1-114-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -8.2,
+     "guitar": 13.224,
+     "guitar_share": 0.128
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "take": "02_Funk3-112-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -2.1,
+     "guitar": 11.139,
+     "guitar_share": 0.358
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "take": "02_Jazz1-200-B_solo_mic.wav",
+     "guitar_rel_backing_db": -7.7,
+     "guitar": 10.884,
+     "guitar_share": 0.144
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "take": "02_Jazz3-150-C_comp_mic.wav",
+     "guitar_rel_backing_db": -4.8,
+     "guitar": 5.133,
+     "guitar_share": 0.144
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "take": "02_Rock2-142-D_solo_mic.wav",
+     "guitar_rel_backing_db": -7.4,
+     "guitar": 12.182,
+     "guitar_share": 0.157
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "take": "02_SS1-100-C#_comp_mic.wav",
+     "guitar_rel_backing_db": 3.4,
+     "guitar": 10.726,
+     "guitar_share": 0.663
+    },
+    {
+     "track": "Mu - Too Bright",
+     "take": "02_SS2-88-F_solo_mic.wav",
+     "guitar_rel_backing_db": -8.6,
+     "guitar": 11.669,
+     "guitar_share": 0.127
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "take": "03_BN1-147-Gb_comp_mic.wav",
+     "guitar_rel_backing_db": -4.6,
+     "guitar": 11.765,
+     "guitar_share": 0.238
+    },
+    {
+     "track": "PR - Happy Daze",
+     "take": "03_BN3-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -12.4,
+     "guitar": 13.521,
+     "guitar_share": 0.053
+    },
+    {
+     "track": "PR - Oh No",
+     "take": "03_Funk2-108-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.2,
+     "guitar": 10.469,
+     "guitar_share": 0.132
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "take": "03_Funk3-98-A_solo_mic.wav",
+     "guitar_rel_backing_db": -13.3,
+     "guitar": 7.074,
+     "guitar_share": 0.031
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "take": "03_Jazz2-187-F#_comp_mic.wav",
+     "guitar_rel_backing_db": -4.4,
+     "guitar": 7.113,
+     "guitar_share": 0.22
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "take": "03_Rock1-130-A_solo_mic.wav",
+     "guitar_rel_backing_db": -8.0,
+     "guitar": 12.622,
+     "guitar_share": 0.122
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "take": "03_Rock3-117-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -1.0,
+     "guitar": 10.872,
+     "guitar_share": 0.43
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "take": "03_SS1-68-E_solo_mic.wav",
+     "guitar_rel_backing_db": -7.6,
+     "guitar": 15.03,
+     "guitar_share": 0.143
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "take": "03_SS3-98-C_comp_mic.wav",
+     "guitar_rel_backing_db": -13.0,
+     "guitar": 6.749,
+     "guitar_share": 0.034
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "take": "04_BN2-131-B_solo_mic.wav",
+     "guitar_rel_backing_db": 0.0,
+     "guitar": 12.358,
+     "guitar_share": 0.475
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "take": "04_Funk1-114-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -9.1,
+     "guitar": 5.905,
+     "guitar_share": 0.109
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "take": "04_Funk2-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -6.1,
+     "guitar": 10.897,
+     "guitar_share": 0.195
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "take": "04_Jazz1-200-B_comp_mic.wav",
+     "guitar_rel_backing_db": -4.9,
+     "guitar": 10.101,
+     "guitar_share": 0.225
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "take": "04_Jazz3-137-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.1,
+     "guitar": 13.432,
+     "guitar_share": 0.268
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "take": "04_Rock2-142-D_comp_mic.wav",
+     "guitar_rel_backing_db": -7.8,
+     "guitar": 5.516,
+     "guitar_share": 0.099
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "take": "04_Rock3-148-C_solo_mic.wav",
+     "guitar_rel_backing_db": -5.0,
+     "guitar": 9.8,
+     "guitar_share": 0.211
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "take": "04_SS2-88-F_comp_mic.wav",
+     "guitar_rel_backing_db": -4.7,
+     "guitar": 8.814,
+     "guitar_share": 0.215
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "take": "05_BN1-129-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.8,
+     "guitar": 8.303,
+     "guitar_share": 0.088
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "take": "05_BN3-119-G_comp_mic.wav",
+     "guitar_rel_backing_db": -8.5,
+     "guitar": 9.162,
+     "guitar_share": 0.106
+    },
+    {
+     "track": "Timboz - Pony",
+     "take": "05_Funk1-97-C_solo_mic.wav",
+     "guitar_rel_backing_db": 2.0,
+     "guitar": 10.902,
+     "guitar_share": 0.586
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "take": "05_Funk3-98-A_comp_mic.wav",
+     "guitar_rel_backing_db": -10.0,
+     "guitar": 8.063,
+     "guitar_share": 0.075
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "take": "05_Jazz2-110-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.3,
+     "guitar": 8.509,
+     "guitar_share": 0.104
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "take": "05_Rock1-130-A_comp_mic.wav",
+     "guitar_rel_backing_db": -2.1,
+     "guitar": 11.615,
+     "guitar_share": 0.36
+    },
+    {
+     "track": "Zeno - Signs",
+     "take": "05_Rock2-85-F_solo_mic.wav",
+     "guitar_rel_backing_db": -2.2,
+     "guitar": 10.283,
+     "guitar_share": 0.313
+    }
+   ]
+  },
+  "scnet_xl_ihf": {
+   "summary": {
+    "model": "scnet_xl_ihf",
+    "with_other": false,
+    "clips_ok": 50,
+    "clips": 50,
+    "median_non_vbd": 13.86,
+    "mean_non_vbd": 12.92
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "take": "00_BN1-129-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.4,
+     "non_vbd": 11.879
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "take": "00_BN2-166-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -5.9,
+     "non_vbd": 12.856
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "take": "00_Funk1-97-C_comp_mic.wav",
+     "guitar_rel_backing_db": -2.9,
+     "non_vbd": 14.744
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "take": "00_Funk3-112-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -2.0,
+     "non_vbd": 19.042
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "take": "00_Jazz2-110-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -4.3,
+     "non_vbd": 15.417
+    },
+    {
+     "track": "BKS - Too Much",
+     "take": "00_Jazz3-150-C_solo_mic.wav",
+     "guitar_rel_backing_db": -8.6,
+     "non_vbd": 12.064
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "take": "00_Rock2-85-F_comp_mic.wav",
+     "guitar_rel_backing_db": -6.2,
+     "non_vbd": 12.968
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "take": "00_SS1-100-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -2.4,
+     "non_vbd": 16.616
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "take": "00_SS3-84-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -2.9,
+     "non_vbd": 19.313
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "take": "01_BN1-147-Gb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.0,
+     "non_vbd": 13.657
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "take": "01_BN3-154-E_comp_mic.wav",
+     "guitar_rel_backing_db": -8.3,
+     "non_vbd": 12.419
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "take": "01_Funk2-108-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.7,
+     "non_vbd": 9.883
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "take": "01_Jazz1-130-D_comp_mic.wav",
+     "guitar_rel_backing_db": -5.3,
+     "non_vbd": 15.707
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "take": "01_Jazz2-187-F#_solo_mic.wav",
+     "guitar_rel_backing_db": -3.8,
+     "non_vbd": 13.17
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "take": "01_Rock1-90-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -4.9,
+     "non_vbd": 14.998
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "take": "01_Rock3-117-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.3,
+     "non_vbd": 4.223
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "take": "01_SS2-107-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -1.9,
+     "non_vbd": 11.23
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "take": "01_SS3-98-C_solo_mic.wav",
+     "guitar_rel_backing_db": -2.0,
+     "non_vbd": 8.294
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "take": "02_BN2-166-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -3.8,
+     "non_vbd": 19.244
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "take": "02_Funk1-114-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -8.2,
+     "non_vbd": 16.985
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "take": "02_Funk3-112-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -2.1,
+     "non_vbd": 2.248
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "take": "02_Jazz1-200-B_solo_mic.wav",
+     "guitar_rel_backing_db": -7.7,
+     "non_vbd": 14.967
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "take": "02_Jazz3-150-C_comp_mic.wav",
+     "guitar_rel_backing_db": -4.8,
+     "non_vbd": 9.184
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "take": "02_Rock2-142-D_solo_mic.wav",
+     "guitar_rel_backing_db": -7.4,
+     "non_vbd": 14.173
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "take": "02_SS1-100-C#_comp_mic.wav",
+     "guitar_rel_backing_db": 3.4,
+     "non_vbd": 8.461
+    },
+    {
+     "track": "Mu - Too Bright",
+     "take": "02_SS2-88-F_solo_mic.wav",
+     "guitar_rel_backing_db": -8.6,
+     "non_vbd": 16.288
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "take": "03_BN1-147-Gb_comp_mic.wav",
+     "guitar_rel_backing_db": -4.6,
+     "non_vbd": 14.504
+    },
+    {
+     "track": "PR - Happy Daze",
+     "take": "03_BN3-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -12.4,
+     "non_vbd": 17.761
+    },
+    {
+     "track": "PR - Oh No",
+     "take": "03_Funk2-108-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.2,
+     "non_vbd": 15.813
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "take": "03_Funk3-98-A_solo_mic.wav",
+     "guitar_rel_backing_db": -13.3,
+     "non_vbd": 2.882
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "take": "03_Jazz2-187-F#_comp_mic.wav",
+     "guitar_rel_backing_db": -4.4,
+     "non_vbd": 12.13
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "take": "03_Rock1-130-A_solo_mic.wav",
+     "guitar_rel_backing_db": -8.0,
+     "non_vbd": 15.496
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "take": "03_Rock3-117-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -1.0,
+     "non_vbd": 14.821
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "take": "03_SS1-68-E_solo_mic.wav",
+     "guitar_rel_backing_db": -7.6,
+     "non_vbd": 16.567
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "take": "03_SS3-98-C_comp_mic.wav",
+     "guitar_rel_backing_db": -13.0,
+     "non_vbd": 10.434
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "take": "04_BN2-131-B_solo_mic.wav",
+     "guitar_rel_backing_db": 0.0,
+     "non_vbd": 14.266
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "take": "04_Funk1-114-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -9.1,
+     "non_vbd": 10.257
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "take": "04_Funk2-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -6.1,
+     "non_vbd": 15.768
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "take": "04_Jazz1-200-B_comp_mic.wav",
+     "guitar_rel_backing_db": -4.9,
+     "non_vbd": 14.267
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "take": "04_Jazz3-137-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -4.1,
+     "non_vbd": 15.77
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "take": "04_Rock2-142-D_comp_mic.wav",
+     "guitar_rel_backing_db": -7.8,
+     "non_vbd": 9.123
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "take": "04_Rock3-148-C_solo_mic.wav",
+     "guitar_rel_backing_db": -5.0,
+     "non_vbd": 15.222
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "take": "04_SS2-88-F_comp_mic.wav",
+     "guitar_rel_backing_db": -4.7,
+     "non_vbd": 12.74
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "take": "05_BN1-129-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.8,
+     "non_vbd": 8.363
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "take": "05_BN3-119-G_comp_mic.wav",
+     "guitar_rel_backing_db": -8.5,
+     "non_vbd": 6.166
+    },
+    {
+     "track": "Timboz - Pony",
+     "take": "05_Funk1-97-C_solo_mic.wav",
+     "guitar_rel_backing_db": 2.0,
+     "non_vbd": 13.241
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "take": "05_Funk3-98-A_comp_mic.wav",
+     "guitar_rel_backing_db": -10.0,
+     "non_vbd": 14.069
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "take": "05_Jazz2-110-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.3,
+     "non_vbd": 10.813
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "take": "05_Rock1-130-A_comp_mic.wav",
+     "guitar_rel_backing_db": -2.1,
+     "non_vbd": 15.733
+    },
+    {
+     "track": "Zeno - Signs",
+     "take": "05_Rock2-85-F_solo_mic.wav",
+     "guitar_rel_backing_db": -2.2,
+     "non_vbd": 9.966
+    }
+   ]
+  }
+ },
+ "guitar_remix_with_other": {
+  "bs_roformer_sw": {
+   "summary": {
+    "model": "bs_roformer_sw",
+    "with_other": true,
+    "clips_ok": 50,
+    "clips": 50,
+    "median_guitar": 1.95,
+    "mean_guitar": 4.17,
+    "median_guitar_share": 0.88,
+    "mean_guitar_share": 0.83
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "take": "00_BN1-129-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.9,
+     "guitar": 11.024,
+     "guitar_share": 0.926
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "take": "00_BN2-166-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -6.9,
+     "guitar": 3.717,
+     "guitar_share": 0.818
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "take": "00_Funk1-97-C_comp_mic.wav",
+     "guitar_rel_backing_db": -4.6,
+     "guitar": 3.599,
+     "guitar_share": 0.821
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "take": "00_Funk3-112-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -4.1,
+     "guitar": 16.363,
+     "guitar_share": 0.85
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "take": "00_Jazz2-110-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -5.7,
+     "guitar": -0.308,
+     "guitar_share": 0.98
+    },
+    {
+     "track": "BKS - Too Much",
+     "take": "00_Jazz3-150-C_solo_mic.wav",
+     "guitar_rel_backing_db": -9.2,
+     "guitar": 2.901,
+     "guitar_share": 0.757
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "take": "00_Rock2-85-F_comp_mic.wav",
+     "guitar_rel_backing_db": -7.1,
+     "guitar": 5.127,
+     "guitar_share": 0.757
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "take": "00_SS1-100-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -4.4,
+     "guitar": -0.355,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "take": "00_SS3-84-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -4.7,
+     "guitar": 0.943,
+     "guitar_share": 0.884
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "take": "01_BN1-147-Gb_solo_mic.wav",
+     "guitar_rel_backing_db": -5.5,
+     "guitar": 4.477,
+     "guitar_share": 0.819
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "take": "01_BN3-154-E_comp_mic.wav",
+     "guitar_rel_backing_db": -8.8,
+     "guitar": 0.501,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "take": "01_Funk2-108-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -10.1,
+     "guitar": 0.983,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "take": "01_Jazz1-130-D_comp_mic.wav",
+     "guitar_rel_backing_db": -6.4,
+     "guitar": 0.436,
+     "guitar_share": 0.913
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "take": "01_Jazz2-187-F#_solo_mic.wav",
+     "guitar_rel_backing_db": -5.3,
+     "guitar": 0.071,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "take": "01_Rock1-90-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -6.1,
+     "guitar": 7.301,
+     "guitar_share": 0.704
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "take": "01_Rock3-117-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -5.7,
+     "guitar": 3.509,
+     "guitar_share": 0.644
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "take": "01_SS2-107-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -4.0,
+     "guitar": -1.265,
+     "guitar_share": 0.995
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "take": "01_SS3-98-C_solo_mic.wav",
+     "guitar_rel_backing_db": -4.1,
+     "guitar": 0.403,
+     "guitar_share": 0.902
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "take": "02_BN2-166-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -5.3,
+     "guitar": 2.723,
+     "guitar_share": 0.745
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "take": "02_Funk1-114-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -8.8,
+     "guitar": 17.059,
+     "guitar_share": 0.536
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "take": "02_Funk3-112-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -4.3,
+     "guitar": 1.302,
+     "guitar_share": 0.87
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "take": "02_Jazz1-200-B_solo_mic.wav",
+     "guitar_rel_backing_db": -8.3,
+     "guitar": 1.213,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "take": "02_Jazz3-150-C_comp_mic.wav",
+     "guitar_rel_backing_db": -6.1,
+     "guitar": 7.823,
+     "guitar_share": 0.509
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "take": "02_Rock2-142-D_solo_mic.wav",
+     "guitar_rel_backing_db": -8.1,
+     "guitar": 2.189,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "take": "02_SS1-100-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -1.6,
+     "guitar": 1.307,
+     "guitar_share": 0.854
+    },
+    {
+     "track": "Mu - Too Bright",
+     "take": "02_SS2-88-F_solo_mic.wav",
+     "guitar_rel_backing_db": -9.2,
+     "guitar": 0.301,
+     "guitar_share": 0.817
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "take": "03_BN1-147-Gb_comp_mic.wav",
+     "guitar_rel_backing_db": -5.9,
+     "guitar": 1.011,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "PR - Happy Daze",
+     "take": "03_BN3-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -12.6,
+     "guitar": 15.236,
+     "guitar_share": 0.516
+    },
+    {
+     "track": "PR - Oh No",
+     "take": "03_Funk2-108-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.8,
+     "guitar": 11.67,
+     "guitar_share": 0.423
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "take": "03_Funk3-98-A_solo_mic.wav",
+     "guitar_rel_backing_db": -13.5,
+     "guitar": 11.145,
+     "guitar_share": 0.601
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "take": "03_Jazz2-187-F#_comp_mic.wav",
+     "guitar_rel_backing_db": -5.8,
+     "guitar": 1.719,
+     "guitar_share": 0.946
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "take": "03_Rock1-130-A_solo_mic.wav",
+     "guitar_rel_backing_db": -8.7,
+     "guitar": 2.295,
+     "guitar_share": 0.831
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "take": "03_Rock3-117-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -3.4,
+     "guitar": 1.091,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "take": "03_SS1-68-E_solo_mic.wav",
+     "guitar_rel_backing_db": -8.3,
+     "guitar": -1.527,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "take": "03_SS3-98-C_comp_mic.wav",
+     "guitar_rel_backing_db": -13.2,
+     "guitar": 8.228,
+     "guitar_share": 0.491
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "take": "04_BN2-131-B_solo_mic.wav",
+     "guitar_rel_backing_db": -2.9,
+     "guitar": 2.539,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "take": "04_Funk1-114-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -9.6,
+     "guitar": 9.196,
+     "guitar_share": 0.515
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "take": "04_Funk2-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -7.0,
+     "guitar": 14.561,
+     "guitar_share": 0.567
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "take": "04_Jazz1-200-B_comp_mic.wav",
+     "guitar_rel_backing_db": -6.2,
+     "guitar": 12.867,
+     "guitar_share": 0.528
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "take": "04_Jazz3-137-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -5.5,
+     "guitar": 0.181,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "take": "04_Rock2-142-D_comp_mic.wav",
+     "guitar_rel_backing_db": -8.4,
+     "guitar": 8.372,
+     "guitar_share": 0.496
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "take": "04_Rock3-148-C_solo_mic.wav",
+     "guitar_rel_backing_db": -6.2,
+     "guitar": 7.1,
+     "guitar_share": 0.992
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "take": "04_SS2-88-F_comp_mic.wav",
+     "guitar_rel_backing_db": -6.0,
+     "guitar": 0.515,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "take": "05_BN1-129-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -10.2,
+     "guitar": -0.844,
+     "guitar_share": 0.88
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "take": "05_BN3-119-G_comp_mic.wav",
+     "guitar_rel_backing_db": -9.1,
+     "guitar": 0.089,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Timboz - Pony",
+     "take": "05_Funk1-97-C_solo_mic.wav",
+     "guitar_rel_backing_db": -2.1,
+     "guitar": -0.63,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "take": "05_Funk3-98-A_comp_mic.wav",
+     "guitar_rel_backing_db": -10.4,
+     "guitar": 1.327,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "take": "05_Jazz2-110-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.8,
+     "guitar": 11.254,
+     "guitar_share": 0.535
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "take": "05_Rock1-130-A_comp_mic.wav",
+     "guitar_rel_backing_db": -4.2,
+     "guitar": 0.456,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Zeno - Signs",
+     "take": "05_Rock2-85-F_solo_mic.wav",
+     "guitar_rel_backing_db": -4.2,
+     "guitar": -2.935,
+     "guitar_share": 1.0
+    }
+   ]
+  },
+  "htdemucs_6s": {
+   "summary": {
+    "model": "htdemucs_6s",
+    "with_other": true,
+    "clips_ok": 50,
+    "clips": 50,
+    "median_guitar": 2.34,
+    "mean_guitar": 2.62,
+    "median_guitar_share": 0.98,
+    "mean_guitar_share": 0.88
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "take": "00_BN1-129-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.9,
+     "guitar": 5.416,
+     "guitar_share": 0.981
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "take": "00_BN2-166-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -6.9,
+     "guitar": 2.795,
+     "guitar_share": 0.985
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "take": "00_Funk1-97-C_comp_mic.wav",
+     "guitar_rel_backing_db": -4.6,
+     "guitar": -0.267,
+     "guitar_share": 0.578
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "take": "00_Funk3-112-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -4.1,
+     "guitar": 8.826,
+     "guitar_share": 0.994
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "take": "00_Jazz2-110-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -5.7,
+     "guitar": 1.266,
+     "guitar_share": 0.978
+    },
+    {
+     "track": "BKS - Too Much",
+     "take": "00_Jazz3-150-C_solo_mic.wav",
+     "guitar_rel_backing_db": -9.2,
+     "guitar": 2.64,
+     "guitar_share": 0.95
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "take": "00_Rock2-85-F_comp_mic.wav",
+     "guitar_rel_backing_db": -7.1,
+     "guitar": 1.818,
+     "guitar_share": 0.987
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "take": "00_SS1-100-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -4.4,
+     "guitar": 0.331,
+     "guitar_share": 0.993
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "take": "00_SS3-84-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -4.7,
+     "guitar": -1.117,
+     "guitar_share": 0.844
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "take": "01_BN1-147-Gb_solo_mic.wav",
+     "guitar_rel_backing_db": -5.5,
+     "guitar": 4.102,
+     "guitar_share": 0.812
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "take": "01_BN3-154-E_comp_mic.wav",
+     "guitar_rel_backing_db": -8.8,
+     "guitar": 0.111,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "take": "01_Funk2-108-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -10.1,
+     "guitar": -0.52,
+     "guitar_share": 0.999
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "take": "01_Jazz1-130-D_comp_mic.wav",
+     "guitar_rel_backing_db": -6.4,
+     "guitar": -0.152,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "take": "01_Jazz2-187-F#_solo_mic.wav",
+     "guitar_rel_backing_db": -5.3,
+     "guitar": 0.746,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "take": "01_Rock1-90-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -6.1,
+     "guitar": 7.364,
+     "guitar_share": 0.633
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "take": "01_Rock3-117-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -5.7,
+     "guitar": 4.252,
+     "guitar_share": 0.739
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "take": "01_SS2-107-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -4.0,
+     "guitar": 3.422,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "take": "01_SS3-98-C_solo_mic.wav",
+     "guitar_rel_backing_db": -4.1,
+     "guitar": 2.32,
+     "guitar_share": 0.841
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "take": "02_BN2-166-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -5.3,
+     "guitar": -0.565,
+     "guitar_share": 0.657
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "take": "02_Funk1-114-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -8.8,
+     "guitar": 9.34,
+     "guitar_share": 0.669
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "take": "02_Funk3-112-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -4.3,
+     "guitar": -1.965,
+     "guitar_share": 0.865
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "take": "02_Jazz1-200-B_solo_mic.wav",
+     "guitar_rel_backing_db": -8.3,
+     "guitar": 0.859,
+     "guitar_share": 0.996
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "take": "02_Jazz3-150-C_comp_mic.wav",
+     "guitar_rel_backing_db": -6.1,
+     "guitar": 2.993,
+     "guitar_share": 0.428
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "take": "02_Rock2-142-D_solo_mic.wav",
+     "guitar_rel_backing_db": -8.1,
+     "guitar": 2.896,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "take": "02_SS1-100-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -1.6,
+     "guitar": 3.78,
+     "guitar_share": 0.769
+    },
+    {
+     "track": "Mu - Too Bright",
+     "take": "02_SS2-88-F_solo_mic.wav",
+     "guitar_rel_backing_db": -9.2,
+     "guitar": 5.28,
+     "guitar_share": 0.887
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "take": "03_BN1-147-Gb_comp_mic.wav",
+     "guitar_rel_backing_db": -5.9,
+     "guitar": 0.694,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "PR - Happy Daze",
+     "take": "03_BN3-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -12.6,
+     "guitar": 10.451,
+     "guitar_share": 0.999
+    },
+    {
+     "track": "PR - Oh No",
+     "take": "03_Funk2-108-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.8,
+     "guitar": 5.14,
+     "guitar_share": 0.648
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "take": "03_Funk3-98-A_solo_mic.wav",
+     "guitar_rel_backing_db": -13.5,
+     "guitar": 2.365,
+     "guitar_share": 0.691
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "take": "03_Jazz2-187-F#_comp_mic.wav",
+     "guitar_rel_backing_db": -5.8,
+     "guitar": 1.476,
+     "guitar_share": 0.995
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "take": "03_Rock1-130-A_solo_mic.wav",
+     "guitar_rel_backing_db": -8.7,
+     "guitar": 3.24,
+     "guitar_share": 0.683
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "take": "03_Rock3-117-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -3.4,
+     "guitar": 0.673,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "take": "03_SS1-68-E_solo_mic.wav",
+     "guitar_rel_backing_db": -8.3,
+     "guitar": 1.867,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "take": "03_SS3-98-C_comp_mic.wav",
+     "guitar_rel_backing_db": -13.2,
+     "guitar": 4.747,
+     "guitar_share": 0.74
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "take": "04_BN2-131-B_solo_mic.wav",
+     "guitar_rel_backing_db": -2.9,
+     "guitar": 3.601,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "take": "04_Funk1-114-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -9.6,
+     "guitar": 5.646,
+     "guitar_share": 0.608
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "take": "04_Funk2-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -7.0,
+     "guitar": 4.789,
+     "guitar_share": 0.759
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "take": "04_Jazz1-200-B_comp_mic.wav",
+     "guitar_rel_backing_db": -6.2,
+     "guitar": 7.299,
+     "guitar_share": 0.626
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "take": "04_Jazz3-137-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -5.5,
+     "guitar": 1.95,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "take": "04_Rock2-142-D_comp_mic.wav",
+     "guitar_rel_backing_db": -8.4,
+     "guitar": 4.671,
+     "guitar_share": 0.923
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "take": "04_Rock3-148-C_solo_mic.wav",
+     "guitar_rel_backing_db": -6.2,
+     "guitar": 0.421,
+     "guitar_share": 0.994
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "take": "04_SS2-88-F_comp_mic.wav",
+     "guitar_rel_backing_db": -6.0,
+     "guitar": 2.116,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "take": "05_BN1-129-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -10.2,
+     "guitar": 2.405,
+     "guitar_share": 0.877
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "take": "05_BN3-119-G_comp_mic.wav",
+     "guitar_rel_backing_db": -9.1,
+     "guitar": 2.072,
+     "guitar_share": 0.977
+    },
+    {
+     "track": "Timboz - Pony",
+     "take": "05_Funk1-97-C_solo_mic.wav",
+     "guitar_rel_backing_db": -2.1,
+     "guitar": -1.103,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "take": "05_Funk3-98-A_comp_mic.wav",
+     "guitar_rel_backing_db": -10.4,
+     "guitar": -2.614,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "take": "05_Jazz2-110-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.8,
+     "guitar": 4.865,
+     "guitar_share": 0.791
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "take": "05_Rock1-130-A_comp_mic.wav",
+     "guitar_rel_backing_db": -4.2,
+     "guitar": 0.664,
+     "guitar_share": 1.0
+    },
+    {
+     "track": "Zeno - Signs",
+     "take": "05_Rock2-85-F_solo_mic.wav",
+     "guitar_rel_backing_db": -4.2,
+     "guitar": -2.183,
+     "guitar_share": 1.0
+    }
+   ]
+  },
+  "melband_guitar": {
+   "summary": {
+    "model": "melband_guitar",
+    "with_other": true,
+    "clips_ok": 50,
+    "clips": 50,
+    "median_guitar": 1.7,
+    "mean_guitar": 2.32,
+    "median_guitar_share": 0.23,
+    "mean_guitar_share": 0.24
+   },
+   "clips": [
+    {
+     "track": "AM Contra - Heart Peripheral",
+     "take": "00_BN1-129-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.9,
+     "guitar": 2.87,
+     "guitar_share": 0.035
+    },
+    {
+     "track": "Al James - Schoolboy Facination",
+     "take": "00_BN2-166-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -6.9,
+     "guitar": 3.637,
+     "guitar_share": 0.232
+    },
+    {
+     "track": "Angels In Amplifiers - I'm Alright",
+     "take": "00_Funk1-97-C_comp_mic.wav",
+     "guitar_rel_backing_db": -4.6,
+     "guitar": 2.74,
+     "guitar_share": 0.336
+    },
+    {
+     "track": "Arise - Run Run Run",
+     "take": "00_Funk3-112-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -4.1,
+     "guitar": 9.63,
+     "guitar_share": 0.272
+    },
+    {
+     "track": "BKS - Bulldozer",
+     "take": "00_Jazz2-110-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -5.7,
+     "guitar": -0.724,
+     "guitar_share": 0.35
+    },
+    {
+     "track": "BKS - Too Much",
+     "take": "00_Jazz3-150-C_solo_mic.wav",
+     "guitar_rel_backing_db": -9.2,
+     "guitar": 1.725,
+     "guitar_share": 0.163
+    },
+    {
+     "track": "Ben Carrigan - We'll Talk About It All Tonight",
+     "take": "00_Rock2-85-F_comp_mic.wav",
+     "guitar_rel_backing_db": -7.1,
+     "guitar": 5.263,
+     "guitar_share": 0.146
+    },
+    {
+     "track": "Bobby Nobody - Stitch Up",
+     "take": "00_SS1-100-C#_solo_mic.wav",
+     "guitar_rel_backing_db": -4.4,
+     "guitar": 0.605,
+     "guitar_share": 0.426
+    },
+    {
+     "track": "Buitraker - Revo X",
+     "take": "00_SS3-84-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -4.7,
+     "guitar": -0.181,
+     "guitar_share": 0.46
+    },
+    {
+     "track": "Carlos Gonzalez - A Place For Us",
+     "take": "01_BN1-147-Gb_solo_mic.wav",
+     "guitar_rel_backing_db": -5.5,
+     "guitar": 2.212,
+     "guitar_share": 0.326
+    },
+    {
+     "track": "Cristina Vane - So Easy",
+     "take": "01_BN3-154-E_comp_mic.wav",
+     "guitar_rel_backing_db": -8.8,
+     "guitar": 1.256,
+     "guitar_share": 0.172
+    },
+    {
+     "track": "Detsky Sad - Walkie Talkie",
+     "take": "01_Funk2-108-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -10.1,
+     "guitar": 0.535,
+     "guitar_share": 0.131
+    },
+    {
+     "track": "Enda Reilly - Cur An Long Ag Seol",
+     "take": "01_Jazz1-130-D_comp_mic.wav",
+     "guitar_rel_backing_db": -6.4,
+     "guitar": 0.232,
+     "guitar_share": 0.329
+    },
+    {
+     "track": "Forkupines - Semantics",
+     "take": "01_Jazz2-187-F#_solo_mic.wav",
+     "guitar_rel_backing_db": -5.3,
+     "guitar": 0.054,
+     "guitar_share": 0.417
+    },
+    {
+     "track": "Georgia Wonder - Siren",
+     "take": "01_Rock1-90-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -6.1,
+     "guitar": 5.81,
+     "guitar_share": 0.198
+    },
+    {
+     "track": "Girls Under Glass - We Feel Alright",
+     "take": "01_Rock3-117-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -5.7,
+     "guitar": 1.968,
+     "guitar_share": 0.317
+    },
+    {
+     "track": "Hollow Ground - Ill Fate",
+     "take": "01_SS2-107-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -4.0,
+     "guitar": 0.904,
+     "guitar_share": 0.237
+    },
+    {
+     "track": "James Elder & Mark M Thompson - The English Actor",
+     "take": "01_SS3-98-C_solo_mic.wav",
+     "guitar_rel_backing_db": -4.1,
+     "guitar": 0.484,
+     "guitar_share": 0.533
+    },
+    {
+     "track": "Juliet's Rescue - Heartbeats",
+     "take": "02_BN2-166-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -5.3,
+     "guitar": -0.816,
+     "guitar_share": 0.057
+    },
+    {
+     "track": "Little Chicago's Finest - My Own",
+     "take": "02_Funk1-114-Ab_solo_mic.wav",
+     "guitar_rel_backing_db": -8.8,
+     "guitar": 12.098,
+     "guitar_share": 0.116
+    },
+    {
+     "track": "Louis Cressy Band - Good Time",
+     "take": "02_Funk3-112-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -4.3,
+     "guitar": -1.384,
+     "guitar_share": 0.33
+    },
+    {
+     "track": "Lyndsey Ollard - Catching Up",
+     "take": "02_Jazz1-200-B_solo_mic.wav",
+     "guitar_rel_backing_db": -8.3,
+     "guitar": 2.811,
+     "guitar_share": 0.201
+    },
+    {
+     "track": "M.E.R.C. Music - Knockout",
+     "take": "02_Jazz3-150-C_comp_mic.wav",
+     "guitar_rel_backing_db": -6.1,
+     "guitar": 0.328,
+     "guitar_share": 0.027
+    },
+    {
+     "track": "Moosmusic - Big Dummy Shake",
+     "take": "02_Rock2-142-D_solo_mic.wav",
+     "guitar_rel_backing_db": -8.1,
+     "guitar": 2.542,
+     "guitar_share": 0.231
+    },
+    {
+     "track": "Motor Tapes - Shore",
+     "take": "02_SS1-100-C#_comp_mic.wav",
+     "guitar_rel_backing_db": -1.6,
+     "guitar": 0.841,
+     "guitar_share": 0.545
+    },
+    {
+     "track": "Mu - Too Bright",
+     "take": "02_SS2-88-F_solo_mic.wav",
+     "guitar_rel_backing_db": -9.2,
+     "guitar": 1.244,
+     "guitar_share": 0.154
+    },
+    {
+     "track": "Nerve 9 - Pray For The Rain",
+     "take": "03_BN1-147-Gb_comp_mic.wav",
+     "guitar_rel_backing_db": -5.9,
+     "guitar": 1.669,
+     "guitar_share": 0.348
+    },
+    {
+     "track": "PR - Happy Daze",
+     "take": "03_BN3-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -12.6,
+     "guitar": 12.323,
+     "guitar_share": 0.05
+    },
+    {
+     "track": "PR - Oh No",
+     "take": "03_Funk2-108-Eb_comp_mic.wav",
+     "guitar_rel_backing_db": -8.8,
+     "guitar": 7.342,
+     "guitar_share": 0.111
+    },
+    {
+     "track": "Punkdisco - Oral Hygiene",
+     "take": "03_Funk3-98-A_solo_mic.wav",
+     "guitar_rel_backing_db": -13.5,
+     "guitar": 6.866,
+     "guitar_share": 0.029
+    },
+    {
+     "track": "Raft Monk - Tiring",
+     "take": "03_Jazz2-187-F#_comp_mic.wav",
+     "guitar_rel_backing_db": -5.8,
+     "guitar": 0.431,
+     "guitar_share": 0.281
+    },
+    {
+     "track": "Sambasevam Shanmugam - Kaathaadi",
+     "take": "03_Rock1-130-A_solo_mic.wav",
+     "guitar_rel_backing_db": -8.7,
+     "guitar": 1.095,
+     "guitar_share": 0.161
+    },
+    {
+     "track": "Secretariat - Borderline",
+     "take": "03_Rock3-117-Bb_comp_mic.wav",
+     "guitar_rel_backing_db": -3.4,
+     "guitar": 2.399,
+     "guitar_share": 0.434
+    },
+    {
+     "track": "Secretariat - Over The Top",
+     "take": "03_SS1-68-E_solo_mic.wav",
+     "guitar_rel_backing_db": -8.3,
+     "guitar": -1.289,
+     "guitar_share": 0.253
+    },
+    {
+     "track": "Side Effects Project - Sing With Me",
+     "take": "03_SS3-98-C_comp_mic.wav",
+     "guitar_rel_backing_db": -13.2,
+     "guitar": 3.625,
+     "guitar_share": 0.033
+    },
+    {
+     "track": "Signe Jakobsen - What Have You Done To Me",
+     "take": "04_BN2-131-B_solo_mic.wav",
+     "guitar_rel_backing_db": -2.9,
+     "guitar": 3.58,
+     "guitar_share": 0.514
+    },
+    {
+     "track": "Skelpolu - Resurrection",
+     "take": "04_Funk1-114-Ab_comp_mic.wav",
+     "guitar_rel_backing_db": -9.6,
+     "guitar": 4.114,
+     "guitar_share": 0.113
+    },
+    {
+     "track": "Speak Softly - Broken Man",
+     "take": "04_Funk2-119-G_solo_mic.wav",
+     "guitar_rel_backing_db": -7.0,
+     "guitar": 6.348,
+     "guitar_share": 0.185
+    },
+    {
+     "track": "Speak Softly - Like Horses",
+     "take": "04_Jazz1-200-B_comp_mic.wav",
+     "guitar_rel_backing_db": -6.2,
+     "guitar": 5.779,
+     "guitar_share": 0.208
+    },
+    {
+     "track": "The Doppler Shift - Atrophy",
+     "take": "04_Jazz3-137-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -5.5,
+     "guitar": 0.616,
+     "guitar_share": 0.387
+    },
+    {
+     "track": "The Easton Ellises (Baumi) - SDRNR",
+     "take": "04_Rock2-142-D_comp_mic.wav",
+     "guitar_rel_backing_db": -8.4,
+     "guitar": 2.754,
+     "guitar_share": 0.092
+    },
+    {
+     "track": "The Easton Ellises - Falcon 69",
+     "take": "04_Rock3-148-C_solo_mic.wav",
+     "guitar_rel_backing_db": -6.2,
+     "guitar": 3.448,
+     "guitar_share": 0.24
+    },
+    {
+     "track": "The Long Wait - Dark Horses",
+     "take": "04_SS2-88-F_comp_mic.wav",
+     "guitar_rel_backing_db": -6.0,
+     "guitar": 3.054,
+     "guitar_share": 0.231
+    },
+    {
+     "track": "The Mountaineering Club - Mallory",
+     "take": "05_BN1-129-Eb_solo_mic.wav",
+     "guitar_rel_backing_db": -10.2,
+     "guitar": -3.213,
+     "guitar_share": 0.103
+    },
+    {
+     "track": "The Sunshine Garcia Band - For I Am The Moon",
+     "take": "05_BN3-119-G_comp_mic.wav",
+     "guitar_rel_backing_db": -9.1,
+     "guitar": -0.077,
+     "guitar_share": 0.169
+    },
+    {
+     "track": "Timboz - Pony",
+     "take": "05_Funk1-97-C_solo_mic.wav",
+     "guitar_rel_backing_db": -2.1,
+     "guitar": -1.04,
+     "guitar_share": 0.632
+    },
+    {
+     "track": "Tom McKenzie - Directions",
+     "take": "05_Funk3-98-A_comp_mic.wav",
+     "guitar_rel_backing_db": -10.4,
+     "guitar": -0.763,
+     "guitar_share": 0.103
+    },
+    {
+     "track": "Triviul feat. The Fiend - Widow",
+     "take": "05_Jazz2-110-Bb_solo_mic.wav",
+     "guitar_rel_backing_db": -9.8,
+     "guitar": 4.939,
+     "guitar_share": 0.074
+    },
+    {
+     "track": "We Fell From The Sky - Not You",
+     "take": "05_Rock1-130-A_comp_mic.wav",
+     "guitar_rel_backing_db": -4.2,
+     "guitar": -0.548,
+     "guitar_share": 0.351
+    },
+    {
+     "track": "Zeno - Signs",
+     "take": "05_Rock2-85-F_solo_mic.wav",
+     "guitar_rel_backing_db": -4.2,
+     "guitar": -3.901,
+     "guitar_share": 0.379
+    }
+   ]
+  }
+ },
+ "timing_2m57_cuda": {
+  "bs_roformer_4stems_ft": {
+   "audio_s": 176.8,
+   "separate_s_median": 40.56,
+   "separate_s_range": [
+    40.18,
+    40.95
+   ],
+   "realtime_factor": 4.4,
+   "resources": {
+    "peak_vram_mb": 1756.0
+   },
+   "separator": {
+    "name": "bs_roformer_4stems_ft",
+    "device": "cuda",
+    "segment_s": 11.0,
+    "overlap": 0.5,
+    "batch_size": 1,
+    "shifts": null,
+    "precision": "fp16",
+    "sources": [
+     "drums",
+     "bass",
+     "other",
+     "vocals"
+    ]
+   },
+   "timings": {
+    "decode_s": 0.3,
+    "load_model_s": 1.9,
+    "separate_s": 40.95,
+    "write_s": 0.42,
+    "describe_s": 6.5,
+    "total_s": 52.35
+   },
+   "runs": [
+    {
+     "separate_s": 40.18,
+     "total_s": 51.54,
+     "peak_vram_mb": 1756.0,
+     "gpu": {
+      "start_temp_c": 54.0,
+      "max_temp_c": 71.0,
+      "median_clock_mhz": 1732.5,
+      "median_power_w": 41.7
+     }
+    },
+    {
+     "separate_s": 40.95,
+     "total_s": 52.35,
+     "peak_vram_mb": 1756.0,
+     "gpu": {
+      "start_temp_c": 55.0,
+      "max_temp_c": 70.0,
+      "median_clock_mhz": 1665.0,
+      "median_power_w": 41.2
+     }
+    }
+   ]
+  },
+  "bs_roformer_sw": {
+   "audio_s": 176.8,
+   "separate_s_median": 42.44,
+   "separate_s_range": [
+    41.45,
+    42.78
+   ],
+   "realtime_factor": 4.2,
+   "resources": {
+    "peak_vram_mb": 1656.0
+   },
+   "separator": {
+    "name": "bs_roformer_sw",
+    "device": "cuda",
+    "segment_s": 13.351,
+    "overlap": 0.5,
+    "batch_size": 1,
+    "shifts": null,
+    "precision": "fp16",
+    "sources": [
+     "drums",
+     "bass",
+     "other",
+     "vocals",
+     "guitar",
+     "piano"
+    ]
+   },
+   "timings": {
+    "decode_s": 0.31,
+    "load_model_s": 2.39,
+    "separate_s": 41.45,
+    "write_s": 0.64,
+    "describe_s": 6.8,
+    "total_s": 53.87
+   },
+   "runs": [
+    {
+     "separate_s": 42.44,
+     "total_s": 54.88,
+     "peak_vram_mb": 1656.0,
+     "gpu": {
+      "start_temp_c": 49.0,
+      "max_temp_c": 68.0,
+      "median_clock_mhz": 1792.5,
+      "median_power_w": 41.2
+     }
+    },
+    {
+     "separate_s": 42.78,
+     "total_s": 55.52,
+     "peak_vram_mb": 1656.0,
+     "gpu": {
+      "start_temp_c": 55.0,
+      "max_temp_c": 71.0,
+      "median_clock_mhz": 1710.0,
+      "median_power_w": 41.3
+     }
+    },
+    {
+     "separate_s": 41.45,
+     "total_s": 53.87,
+     "peak_vram_mb": 1656.0,
+     "gpu": {
+      "start_temp_c": 54.0,
+      "max_temp_c": 69.0,
+      "median_clock_mhz": 1680.0,
+      "median_power_w": 41.6
+     }
+    }
+   ]
+  },
+  "cascade_kj_sw": {
+   "audio_s": 176.8,
+   "separate_s_median": 89.92,
+   "separate_s_range": [
+    85.67,
+    94.17
+   ],
+   "realtime_factor": 2.0,
+   "resources": {
+    "peak_vram_mb": 1878.0
+   },
+   "separator": {
+    "name": "cascade_kj_sw",
+    "device": "cuda",
+    "segment_s": 13.351,
+    "overlap": 0.5,
+    "batch_size": 1,
+    "shifts": null,
+    "precision": "fp16",
+    "members": [
+     "melband_vocals_kj",
+     "bs_roformer_sw"
+    ],
+    "sources": [
+     "drums",
+     "bass",
+     "other",
+     "vocals",
+     "guitar",
+     "piano"
+    ]
+   },
+   "timings": {
+    "decode_s": 0.32,
+    "load_model_s": 3.94,
+    "separate_s": 94.17,
+    "write_s": 0.6,
+    "describe_s": 6.65,
+    "total_s": 107.98
+   },
+   "runs": [
+    {
+     "separate_s": 85.67,
+     "total_s": 99.31,
+     "peak_vram_mb": 1878.0,
+     "gpu": {
+      "start_temp_c": 55.0,
+      "max_temp_c": 71.0,
+      "median_clock_mhz": 1395.0,
+      "median_power_w": 32.1
+     }
+    },
+    {
+     "separate_s": 94.17,
+     "total_s": 107.98,
+     "peak_vram_mb": 1878.0,
+     "gpu": {
+      "start_temp_c": 55.0,
+      "max_temp_c": 64.0,
+      "median_clock_mhz": 1245.0,
+      "median_power_w": 23.9
+     }
+    }
+   ]
+  },
+  "htdemucs_6s": {
+   "audio_s": 176.8,
+   "separate_s_median": 6.46,
+   "separate_s_range": [
+    6.44,
+    6.81
+   ],
+   "realtime_factor": 27.4,
+   "resources": {
+    "peak_vram_mb": 848.0
+   },
+   "separator": {
+    "name": "htdemucs_6s",
+    "device": "cuda",
+    "segment_s": 7.8,
+    "overlap": 0.25,
+    "batch_size": 1,
+    "shifts": 0,
+    "sources": [
+     "drums",
+     "bass",
+     "other",
+     "vocals",
+     "guitar",
+     "piano"
+    ]
+   },
+   "timings": {
+    "decode_s": 0.31,
+    "load_model_s": 0.62,
+    "separate_s": 6.81,
+    "write_s": 0.63,
+    "describe_s": 6.92,
+    "total_s": 17.54
+   },
+   "runs": [
+    {
+     "separate_s": 6.46,
+     "total_s": 17.32,
+     "peak_vram_mb": 848.0,
+     "gpu": {
+      "start_temp_c": 55.0,
+      "max_temp_c": 70.0,
+      "median_clock_mhz": 2557.5,
+      "median_power_w": 44.7
+     }
+    },
+    {
+     "separate_s": 6.44,
+     "total_s": 17.28,
+     "peak_vram_mb": 848.0,
+     "gpu": {
+      "start_temp_c": 55.0,
+      "max_temp_c": 67.0,
+      "median_clock_mhz": 2445.0,
+      "median_power_w": 50.8
+     }
+    },
+    {
+     "separate_s": 6.81,
+     "total_s": 17.54,
+     "peak_vram_mb": 848.0,
+     "gpu": {
+      "start_temp_c": 55.0,
+      "max_temp_c": 65.0,
+      "median_clock_mhz": 2055.0,
+      "median_power_w": 33.7
+     }
+    }
+   ]
+  },
+  "htdemucs_ft": {
+   "audio_s": 176.8,
+   "separate_s_median": 25.7,
+   "separate_s_range": [
+    25.65,
+    25.76
+   ],
+   "realtime_factor": 6.9,
+   "resources": {
+    "peak_vram_mb": 1328.0
+   },
+   "separator": {
+    "name": "htdemucs_ft",
+    "device": "cuda",
+    "segment_s": 7.8,
+    "overlap": 0.25,
+    "batch_size": 1,
+    "shifts": 0,
+    "sources": [
+     "drums",
+     "bass",
+     "other",
+     "vocals"
+    ]
+   },
+   "timings": {
+    "decode_s": 0.31,
+    "load_model_s": 2.09,
+    "separate_s": 25.76,
+    "write_s": 0.42,
+    "describe_s": 6.51,
+    "total_s": 37.38
+   },
+   "runs": [
+    {
+     "separate_s": 25.65,
+     "total_s": 37.13,
+     "peak_vram_mb": 1328.0,
+     "gpu": {
+      "start_temp_c": 54.0,
+      "max_temp_c": 72.0,
+      "median_clock_mhz": 2070.0,
+      "median_power_w": 42.4
+     }
+    },
+    {
+     "separate_s": 25.76,
+     "total_s": 37.38,
+     "peak_vram_mb": 1328.0,
+     "gpu": {
+      "start_temp_c": 55.0,
+      "max_temp_c": 71.0,
+      "median_clock_mhz": 1875.0,
+      "median_power_w": 41.2
+     }
+    }
+   ]
+  },
+  "melband_guitar": {
+   "audio_s": 176.8,
+   "separate_s_median": 17.48,
+   "separate_s_range": [
+    17.36,
+    17.61
+   ],
+   "realtime_factor": 10.1,
+   "resources": {
+    "peak_vram_mb": 1126.0
+   },
+   "separator": {
+    "name": "melband_guitar",
+    "device": "cuda",
+    "segment_s": 11.0,
+    "overlap": 0.5,
+    "batch_size": 1,
+    "shifts": null,
+    "precision": "fp16",
+    "sources": [
+     "guitar",
+     "other"
+    ]
+   },
+   "timings": {
+    "decode_s": 0.3,
+    "load_model_s": 1.26,
+    "separate_s": 17.36,
+    "write_s": 0.24,
+    "describe_s": 5.94,
+    "total_s": 27.32
+   },
+   "runs": [
+    {
+     "separate_s": 17.61,
+     "total_s": 27.77,
+     "peak_vram_mb": 1126.0,
+     "gpu": {
+      "start_temp_c": 55.0,
+      "max_temp_c": 71.0,
+      "median_clock_mhz": 2107.5,
+      "median_power_w": 42.0
+     }
+    },
+    {
+     "separate_s": 17.36,
+     "total_s": 27.32,
+     "peak_vram_mb": 1126.0,
+     "gpu": {
+      "start_temp_c": 55.0,
+      "max_temp_c": 71.0,
+      "median_clock_mhz": 2370.0,
+      "median_power_w": 53.2
+     }
+    }
+   ]
+  },
+  "melband_vocals_kj": {
+   "audio_s": 176.8,
+   "separate_s_median": 32.89,
+   "separate_s_range": [
+    32.53,
+    33.26
+   ],
+   "realtime_factor": 5.4,
+   "resources": {
+    "peak_vram_mb": 1878.0
+   },
+   "separator": {
+    "name": "melband_vocals_kj",
+    "device": "cuda",
+    "segment_s": 8.0,
+    "overlap": 0.5,
+    "batch_size": 1,
+    "shifts": null,
+    "precision": "fp16",
+    "sources": [
+     "vocals",
+     "other"
+    ]
+   },
+   "timings": {
+    "decode_s": 0.31,
+    "load_model_s": 2.72,
+    "separate_s": 33.26,
+    "write_s": 0.21,
+    "describe_s": 5.77,
+    "total_s": 44.53
+   },
+   "runs": [
+    {
+     "separate_s": 32.53,
+     "total_s": 43.83,
+     "peak_vram_mb": 1878.0,
+     "gpu": {
+      "start_temp_c": 53.0,
+      "max_temp_c": 70.0,
+      "median_clock_mhz": 1762.5,
+      "median_power_w": 41.7
+     }
+    },
+    {
+     "separate_s": 33.26,
+     "total_s": 44.53,
+     "peak_vram_mb": 1878.0,
+     "gpu": {
+      "start_temp_c": 55.0,
+      "max_temp_c": 70.0,
+      "median_clock_mhz": 1770.0,
+      "median_power_w": 41.3
+     }
+    }
+   ]
+  },
+  "scnet_xl_ihf": {
+   "audio_s": 176.8,
+   "separate_s_median": 32.4,
+   "separate_s_range": [
+    31.74,
+    33.06
+   ],
+   "realtime_factor": 5.5,
+   "resources": {
+    "peak_vram_mb": 2518.0
+   },
+   "separator": {
+    "name": "scnet_xl_ihf",
+    "device": "cuda",
+    "segment_s": 11.0,
+    "overlap": 0.5,
+    "batch_size": 1,
+    "shifts": null,
+    "precision": "fp16",
+    "sources": [
+     "drums",
+     "bass",
+     "other",
+     "vocals"
+    ]
+   },
+   "timings": {
+    "decode_s": 0.31,
+    "load_model_s": 0.67,
+    "separate_s": 33.06,
+    "write_s": 0.42,
+    "describe_s": 6.63,
+    "total_s": 43.33
+   },
+   "runs": [
+    {
+     "separate_s": 31.74,
+     "total_s": 42.57,
+     "peak_vram_mb": 2518.0,
+     "gpu": {
+      "start_temp_c": 55.0,
+      "max_temp_c": 74.0,
+      "median_clock_mhz": 2400.0,
+      "median_power_w": 40.8
+     }
+    },
+    {
+     "separate_s": 33.06,
+     "total_s": 43.33,
+     "peak_vram_mb": 2518.0,
+     "gpu": {
+      "start_temp_c": 54.0,
+      "max_temp_c": 70.0,
+      "median_clock_mhz": 2062.5,
+      "median_power_w": 37.3
+     }
+    }
+   ]
+  }
+ },
+ "timing_2m57_cpu": {
+  "bs_roformer_sw": {
+   "audio_s": 176.8,
+   "separate_s_median": 777.44,
+   "separate_s_range": [
+    777.44,
+    777.44
+   ],
+   "realtime_factor": 0.2,
+   "resources": {
+    "peak_vram_mb": null
+   },
+   "separator": {
+    "name": "bs_roformer_sw",
+    "device": "cpu",
+    "segment_s": 13.351,
+    "overlap": 0.5,
+    "batch_size": 1,
+    "shifts": null,
+    "precision": "fp32",
+    "sources": [
+     "drums",
+     "bass",
+     "other",
+     "vocals",
+     "guitar",
+     "piano"
+    ]
+   },
+   "timings": {
+    "decode_s": 0.3,
+    "load_model_s": 1.99,
+    "separate_s": 777.44,
+    "write_s": 0.56,
+    "describe_s": 6.87,
+    "total_s": 789.43
+   },
+   "runs": [
+    {
+     "separate_s": 777.44,
+     "total_s": 789.43,
+     "peak_vram_mb": null
+    }
+   ]
+  },
+  "htdemucs_6s": {
+   "audio_s": 176.8,
+   "separate_s_median": 50.34,
+   "separate_s_range": [
+    50.34,
+    50.34
+   ],
+   "realtime_factor": 3.5,
+   "resources": {
+    "peak_vram_mb": null
+   },
+   "separator": {
+    "name": "htdemucs_6s",
+    "device": "cpu",
+    "segment_s": 7.8,
+    "overlap": 0.25,
+    "batch_size": 1,
+    "shifts": 0,
+    "sources": [
+     "drums",
+     "bass",
+     "other",
+     "vocals",
+     "guitar",
+     "piano"
+    ]
+   },
+   "timings": {
+    "decode_s": 0.31,
+    "load_model_s": 0.45,
+    "separate_s": 50.34,
+    "write_s": 0.58,
+    "describe_s": 6.88,
+    "total_s": 60.83
+   },
+   "runs": [
+    {
+     "separate_s": 50.34,
+     "total_s": 60.83,
+     "peak_vram_mb": null
+    }
+   ]
+  }
+ },
+ "guitar_remix_with_other_split": {
+  "no guitar in the song": {
+   "clips": 11,
+   "bs_roformer_sw": {
+    "median_guitar": 11.15,
+    "beats_htdemucs_6s_in": 11
+   },
+   "htdemucs_6s": {
+    "median_guitar": 5.14
+   },
+   "melband_guitar": {
+    "median_guitar": 4.94,
+    "beats_htdemucs_6s_in": 5
+   }
+  },
+  "guitar in the song": {
+   "clips": 32,
+   "bs_roformer_sw": {
+    "median_guitar": 0.73,
+    "beats_htdemucs_6s_in": 15
+   },
+   "htdemucs_6s": {
+    "median_guitar": 1.06
+   },
+   "melband_guitar": {
+    "median_guitar": 0.61,
+    "beats_htdemucs_6s_in": 15
+   }
+  },
+  "all clips": {
+   "clips": 50,
+   "bs_roformer_sw": {
+    "median_guitar": 1.95,
+    "beats_htdemucs_6s_in": 31
+   },
+   "htdemucs_6s": {
+    "median_guitar": 2.34
+   },
+   "melband_guitar": {
+    "median_guitar": 1.7,
+    "beats_htdemucs_6s_in": 23
+   }
+  }
+ },
+ "ensembles_from_cached_stems_musdb": {
+  "htdemucs_6s": {
+   "clips": 50,
+   "metric": "plain SDR (--quick)",
+   "median_sdr": {
+    "vocals": 8.78,
+    "drums": 9.07,
+    "bass": 8.37,
+    "other": 5.01
+   }
+  },
+  "htdemucs_ft": {
+   "clips": 50,
+   "metric": "plain SDR (--quick)",
+   "median_sdr": {
+    "vocals": 8.73,
+    "drums": 9.42,
+    "bass": 9.67,
+    "other": 5.52
+   }
+  },
+  "scnet_xl_ihf": {
+   "clips": 50,
+   "metric": "plain SDR (--quick)",
+   "median_sdr": {
+    "vocals": 11.35,
+    "drums": 10.64,
+    "bass": 8.21,
+    "other": 6.98
+   }
+  },
+  "bs_roformer_4stems_ft": {
+   "clips": 50,
+   "metric": "plain SDR (--quick)",
+   "median_sdr": {
+    "vocals": 10.44,
+    "drums": 9.81,
+    "bass": 5.84,
+    "other": 6.05
+   }
+  },
+  "bs_roformer_sw": {
+   "clips": 50,
+   "metric": "plain SDR (--quick)",
+   "median_sdr": {
+    "vocals": 12.13,
+    "drums": 11.28,
+    "bass": 10.17,
+    "other": 8.0
+   }
+  },
+  "ens(bs_roformer_sw, scnet_xl_ihf)": {
+   "clips": 50,
+   "metric": "plain SDR (--quick)",
+   "median_sdr": {
+    "vocals": 12.11,
+    "drums": 11.35,
+    "bass": 9.37,
+    "other": 7.79
+   }
+  },
+  "ens(bs_roformer_sw, bs_roformer_4stems_ft)": {
+   "clips": 50,
+   "metric": "plain SDR (--quick)",
+   "median_sdr": {
+    "vocals": 11.6,
+    "drums": 10.89,
+    "bass": 7.89,
+    "other": 7.39
+   }
+  },
+  "ens(bs_roformer_sw, htdemucs_ft)": {
+   "clips": 50,
+   "metric": "plain SDR (--quick)",
+   "median_sdr": {
+    "vocals": 11.12,
+    "drums": 11.16,
+    "bass": 9.97,
+    "other": 7.46
+   }
+  },
+  "ens(bs_roformer_sw, scnet_xl_ihf, bs_roformer_4stems_ft)": {
+   "clips": 50,
+   "metric": "plain SDR (--quick)",
+   "median_sdr": {
+    "vocals": 11.97,
+    "drums": 11.01,
+    "bass": 8.66,
+    "other": 7.44
+   }
+  },
+  "ens(scnet_xl_ihf, htdemucs_ft)": {
+   "clips": 50,
+   "metric": "plain SDR (--quick)",
+   "median_sdr": {
+    "vocals": 10.79,
+    "drums": 10.83,
+    "bass": 9.63,
+    "other": 7.04
+   }
+  }
+ },
+ "ensembles_from_cached_stems_guitar": {
+  "melband_guitar": {
+   "clips": 50,
+   "median_guitar": 10.52
+  },
+  "bs_roformer_sw": {
+   "clips": 50,
+   "median_guitar": 14.83
+  },
+  "guitar ens(bs_roformer_sw, melband_guitar)": {
+   "clips": 50,
+   "median_guitar": 13.12
+  },
+  "htdemucs_6s": {
+   "clips": 50,
+   "median_guitar": 9.9
+  },
+  "guitar ens(htdemucs_6s, melband_guitar)": {
+   "clips": 50,
+   "median_guitar": 10.84
+  }
+ },
+ "settings_check": [
+  "bs_roformer_sw overlap 0.5 fp16 42.0 s peak 1656 MB vocals=12.09 drums=11.90 bass=10.16 other=8.31",
+  "bs_roformer_sw overlap 0.25 fp16 27.4 s peak 1654 MB vocals=11.99 drums=11.88 bass=10.14 other=8.16",
+  "bs_roformer_sw overlap 0.5 fp32 89.0 s peak 2292 MB vocals=12.09 drums=11.90 bass=10.16 other=8.31",
+  "scnet_xl_ihf overlap 0.5 fp16 29.8 s peak 2532 MB vocals=10.85 drums=10.74 bass=8.54 other=7.23",
+  "scnet_xl_ihf overlap 0.25 fp16 20.1 s peak 2532 MB vocals=11.11 drums=10.65 bass=8.69 other=7.15",
+  "scnet_xl_ihf overlap 0.5 fp32 46.2 s peak 3578 MB vocals=10.85 drums=10.74 bass=8.53 other=7.23"
+ ],
+ "notes": [
+  "cascade_kj_sw = CascadeSeparator(melband_vocals_kj -> bs_roformer_sw), registered only for this measurement.",
+  "First uncontrolled timing pass, bs_roformer_sw separate_s: 39.66 (cold GPU), 65.36 (right after the cascade run), 44.91.",
+  "bs_roformer_4stems_ft: clip 42 failed once (CUDA unspecified launch failure, four evaluations sharing the GPU), passed when repeated; 49-clip medians were 10.36 / 9.78 / 5.14 / 6.01.",
+  "The separate_s / total_s medians inside the musdb summaries come from runs that shared the GPU with other evaluations; use timing_2m57_* for speed."
+ ]
+}

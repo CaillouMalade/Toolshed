@@ -23,6 +23,9 @@ class Separator(ABC):
     # Optional, shown by `music-encoder-engine models` and in the app's model list.
     description: str = ""  # one short sentence for a person choosing a model
     development_only: bool = False  # True hides the model from users (test/dev helpers)
+    # Set by the pipeline before load(): called as on_download(fraction, message) while a
+    # weight file downloads. Separators that cannot report downloads ignore it.
+    on_download: ProgressFn | None = None
 
     @property
     @abstractmethod

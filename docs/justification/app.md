@@ -371,7 +371,7 @@ file is removed, by code reading only).
 
 **Why.** New separators are being added to the engine in parallel. Because the list comes from
 the engine, a model registered there shows up in the app with no app change, and a model the
-installed engine lacks is never offered. See `docs/justification/engine.md` section 12 for the
+installed engine lacks is never offered. See `docs/justification/engine.md` section 13 for the
 command itself.
 
 **Details.**

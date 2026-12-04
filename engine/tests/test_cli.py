@@ -80,7 +80,8 @@ def test_models_json_lists_every_registered_separator():
 def test_models_plain_text():
     proc = run_cli("models")
     assert proc.returncode == 0, proc.stderr
-    assert "htdemucs_6s (default): drums, bass, other, vocals, guitar, piano" in proc.stdout
+    assert "bs_roformer_sw (default): drums, bass, other, vocals, guitar, piano" in proc.stdout
+    assert "htdemucs_6s: drums, bass, other, vocals, guitar, piano" in proc.stdout
     assert "hpss-baseline (development only)" in proc.stdout
 
 

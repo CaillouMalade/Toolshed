@@ -42,7 +42,7 @@ not import any Python. Each can be replaced, tested and reasoned about alone:
 2. **The separator is a plug.** Everything outside `engine/.../separation/` sees a separator as
    "audio in, named parts out". The current default is the pretrained `htdemucs_6s`; a different
    model is one new class and one registry line, and it then appears in the app's model list by
-   itself. ([engine.md sections 3, 8 and 12](engine.md), [app.md section 12](app.md))
+   itself. ([engine.md sections 3, 8, 11 and 13](engine.md), [app.md section 12](app.md))
 3. **Parts play in sync because they are scheduled together.** All stems start on the same audio
    clock tick, at the same offset; speed is one control that applies to all of them.
    ([app.md sections 5 and 6](app.md))
@@ -73,8 +73,8 @@ real music. That needs songs with known answers and is the main open item.
 | what | number | where |
 |---|---|---|
 | Separation of a 3-minute track on the GPU | 6.2 to 6.7 s (about 28 times faster than real time) | engine.md section 5 |
-| Description of the same track, V1 then V2 | 7.0 s, then 1.4 to 1.6 s, same results | engine.md section 11 |
-| Whole engine run, V1 then V2 | 17.8 s, then 12.5 to 13.7 s | engine.md section 11 |
+| Description of the same track, V1 then V2 | 7.0 s, then 1.4 to 1.6 s, same results | engine.md section 12 |
+| Whole engine run, V1 then V2 | 17.8 s, then 12.5 to 13.7 s | engine.md section 12 |
 | Exported mix against the sum of the stems (3 minutes, real engine output) | largest difference 1.43e-7 | app.md section 9 |
 | Exported speed change against the browser's own playback resampling | identical (difference 0) at four speeds | app.md section 9 |
 | Stems started together: residual when one is inverted | 0 (silent) | app.md section 5 |

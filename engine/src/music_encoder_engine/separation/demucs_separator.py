@@ -1,9 +1,9 @@
 """Pretrained Demucs (Hybrid Transformer Demucs v4) behind the Separator interface.
 
-Weights: `demucs.pretrained.get_model` downloads them from the Hugging Face hub
-(`adefossez/HTDemucs-6s` for htdemucs_6s) into the user's Hugging Face cache
-(`~/.cache/huggingface/hub`, or `$HF_HOME/hub`), falling back to Meta's legacy URL.
-Nothing is written inside the repository. See docs/justification/engine.md for the
+Weights come from the author's Hugging Face repositories at a pinned commit, as safetensors
+files, into the user's Hugging Face cache (`~/.cache/huggingface/hub`, or `$HF_HOME/hub`). If
+that fails, `demucs.pretrained.get_model` is tried (unpinned Hugging Face, then Meta's legacy
+URL). Nothing is written inside the repository. See docs/justification/engine.md for the
 licence status of the weights.
 """
 
@@ -22,7 +22,15 @@ from .chunking import overlap_add
 
 log = logging.getLogger(__name__)
 
-HF_REPOS = {"htdemucs_6s": ("adefossez/HTDemucs-6s", "htdemucs_6s.yaml")}
+# model name -> (Hugging Face repo, pinned commit, bag definition file, sources)
+MODELS = {
+    "htdemucs_6s": ("adefossez/HTDemucs-6s", "3c5ee475be622df764938de97e4281a7b07ffa58",
+                    "htdemucs_6s.yaml", ["drums", "bass", "other", "vocals", "guitar", "piano"]),
+    # A bag of four networks, each fine-tuned for one source; about 4x the compute.
+    "htdemucs_ft": ("adefossez/HTDemucs-ft", "d74ac89c3a1e874fc78f152555cf4d8533f06cd4",
+                    "htdemucs_ft.yaml", ["drums", "bass", "other", "vocals"]),
+}
+HF_REPOS = {name: (repo, yaml_name) for name, (repo, _, yaml_name, _) in MODELS.items()}
 
 
 def weights_cached(model_name: str = "htdemucs_6s") -> bool:
@@ -34,6 +42,22 @@ def weights_cached(model_name: str = "htdemucs_6s") -> bool:
     return isinstance(path, str) and os.path.isfile(path)
 
 
+def _load_pinned(model_name: str):
+    """Same as `demucs.hf.get_hf_model`, but at a fixed commit so the weights cannot change
+    under us (a commit hash covers the SHA-256 of every weight file)."""
+    import yaml
+    from demucs.apply import BagOfModels
+    from demucs.hf import load_safetensors_model
+    from huggingface_hub import hf_hub_download
+
+    repo, revision, yaml_name, _ = MODELS[model_name]
+    with open(hf_hub_download(repo, yaml_name, revision=revision)) as fh:
+        bag = yaml.safe_load(fh)
+    models = [load_safetensors_model(hf_hub_download(repo, f"{sig}.safetensors", revision=revision))
+              for sig in bag["models"]]
+    return BagOfModels(models, bag.get("weights"), bag.get("segment"))
+
+
 class DemucsSeparator(Separator):
     def __init__(self, model_name: str = "htdemucs_6s", overlap: float = 0.25, batch_size: int = 1):
         self.name = model_name
@@ -42,7 +66,7 @@ class DemucsSeparator(Separator):
         self.model = None
         self.device = "cpu"
         self._peak_mb: float | None = None
-        self._sources: list[str] = ["drums", "bass", "other", "vocals", "guitar", "piano"]
+        self._sources: list[str] = list(MODELS[model_name][3])
         self._segment = Fraction(39, 5)
 
     @property
@@ -59,9 +83,14 @@ class DemucsSeparator(Separator):
 
         if self.model is None:
             try:
-                self.model = get_model(self.name)
-            except Exception as exc:  # network, cache or format failure
-                raise EngineError(f"could not load model {self.name}: {exc}", "model", "load_model") from exc
+                self.model = _load_pinned(self.name)
+            except Exception as pinned_exc:  # network, cache or format failure
+                log.warning("pinned download of %s failed (%s), trying demucs' own loader",
+                            self.name, pinned_exc)
+                try:
+                    self.model = get_model(self.name)
+                except Exception as exc:
+                    raise EngineError(f"could not load model {self.name}: {exc}", "model", "load_model") from exc
             self.model.eval()
             self._sources = list(self.model.sources)
             # HTDemucs only accepts windows up to its training length (39/5 = 7.8 s) and pads
