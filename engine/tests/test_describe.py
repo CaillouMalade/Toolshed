@@ -1,0 +1,104 @@
+import numpy as np
+import pytest
+
+from music_encoder_engine import describe as d
+from music_encoder_engine import synth
+
+SR = 44100
+
+
+@pytest.mark.parametrize("bpm", [90, 120, 140])
+def test_tempo_of_click_track(bpm):
+    bpm_est, beats = d.tempo(synth.click_track(bpm, 30.0, SR), SR)
+    assert bpm_est == pytest.approx(bpm, abs=1.0)
+    assert beats >= 0.9 * 30 * bpm / 60
+
+
+def test_tempo_of_synthetic_band_is_not_halved():
+    # Kick on beats 1/3, snare on 2/4, hats between: the median-over-bands onset
+    # envelope used by librosa.beat.beat_track(y=...) reads this as 60 BPM.
+    band = synth.band_mix(30.0, SR, bpm=120)
+    bpm_est, _ = d.tempo(sum(band.values()), SR)
+    assert bpm_est == pytest.approx(120, abs=1.0)
+
+
+def test_no_tempo_for_silence():
+    assert d.tempo(np.zeros(SR * 5, np.float32), SR) == (None, 0)
+
+
+@pytest.mark.parametrize("midis,label", [
+    ([60, 64, 67], "C major"),
+    ([57, 60, 64], "A minor"),
+    ([55, 59, 62], "G major"),
+    ([54, 57, 61], "F# minor"),
+])
+def test_key_of_pure_chord(midis, label):
+    k = d.key(synth.chord(midis, 6.0, SR), SR)
+    assert k is not None and k["label"] == label
+    assert 0 < k["confidence"] <= 1 and k["correlation"] > 0.8
+
+
+def test_no_key_for_noise_or_silence():
+    rng = np.random.default_rng(0)
+    assert d.key((0.1 * rng.standard_normal(SR * 6)).astype(np.float32), SR) is None
+    assert d.key(np.zeros(SR * 6, np.float32), SR) is None
+
+
+def test_key_profiles_are_rotations():
+    profiles = d.key_profiles()
+    assert len(profiles) == 24
+    c_major = dict(((t, m), p) for t, m, p in profiles)[("C", "major")]
+    a_major = dict(((t, m), p) for t, m, p in profiles)[("A", "major")]
+    assert a_major[9] == c_major[0]  # tonic weight sits on A
+
+
+def test_loudness_of_known_sine():
+    # BS.1770: a stereo 997 Hz sine at amplitude A reads about 20*log10(A) LUFS.
+    sine = synth.to_stereo(0.5 * np.sin(2 * np.pi * 997 * np.arange(SR * 5) / SR).astype(np.float32))
+    assert d.loudness_lufs(sine, SR) == pytest.approx(20 * np.log10(0.5), abs=0.3)
+    assert d.loudness_lufs(np.zeros((2, SR * 5), np.float32), SR) is None
+    assert d.loudness_lufs(sine[:, : SR // 10], SR) is None  # shorter than one 400 ms block
+
+
+def test_stem_activity_ranges_and_presence():
+    dur = 12.0
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    bass = np.where((t >= 3) & (t < 9), 0.3 * np.sin(2 * np.pi * 55 * t), 0).astype(np.float32)
+    drums = np.zeros(n, np.float32)
+    for beat in np.arange(0, dur, 0.5):
+        synth.place(drums, synth.kick(SR), beat, SR, 0.8)
+    bleed = (1e-4 * np.sin(2 * np.pi * 440 * t)).astype(np.float32)  # -83 dBFS: absent part
+    stems = {"drums": synth.to_stereo(drums), "bass": synth.to_stereo(bass), "piano": synth.to_stereo(bleed)}
+    mix = sum(stems.values())
+    out = {s["name"]: s for s in d.stem_activity(mix, stems, SR)}
+
+    assert out["drums"]["present"]
+    (start, end), = out["drums"]["active_ranges"]  # kicks every 0.5 s, gaps merged into one range
+    assert start == 0.0 and end == pytest.approx(11.8, abs=0.15)  # last kick at 11.5 s decays
+    assert out["bass"]["present"]
+    (start, end), = out["bass"]["active_ranges"]
+    assert start == pytest.approx(3.0, abs=0.1) and end == pytest.approx(9.0, abs=0.1)
+    assert not out["piano"]["present"] and out["piano"]["active_ranges"] == []
+    assert sum(s["energy_share"] for s in out.values()) == pytest.approx(1.0, abs=1e-3)
+    assert out["piano"]["energy_share"] < 1e-4
+
+
+def test_active_ranges_merge_gaps_and_drop_blips():
+    hop = d.HOP_S
+    frames = np.zeros(int(20 / hop), bool)
+    frames[int(1 / hop): int(3 / hop)] = True   # 1-3 s
+    frames[int(3.5 / hop): int(5 / hop)] = True  # gap 0.5 s < MERGE_GAP_S -> merged
+    frames[int(8 / hop): int(8.2 / hop)] = True  # 0.2 s blip -> dropped
+    assert d.active_ranges(frames, 20.0) == [[1.0, 5.0]]
+
+
+def test_summary_mentions_numbers():
+    band = synth.band_mix(20.0, SR)
+    mix = synth.to_stereo(sum(band.values()))
+    stems = {name: synth.to_stereo(part) for name, part in band.items()}
+    desc, activity = d.describe(mix, SR, stems)
+    assert desc["tempo_bpm"] == pytest.approx(120, abs=1)
+    text = desc["summary"]
+    assert text.startswith("0:20 long, about 120")
+    assert "LUFS" in text and "drums" in text and "Parts detected" in text
