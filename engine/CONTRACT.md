@@ -9,7 +9,7 @@ ignore fields they do not know.
 ## Invocation
 
 ```
-music-encoder-engine process <input> --out <dir> [--device auto|cuda|cpu] [--model htdemucs_6s] [--json]
+music-encoder-engine process <input> --out <dir> [--device auto|cuda|cpu] [--model <name>] [--json]
 ```
 
 - `<input>`: any file ffmpeg can decode that has at least one audio stream (MP4, MOV, MKV,
@@ -19,16 +19,51 @@ music-encoder-engine process <input> --out <dir> [--device auto|cuda|cpu] [--mod
 - `--device`: `auto` (default) uses CUDA when available, else CPU. In `auto` mode a CUDA
   out-of-memory error makes the engine retry on CPU (a `separate` progress event says so).
   `cuda` fails with an error if CUDA is not available; it never silently uses CPU.
-- `--model`: separator to use. `htdemucs_6s` (the default) is the real one.
-  `hpss-baseline` is a weightless signal-processing splitter (drums / bass / other, CPU,
-  seconds, no download) for developing and testing the app; never show it to users.
+- `--model`: separator to use, one of the names in [Models](#models). Omitted, the engine
+  uses its default model. An unknown name is a usage error (exit code 2).
 - `--json`: machine mode, see below. Without it, human-readable progress lines go to stdout.
 
 Equivalent module form (same arguments): `python -m music_encoder_engine process ...`.
 
 Optional environment variables: `MUSIC_ENCODER_FFMPEG` and `MUSIC_ENCODER_FFPROBE` (paths to
-the binaries if they are not on `PATH`, e.g. when the app bundles them), `HF_HOME` (where model
-weights are cached; default `~/.cache/huggingface`).
+the binaries if they are not on `PATH`, e.g. when the app bundles them), `HF_HOME` (where the
+Demucs weights are cached; default `~/.cache/huggingface`), `MUSIC_ENCODER_CACHE` (where the
+other models' weights are cached, in a `models` subfolder; default `~/.cache/music-encoder`).
+
+### Models
+
+| `--model` | stems, in output order | first-run download | separation speed | peak GPU memory |
+|---|---|---|---|---|
+| `bs_roformer_sw` (**default since V2**) | drums, bass, other, vocals, guitar, piano | 699 MB | 4.2x real time | 1.7 GB |
+| `htdemucs_6s` (the V1 default) | drums, bass, other, vocals, guitar, piano | 55 MB | 27x real time | 0.8 GB |
+| `htdemucs_ft` | drums, bass, other, vocals | 336 MB | 6.9x real time | 1.3 GB |
+| `scnet_xl_ihf` | drums, bass, other, vocals | 214 MB | 5.5x real time | 2.5 GB |
+| `bs_roformer_4stems_ft` | drums, bass, other, vocals | 527 MB | 4.4x real time | 1.8 GB |
+| `melband_guitar` | guitar, other | 45 MB | 10x real time | 1.1 GB |
+| `melband_vocals_kj` | vocals, other | 913 MB | 5.4x real time | 1.9 GB |
+| `hpss-baseline` | drums, bass, other | none | CPU only, a few seconds | none |
+
+- Speed and memory were measured on an RTX 4050 Laptop GPU (6 GB) with a 2:57 file; "4.2x real
+  time" means 3 minutes of music take about 43 s to separate. Quality measurements and the
+  reason for the default are in `docs/justification/engine.md`, section 11.
+- **The default changed in V2** from `htdemucs_6s` to `bs_roformer_sw` (better separation,
+  about 6.5x slower, 699 MB first-run download). An app that wants the V1 behaviour passes
+  `--model htdemucs_6s`; nothing else about that model changed.
+- **On the CPU the default is very slow**: 777 s for that 2:57 file (4.4x *slower* than real
+  time), where `htdemucs_6s` takes 50 s. That is what a machine without CUDA gets, and what
+  the out-of-memory fallback of `--device auto` falls back to. An app running on a machine
+  without a supported GPU should pass `--model htdemucs_6s`.
+- The stems differ per model: six, four or two. For the two single-target models, `other` is
+  everything except the target (the mix minus the target). As before, read the stem list
+  from `result.json`.
+- `hpss-baseline` is a weightless signal-processing splitter for developing and testing the
+  app; never show it to users.
+- **No pretrained model here is cleared for commercial use.** The engine's Python module
+  `music_encoder_engine.separation` exposes `MODEL_INFO`, a dict `name -> {label, stems,
+  download_mb, for_users, commercial_use, licence, default}` (all JSON-serialisable; `licence`
+  is a one-line note to show next to the model), plus `DEFAULT_MODEL` and `REGISTRY`. A
+  `models --json` command can print `MODEL_INFO` as is. Names may be added in later versions;
+  a name is never removed or given a different meaning without a note in `PROJECT_LOG.md`.
 
 ### Exit codes
 
@@ -59,7 +94,7 @@ Stages, in order, with the `percent` range each covers:
 |---|---|---|
 | `start` | 0 | arguments accepted |
 | `decode` | 0 to 5 | ffmpeg decodes the input to 44.1 kHz stereo float WAV |
-| `load_model` | 5 to 10 | separator weights loaded (downloaded on first run, which can take minutes and may stay at 5 for a while) |
+| `load_model` | 5 to 10 | separator weights loaded (downloaded on first run, which can take minutes). Since V2 a download sends progress events about once per percent, with messages like `Downloading BS-Rofo-SW-Fixed.ckpt: 120 of 699 MB`; the two Demucs models still stay at 5 while they download |
 | `separate` | 10 to 85 | separation, updated after every chunk |
 | `write` | 85 to 90 | stem WAV files written |
 | `describe` | 90 to 99 | tempo, key, loudness and per-stem activity computed |
@@ -167,7 +202,8 @@ Field notes:
 - `separator`: `name`, `device` (`cuda` or `cpu`, the device actually used, so `cpu` after an
   out-of-memory fallback) and `sources` are always present. The other keys are
   model-specific settings for display/debugging and may be `null` or absent (they are
-  `null` for `hpss-baseline`).
+  `null` for `hpss-baseline`). Since V2 some models add `precision` (`"fp16"` or `"fp32"`)
+  and `members` (the models an ensemble is made of), and `shifts` is `null` for them.
 - `stems` order is the separator's source order. Every entry has every field shown.
 - `present`: whether the part was judged audible in the track (see
   `docs/justification/engine.md` for the rule). Use it to collapse or grey out a channel, not

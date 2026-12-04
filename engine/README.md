@@ -19,8 +19,22 @@ uv run music-encoder-engine process song.mp4 --out out/ --json
 - Optional NVIDIA GPU. Without one, separation runs on the CPU (about 3x faster than real time
   measured on this laptop's CPU, see the justification doc).
 
-The first run downloads the `htdemucs_6s` weights (about 53 MB) into the Hugging Face cache
-(`~/.cache/huggingface/hub`, or `$HF_HOME/hub`). They are never stored in this repository.
+The first run with a model downloads its weights into a per-user cache; they are never
+stored in this repository. The default model, `bs_roformer_sw`, is a 699 MB download into
+`~/.cache/music-encoder/models` (or `$MUSIC_ENCODER_CACHE/models`), checked against a pinned
+SHA-256 before it is loaded. The two Demucs models go to the Hugging Face cache
+(`~/.cache/huggingface/hub`, or `$HF_HOME/hub`).
+
+## Models
+
+`--model <name>` picks the separator. The table in [CONTRACT.md](CONTRACT.md#models) lists
+them with download size, speed and memory; the measurements behind the default are in
+section 11 of the justification doc. **None of the pretrained weights is cleared for
+commercial use** (same section): this is a personal, non-commercial project.
+
+```
+uv run music-encoder-engine process song.mp4 --out out/ --model htdemucs_6s   # the fast V1 model
+```
 
 ## Layout
 
@@ -32,21 +46,41 @@ src/music_encoder_engine/
   separation/
     base.py         Separator interface (NumPy in, NumPy out, model-agnostic)
     chunking.py     overlap-add segmented inference, any model
-    demucs_separator.py   pretrained htdemucs_6s
+    demucs_separator.py   pretrained Demucs: htdemucs_6s, htdemucs_ft
+    msst_separator.py     BS-RoFormer, Mel-Band RoFormer and SCNet checkpoints
+    combo.py              ensemble and cascade of several separators
+    weights.py            runtime download to the user cache, pinned URL + SHA-256
+    vendor/msst/          network definitions from ZFTurbo's MSST (MIT)
     hpss_baseline.py      weightless DSP separator for development and tests
   describe.py       tempo, key, loudness, per-stem activity, summary sentence
   contract.py       checks events and result.json against CONTRACT.md
   synth.py          synthetic test signals (no real recordings anywhere)
 tests/              pytest, synthetic audio only
 scripts/e2e.py      generate a synthetic MP4 and run the full CLI on it
+eval/               quality, speed and memory measurements on MUSDB18 and GuitarSet
+                    (scripts only; the datasets stay outside the repository)
 ```
 
 ## Adding a separator
 
 Subclass `separation.base.Separator` (`sources`, `sample_rate`, `load(device)`,
 `separate(mix, progress)`), optionally reuse `separation.chunking.overlap_add`, and register a
-factory in `separation/__init__.py`. Nothing else changes; the app reads stem names from
-`result.json`.
+factory plus a `MODEL_INFO` entry in `separation/__init__.py`. Nothing else changes; the app
+reads stem names from `result.json`. A checkpoint trained with ZFTurbo's MSST code only needs
+a new `MsstSpec` in `msst_separator.py` (architecture arguments, pinned URL, SHA-256).
+
+## Measuring a separator
+
+```
+uv sync --group eval
+uv run python eval/eval_musdb.py <musdb_dir> <work_dir> .venv/Scripts/music-encoder-engine.exe --model <name>
+uv run python eval/long_timing.py <musdb_dir> <work_dir> .venv/Scripts/music-encoder-engine.exe cuda --model <name>
+```
+
+`eval_musdb.py` scores the 50 MUSDB18 test clips through the real CLI path (SDR per part);
+`long_timing.py` gives time and peak GPU memory on a 3-minute file;
+`eval_guitar_remix.py` scores the guitar stem on GuitarSet recordings mixed over MUSDB
+backing. Each script's docstring says what it measures and what it cannot.
 
 ## Tests
 
@@ -54,6 +88,8 @@ factory in `separation/__init__.py`. Nothing else changes; the app reads stem na
 uv run pytest
 ```
 
-`tests/test_separation_smoke.py` runs real `htdemucs_6s` inference and is skipped until the
-weights are in the cache. `--model hpss-baseline` runs the whole pipeline in seconds with no
-download, useful when working on the app.
+The tests marked `slow` run real inference (`tests/test_separation_smoke.py` for
+`htdemucs_6s`, `tests/test_msst_models.py` for the band-split checkpoints) and are skipped for
+every model whose weights are not in the cache yet; the test suite never downloads.
+`--model hpss-baseline` runs the whole pipeline in seconds with no download, useful when
+working on the app.
