@@ -206,7 +206,7 @@ class MsstSeparator(Separator):
 
     def load(self, device: str) -> None:
         if self.model is None:
-            path = fetch(self.spec.weight)
+            path = fetch(self.spec.weight, self.on_download)
             try:
                 model = _build(self.spec)
                 state = _state_dict(torch.load(path, map_location="cpu", weights_only=True))
@@ -222,13 +222,16 @@ class MsstSeparator(Separator):
     def info(self) -> dict:
         return {"segment_s": round(self.spec.chunk_size / SAMPLE_RATE, 3), "overlap": self.overlap,
                 "batch_size": self.batch_size, "shifts": None,
-                "precision": "fp16" if self._amp() else "fp32"}
+                "precision": self.precision_on(self.device)}
+
+    def precision_on(self, device: str) -> str:
+        return "fp16" if self.half_precision and device.startswith("cuda") else "fp32"
 
     def peak_memory_mb(self) -> float | None:
         return self._peak_mb
 
     def _amp(self) -> bool:
-        return self.half_precision and self.device.startswith("cuda")
+        return self.precision_on(self.device) == "fp16"
 
     def run(self, mix: np.ndarray, progress: ProgressFn | None = None) -> torch.Tensor:
         """Network outputs for `mix` (channels, samples): tensor (len(spec.outputs), channels,

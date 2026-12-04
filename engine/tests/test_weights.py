@@ -32,6 +32,18 @@ def test_fetch_downloads_verifies_and_caches(tmp_path, cache):
     assert weights.fetch(w) == path
 
 
+def test_fetch_reports_download_progress_once_per_percent(tmp_path, cache):
+    w = make_remote(tmp_path, bytes(3 * (1 << 20) + 5))  # three and a bit 1 MiB blocks
+    calls = []
+    weights.fetch(w, lambda fraction, message: calls.append((fraction, message)))
+    fractions = [f for f, _ in calls]
+    assert fractions == sorted(set(fractions)) and fractions[-1] == 1.0 and len(fractions) == 4
+    assert calls[-1][1] == "Downloading model.ckpt: 3 of 3 MB"
+    calls.clear()
+    weights.fetch(w, lambda fraction, message: calls.append(fraction))  # cached: nothing to report
+    assert calls == []
+
+
 def test_fetch_rejects_a_file_with_the_wrong_hash(tmp_path, cache):
     w = make_remote(tmp_path, b"tampered", sha="0" * 64)
     with pytest.raises(EngineError) as err:

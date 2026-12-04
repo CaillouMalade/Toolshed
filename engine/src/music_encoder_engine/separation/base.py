@@ -20,6 +20,9 @@ ProgressFn = Callable[[float, str], None]
 
 class Separator(ABC):
     name: str = "separator"
+    # Set by the pipeline before load(): called as on_download(fraction, message) while a
+    # weight file downloads. Separators that cannot report downloads ignore it.
+    on_download: ProgressFn | None = None
 
     @property
     @abstractmethod

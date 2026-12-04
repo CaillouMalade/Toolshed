@@ -17,6 +17,7 @@ import os
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 from ..errors import EngineError
 
@@ -52,8 +53,11 @@ def is_cached(weight: WeightFile) -> bool:
     return path.is_file() and path.stat().st_size == weight.size
 
 
-def fetch(weight: WeightFile) -> Path:
-    """Return the cached path of `weight`, downloading and verifying it first if needed."""
+def fetch(weight: WeightFile, progress: Callable[[float, str], None] | None = None) -> Path:
+    """Return the cached path of `weight`, downloading and verifying it first if needed.
+
+    `progress(fraction, message)` is called about once per percent while downloading, so the
+    app can show that a large first-run download is moving."""
     path = cache_dir() / weight.filename
     if is_cached(weight):
         return path
@@ -61,12 +65,18 @@ def fetch(weight: WeightFile) -> Path:
     part = path.with_name(path.name + ".part")
     log.info("downloading %s (%.0f MB) to %s", weight.filename, weight.size / 2**20, path.parent)
     digest = hashlib.sha256()
+    done, reported = 0, -1
     try:
         request = urllib.request.Request(weight.url, headers={"User-Agent": "music-encoder-engine"})
         with urllib.request.urlopen(request, timeout=60) as response, open(part, "wb") as out:
             while block := response.read(_CHUNK):
                 out.write(block)
                 digest.update(block)
+                done += len(block)
+                if progress and (percent := min(100 * done // max(weight.size, 1), 100)) > reported:
+                    reported = percent
+                    progress(percent / 100, f"Downloading {weight.filename}: "
+                                            f"{done / 1e6:.0f} of {weight.size / 1e6:.0f} MB")
     except Exception as exc:  # network, disk
         part.unlink(missing_ok=True)
         raise EngineError(f"could not download {weight.filename}: {exc}", "model", "load_model") from exc

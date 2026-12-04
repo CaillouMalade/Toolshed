@@ -83,6 +83,8 @@ def process(input_path: Path, out_dir: Path, requested_device: str, model: str, 
     t = time.perf_counter()
     device = resolve_device(requested_device) if separator.uses_accelerator else "cpu"
     reporter.update("load_model", 0.0, f"Loading {separator.name} on {device}")
+    # A first-run download moves the bar through the first 90 % of this stage.
+    separator.on_download = lambda fraction, message: reporter.update("load_model", 0.9 * fraction, message)
     separator.load(device)
     timings["load_model_s"] = time.perf_counter() - t
     reporter.update("load_model", 1.0, f"{separator.name} ready")
