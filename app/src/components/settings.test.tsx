@@ -16,20 +16,23 @@ const model = (over: Partial<EngineModel>): EngineModel => ({
 const sw = model({ name: "bs_roformer_sw", label: "BS-RoFormer SW (6 stems, best quality)", download_mb: 699, licence: "No licence declared: non-commercial, personal use only." });
 const demucs = model({ name: "htdemucs_6s", label: "HT Demucs (6 stems, fast)", download_mb: 55, licence: "Likely CC BY-NC." });
 
-const status = (chosen: string | null): EngineStatus => ({
+const status = (chosen: string | null, over: Partial<EngineStatus> = {}): EngineStatus => ({
   command: ["music-encoder-engine"],
   extra_args: [],
   model: chosen,
   source: "default",
-  resolved_program: "C:\engine\music-encoder-engine.exe",
+  saved_command: null,
+  saved_extra_args: null,
+  resolved_program: "C:\\engine\\music-encoder-engine.exe",
   found: true,
-  runs_dir: "C:\runs",
+  runs_dir: "C:\\runs",
+  ...over,
 });
 
-function settings(list: ModelList, chosen: string | null = null): string {
+function settings(list: ModelList, chosen: string | null = null, over: Partial<EngineStatus> = {}): string {
   const nothing = async () => {};
   return renderToStaticMarkup(
-    <SettingsPanel status={status(chosen)} models={{ status: "ready", list }} onSave={nothing} onChooseModel={nothing} onReloadModels={() => {}} onClose={() => {}} />,
+    <SettingsPanel status={status(chosen, over)} models={{ status: "ready", list }} onSave={nothing} onChooseModel={nothing} onReloadModels={() => {}} onClose={() => {}} />,
   );
 }
 
@@ -51,5 +54,66 @@ describe("model picker in Settings", () => {
     expect(html).toContain("Downloads about 55 MB the first time it is used. Licence: Likely CC BY-NC.");
     // The better model can still be chosen by hand, and is then described.
     expect(settings({ default: "htdemucs_6s", note, models: [{ ...demucs, default: true }, sw] }, "bs_roformer_sw")).toContain("Downloads about 699 MB");
+  });
+
+  const withGpu: ModelList = { default: "bs_roformer_sw", default_cpu: "htdemucs_6s", models: [{ ...sw, default: true }, demucs] };
+
+  it("when the extra options force the processor, names the model the engine will really use", () => {
+    for (const extra_args of [["--device", "cpu"], ["--device=cpu"]]) {
+      const html = settings(withGpu, null, { extra_args, saved_extra_args: extra_args.join(" ") });
+      expect(html).toContain("Engine default (htdemucs_6s)");
+      expect(html).toContain('data-testid="model-cpu-note"');
+      expect(html).toContain("Downloads about 55 MB the first time it is used.");
+    }
+    const html = settings(withGpu, null, { extra_args: ["--device", "cuda"] });
+    expect(html).toContain("Engine default (bs_roformer_sw)");
+    expect(html).not.toContain("model-cpu-note");
+  });
+
+  it("warns that --model in the extra options wins, however it is written", () => {
+    const warning = "also contain --model";
+    expect(settings(withGpu)).not.toContain(warning);
+    expect(settings(withGpu, null, { extra_args: ["--device", "cpu"] })).not.toContain(warning);
+    for (const extra_args of [["--model", "htdemucs_6s"], ["--model=htdemucs_6s"], ["--mod", "htdemucs_6s"]]) {
+      expect(settings(withGpu, null, { extra_args })).toContain(warning);
+    }
+  });
+
+  it("always offers to ask the engine for its list again", () => {
+    expect(settings(withGpu)).toContain('data-testid="model-reload"');
+  });
+});
+
+describe("engine command fields in Settings", () => {
+  const list: ModelList = { default: "bs_roformer_sw", models: [{ ...sw, default: true }] };
+  /** The value of the text field with that placeholder. */
+  const field = (html: string, placeholder: string) => {
+    const input = (html.match(/<input[^>]*>/g) ?? []).find((tag) => tag.includes(`placeholder="${placeholder}"`));
+    return input && / value="([^"]*)"/.exec(input)?.[1];
+  };
+
+  it("shows the saved command line as it was typed, quotes included", () => {
+    const saved = String.raw`node "C:\My Music\mock-engine.mjs"`;
+    const html = settings(list, null, {
+      source: "settings",
+      command: ["node", String.raw`C:\My Music\mock-engine.mjs`],
+      saved_command: saved,
+    });
+    // Rebuilt from the split command, the path would lose its quotes and break on the next save.
+    expect(field(html, "music-encoder-engine")).toBe(saved.replace(/"/g, "&quot;"));
+  });
+
+  it("does not copy a command or options that come from the environment into the fields", () => {
+    const html = settings(list, null, { source: "env", command: ["node", "mock.mjs"], extra_args: ["--device", "cpu"] });
+    expect(field(html, "music-encoder-engine")).toBe("");
+    expect(field(html, "for example --device cpu")).toBe("");
+    // What is in use is still shown, as information.
+    expect(html).toContain("node mock.mjs ... --device cpu");
+  });
+
+  it("shows the saved extra options even when the environment overrides the command", () => {
+    const html = settings(list, null, { source: "env", saved_command: "engine.exe", saved_extra_args: "--device cpu" });
+    expect(field(html, "music-encoder-engine")).toBe("engine.exe");
+    expect(field(html, "for example --device cpu")).toBe("--device cpu");
   });
 });

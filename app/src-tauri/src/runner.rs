@@ -10,7 +10,7 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -44,6 +44,8 @@ pub enum RunMessage {
 pub struct CancelToken {
     flag: AtomicBool,
     notify: Notify,
+    /// Process id of the running engine, 0 when there is none (for `kill_now`).
+    pid: AtomicU32,
 }
 
 impl CancelToken {
@@ -51,6 +53,17 @@ impl CancelToken {
         self.flag.store(true, Ordering::SeqCst);
         // notify_one stores a permit if nobody is waiting yet.
         self.notify.notify_one();
+    }
+
+    /// Cancel, and kill the engine's process tree before returning. For when the app is
+    /// closing: the async run does not get the time to do it, and the engine (a launcher
+    /// plus python.exe) would keep separating with nobody left to read the result.
+    pub fn kill_now(&self) {
+        self.cancel();
+        let pid = self.pid.swap(0, Ordering::SeqCst);
+        if pid != 0 {
+            kill_pid_tree_blocking(pid);
+        }
     }
 
     pub fn is_cancelled(&self) -> bool {
@@ -158,6 +171,15 @@ pub async fn run_engine(
     cmd.process_group(0);
 
     let mut child = cmd.spawn().map_err(|e| spawn_error(&spec.command.program, e))?;
+    cancel.pid.store(child.id().unwrap_or(0), Ordering::SeqCst);
+    // However this function returns, the process has ended or been killed: forget its id.
+    struct ForgetPid<'a>(&'a CancelToken);
+    impl Drop for ForgetPid<'_> {
+        fn drop(&mut self) {
+            self.0.pid.store(0, Ordering::SeqCst);
+        }
+    }
+    let _forget_pid = ForgetPid(&cancel);
     let stdout = child.stdout.take().expect("stdout piped");
     let stderr = child.stderr.take().expect("stderr piped");
     let mut out_lines = LineReader::new(stdout);
@@ -267,6 +289,29 @@ fn spawn_error(program: &str, e: std::io::Error) -> AppError {
     }
 }
 
+/// Blocking `kill_tree` for a process id (used while the app is closing).
+fn kill_pid_tree_blocking(pid: u32) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+    }
+    #[cfg(unix)]
+    {
+        // The child leads its own process group (process_group(0) in run_engine).
+        // SAFETY: plain syscall on a pid we spawned.
+        unsafe {
+            libc::kill(-(pid as i32), libc::SIGKILL);
+        }
+    }
+}
+
 /// Kill the child and everything it started.
 async fn kill_tree(child: &mut Child) {
     if let Some(pid) = child.id() {
@@ -293,9 +338,10 @@ async fn kill_tree(child: &mut Child) {
     let _ = child.kill().await;
 }
 
-/// Line reader that tolerates invalid UTF-8 and CRLF.
+/// Line reader that tolerates invalid UTF-8 and CRLF, and is safe to use in `select!`.
 struct LineReader<R> {
     inner: BufReader<R>,
+    /// The line being read. It outlives a `next()` future that `select!` drops part-way.
     buf: Vec<u8>,
 }
 
@@ -304,17 +350,27 @@ impl<R: AsyncRead + Unpin> LineReader<R> {
         Self { inner: BufReader::new(r), buf: Vec::with_capacity(256) }
     }
 
+    /// The next line, or `None` at the end of the stream.
+    ///
+    /// `read_until` appends what it has read to `buf` even when its future is dropped before
+    /// the newline arrives, which `select!` does whenever the other stream has a line first.
+    /// So the buffer is emptied only when a whole line is handed out. Clearing it on entry,
+    /// as this did before, threw away the start of such a line, and with it an event.
     async fn next(&mut self) -> Option<String> {
-        self.buf.clear();
-        match self.inner.read_until(b'\n', &mut self.buf).await {
-            Ok(0) | Err(_) => None,
-            Ok(_) => {
-                while matches!(self.buf.last(), Some(b'\n' | b'\r')) {
-                    self.buf.pop();
-                }
-                Some(String::from_utf8_lossy(&self.buf).into_owned())
-            }
+        let read = self.inner.read_until(b'\n', &mut self.buf).await;
+        if read.is_err() || self.buf.is_empty() {
+            self.buf.clear();
+            return None;
         }
+        let mut line = std::mem::take(&mut self.buf);
+        while matches!(line.last(), Some(b'\n' | b'\r')) {
+            line.pop();
+        }
+        // A progress bar redraws itself with carriage returns: keep what a terminal would show.
+        if let Some(cr) = line.iter().rposition(|&b| b == b'\r') {
+            line.drain(..=cr);
+        }
+        Some(String::from_utf8_lossy(&line).into_owned())
     }
 }
 
@@ -499,6 +555,63 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_first_run_download_and_model_specific_settings_come_through() {
+        let Some(mut cmd) = mock_command() else { return };
+        cmd.extra_args.clear(); // --device auto: the mock then runs "on the graphics card"
+        let fx = fixture();
+        let messages = Mutex::new(Vec::new());
+        let result = run_engine(
+            RunSpec {
+                command: &cmd,
+                input: &fx.input,
+                run_dir: &fx.run_dir,
+                extra_env: env(&[("MOCK_ENGINE_DURATION", "3"), ("MOCK_ENGINE_STEP_MS", "1"), ("MOCK_ENGINE_DOWNLOAD_MB", "699")]),
+            },
+            Arc::new(CancelToken::default()),
+            |m| messages.lock().unwrap().push(m),
+        )
+        .await
+        .expect("mock run succeeds");
+        assert_eq!((result.separator.name.as_str(), result.separator.device.as_str()), ("bs_roformer_sw", "cuda"));
+        // Settings only some models report (and a null) reach the UI untouched.
+        assert_eq!(result.separator.settings["precision"], "fp16");
+        assert!(result.separator.settings["shifts"].is_null());
+        let downloads: Vec<String> = messages
+            .into_inner()
+            .unwrap()
+            .into_iter()
+            .filter_map(|m| match m {
+                RunMessage::Engine { event } if event.message.starts_with("Downloading") => Some(event.message),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(downloads.len(), 4, "{downloads:?}");
+        assert!(downloads[3].ends_with("699 of 699 MB"), "{downloads:?}");
+    }
+
+    #[tokio::test]
+    async fn asking_for_a_graphics_card_the_machine_lacks_is_a_device_error() {
+        let Some(mut cmd) = mock_command() else { return };
+        cmd.extra_args = vec!["--device".into(), "cuda".into()];
+        let fx = fixture();
+        let err = run_engine(
+            RunSpec {
+                command: &cmd,
+                input: &fx.input,
+                run_dir: &fx.run_dir,
+                extra_env: env(&[("MOCK_ENGINE_STEP_MS", "1"), ("MOCK_ENGINE_NO_CUDA", "1")]),
+            },
+            Arc::new(CancelToken::default()),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::EngineFailed);
+        assert_eq!(err.engine_error_type.as_deref(), Some("device"));
+        assert!(err.message.contains("CUDA is not available"), "{}", err.message);
+    }
+
+    #[tokio::test]
     async fn reports_engine_errors_with_type_and_stderr() {
         let Some(cmd) = mock_command() else { return };
         let fx = fixture();
@@ -553,6 +666,61 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(err.engine_error_type.as_deref(), Some("input"));
+    }
+
+    #[tokio::test]
+    async fn a_line_survives_a_reader_future_dropped_half_way() {
+        use tokio::io::AsyncWriteExt;
+        let (mut tx, rx) = tokio::io::duplex(64);
+        let mut lines = LineReader::new(rx);
+        tx.write_all(b"{\"event\": \"do").await.unwrap();
+        // What select! does when the other stream wins: poll, then drop the future.
+        let half = tokio::time::timeout(Duration::from_millis(50), lines.next()).await;
+        assert!(half.is_err(), "no newline yet, so no line: {half:?}");
+        tx.write_all(b"ne\"}\r\nloading  10%\rloading 100%\nlast").await.unwrap();
+        assert_eq!(lines.next().await.as_deref(), Some("{\"event\": \"done\"}"));
+        assert_eq!(lines.next().await.as_deref(), Some("loading 100%"));
+        drop(tx);
+        assert_eq!(lines.next().await.as_deref(), Some("last"), "text before the end of the stream is a line");
+        assert_eq!(lines.next().await, None);
+        assert_eq!(lines.next().await, None);
+    }
+
+    #[tokio::test]
+    async fn kill_now_stops_the_engine_before_it_returns() {
+        let Some(cmd) = mock_command() else { return };
+        let fx = fixture();
+        let token = Arc::new(CancelToken::default());
+        let t2 = token.clone();
+        let killer = tokio::spawn(async move {
+            // Wait for the engine to be running, as the app's window-close hook would find it.
+            while t2.pid.load(Ordering::SeqCst) == 0 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            let pid = t2.pid.load(Ordering::SeqCst);
+            tokio::task::spawn_blocking(move || t2.kill_now()).await.unwrap();
+            pid
+        });
+        let start = Instant::now();
+        let err = run_engine(
+            RunSpec {
+                command: &cmd,
+                input: &fx.input,
+                run_dir: &fx.run_dir,
+                // Would take about 8 s if nothing killed it.
+                extra_env: env(&[("MOCK_ENGINE_STEP_MS", "600")]),
+            },
+            token.clone(),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Cancelled);
+        assert!(start.elapsed() < Duration::from_secs(4), "took {:?}", start.elapsed());
+        assert_ne!(killer.await.unwrap(), 0);
+        assert_eq!(token.pid.load(Ordering::SeqCst), 0, "the process id is forgotten once the run is over");
+        // With nothing running it only cancels.
+        token.kill_now();
     }
 
     #[tokio::test]

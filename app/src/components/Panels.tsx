@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { AppError, EngineModel, EngineStatus, ModelList } from "../contract";
 import { stemLabel } from "../describe";
+import { effectiveDefault, optionValue } from "../engineArgs";
 import { errorMessage, explainError } from "../errors";
 
 /** What the app knows about the engine's separators. */
@@ -144,8 +145,13 @@ function ModelField({
   const list = models.status === "ready" ? models.list : null;
   const offered = list ? offeredModels(list, current, import.meta.env.DEV) : [];
   const known = current === null || offered.some((m) => m.name === current);
-  const chosen = offered.find((m) => m.name === (current ?? list?.default));
-  const overridden = status?.extra_args.includes("--model") ?? false;
+  // What the engine will really run comes from its arguments: extra options can force the
+  // processor (then the engine's default is its faster model) or name a model themselves.
+  const extraArgs = status?.extra_args ?? [];
+  const engineDefault = list ? effectiveDefault(list, extraArgs) : null;
+  const forcedOntoCpu = list !== null && engineDefault !== list.default;
+  const chosen = offered.find((m) => m.name === (current ?? engineDefault));
+  const overridden = optionValue(extraArgs, "--model") !== null;
 
   return (
     <div className="field" data-testid="model-field" data-state={models.status}>
@@ -164,7 +170,7 @@ function ModelField({
       {list && (
         <>
           <select id="model-select" value={current ?? ""} disabled={saving} onChange={(e) => void choose(e.target.value)}>
-            <option value="">Engine default{list.default ? ` (${list.default})` : ""}</option>
+            <option value="">Engine default{engineDefault ? ` (${engineDefault})` : ""}</option>
             {!known && current && <option value={current}>{current} (not offered by this engine)</option>}
             {offered.map((m) => (
               <option key={m.name} value={m.name} disabled={m.sources === null}>
@@ -175,6 +181,12 @@ function ModelField({
           {list.note && (
             <p className="muted small" data-testid="model-list-note">
               {list.note}
+            </p>
+          )}
+          {forcedOntoCpu && (
+            <p className="muted small" data-testid="model-cpu-note">
+              The extra engine options below force the processor (--device cpu), where the engine's default is {engineDefault}{" "}
+              instead of {list.default}.
             </p>
           )}
           {chosen?.description && <p className="muted small">{chosen.description}</p>}
@@ -189,6 +201,12 @@ function ModelField({
               The saved model "{current}" is not in this engine's list. Processing will fail until you pick another one.
             </p>
           )}
+          <p className="muted small">
+            <button className="link" data-testid="model-reload" disabled={saving} onClick={onReload}>
+              Ask the engine again
+            </button>{" "}
+            (after installing or updating it)
+          </p>
         </>
       )}
       {!list && current && models.status !== "loading" && (
@@ -227,8 +245,11 @@ export function SettingsPanel({
   onReloadModels: () => void;
   onClose: () => void;
 }) {
-  const [value, setValue] = useState(status && status.source === "settings" ? status.command.join(" ") : "");
-  const [extra, setExtra] = useState(status ? status.extra_args.join(" ") : "");
+  // The fields show what is saved, exactly as it was typed. Rebuilding them from the command
+  // in use would drop the quotes around a path with spaces (saving again then broke it) and
+  // would copy options that come from the environment into the settings file.
+  const [value, setValue] = useState(status?.saved_command ?? "");
+  const [extra, setExtra] = useState(status?.saved_extra_args ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

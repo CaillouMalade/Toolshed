@@ -103,13 +103,16 @@ def test_models_default_follows_the_machine(monkeypatch):
     assert check_models(with_gpu) == []
     assert with_gpu["default"] == "bs_roformer_sw" and with_gpu["models"][0]["name"] == "bs_roformer_sw"
     assert with_gpu["accelerator"] == "cuda" and "note" not in with_gpu
+    # What a run forced onto the processor uses by default, whatever the machine has.
+    assert with_gpu["default_cpu"] == "htdemucs_6s"
 
     monkeypatch.setattr(cli, "cuda_available", lambda: False)
     without = cli.list_models()
     assert check_models(without) == []
     assert without["default"] == "htdemucs_6s" and without["models"][0]["name"] == "htdemucs_6s"
     assert [m["name"] for m in without["models"] if m["default"]] == ["htdemucs_6s"]
-    assert without["accelerator"] is None
+    assert without["accelerator"] is None and without["default_cpu"] == "htdemucs_6s"
+    assert check_models({**without, "default_cpu": "nope"}) != []
     assert "HT Demucs" in without["note"] and "BS-RoFormer SW" in without["note"]
     assert {m["name"] for m in without["models"]} == {m["name"] for m in with_gpu["models"]}
     assert check_models({**without, "accelerator": "mps"}) != [] and check_models({**without, "note": 3}) != []

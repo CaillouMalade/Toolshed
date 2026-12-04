@@ -95,11 +95,12 @@ pub struct AudioInfo {
 pub struct SeparatorInfo {
     pub name: String,
     pub device: String,
-    #[serde(default)]
-    pub segment_s: Option<f64>,
-    #[serde(default)]
-    pub overlap: Option<f64>,
     pub sources: Vec<String>,
+    /// Model-specific settings (`segment_s`, `overlap`, `batch_size`, `shifts`, `precision`,
+    /// `members`...). The contract lets each model add its own, so they are passed to the UI
+    /// as they come: a setting of an unexpected type must not make a good result unreadable.
+    #[serde(flatten)]
+    pub settings: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -200,6 +201,10 @@ pub struct ModelList {
     /// machine: without CUDA the engine defaults to a faster model.
     #[serde(default)]
     pub default: Option<String>,
+    /// Optional: the model the engine uses when none is chosen and the run is forced onto
+    /// the processor (`--device cpu`). Absent on engines that have one default everywhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_cpu: Option<String>,
     /// Optional: why the default is what it is (e.g. no CUDA graphics card). Shown as is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
@@ -451,6 +456,26 @@ mod tests {
         assert_eq!(list.default.as_deref(), Some("htdemucs_6s"));
         assert!(list.note.as_deref().unwrap().starts_with("No CUDA"));
         assert!(serde_json::to_string(&list).unwrap().contains(r#""note":"No CUDA"#));
+        assert_eq!(list.default_cpu, None);
+        let with_cpu = parse_model_list(r#"{"default": "a", "default_cpu": "b", "models": [{"name": "a"}, {"name": "b"}]}"#).unwrap();
+        assert_eq!(with_cpu.default_cpu.as_deref(), Some("b"));
+    }
+
+    #[test]
+    fn model_specific_separator_settings_reach_the_ui_whatever_their_type() {
+        let json = CONTRACT_EXAMPLE.replace(
+            r#""segment_s": 7.8, "overlap": 0.25,"#,
+            r#""segment_s": null, "overlap": "auto", "batch_size": 1, "shifts": null, "precision": "fp16", "members": ["a", "b"],"#,
+        );
+        assert_ne!(json, CONTRACT_EXAMPLE, "the example still has the settings this test replaces");
+        let result: EngineResult = serde_json::from_str(&json).expect("unknown or oddly typed settings are not an error");
+        assert_eq!(result.separator.name, "htdemucs_6s");
+        assert_eq!(result.separator.settings["precision"], "fp16");
+        assert_eq!(result.separator.settings["overlap"], "auto");
+        let back = serde_json::to_value(&result.separator).unwrap();
+        assert_eq!(back["members"], serde_json::json!(["a", "b"]));
+        assert_eq!(back["segment_s"], serde_json::Value::Null);
+        assert_eq!(back["device"], "cuda");
     }
 
     #[test]

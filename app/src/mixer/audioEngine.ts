@@ -34,6 +34,8 @@ export class AudioEngine {
   private anchor: ClockAnchor = stoppedAt(0);
   private keepPitch = true;
   private disposed = false;
+  /** Counts play/pause/seek requests, so a play() that was waiting knows it is out of date. */
+  private transport = 0;
   duration = 0;
 
   private constructor(ctx: AudioContext) {
@@ -117,7 +119,13 @@ export class AudioEngine {
 
   async play(): Promise<void> {
     if (this.anchor.playing || this.disposed || this.tracks.size === 0) return;
-    if (this.ctx.state !== "running") await this.ctx.resume();
+    const request = ++this.transport;
+    if (this.ctx.state !== "running") {
+      await this.ctx.resume();
+      // While the context was waking up, another play(), a pause() or a seek may have run.
+      // Starting anyway would play every stem twice, or play after the user pressed pause.
+      if (request !== this.transport || this.anchor.playing || this.disposed) return;
+    }
     let offset = this.anchor.offset;
     if (offset >= this.duration - 0.01) offset = 0;
     const rate = this.anchor.rate;
@@ -137,6 +145,7 @@ export class AudioEngine {
   }
 
   pause(): void {
+    this.transport++;
     if (!this.anchor.playing) return;
     const pos = this.position;
     this.stopSources();
@@ -146,6 +155,7 @@ export class AudioEngine {
   async seek(seconds: number): Promise<void> {
     const target = clamp(seconds, 0, this.duration);
     const wasPlaying = this.anchor.playing;
+    this.transport++;
     this.stopSources();
     this.anchor = stoppedAt(target, this.anchor.rate);
     if (wasPlaying) await this.play();

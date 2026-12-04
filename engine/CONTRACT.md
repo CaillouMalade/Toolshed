@@ -97,6 +97,7 @@ Python has to import PyTorch (measured 2.7 to 2.8 s on the development laptop).
   "schema_version": 1,
   "engine": {"name": "music-encoder-engine", "version": "0.1.0"},
   "default": "bs_roformer_sw",
+  "default_cpu": "htdemucs_6s",
   "accelerator": "cuda",
   "models": [
     {"name": "bs_roformer_sw", "default": true, "sources": ["drums", "bass", "other", "vocals", "guitar", "piano"],
@@ -125,9 +126,11 @@ Python has to import PyTorch (measured 2.7 to 2.8 s on the development laptop).
   given as the top-level `default`). It depends on the machine: `bs_roformer_sw` with CUDA,
   `htdemucs_6s` without.
 - Optional top-level fields, added 2026-12-04 with the device-dependent default:
-  `accelerator` (`"cuda"`, or `null` when the engine found no CUDA device) and `note` (a
-  sentence saying why the default is not `bs_roformer_sw`; present only then; safe to
-  display as is). A reader must work without them.
+  `accelerator` (`"cuda"`, or `null` when the engine found no CUDA device), `default_cpu`
+  (the model `process` uses when `--model` is absent and the run is forced onto the
+  processor with `--device cpu`; the app shows it as the default when its extra options say
+  so) and `note` (a sentence saying why the default is not `bs_roformer_sw`; present only
+  then; safe to display as is). A reader must work without them.
 - `sources`: the stems the model outputs, in order, or `null` if the engine could not
   inspect the model (then a `problem` string says why, and choosing it will likely fail).
 - `uses_accelerator`: false for CPU-only separators (`--device` is then ignored). May be `null`.

@@ -78,7 +78,8 @@ def list_models() -> dict:
     # Default first, then real models, then development-only ones; names break ties.
     models.sort(key=lambda e: (not e["default"], e["development_only"], e["name"]))
     listing = {"schema_version": 1, "engine": {"name": "music-encoder-engine", "version": __version__},
-               "default": default, "accelerator": "cuda" if has_cuda else None, "models": models}
+               "default": default, "default_cpu": CPU_DEFAULT_MODEL,
+               "accelerator": "cuda" if has_cuda else None, "models": models}
     if default != DEFAULT_MODEL:
         listing["note"] = _cpu_default_note(display)
     return listing

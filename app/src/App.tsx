@@ -35,7 +35,8 @@ export function App() {
   // The engine's model list. Asked once per engine command (it takes a few
   // seconds: the engine has to start Python), when Settings is first opened.
   const modelsFor = useRef<string | null>(null);
-  const commandKey = status ? status.command.join("\u0000") : null;
+  // `found` is part of the key: an engine installed after a failed lookup is asked again.
+  const commandKey = status ? [String(status.found), ...status.command].join("\u0000") : null;
   const loadModels = useCallback(
     (force = false) => {
       if (!tauri || commandKey === null) return;
@@ -172,10 +173,9 @@ export function App() {
     };
   }, [processFile, loadModels]);
 
-  const newFile = () => {
-    dispatch({ type: "reset" });
-    void choose();
-  };
+  // The current track stays until a file is really picked (starting a run resets the state):
+  // closing the file dialog must not throw away the track being listened to.
+  const newFile = () => void choose();
 
   return (
     <div className={`app${dragging ? " app-dragging" : ""}`}>

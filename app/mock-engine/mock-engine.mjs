@@ -18,7 +18,9 @@
 // Environment knobs (tests and manual checks):
 //   MOCK_ENGINE_NO_MODELS set to 1: behave like an engine older than the `models` command (exit 2)
 //   MOCK_ENGINE_NO_CUDA   set to 1: behave like a machine without CUDA (the default model
-//                         becomes htdemucs_6s, `models` says why in `note`)
+//                         becomes htdemucs_6s, `models` says why in `note`, and
+//                         `--device cuda` fails with a `device` error)
+//   MOCK_ENGINE_DOWNLOAD_MB  pretend the model's weights (that many MB) are downloaded first
 //   MOCK_ENGINE_DURATION  track length in seconds (default 24)
 //   MOCK_ENGINE_STEP_MS   delay between progress events (default 150)
 //   MOCK_ENGINE_FAIL      stage name at which to fail with exit code 1 (e.g. "separate")
@@ -59,7 +61,7 @@ function listModels(argv) {
   const chosen = defaultModel("auto");
   const models = MODELS.map((m) => ({ ...m, default: m.name === chosen })).sort((a, b) => Number(b.default) - Number(a.default));
   if (argv.includes("--json")) {
-    const listing = { schema_version: 1, engine: { name: "music-encoder-engine-mock", version: "0.0.0" }, default: chosen, accelerator: NO_CUDA ? null : "cuda", models };
+    const listing = { schema_version: 1, engine: { name: "music-encoder-engine-mock", version: "0.0.0" }, default: chosen, default_cpu: CPU_DEFAULT_MODEL, accelerator: NO_CUDA ? null : "cuda", models };
     if (chosen !== DEFAULT_MODEL) listing.note = "No CUDA graphics card was found, so the default is HT Demucs (6 stems, fast). (Mock engine.)";
     console.log(JSON.stringify(listing));
   } else {
@@ -94,6 +96,10 @@ function parseArgs(argv) {
 }
 
 const opts = parseArgs(process.argv.slice(2));
+// The device a real engine would report: the graphics card unless told otherwise or absent.
+const usesAccelerator = MODELS.find((m) => m.name === opts.model).uses_accelerator;
+const runDevice = usesAccelerator && (opts.device === "cuda" || (opts.device === "auto" && !NO_CUDA)) ? "cuda" : "cpu";
+const downloadMb = Math.max(0, Number(process.env.MOCK_ENGINE_DOWNLOAD_MB ?? 0));
 const duration = Math.max(2, Number(process.env.MOCK_ENGINE_DURATION ?? 24));
 const stepMs = Math.max(0, Number(process.env.MOCK_ENGINE_STEP_MS ?? 150));
 const failAt = process.env.MOCK_ENGINE_FAIL ?? "";
@@ -335,9 +341,19 @@ async function main() {
 
   t = Date.now();
   emit("progress", "load_model", 5, `Loading separator ${opts.model} (mock)`);
+  if (opts.device === "cuda" && NO_CUDA) {
+    process.stderr.write("mock-engine: no CUDA device\n");
+    emit("error", "load_model", 5, "--device cuda was requested but CUDA is not available", { error_type: "device" });
+    process.exit(1);
+  }
+  // A first run of the real engine downloads the weights here, one message per step.
+  for (let step = 1; downloadMb > 0 && step <= 4; step++) {
+    await sleep(stepMs);
+    emit("progress", "load_model", 5 + step, `Downloading ${opts.model}.ckpt: ${Math.round((downloadMb * step) / 4)} of ${Math.round(downloadMb)} MB`);
+  }
   await sleep(stepMs);
   checkpoint("load_model", 7);
-  emit("progress", "load_model", 10, "Separator ready on cpu (mock)");
+  emit("progress", "load_model", 10, `Separator ready on ${runDevice} (mock)`);
   timings.load_model_s = (Date.now() - t) / 1000;
 
   t = Date.now();
@@ -407,11 +423,13 @@ async function main() {
     audio: { sample_rate: SR, channels: 2, sample_format: "float32", duration_s: round(n / SR, 3), num_samples: n },
     separator: {
       name: opts.model,
-      device: opts.device === "cuda" ? "cuda" : "cpu",
+      device: runDevice,
       segment_s: 7.8,
       overlap: 0.25,
       batch_size: 1,
-      shifts: 0,
+      // Model-specific settings differ, as in the real engine: band-split models report a
+      // precision and no shifts.
+      ...(opts.model === DEFAULT_MODEL ? { shifts: null, precision: runDevice === "cuda" ? "fp16" : "fp32" } : { shifts: 0 }),
       sources: SOURCES.map(([name]) => name),
     },
     stems: stemInfos,

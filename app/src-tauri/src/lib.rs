@@ -59,6 +59,11 @@ struct EngineStatus {
     /// Model chosen in Settings; `None` = the engine's default.
     model: Option<String>,
     source: CommandSource,
+    /// The command line and extra options exactly as saved in settings.json (`None` = not
+    /// set). The Settings fields are filled from these, never from `command`/`extra_args`,
+    /// which have lost their quotes and may come from the environment instead.
+    saved_command: Option<String>,
+    saved_extra_args: Option<String>,
     resolved_program: Option<String>,
     found: bool,
     runs_dir: String,
@@ -103,12 +108,15 @@ fn current_command(app: &AppHandle) -> Result<config::EngineCommand, AppError> {
 
 fn status(app: &AppHandle) -> Result<EngineStatus, AppError> {
     let cmd = current_command(app)?;
+    let settings = config::load_settings(&settings_path(app)?);
     let resolved = config::find_program(&cmd.program);
     Ok(EngineStatus {
         command: cmd.argv(),
         extra_args: cmd.extra_args.clone(),
         model: cmd.model.clone(),
         source: cmd.source,
+        saved_command: settings.engine_command,
+        saved_extra_args: settings.engine_extra_args,
         found: resolved.is_some(),
         resolved_program: resolved.map(|p| p.to_string_lossy().into_owned()),
         runs_dir: runs_root(app)?.to_string_lossy().into_owned(),
@@ -412,12 +420,27 @@ fn export_stems(app: AppHandle, stems: Vec<StemRef>, base_name: String) -> Resul
     }))
 }
 
+/// Kill the engine if a track is being processed. Called when the window or the app goes
+/// away: nothing would read the result, and the separator would keep the GPU busy for minutes.
+fn kill_running_engine(app: &AppHandle) {
+    if let Some(state) = app.try_state::<RunState>() {
+        if let Some(token) = state.active.lock().unwrap().as_ref() {
+            token.kill_now();
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(RunState::default())
         .manage(ExportState::default())
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                kill_running_engine(window.app_handle());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             engine_status,
             set_engine_command,
@@ -432,8 +455,13 @@ pub fn run() {
             export_abort,
             export_stems
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the Music Encoder app");
+        .build(tauri::generate_context!())
+        .expect("error while running the Music Encoder app")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                kill_running_engine(app);
+            }
+        });
 }
 
 #[cfg(test)]

@@ -81,12 +81,12 @@ export interface EngineResult {
   separator: {
     name: string;
     device: string;
-    /** Model-specific settings: may be null or absent (null for hpss-baseline). */
-    segment_s?: number | null;
-    overlap?: number | null;
-    batch_size?: number | null;
-    shifts?: number | null;
     sources: string[];
+    /**
+     * Model-specific settings, passed through as the engine wrote them: may be null or absent
+     * (`segment_s`, `overlap`, `batch_size`, `shifts`, `precision`, `members`...).
+     */
+    [setting: string]: unknown;
   };
   stems: StemInfo[];
   description: TrackDescription;
@@ -135,6 +135,9 @@ export interface EngineStatus {
   model: string | null;
   /** Where the command came from ("dev_venv": engine/.venv of this checkout, development builds only). */
   source: "env" | "settings" | "dev_venv" | "default";
+  /** The command line and extra options exactly as saved in Settings (null = not set). */
+  saved_command: string | null;
+  saved_extra_args: string | null;
   /** Absolute path of the program if it was found. */
   resolved_program: string | null;
   found: boolean;
@@ -163,6 +166,8 @@ export interface EngineModel {
 export interface ModelList {
   /** The model the engine uses on this machine when none is chosen (without CUDA, a faster one). */
   default: string | null;
+  /** The model used when none is chosen and the run is forced onto the processor (`--device cpu`). */
+  default_cpu?: string | null;
   /** Why the default is what it is, when the engine has something to say (e.g. no CUDA graphics card). */
   note?: string | null;
   models: EngineModel[];

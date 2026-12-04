@@ -12,7 +12,7 @@ from typing import Callable
 from .base import ProgressFn, Separator
 
 # Chosen by measurement (docs/justification/engine.md, section 11): best on every MUSDB part and
-# on the guitar test, 1.7 GB of GPU memory. htdemucs_6s, the V1 default, is about 6x faster.
+# on the guitar test, 1.7 GB of GPU memory. htdemucs_6s, the V1 default, is about 6.5x faster.
 DEFAULT_MODEL = "bs_roformer_sw"
 # What `--model` defaults to when the run will be on the CPU. Measured on a 2:57 file
 # (Ryzen 9 8945HS, section 11.7): bs_roformer_sw 777 s, htdemucs_6s 50 s. Same six stems.
@@ -99,8 +99,8 @@ MODEL_INFO: dict[str, dict] = {
     "bs_roformer_4stems_ft": dict(
         label="BS-RoFormer 4-stem fine-tune", stems=_FOUR, download_mb=527, for_users=True,
         commercial_use=False,
-        licence="Tagged Apache-2.0 by its uploader, but fine-tuned from MUSDB18-HQ weights on "
-                "undisclosed data: treat as non-commercial."),
+        licence="Tagged Apache-2.0 by its uploader, but its base model and training data are "
+                "not disclosed: treat as non-commercial."),
     "scnet_xl_ihf": dict(
         label="SCNet XL (4 stems, MUSDB only)", stems=_FOUR, download_mb=214, for_users=True,
         commercial_use=False,
