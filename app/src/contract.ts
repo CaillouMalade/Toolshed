@@ -1,0 +1,152 @@
+// Types for the engine contract (engine/CONTRACT.md, schema version 1) and for
+// the messages the Rust core sends to the UI. Field names stay snake_case so
+// they match the JSON byte for byte; the Rust structs in
+// src-tauri/src/contract.rs mirror these.
+
+export const SUPPORTED_SCHEMA_VERSION = 1;
+
+/** Stages in the order the engine runs them, with the label shown in the UI. */
+export const STAGES = [
+  { id: "start", label: "Starting" },
+  { id: "decode", label: "Decoding audio" },
+  { id: "load_model", label: "Loading separator" },
+  { id: "separate", label: "Separating parts" },
+  { id: "write", label: "Writing stems" },
+  { id: "describe", label: "Describing the track" },
+  { id: "done", label: "Done" },
+] as const;
+
+export type StageId = (typeof STAGES)[number]["id"];
+
+/** One line of the engine's `--json` stdout stream. */
+export interface EngineEvent {
+  event: "progress" | "done" | "error";
+  /** Known stages are listed in STAGES; unknown ones are displayed as is. */
+  stage: string;
+  /** Overall progress of the run, 0 to 100, never decreasing. */
+  percent: number;
+  message: string;
+  result_path?: string;
+  error_type?: string;
+}
+
+export interface KeyEstimate {
+  tonic: string;
+  mode: "major" | "minor";
+  label: string;
+  correlation: number;
+  confidence: number;
+  runner_up?: { label: string; correlation: number } | null;
+}
+
+export interface StemInfo {
+  name: string;
+  /** Relative to the run folder in result.json; the Rust core rewrites it to an absolute path. */
+  path: string;
+  present: boolean;
+  energy_share: number;
+  rms_dbfs: number;
+  active_seconds: number;
+  active_ranges: [number, number][];
+}
+
+export interface TrackDescription {
+  duration_s: number;
+  sample_rate: number;
+  tempo_bpm: number | null;
+  beat_count: number;
+  key: KeyEstimate | null;
+  loudness_lufs: number | null;
+  peak_dbfs: number;
+  summary: string;
+}
+
+export interface EngineResult {
+  schema_version: number;
+  engine: { name: string; version: string };
+  input: {
+    path: string;
+    container?: string;
+    audio_codec?: string;
+    original_sample_rate?: number;
+    original_channels?: number;
+  };
+  audio: {
+    sample_rate: number;
+    channels: number;
+    sample_format: string;
+    duration_s: number;
+    num_samples: number;
+  };
+  separator: {
+    name: string;
+    device: string;
+    segment_s?: number;
+    overlap?: number;
+    sources: string[];
+  };
+  stems: StemInfo[];
+  description: TrackDescription;
+  timings?: Record<string, number>;
+  resources?: { peak_vram_mb: number | null };
+}
+
+/** Messages streamed from the Rust core over the run's Tauri channel. */
+export type RunMessage =
+  | { kind: "started"; run_dir: string; command: string }
+  | { kind: "engine"; event: EngineEvent }
+  | { kind: "stderr"; line: string };
+
+/** What `start_run` resolves with once the engine exits successfully. */
+export interface RunOutcome {
+  run_dir: string;
+  result: EngineResult;
+}
+
+/** Error categories produced by the Rust core (see src-tauri/src/error.rs). */
+export type AppErrorKind =
+  | "engine_not_found"
+  | "spawn_failed"
+  | "engine_failed"
+  | "cancelled"
+  | "bad_result"
+  | "busy"
+  | "invalid_input"
+  | "io";
+
+export interface AppError {
+  kind: AppErrorKind;
+  message: string;
+  /** Engine `error_type` when the engine reported one. */
+  engine_error_type?: string | null;
+  /** Last stderr lines, for the "details" disclosure. */
+  details?: string | null;
+}
+
+export interface EngineStatus {
+  /** The command line as configured (program + arguments). */
+  command: string[];
+  /** Where the command came from. */
+  source: "env" | "settings" | "default";
+  /** Absolute path of the program if it was found. */
+  resolved_program: string | null;
+  found: boolean;
+  runs_dir: string;
+}
+
+export function isAppError(value: unknown): value is AppError {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    "message" in value &&
+    typeof (value as AppError).message === "string"
+  );
+}
+
+/** Turn anything thrown by `invoke` into an AppError. */
+export function toAppError(value: unknown): AppError {
+  if (isAppError(value)) return value;
+  const message = value instanceof Error ? value.message : String(value);
+  return { kind: "io", message };
+}
