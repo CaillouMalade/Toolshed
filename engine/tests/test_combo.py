@@ -1,10 +1,10 @@
-"""The ensemble separator, with fake members (no weights, no GPU)."""
+"""The ensemble and cascade separators, with fake members (no weights, no GPU)."""
 
 import numpy as np
 import pytest
 
 from music_encoder_engine.separation.base import Separator
-from music_encoder_engine.separation.combo import EnsembleSeparator
+from music_encoder_engine.separation.combo import CascadeSeparator, EnsembleSeparator
 
 SIX = ["drums", "bass", "other", "vocals", "guitar", "piano"]
 FOUR = ["drums", "bass", "other", "vocals"]
@@ -90,3 +90,38 @@ def test_rejects_members_that_cannot_be_combined():
     with pytest.raises(ValueError):
         EnsembleSeparator("x", Fixed("four", dict.fromkeys(FOUR, 0.25)),
                           guitar_partner=Fixed("g", {"guitar": 0.5, "other": 0.5}))
+
+
+def test_cascade_runs_the_second_model_on_what_the_specialist_left():
+    vocals = Fixed("v", {"vocals": 0.4, "other": 0.6}, peak=200.0)
+    six = Fixed("six", dict(zip(SIX, [0.2, 0.2, 0.1, 0.3, 0.15, 0.05])), peak=100.0)
+    cas = CascadeSeparator("cas", vocals, "vocals", six)
+    cas.load("cuda")
+    assert vocals.devices == ["cpu"] and six.devices == ["cpu"]
+    out = cas.separate(MIX)
+    assert list(out) == SIX == cas.sources
+    # the six-stem model saw 0.6 * mix; its own "vocals" share of that is added to the specialist's
+    np.testing.assert_allclose(out["drums"], 0.2 * 0.6 * MIX, atol=1e-6)
+    np.testing.assert_allclose(out["vocals"], (0.4 + 0.3 * 0.6) * MIX, atol=1e-6)
+    np.testing.assert_allclose(sum(out.values()), MIX, atol=1e-5)
+    assert cas.peak_memory_mb() == 200.0 and cas.info()["members"] == ["v", "six"]
+    assert vocals.devices[-1] == "cuda" and six.devices[-1] == "cuda"
+    with pytest.raises(ValueError):
+        CascadeSeparator("x", Fixed("g", {"guitar": 0.5, "other": 0.5}), "vocals", six)
+
+
+def test_reports_the_precision_of_the_device_members_run_on():
+    class Half(Fixed):
+        def info(self):
+            return {"precision": self.precision_on(self.device)}
+
+        def precision_on(self, device):
+            return "fp16" if device == "cuda" else "fp32"
+
+    cas = CascadeSeparator("cas", Fixed("v", {"vocals": 0.4, "other": 0.6}), "vocals",
+                           Half("six", dict.fromkeys(SIX, 1 / 6)))
+    cas.load("cuda")
+    cas.separate(MIX)  # members are parked on the CPU afterwards
+    assert cas.info()["precision"] == "fp16"
+    cas.load("cpu")
+    assert cas.info()["precision"] == "fp32"
