@@ -19,10 +19,16 @@ music-encoder-engine process <input> --out <dir> [--device auto|cuda|cpu] [--mod
 - `--device`: `auto` (default) uses CUDA when available, else CPU. In `auto` mode a CUDA
   out-of-memory error makes the engine retry on CPU (a `separate` progress event says so).
   `cuda` fails with an error if CUDA is not available; it never silently uses CPU.
-- `--model`: separator to use. V1 ships only `htdemucs_6s` (the default).
+- `--model`: separator to use. `htdemucs_6s` (the default) is the real one.
+  `hpss-baseline` is a weightless signal-processing splitter (drums / bass / other, CPU,
+  seconds, no download) for developing and testing the app; never show it to users.
 - `--json`: machine mode, see below. Without it, human-readable progress lines go to stdout.
 
 Equivalent module form (same arguments): `python -m music_encoder_engine process ...`.
+
+Optional environment variables: `MUSIC_ENCODER_FFMPEG` and `MUSIC_ENCODER_FFPROBE` (paths to
+the binaries if they are not on `PATH`, e.g. when the app bundles them), `HF_HOME` (where model
+weights are cached; default `~/.cache/huggingface`).
 
 ### Exit codes
 
@@ -119,6 +125,8 @@ are **relative to `<out>`** with forward slashes.
     "device": "cuda",
     "segment_s": 7.8,
     "overlap": 0.25,
+    "batch_size": 1,
+    "shifts": 0,
     "sources": ["drums", "bass", "other", "vocals", "guitar", "piano"]
   },
   "stems": [
@@ -156,6 +164,10 @@ are **relative to `<out>`** with forward slashes.
 
 Field notes:
 
+- `separator`: `name`, `device` (`cuda` or `cpu`, the device actually used, so `cpu` after an
+  out-of-memory fallback) and `sources` are always present. The other keys are
+  model-specific settings for display/debugging and may be `null` or absent (they are
+  `null` for `hpss-baseline`).
 - `stems` order is the separator's source order. Every entry has every field shown.
 - `present`: whether the part was judged audible in the track (see
   `docs/justification/engine.md` for the rule). Use it to collapse or grey out a channel, not
