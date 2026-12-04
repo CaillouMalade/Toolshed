@@ -102,3 +102,74 @@ def test_summary_mentions_numbers():
     text = desc["summary"]
     assert text.startswith("0:20 long, about 120")
     assert "LUFS" in text and "drums" in text and "Parts detected" in text
+
+
+# --- speed work: the fast paths must give the same numbers as the plain ones -----------
+
+def reference_frame_power(audio, sr):
+    """The V1 implementation, kept here as the reference: whole-array float64, one pass per call."""
+    import math
+
+    mono_power = (audio.astype(np.float64) ** 2).mean(axis=0) if audio.ndim == 2 else audio.astype(np.float64) ** 2
+    hop = int(round(d.HOP_S * sr))
+    n_hops = max(1, math.ceil(len(mono_power) / hop))
+    padded = np.zeros(n_hops * hop)
+    padded[: len(mono_power)] = mono_power
+    per_hop = padded.reshape(n_hops, hop).mean(axis=1)
+    per_win = int(round(d.FRAME_S / d.HOP_S))
+    return np.convolve(per_hop, np.ones(per_win) / per_win, mode="full")[: len(per_hop)]
+
+
+@pytest.mark.parametrize("shape", [
+    (2, SR * 7 + 1234),  # stereo, length not a multiple of the hop, several blocks
+    (SR * 3 + 1,),       # mono 1-D
+    (2, 100),            # shorter than one hop
+    (2, 2205 * 64),      # exactly one block, no tail
+])
+def test_frame_power_matches_reference(shape):
+    rng = np.random.default_rng(3)
+    audio = (0.3 * rng.standard_normal(shape)).astype(np.float32)
+    np.testing.assert_allclose(d.frame_power(audio, SR), reference_frame_power(audio, SR), rtol=1e-12, atol=0)
+
+
+def test_hop_energy_sums_to_the_signal_energy():
+    rng = np.random.default_rng(4)
+    audio = (0.3 * rng.standard_normal((2, SR * 5 + 77))).astype(np.float32)
+    sums = d.hop_energy(audio, SR)
+    assert len(sums) == 101  # 5 s / 50 ms, plus the short last slice
+    assert sums.sum() == pytest.approx(float((audio.astype(np.float64) ** 2).sum()), rel=1e-12)
+
+
+def test_harmonic_part_matches_librosa_hpss():
+    import librosa
+
+    rng = np.random.default_rng(5)
+    # Rows and columns chosen so both block sizes leave a remainder.
+    spec = (rng.standard_normal((d.HPSS_ROW_BLOCK * 2 + 7, d.HPSS_COL_BLOCK * 2 + 301)) ** 2).astype(np.float32)
+    expected, _ = librosa.decompose.hpss(spec)
+    np.testing.assert_allclose(d.harmonic_part(spec), expected, rtol=1e-6, atol=0)
+
+
+def test_parallel_describe_equals_serial_and_the_separate_functions():
+    band = synth.band_mix(20.0, SR)
+    mix = synth.to_stereo(sum(band.values()))
+    stems = {name: synth.to_stereo(part) for name, part in band.items()}
+    parallel = d.describe(mix, SR, stems)
+    assert parallel == d.describe(mix, SR, stems, parallel=False)
+    desc, activity = parallel
+    # Sharing one resampled signal between tempo and key changes neither.
+    mono = d.to_mono(mix)
+    assert (desc["tempo_bpm"], desc["beat_count"]) == d.tempo(mono, SR)
+    assert desc["key"] == d.key(mono, SR)
+    assert desc["loudness_lufs"] == d.loudness_lufs(mix, SR)
+    assert activity == d.stem_activity(mix, stems, SR)
+
+
+def test_warm_up_is_best_effort(monkeypatch):
+    assert d.warm_up() is None
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("no analysis libraries")
+
+    monkeypatch.setattr(d, "describe", boom)
+    assert d.warm_up() is None  # a failed warm-up must never fail a run

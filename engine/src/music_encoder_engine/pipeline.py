@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import logging
 import tempfile
+import threading
 import time
 from pathlib import Path
 
 from . import __version__
 from .decode import CHANNELS, decode_to_wav, load_wav, probe, write_wav
-from .describe import describe
+from .describe import describe, warm_up
 from .errors import EngineError
 from .progress import Reporter
 from .separation import Separator, get_separator
@@ -63,6 +64,11 @@ def process(input_path: Path, out_dir: Path, requested_device: str, model: str, 
         raise EngineError(f"cannot create output directory: {exc}", "io", "start") from exc
     reporter.update("start", 0.0, f"Processing {input_path.name}")
 
+    # Load the analysis libraries in the background while decoding and separation run, so the
+    # describe stage does not pay their start-up cost (see describe.warm_up).
+    warm = threading.Thread(target=warm_up, name="describe-warm-up", daemon=True)
+    warm.start()
+
     separator = get_separator(model)
 
     # 1. decode
@@ -111,6 +117,7 @@ def process(input_path: Path, out_dir: Path, requested_device: str, model: str, 
     # 5. describe
     t = time.perf_counter()
     reporter.update("describe", 0.0, "Measuring tempo, key, loudness and parts")
+    warm.join()
     description, activity = describe(mix, sr, {name: stems[name] for name in separator.sources})
     timings["describe_s"] = time.perf_counter() - t
     reporter.update("describe", 1.0, "Description ready")

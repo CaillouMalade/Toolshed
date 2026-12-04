@@ -7,6 +7,9 @@ whether it was measured.
 from __future__ import annotations
 
 import math
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import librosa
 import numpy as np
@@ -36,6 +39,27 @@ MAJOR_PROFILE = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 
 MINOR_PROFILE = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
 PITCH_CLASSES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
+# Speed (docs/justification/engine.md, "Making describe fast"). None of this changes what is
+# computed: the same numbers come out with one thread or many.
+WORKERS = max(1, min(8, os.cpu_count() or 1))  # threads for the leaf work (filters, levels)
+HPSS_KERNEL = 31  # librosa.decompose.hpss default median length, in frames and in bins
+HPSS_ROW_BLOCK = 32  # CQT rows per task for the median along time
+HPSS_COL_BLOCK = 1024  # CQT frames per task for the median along frequency
+POWER_BLOCK_HOPS = 64  # hops squared at a time in float64 (about 2 MB, stays in the CPU cache)
+
+_leaf_pool: ThreadPoolExecutor | None = None
+_pool_lock = threading.Lock()
+
+
+def leaf_pool() -> ThreadPoolExecutor:
+    """Shared pool for leaf tasks only (tasks that never submit more tasks, so no deadlock).
+    NumPy and SciPy release the interpreter lock inside these loops, so threads run in parallel."""
+    global _leaf_pool
+    with _pool_lock:
+        if _leaf_pool is None:
+            _leaf_pool = ThreadPoolExecutor(WORKERS, thread_name_prefix="describe")
+        return _leaf_pool
+
 
 def db(power: float | np.ndarray) -> float | np.ndarray:
     """Power (mean square) to dBFS, floored at SILENCE_DBFS."""
@@ -58,10 +82,16 @@ def loudness_lufs(mix: np.ndarray, sr: int) -> float | None:
 
 # --- tempo ----------------------------------------------------------------------------
 
+def analysis_signal(mono: np.ndarray, sr: int) -> np.ndarray:
+    """The mono mix at ANALYSIS_SR. describe() computes it once and shares it between tempo
+    and key (each used to resample on its own)."""
+    return librosa.resample(mono, orig_sr=sr, target_sr=ANALYSIS_SR) if sr != ANALYSIS_SR else mono
+
+
 def tempo(mono: np.ndarray, sr: int) -> tuple[float | None, int]:
     """(BPM, beat count). librosa tracks beats; the BPM is the slope of beat time vs beat
     index (least squares), which is finer than librosa's own tempo grid."""
-    y = librosa.resample(mono, orig_sr=sr, target_sr=ANALYSIS_SR) if sr != ANALYSIS_SR else mono
+    y = analysis_signal(mono, sr)
     if not np.any(np.abs(y) > 1e-6):
         return None, 0
     # Onset envelope averaged over mel bands (librosa's onset_strength default). beat_track(y=...)
@@ -101,6 +131,37 @@ def estimate_key_from_chroma(chroma_sum: np.ndarray) -> dict:
     }
 
 
+def harmonic_part(magnitude: np.ndarray) -> np.ndarray:
+    """The harmonic output of `librosa.decompose.hpss(magnitude)`, computed on several threads.
+
+    hpss runs two median filters over the whole spectrogram: along time (keeps sustained
+    notes) and along frequency (keeps drum hits), then weights each cell by
+    harm^2 / (harm^2 + perc^2). The filter along time treats every row on its own and the one
+    along frequency every column on its own, so blocks of rows / columns can be filtered on
+    different threads and stitched back: the values are identical, only the wall time changes.
+    """
+    from scipy.ndimage import median_filter
+
+    rows, cols = magnitude.shape
+    harm, perc = np.empty_like(magnitude), np.empty_like(magnitude)
+
+    def along_time(start: int) -> None:
+        block = slice(start, min(start + HPSS_ROW_BLOCK, rows))
+        median_filter(magnitude[block], size=(1, HPSS_KERNEL), mode="reflect", output=harm[block])
+
+    def along_frequency(start: int) -> None:
+        block = slice(start, min(start + HPSS_COL_BLOCK, cols))
+        median_filter(magnitude[:, block], size=(HPSS_KERNEL, 1), mode="reflect", output=perc[:, block])
+
+    pool = leaf_pool()
+    tasks = [pool.submit(along_time, r) for r in range(0, rows, HPSS_ROW_BLOCK)]
+    tasks += [pool.submit(along_frequency, c) for c in range(0, cols, HPSS_COL_BLOCK)]
+    for task in tasks:
+        task.result()
+    mask = librosa.util.softmask(harm, perc, power=2.0, split_zeros=True)
+    return magnitude * mask
+
+
 def key(mono: np.ndarray, sr: int) -> dict | None:
     """Key from the pitched part of the mix.
 
@@ -111,12 +172,12 @@ def key(mono: np.ndarray, sr: int) -> dict | None:
     3. Fold into 12 pitch classes and sum over the whole track. 4. Krumhansl-Schmuckler:
        correlate with the 24 key templates.
     """
-    y = librosa.resample(mono, orig_sr=sr, target_sr=ANALYSIS_SR) if sr != ANALYSIS_SR else mono
+    y = analysis_signal(mono, sr)
     if db(np.mean(y.astype(np.float64) ** 2)) < KEY_MIN_DBFS:
         return None
     cqt = np.abs(librosa.cqt(y, sr=ANALYSIS_SR, hop_length=512, fmin=librosa.note_to_hz("C1"),
                              n_bins=7 * 36, bins_per_octave=36))
-    harmonic, _ = librosa.decompose.hpss(cqt)
+    harmonic = harmonic_part(cqt)
     chroma = librosa.feature.chroma_cqt(C=harmonic, sr=ANALYSIS_SR, hop_length=512, bins_per_octave=36)
     profile = chroma.sum(axis=1)
     if profile.mean() <= 0 or profile.std() / profile.mean() < KEY_MIN_PEAKINESS:
@@ -126,14 +187,35 @@ def key(mono: np.ndarray, sr: int) -> dict | None:
 
 # --- stem activity --------------------------------------------------------------------
 
-def frame_power(audio: np.ndarray, sr: int) -> np.ndarray:
-    """Mean-square power per FRAME_S window, one value per HOP_S (channels averaged)."""
-    mono_power = (audio.astype(np.float64) ** 2).mean(axis=0) if audio.ndim == 2 else audio.astype(np.float64) ** 2
+def hop_energy(audio: np.ndarray, sr: int) -> np.ndarray:
+    """Sum of squared samples (all channels) in each HOP_S slice of the track, in float64.
+
+    One pass over the audio gives both the level over time and the stem's total energy. The
+    float32 samples are converted to float64 a small block at a time: converting a whole stem
+    at once (127 MB for 3 minutes) spent most of its time moving memory.
+    """
+    x = audio if audio.ndim == 2 else audio[None, :]
+    channels, n = x.shape
     hop = int(round(HOP_S * sr))
-    n_hops = max(1, math.ceil(len(mono_power) / hop))
-    padded = np.zeros(n_hops * hop)
-    padded[: len(mono_power)] = mono_power
-    per_hop = padded.reshape(n_hops, hop).mean(axis=1)
+    full = n // hop
+    sums = np.zeros(max(1, math.ceil(n / hop)))
+    for start in range(0, full, POWER_BLOCK_HOPS):
+        end = min(start + POWER_BLOCK_HOPS, full)
+        block = x[:, start * hop: end * hop].astype(np.float64).reshape(channels, end - start, hop)
+        sums[start:end] = np.einsum("chk,chk->h", block, block)
+    if full * hop < n:  # last, shorter slice
+        tail = x[:, full * hop:].astype(np.float64)
+        sums[full] = float(np.einsum("ck,ck->", tail, tail))
+    return sums
+
+
+def frame_power(audio: np.ndarray, sr: int, sums: np.ndarray | None = None) -> np.ndarray:
+    """Mean-square power per FRAME_S window, one value per HOP_S (channels averaged).
+    Pass `sums` (from hop_energy) to reuse a pass already made over the audio."""
+    channels = audio.shape[0] if audio.ndim == 2 else 1
+    if sums is None:
+        sums = hop_energy(audio, sr)
+    per_hop = sums / (channels * int(round(HOP_S * sr)))
     per_win = int(round(FRAME_S / HOP_S))
     kernel = np.ones(per_win) / per_win
     return np.convolve(per_hop, kernel, mode="full")[: len(per_hop)]
@@ -154,12 +236,15 @@ def active_ranges(active: np.ndarray, duration: float) -> list[list[float]]:
 
 def stem_activity(mix: np.ndarray, stems: dict[str, np.ndarray], sr: int) -> list[dict]:
     duration = mix.shape[-1] / sr
-    mix_db = db(frame_power(mix, sr))
-    energies = {name: float((s.astype(np.float64) ** 2).sum()) for name, s in stems.items()}
+    # One pass per array (mix + every stem), each on its own thread.
+    arrays = [mix, *stems.values()]
+    mix_sums, *stem_sums = leaf_pool().map(lambda a: hop_energy(a, sr), arrays)
+    mix_db = db(frame_power(mix, sr, mix_sums))
+    energies = {name: float(sums.sum()) for name, sums in zip(stems, stem_sums)}
     total = sum(energies.values())
     out = []
-    for name, stem in stems.items():
-        stem_db = db(frame_power(stem, sr))
+    for (name, stem), sums in zip(stems.items(), stem_sums):
+        stem_db = db(frame_power(stem, sr, sums))
         active = (stem_db > ACTIVE_ABS_DBFS) & (stem_db > mix_db - ACTIVE_REL_DB)
         ranges = active_ranges(active, duration)
         active_s = round(float(sum(e - s for s, e in ranges)), 2)
@@ -220,20 +305,66 @@ def summary(desc: dict, stems: list[dict]) -> str:
 
 # --- entry point ----------------------------------------------------------------------
 
-def describe(mix: np.ndarray, sr: int, stems: dict[str, np.ndarray]) -> tuple[dict, list[dict]]:
-    """Return (description dict for result.json, per-stem activity list)."""
-    mono = to_mono(mix)
-    bpm, beat_count = tempo(mono, sr)
+def peak_dbfs(mix: np.ndarray) -> float:
     peak = float(np.max(np.abs(mix))) if mix.size else 0.0
+    return round(float(20 * np.log10(peak)), 1) if peak > 0 else SILENCE_DBFS
+
+
+def describe(mix: np.ndarray, sr: int, stems: dict[str, np.ndarray], parallel: bool = True) -> tuple[dict, list[dict]]:
+    """Return (description dict for result.json, per-stem activity list).
+
+    Tempo, key, loudness, peak and stem activity do not depend on each other, so they run at
+    the same time on five threads (`parallel=False` runs them one after the other and returns
+    exactly the same values; the tests compare the two).
+    """
+    mono = to_mono(mix)
+    y = analysis_signal(mono, sr)
+    jobs = {
+        "tempo": lambda: tempo(y, ANALYSIS_SR),
+        "key": lambda: key(y, ANALYSIS_SR),
+        "loudness": lambda: loudness_lufs(mix, sr),
+        "peak": lambda: peak_dbfs(mix),
+        "activity": lambda: stem_activity(mix, stems, sr),
+    }
+    if parallel:
+        # Its own short-lived pool: these jobs hand work to leaf_pool() and wait for it, so
+        # they must not occupy leaf_pool's threads themselves.
+        with ThreadPoolExecutor(len(jobs), thread_name_prefix="describe-job") as pool:
+            futures = {name: pool.submit(job) for name, job in jobs.items()}
+            done = {name: future.result() for name, future in futures.items()}
+    else:
+        done = {name: job() for name, job in jobs.items()}
+    bpm, beat_count = done["tempo"]
     desc = {
         "duration_s": round(mix.shape[-1] / sr, 2),
         "sample_rate": sr,
         "tempo_bpm": bpm,
         "beat_count": beat_count,
-        "key": key(mono, sr),
-        "loudness_lufs": loudness_lufs(mix, sr),
-        "peak_dbfs": round(float(20 * np.log10(peak)), 1) if peak > 0 else SILENCE_DBFS,
+        "key": done["key"],
+        "loudness_lufs": done["loudness"],
+        "peak_dbfs": done["peak"],
     }
-    activity = stem_activity(mix, stems, sr)
+    activity = done["activity"]
     desc["summary"] = summary(desc, activity)
     return desc, activity
+
+
+def warm_up() -> None:
+    """Run describe once on four seconds of generated noise, a tone and clicks.
+
+    The first call in a process pays for importing librosa's submodules, SciPy's filters and
+    the resampler, and for loading the compiled (numba) beat tracker: about 2.5 s measured.
+    The pipeline calls this on a background thread while the separator is busy, so the real
+    describe starts warm. Four seconds is the shortest signal the 7-octave CQT accepts
+    without a warning. Never raises: a failed warm-up only means describe starts cold.
+    """
+    try:
+        sr, seconds = 44100, 4
+        t = np.arange(sr * seconds, dtype=np.float32) / sr
+        rng = np.random.default_rng(0)
+        mono = (0.2 * np.sin(2 * np.pi * 220.0 * t) + 0.05 * rng.standard_normal(len(t))).astype(np.float32)
+        mono[:: sr // 2] += 0.5  # clicks so the beat tracker has onsets to work on
+        stereo = np.stack([mono, mono])
+        describe(stereo, sr, {"a": stereo})
+    except Exception:  # pragma: no cover - warm-up is best effort
+        pass
