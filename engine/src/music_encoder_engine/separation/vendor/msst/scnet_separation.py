@@ -1,3 +1,8 @@
+# Vendored from ZFTurbo/Music-Source-Separation-Training, models/scnet/separation.py,
+# commit a939b38dcf606c6e444aadacd133ef741e4df507.
+# MIT licence, Copyright (c) 2024 Roman Solovyev (ZFTurbo). Derived from starrytong/SCNet, Copyright (c) 2024 starrytong.
+# Full notices: LICENSE in this folder. Changed from upstream: the file name.
+
 import torch
 import torch.nn as nn
 from torch.nn.modules.rnn import LSTM

@@ -1,6 +1,24 @@
+The files in this folder come from three MIT-licensed projects. They were copied from
+ZFTurbo's Music-Source-Separation-Training, whose RoFormer code derives from lucidrains'
+BS-RoFormer and whose SCNet code derives from the SCNet authors' repository. Each project's
+copyright notice is reproduced below; the permission notice that follows is the same MIT text
+in all three and applies to each.
+
+  attend.py, bs_roformer.py, mel_band_roformer.py
+      Copyright (c) 2023 Phil Wang                      (lucidrains/BS-RoFormer)
+      Copyright (c) 2024 Roman Solovyev (ZFTurbo)       (ZFTurbo/Music-Source-Separation-Training)
+
+  scnet.py, scnet_separation.py
+      Copyright (c) 2024 starrytong                     (starrytong/SCNet)
+      Copyright (c) 2024 Roman Solovyev (ZFTurbo)       (ZFTurbo/Music-Source-Separation-Training)
+
+--------------------------------------------------------------------------------
+
 MIT License
 
 Copyright (c) 2024 Roman Solovyev (ZFTurbo)
+Copyright (c) 2023 Phil Wang
+Copyright (c) 2024 starrytong
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

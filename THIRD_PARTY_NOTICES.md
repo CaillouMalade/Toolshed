@@ -1,0 +1,107 @@
+# Third-party code, libraries and model weights
+
+What this project uses that it did not write, and on what terms. Written 2026-12-04 from the
+licence fields of the installed packages and from the model pages; it is a careful reading,
+not legal advice.
+
+**The project's own code has no licence yet.** That choice is Arthur's and has not been made.
+Until a `LICENSE` file is added, the code is public to read but nobody is granted the right to
+reuse it. Every licence below is permissive enough to allow MIT or Apache-2.0 for the
+project's own code.
+
+## 1. Code copied into this repository
+
+| where | what | licence |
+|---|---|---|
+| `engine/src/music_encoder_engine/separation/vendor/msst/` (five files) | Network definitions of BS-RoFormer, Mel-Band RoFormer and SCNet, from [ZFTurbo/Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training) at commit `a939b38`, itself derived from [lucidrains/BS-RoFormer](https://github.com/lucidrains/BS-RoFormer) and [starrytong/SCNet](https://github.com/starrytong/SCNet) | MIT. Copyright (c) 2024 Roman Solovyev (ZFTurbo), (c) 2023 Phil Wang, (c) 2024 starrytong. The notices are in that folder's `LICENSE`; its `README.md` lists every change |
+
+Nothing else is copied: no audio, no video, no dataset, no model weights.
+
+## 2. Model weights: downloaded by the user's machine, never shipped
+
+The engine downloads a model's weights the first time that model is used, from the page of
+whoever published them, into the user's own cache folder. They are not in this repository and
+must not be put in an installer. **None of them is cleared for commercial use**, so this is a
+personal, non-commercial project for as long as it uses them.
+
+| model (`--model`) | downloaded from | size | what its page says, and how it is read here |
+|---|---|---|---|
+| `bs_roformer_sw` (default with a CUDA graphics card) | Hugging Face `enerjazzer/BS-ROFO-SW-Fixed`, a re-upload: the first uploader's account no longer exists | 699 MB | **No licence at all** ("license: unknown"), training data not disclosed. Nothing has been granted; shared openly and widely used, which is custom and not permission. Personal, non-commercial use at most |
+| `htdemucs_6s` (default without CUDA) | Hugging Face `adefossez/HTDemucs-6s` | 55 MB | Code MIT. Weights: "The license of the weights is not clear"; the author considers CC BY-NC likely. Non-commercial |
+| `htdemucs_ft` | Hugging Face `adefossez/HTDemucs-ft` | 336 MB | Same statement as above. Non-commercial |
+| `scnet_xl_ihf` | GitHub release `v1.0.15` of ZFTurbo/Music-Source-Separation-Training | 214 MB | Code MIT. Trained on MUSDB18-HQ, a dataset for non-commercial research. Non-commercial |
+| `bs_roformer_4stems_ft` | Hugging Face `SYH99999/bs_roformer_4stems_ft` | 527 MB | Tagged Apache-2.0 by its uploader; base model and training data not disclosed. Treated as non-commercial |
+| `melband_guitar` | Hugging Face `becruily/mel-band-roformer-guitar` | 45 MB | No licence declared, training data not disclosed. Non-commercial |
+| `melband_vocals_kj` | Hugging Face `KimberleyJSN/melbandroformer` | 913 MB | Tagged MIT by its author; training data not disclosed. Treated as non-commercial |
+| `hpss-baseline` | nothing (signal processing in the engine's own code) | 0 | no weights |
+
+Each download is pinned to one exact file: the band-split models by URL and SHA-256
+(`separation/msst_separator.py`), the Demucs models by Hugging Face commit
+(`separation/demucs_separator.py`). The same one-line note per model is shown in the app's
+model list before anything is downloaded. Sources and the reasoning are in
+[docs/justification/engine.md](docs/justification/engine.md), sections 11.2 and 11.8.
+
+If the project ever needs to be commercial, or to ship weights, it needs weights whose terms
+are known: that is what the team's own separator is meant to provide.
+
+## 3. Libraries the engine installs (Python, through `uv sync`)
+
+Direct dependencies, with the licence each package declares in its metadata:
+
+| package | licence |
+|---|---|
+| demucs | MIT (Copyright (c) Meta Platforms, Inc. and affiliates) |
+| torch | BSD-3-Clause for PyTorch itself; the package declares Apache-2.0, Apache-2.0 with LLVM exception, BSD-2-Clause, BSD-3-Clause, BSL-1.0 and MIT for what it bundles |
+| numpy | BSD-3-Clause; the package also declares 0BSD, MIT, Zlib and CC0-1.0 for what it bundles |
+| scipy | BSD-3-Clause |
+| librosa | ISC |
+| soundfile | BSD-3-Clause |
+| pyloudnorm, einops, rotary-embedding-torch, beartype, pyyaml | MIT |
+| huggingface-hub | Apache-2.0 |
+| packaging | Apache-2.0 or BSD-2-Clause |
+
+Installed with them, and worth knowing about because they are not permissive: `soxr`
+(LGPL-2.1-or-later), `lameenc` (LGPL-3.0-or-later) and the `libsndfile` library inside
+`soundfile` (LGPL-2.1-or-later), plus `tqdm` (MPL-2.0 and MIT). The engine uses them as
+separately installed libraries, unmodified, which those licences allow whatever the project's
+own licence is. They would matter if the engine were frozen into a single executable for an
+installer: the LGPL then asks that a user can replace those libraries, which has to be checked
+when packaging is done. No installer exists yet.
+
+The CUDA build of PyTorch comes with NVIDIA's CUDA runtime libraries, under NVIDIA's own
+licence terms.
+
+## 4. Libraries the desktop app is built with
+
+| what | licence |
+|---|---|
+| Tauri (`tauri`, `tauri-build`, `tauri-plugin-dialog`, `@tauri-apps/api`, `@tauri-apps/plugin-dialog`) | MIT or Apache-2.0 |
+| React, React DOM | MIT |
+| Rust crates used directly: `serde`, `serde_json`, `thiserror`, `libc`, `tempfile` | MIT or Apache-2.0 |
+| `tokio`, `which` | MIT |
+| `dunce` | CC0-1.0, MIT-0 or Apache-2.0 |
+| Build and test tools only (not in the app): Vite, Vitest, `@vitejs/plugin-react` (MIT), TypeScript (Apache-2.0) | |
+
+The Rust dependency tree (418 packages at the time of writing) is almost entirely MIT or
+Apache-2.0; five packages are MPL-2.0. A release build should generate the full list with a
+tool such as `cargo about` and include it in the installer. That has not been done: there is
+no release build yet.
+
+## 5. Programs the user installs themselves
+
+- **FFmpeg** (`ffmpeg`, `ffprobe`) decodes the input file. It is not included; the engine
+  runs whichever one is on the user's `PATH`. FFmpeg is LGPL or GPL depending on how it was
+  built.
+- **Microsoft Edge WebView2** displays the app's window on Windows. It is part of Windows 11.
+
+## 6. Datasets used for measurements
+
+MUSDB18 and GuitarSet were used to measure separation quality (`engine/eval/`). They stay
+outside the repository; only the scripts and the resulting numbers are here. MUSDB18 is for
+non-commercial research and education. GuitarSet is CC BY 4.0.
+
+## 7. The audio you process
+
+The app works on files you give it. You are responsible for having the right to use them:
+separating a recording does not give you rights over the recording or the parts taken out of
+it.

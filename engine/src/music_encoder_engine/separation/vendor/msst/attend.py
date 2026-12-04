@@ -1,3 +1,8 @@
+# Vendored from ZFTurbo/Music-Source-Separation-Training, models/bs_roformer/attend.py,
+# commit a939b38dcf606c6e444aadacd133ef741e4df507.
+# MIT licence, Copyright (c) 2024 Roman Solovyev (ZFTurbo). Derived from lucidrains/BS-RoFormer, Copyright (c) 2023 Phil Wang.
+# Full notices: LICENSE in this folder. Changed from upstream: none.
+
 from functools import wraps
 from packaging import version
 from collections import namedtuple

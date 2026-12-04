@@ -1,3 +1,8 @@
+# Vendored from ZFTurbo/Music-Source-Separation-Training, models/scnet/scnet.py,
+# commit a939b38dcf606c6e444aadacd133ef741e4df507.
+# MIT licence, Copyright (c) 2024 Roman Solovyev (ZFTurbo). Derived from starrytong/SCNet, Copyright (c) 2024 starrytong.
+# Full notices: LICENSE in this folder. Changed from upstream: SeparationNet is imported from .scnet_separation.
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F

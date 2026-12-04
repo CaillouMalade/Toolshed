@@ -2,27 +2,77 @@
 
 Turn a song into separate instrument tracks, readable scores and guitar tabs designed to be comfortable to play.
 
-**Currently in planning and ideation.** This repository describes the project; no working application, trained model or benchmark results are available yet.
+**Where it stands (December 2026).** The first two steps work on Windows, run from source: the
+app separates a video or audio file into parts and plays them in a mixer. Scores, tabs and
+fingering are not started. There is no installer yet, macOS is untested, and the separation
+uses other people's pretrained models (see [Licences](#licences-and-what-you-may-use-this-for)).
 
-## Goal
+## What works today
 
-Build a local desktop app for Windows and macOS that separates a song into instrument stems, transcribes the notes and rhythm, and presents the parts with shared tempo, time signature and bar lines. Planned notation includes standard scores, guitar/bass tablature and drum notation. Supported instruments and transcription quality will depend on the models selected.
+1. Drop in an MP4, MP3, WAV... The engine splits it into drums, bass, vocals, guitar, piano and
+   "other", and describes the track: length, tempo, key (with a confidence), loudness, which
+   parts play when.
+2. Listen in a mixer: one row per part with its waveform, volume, mute and solo, and one speed
+   control for everything, with or without keeping the pitch.
+3. Export the mix you hear as one WAV, or chosen parts as separate files.
+4. Choose the separation model in Settings. The list comes from the engine.
 
-## First version
+Two programs do this. The **engine** ([engine/](engine/README.md), Python and PyTorch) does the
+audio work from the command line. The **desktop app** ([app/](app/README.md), Tauri: Rust and
+React) runs the engine and shows the result. They only meet at a small written contract
+([engine/CONTRACT.md](engine/CONTRACT.md)), so either can be tested or replaced alone.
 
-1. Import a song and automatically separate its individual musical parts, including distinct parts played on the same instrument.
-2. Listen in a mixer with per-part volume/mute and overall playback speed.
-3. Use temporary sessions to make a backing track immediately.
+## Measured so far
 
-There is no arrangement/editing, audio export or session saving in this first scope. Scores, tabs and fingering optimisation follow later; guided separation retries are a possible V2 feature. The import method remains undecided.
+On the development laptop (Windows 11, RTX 4050 Laptop GPU with 6 GB, Ryzen 9 8945HS):
 
-Arthur and collaborators intend to develop their own separator in research notebooks. Recovering individual parts reliably is the research goal, not an existing capability. Existing methods provide reading material and comparison baselines.
+| what | result |
+|---|---|
+| Separation quality of the default model `bs_roformer_sw`, median SDR over 50 MUSDB18 test excerpts (higher is better) | vocals 12.13 dB, drums 11.28, bass 10.17, other 8.00. The first version's model, `htdemucs_6s`, scores 8.78, 9.07, 8.37 and 5.01 on the same excerpts |
+| Time for a 3-minute file with the default model on the GPU | about 50 s in all, 40 s of it separation |
+| Same file without a graphics card | about 60 s: the engine then uses `htdemucs_6s`, because `bs_roformer_sw` takes about 13 minutes on this processor |
+
+Not measured: how good the tempo, key and "which parts are present" are on real music, and
+guitar and piano separation on real multitrack songs. Every number, how it was obtained and
+what it cannot show is in [docs/justification/](docs/justification/README.md).
+
+## Running it from source (Windows)
+
+You need [uv](https://docs.astral.sh/uv/), `ffmpeg` on your `PATH`, Node 24, Rust and the Visual
+Studio C++ build tools. A CUDA graphics card is optional.
+
+```
+cd engine
+uv sync
+uv run music-encoder-engine process song.mp4 --out out/ --json    # the engine alone
+
+cd ../app
+npm install
+npm run tauri dev                                                  # the desktop app
+```
+
+The first run with a model downloads its weights (699 MB for the default one) into your user
+cache. Details, options and tests: [engine/README.md](engine/README.md) and
+[app/README.md](app/README.md). The state of the work, session by session, with the exact
+commands that were run: [PROJECT_LOG.md](PROJECT_LOG.md).
+
+## What comes next
+
+Transcribe the notes and rhythm of each part and present them with shared tempo, time
+signature and bar lines: standard scores, guitar and bass tablature, drum notation. Then guitar
+fingering (below). Supported instruments and transcription quality will depend on the models
+selected.
+
+Arthur and collaborators intend to develop their own separator in research notebooks.
+Recovering individual parts reliably, including two parts played on the same instrument, is the
+research goal and not an existing capability: today's separation is as good as the pretrained
+models it downloads, no better.
 
 ## Research
 
-The [research folder](research/README.md) starts with a [source-separation guide](research/source-separation.md): timbre, harmonics, transients, repetition, learned sound representations and tracking part identity over time. It includes primary papers, their limits, dataset pointers and proposed notebook experiments. Research and future app code will stay separate.
+The [research folder](research/README.md) starts with a [source-separation guide](research/source-separation.md): timbre, harmonics, transients, repetition, learned sound representations and tracking part identity over time. It includes primary papers, their limits, dataset pointers and proposed notebook experiments. Research and app code stay separate.
 
-## Guitar fingering
+## Guitar fingering (planned)
 
 Take a selected melody, including one originally played by another instrument, and find playable string/fret positions in standard tuning. Some melodies may need octave shifts to fit the guitar's range.
 
@@ -30,8 +80,38 @@ Treat the possible positions as a graph. Compare a greedy baseline using weighte
 
 Then investigate whether learned fingering preferences improve on search alone. A CNN is one candidate to evaluate, with comfort assessed through movement costs and actual playing. Piano fingering, choosing fingers and potentially hands, is a later extension.
 
-## How this is being built
+## Licences and what you may use this for
 
-Arthur directs the project and its musical requirements. AI agents assist with planning and documentation; any future agent-assisted implementation will be documented here.
+The full list is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The short version:
 
-The software licence and dependencies have not been selected. Model and dataset licences will be checked before use. Copyrighted audio, tabs, model weights and secrets must not be committed.
+- **This project's own code has no licence yet.** Arthur has not chosen one. Until a `LICENSE`
+  file is added you can read the code, but nothing grants you the right to reuse it.
+- **Model weights are never in this repository and never shipped.** The engine downloads them
+  to your machine at first use from the pages of the people who published them.
+- **None of those weights is cleared for commercial use.** The default model, `bs_roformer_sw`,
+  has no licence at all: it is downloaded from a re-upload (`enerjazzer/BS-ROFO-SW-Fixed` on
+  Hugging Face), its training data is not disclosed and its first uploader's account no longer
+  exists. The Demucs weights are "likely" CC BY-NC by their author's own word. Treat this as a
+  personal, non-commercial project. The app shows each model's status in its model list.
+- **Copied code:** five network-definition files from ZFTurbo's Music-Source-Separation-Training
+  (MIT), with their notices, in `engine/src/music_encoder_engine/separation/vendor/msst/`.
+- **Libraries:** all direct dependencies are under permissive licences (MIT, BSD, ISC,
+  Apache-2.0). A few libraries installed with them are LGPL, which matters only once an
+  installer is built.
+- **Your audio.** You must have the right to use the files you process. Separating a recording
+  gives you no rights over the recording or over the parts taken out of it.
+
+No audio, video, tabs, datasets, model weights or secrets may be committed here. The tests use
+generated sounds only.
+
+## How this was built
+
+Arthur directs the project and decides what it should do and how it should feel to a musician.
+The code, the tests and the documentation in this repository were written by AI coding agents
+working under his direction, then reviewed in separate agent sessions; the commit history
+shows it.
+
+The agents' claims are meant to be checkable: [PROJECT_LOG.md](PROJECT_LOG.md) records what each
+session did, what was actually run and what was left unverified, and
+[docs/justification/](docs/justification/README.md) labels every statement as measured, cited or
+unmeasured.

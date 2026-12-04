@@ -33,7 +33,8 @@ SHA-256 before it is loaded. The two Demucs models go to the Hugging Face cache
 `--model <name>` picks the separator. The table in [CONTRACT.md](CONTRACT.md#models) lists
 them with download size, speed and memory; the measurements behind the default are in
 section 11 of the justification doc. **None of the pretrained weights is cleared for
-commercial use** (same section): this is a personal, non-commercial project.
+commercial use** (same section, and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) for
+where each file comes from): this is a personal, non-commercial project.
 
 ```
 uv run music-encoder-engine process song.mp4 --out out/ --model htdemucs_6s   # the fast V1 model
@@ -99,5 +100,5 @@ uv run pytest
 The tests marked `slow` run real inference (`tests/test_separation_smoke.py` for
 `htdemucs_6s`, `tests/test_msst_models.py` for the band-split checkpoints) and are skipped for
 every model whose weights are not in the cache yet; the test suite never downloads.
-`--model hpss-baseline` runs the whole pipeline in seconds with no download, useful when
-working on the app.
+`--model hpss-baseline` runs the whole pipeline with no download, useful when working on the
+app. It is not fast on long files: about 4 s for a 10 s clip, 30 to 35 s for a 3-minute one.
