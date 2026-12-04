@@ -182,3 +182,99 @@ uv run python eval/long_timing.py <musdb> <work>/long-<model> <exe> cuda --model
 uv run python eval/long_timing.py <musdb> <work>/longcpu-<model> <exe> cpu --model <model>
 uv run python eval/settings_check.py <musdb> bs_roformer_sw scnet_xl_ihf --pause 75
 ```
+
+## 2026-12-04: `v2-separation` merged into `v2`, then a review of the whole branch
+
+Local only, on `v2`: nothing pushed, tagged or published. This entry replaces two statements above: "on a machine without CUDA the app should pass `--model htdemucs_6s`" (the engine now does it itself) and "that branch has not changed `engine/CONTRACT.md`" (it had, and the merge reconciled both sides).
+
+**What was merged**
+
+- `v2-separation` (b812038) into `v2` (78441be): merge commit 9f0d373. Conflicts in `engine/CONTRACT.md`, `PROJECT_LOG.md`, `docs/justification/engine.md`, `separation/base.py` and `engine/README.md`, resolved by keeping both sides. In `engine.md` the separation work is section 11, "Making describe fast" is now 12 and "Listing the separators" 13. `models --json` reads its labels, download sizes and licence notes from `MODEL_INFO`.
+- `bs_roformer_sw` is the default in the engine, the app's model list, the mock engine, the browser preview and the docs.
+
+**Contract changes (all additive, schema stays 1; details in `engine/CONTRACT.md`)**
+
+- `process` without `--model`: `bs_roformer_sw` when the run is on CUDA, `htdemucs_6s` with `--device cpu` or when `auto` finds no CUDA. A model named with `--model` is never replaced. The `start` stage says so in a progress message.
+- `--device auto` and the GPU runs out of memory, while loading or while separating: the run is retried on the processor, and with the faster model if the model was the default one. With `--device cuda` there is no retry: it is a `device` error while loading and a `separation` error while separating.
+- `--device cpu` hides the GPU from PyTorch for that run.
+- `models --json`: `default` now depends on the machine; new optional top-level fields `accelerator` (`"cuda"` or `null`), `default_cpu` (the default when the run is forced onto the processor) and `note` (present only when the default is not `bs_roformer_sw`; the app shows it).
+- A separator that returns non-finite samples is a `separation` error (before: an invalid `result.json`). A silent track gives an energy share of 0 for every stem.
+- Corrected: `hpss-baseline` is not "a few seconds" on long files (measured 31 to 33 s for 3:00).
+
+**Review findings that were fixed** (commits 9524724, dc2f490, 2afe0f4, 79c55b6, 024c533 and the docs commit after them)
+
+- Engine: out-of-memory while loading was not handled, and the CPU retry ran inside the `except` block so the GPU memory was not freed first; a result with NaN wrote an invalid `result.json`; two engines downloading the same weights shared one `.part` file; a damaged cached checkpoint was trusted for ever (now deleted and downloaded once more when it fails to load); Demucs could silently fall back to an unpinned download (removed: pinned Hugging Face commit only); progress messages named the wrong device after a fallback; a non-ASCII file name could crash the human-readable output on a cp1252 console; `--device cpu` still initialised CUDA; two full-size copies of the stems were made for nothing; four libraries the engine imports were not declared (`huggingface-hub`, `pyyaml`, `scipy`, `packaging`).
+- App, Rust: the line reader threw away the start of a line when the other stream was read first, so an event (at worst `done`) could be lost; closing the window during a run left the engine running; model-specific separator settings are now passed to the UI untyped.
+- App, UI: saving Settings again stripped the quotes from a command with spaces and copied options from the environment into the settings file; the model list named the wrong default with `--device cpu` in the extra options and missed `--model=x`; "Open another file" discarded the current track before a file was picked; pressing play twice, or pause, while the audio context woke up could play every part twice or play after a pause; the list of models could not be reloaded once shown.
+- Licences: `vendor/msst/LICENSE` only named the repository the files were copied from; it now also carries the notices of the two projects that code derives from (lucidrains/BS-RoFormer, starrytong/SCNet), read from their repositories. Each vendored file says where it comes from. New `THIRD_PARTY_NOTICES.md` (vendored code, where every model's weights come from and what their pages say, libraries, datasets). The README no longer says "planning" and states the weights situation.
+- Docs: numbers and claims in `docs/justification/` that the measurements did not support were corrected or labelled unmeasured (list in the docs commit message).
+
+**Review findings left as they are**
+
+- Old run folders are pruned without knowing about a second running copy of the app (it could delete a folder the other copy is playing). Needs a lock or a per-instance folder; rare, so left.
+- An engine newer than the app that sends an unknown stage or event name is not handled specially (the line is shown as text). The contract forbids such changes without a schema bump.
+- No limit on track length: a very long file is decoded whole into memory by the engine and again by the webview. Not measured where it breaks.
+- The contract's `result.json` example still shows an `htdemucs_6s` run with old timings. It is an example and is also the fixture of a Rust test.
+- No licence chosen for the project's own code: Arthur's decision (MIT would be compatible with everything used).
+- The default model has no licence at all. Whether to keep it as default is Arthur's decision; `scnet_xl_ihf` and `htdemucs_6s` have documented origins and the table in `engine.md` 11.4 shows what they cost in quality.
+
+**Verified on the final code** (generated audio only; RTX 4050 Laptop 6 GB, Ryzen 9 8945HS)
+
+- Engine: `uv run pytest` 103 passed (113.7 s).
+- App: `npm test` 100 passed in 15 files; `npx tsc --noEmit` clean; `npm run build` clean.
+- Rust, GNU toolchain (see below): `cargo check` clean, `cargo test --lib` 47 passed.
+- Engine end to end, `scripts/e2e.py`, fresh generated 3:00 MP4 each time, no contract problems:
+
+| run | model picked by the engine | total | separation | CLI wall time | peak GPU memory (torch) |
+|---|---|---|---|---|---|
+| default device, before the review fixes | `bs_roformer_sw` on cuda | 48.64 s, 48.37 s | 40.32 s, 40.02 s | 51.26 s, 50.87 s | 1656 MB |
+| default device, final code | `bs_roformer_sw` on cuda | 47.92 s | 39.83 s (4.5x real time) | 50.46 s | 1656 MB |
+| `--device cpu`, before the review fixes | `htdemucs_6s` on cpu | 58.16 s | 51.91 s | 60.64 s | none |
+| `--device cpu`, final code | `htdemucs_6s` on cpu | 58.44 s | 52.51 s (3.4x) | 60.78 s | none (GPU hidden) |
+
+  Same description every time: "3:00 long, about 120 BPM, likely C major. Loudness -15.3 LUFS. Parts detected: bass (56% of the energy, 0:46 to 3:00); other (25%, 0:00 to 2:16); drums (19%, throughout). Not detected: vocals, guitar, piano."
+- App end to end, `app/scripts/e2e-cdp.mjs`: browser preview with mock-engine output, 64 checks passed; **desktop app (debug build) with the real engine and no model chosen, on a fresh generated 3:00 MP4: 62 passed.** The engine ran `bs_roformer_sw` on cuda (its `result.json`: total 47.75 s, separation 39.5 s); from choosing the file to a ready mixer took 55.0 s. The script then chose `hpss-baseline` in Settings and the engine ran it (separation 33.4 s), exported four mixes and two parts to disk (the unity mix differs from the sum of the stems by at most 1.40e-7, the copied parts are byte-identical), cancelled a run and showed the error for a missing file.
+- Closing the window during a run: with the engine at the `separate` stage (launcher plus two `python.exe`), closing the app window left none of them running 4 s later and the GPU memory back at its idle level.
+
+**Not verified**
+
+- The MSVC build, the release build and the installer. The Visual Studio Build Tools are still not installed (`C:\Program Files (x86)\Microsoft Visual Studio` does not exist; the installer waits for Arthur's Windows administrator prompt). No other installer was started. Rust was compiled with the GNU toolchain kept in a temporary folder by an earlier session, and the desktop binary needed the same temporary, uncommitted edit as before (`crate-type = ["rlib"]` in `app/src-tauri/Cargo.toml`, restored afterwards).
+- A machine that really has no CUDA device: the no-CUDA default was tested with `--device cpu` (which hides the GPU), with unit tests that replace the CUDA check, and through the mock engine. Never on other hardware.
+- A real GPU out-of-memory: the fallback is tested with a fake separator that raises the error.
+- A first-run download of `bs_roformer_sw` from the app: the weights were already cached. The download progress messages were only seen through the mock engine.
+- The native open, save and folder dialogs and OS drag-and-drop; macOS; anything on real music (no listening test, tempo, key and "part present" never checked against real songs).
+- Whether the engine survived a closed window before the fix: the fix was checked, the earlier behaviour was not reproduced.
+- The dependency licence list covers direct dependencies and the non-permissive ones found in the installed set; a full transitive list (`cargo about`, `pip-licenses`) belongs with the first release build.
+
+**Commands** (bash unless noted; `ffmpeg` on `PATH`)
+
+```sh
+# engine (from engine/); --basetemp avoids a PermissionError on this machine's shared temp folder
+uv sync
+uv run pytest --basetemp <private temp dir>
+uv run music-encoder-engine models --json
+uv run python scripts/e2e.py --seconds 180 --workdir <dir outside the repo>                # engine default: bs_roformer_sw on cuda
+uv run python scripts/e2e.py --seconds 180 --device cpu --workdir <dir outside the repo>   # engine default on cpu: htdemucs_6s
+uv run python scripts/e2e.py --seconds 180 --model htdemucs_6s --workdir <dir>             # the V1 numbers of engine.md sections 5 and 12
+
+# app (from app/)
+npm install
+npm test
+npx tsc --noEmit
+npm run build
+cd src-tauri && cargo check && cargo test --lib      # with the GNU toolchain on PATH until the Build Tools are installed
+
+# browser preview end to end (no Rust needed; port 1420 was taken by another checkout)
+node mock-engine/mock-engine.mjs process package.json --out mock-output/preview --json
+npx vite --port 1431 --strictPort
+msedge --headless=new --remote-debugging-port=9333 --user-data-dir=<temp dir> "http://localhost:1431/?preview=mock-output/preview"
+node scripts/e2e-cdp.mjs package.json --port 9333 --out <dir>
+
+# desktop end to end with the real engine (GNU-built debug binary; with the Build Tools: npm run tauri dev)
+#   temporary edit, not committed: crate-type = ["rlib"] in src-tauri/Cargo.toml
+TAURI_CONFIG='{"build":{"devUrl":"http://localhost:1431"}}' cargo build
+WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9222" MUSIC_ENCODER_EXPORT_DIR=<temp dir> <target>/debug/music-encoder.exe
+node scripts/e2e-cdp.mjs <generated.mp4> --port 9222 --out <dir> --export-dir <temp dir> --pick-model hpss-baseline
+```
+
+Repository checks: `git status --short`, `git diff --check`, and `git ls-files | grep -iE '\.(wav|mp3|mp4|mov|mkv|webm|flac|th|pt|pth|safetensors|ckpt|onnx)$'` (no output).

@@ -40,9 +40,11 @@ not import any Python. Each can be replaced, tested and reasoned about alone:
    is the thinnest joint that lets each side use what it is good at.
    ([app.md section 2](app.md), [engine.md section 1](engine.md))
 2. **The separator is a plug.** Everything outside `engine/.../separation/` sees a separator as
-   "audio in, named parts out". The current default is the pretrained `htdemucs_6s`; a different
-   model is one new class and one registry line, and it then appears in the app's model list by
-   itself. ([engine.md sections 3, 8, 11 and 13](engine.md), [app.md section 12](app.md))
+   "audio in, named parts out". The default is the pretrained `bs_roformer_sw` on a machine
+   with a CUDA graphics card and `htdemucs_6s` without one (the engine picks). A different
+   model is one new class plus a registry line and a `MODEL_INFO` entry, and it then appears in
+   the app's model list by itself.
+   ([engine.md sections 3, 8, 11 and 13](engine.md), [app.md section 12](app.md))
 3. **Parts play in sync because they are scheduled together.** All stems start on the same audio
    clock tick, at the same offset; speed is one control that applies to all of them.
    ([app.md sections 5 and 6](app.md))
@@ -63,35 +65,45 @@ Both documents use the same three words.
 - **Unmeasured**: a judgement that has not been tested. These are listed again at the end of
   each document so they are easy to find.
 
-One limit applies to every measurement: **all test audio is generated** (sine tones, noise
-bursts, click tracks). No real song has been run through a measured test, because no music may
-be stored in the repository. So nothing here says how good the separation, tempo or key are on
-real music. That needs songs with known answers and is the main open item.
+One limit applies to almost every measurement: **the automated tests and the app measurements
+use generated audio** (sine tones, noise bursts, click tracks), because no music may be stored
+in the repository. The exception is engine.md section 11: it scores the separators by SDR on
+7-second excerpts of MUSDB18 and on GuitarSet recordings, and times them on a file made of
+those excerpts. Both datasets stay outside the repository. That is short excerpts and one
+number: no full song was scored and nobody has listened to the stems critically. Tempo, key
+and the "present" thresholds were never checked on real music (*unmeasured*). That needs songs
+with known answers and is the main open item.
 
 ## The headline numbers (all measured on generated audio)
 
 | what | number | where |
 |---|---|---|
-| Separation of a 3-minute track on the GPU | 6.2 to 6.7 s (about 28 times faster than real time) | engine.md section 5 |
-| Description of the same track, V1 then V2 | 7.0 s, then 1.4 to 1.6 s, same results | engine.md section 12 |
-| Whole engine run, V1 then V2 | 17.8 s, then 12.5 to 13.7 s | engine.md section 12 |
+| Separation of a 3-minute track on the GPU with `htdemucs_6s` (the V1 default) | 6.2 to 6.7 s (27 to 29 times faster than real time) | engine.md sections 5 and 12 |
+| The same with `bs_roformer_sw` (the V2 default with CUDA) | 40.0 and 40.3 s (4.5 times faster than real time), 1656 MB of GPU memory | engine.md section 5 |
+| Description of the same track, V1 then V2 (measured with `htdemucs_6s` stems) | 7.0 s, then 1.4 to 1.6 s, same results | engine.md section 12 |
+| Whole engine run with `htdemucs_6s`, V1 then V2 | 17.8 s, then 12.5 to 13.7 s | engine.md section 12 |
+| Whole engine run with the V2 defaults | on the GPU (`bs_roformer_sw`) 48.4 and 48.6 s; with `--device cpu` (`htdemucs_6s`) 58.2 s | engine.md section 5 |
 | Exported mix against the sum of the stems (3 minutes, real engine output) | largest difference 1.43e-7 | app.md section 9 |
 | Exported speed change against the browser's own playback resampling | identical (difference 0) at four speeds | app.md section 9 |
 | Stems started together: residual when one is inverted | 0 (silent) | app.md section 5 |
 | Time to save a 3-minute mix | 1.7 to 1.8 s (3.4 to 3.6 s with pitch kept at 0.8x) | app.md section 9 |
-| Automated checks | engine 53 tests, app 84 tests (TypeScript) and 40 (Rust), 62 end-to-end checks on the desktop app with the real engine | app.md section 16 |
+| Automated checks | engine 103 tests, app 100 tests (TypeScript) and 47 (Rust); 62 end-to-end checks on the desktop app with the real engine, passed once with `htdemucs_6s` before the two V2 branches were merged and once with the default `bs_roformer_sw` after | app.md section 16 |
 
 ## What is not verified yet
 
-- Quality on real music: separation, tempo, key, and the thresholds that decide whether a part is
-  "present".
+- Quality on real music beyond SDR on short excerpts (engine.md section 11): no listening
+  test, no full song. Tempo, key, and the thresholds that decide whether a part is "present"
+  were not checked on real music at all.
 - The release build and installer of the desktop app, and the build with Microsoft's compiler:
   V2 was verified on a debug build made with the GNU Rust toolchain
   ([app.md section 16](app.md)).
 - The native open, save and folder dialogs and drag-and-drop, which automation cannot drive.
 - macOS.
-- The models added on the separate separation branch, run from the app. The model list was
-  checked against them on a trial merge; no run was made.
+- A first-run download of the default model's 699 MB from the app (the weights were already
+  cached when it was run), and the app on real music.
+- A real GPU out-of-memory error (the fallback to the processor is tested with a fake
+  separator only) and a machine that really has no CUDA graphics card
+  ([engine.md sections 5 and 13](engine.md)).
 
 ## Keeping this up to date
 

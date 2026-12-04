@@ -31,7 +31,8 @@ the MSVC Rust toolchain) are from <https://v2.tauri.app/start/prerequisites/>.
 **Decision.** The app runs `music-encoder-engine process <input> --out <dir> --json` as a child
 process. The engine's stdout JSON and its `result.json` (`engine/CONTRACT.md`) are the only coupling.
 
-**Why.** The separator is PyTorch (Demucs now, the group's own SCNet model later). Running Python in
+**Why.** The separator is PyTorch (pretrained models now, the group's own SCNet model later).
+Running Python in
 its own process keeps the GPU memory, crashes and library noise out of the UI process. A run can be
 cancelled by killing the process. The two threads can also build the app and the engine in parallel
 against a written contract.
@@ -45,8 +46,14 @@ against a written contract.
   one job at a time. Rejected.
 
 **How it is launched.** The Rust core spawns the process with `tokio::process`. We do not use
-Tauri's shell plugin. The webview gets no permission to start processes at all: it can only call
-five app commands (`src-tauri/src/lib.rs`). Tauri's *sidecar* bundling (a binary named with a
+Tauri's shell plugin, so the webview has no general permission to start processes. It can only
+call the app's twelve commands (`src-tauri/src/lib.rs`): `engine_status`, `set_engine_command`,
+`set_engine_model`, `engine_models`, `start_run`, `cancel_run`, `read_stem`, `export_begin`,
+`export_chunk`, `export_finish`, `export_abort` and `export_stems`. That is not a sandbox:
+`set_engine_command` stores the command line that `start_run` and `engine_models` then run, so
+code running in the webview could make the app start any program. What limits this is that the
+webview loads only the app's own bundled UI and no remote content (the content security policy
+is `default-src 'self'`). Tauri's *sidecar* bundling (a binary named with a
 target-triple suffix, <https://v2.tauri.app/develop/sidecar/>) is how milestone 3 can ship a frozen
 engine. Until then the command is configurable (section 3).
 
@@ -58,7 +65,8 @@ engine. Until then the command is configurable (section 3).
   `node ...\mock-engine.mjs` and `...\.venv\Scripts\music-encoder-engine.exe` both work: switching
   to the real engine is a one-line change. Options the engine only accepts after `process`
   (`--device cpu`, `--model hpss-baseline`) come from `MUSIC_ENCODER_ENGINE_ARGS` or the settings
-  field "Extra engine options", and are appended after `--json`.
+  field "Extra engine options", and are appended after `--json`. Settings shows the saved
+  command and options as they were typed, quotes included (`settings.test.tsx`).
 - **Missing engine:** before spawning, the program is resolved: a path is checked directly, a bare
   name is searched on `PATH` (with `PATHEXT` on Windows, using the `which` crate). The UI shows
   "Engine not found" on the start screen and a Settings button on the error panel. Tests:
@@ -69,13 +77,15 @@ engine. Until then the command is configurable (section 3).
   match its own pattern (test: `prunes_only_old_run_folders`). A run is about 0.35 MB per second
   per stem by contract, so about 500 MB per 4-minute song: an unbounded history would fill the disk.
   A cancelled run's folder is deleted. A failed run's folder is kept and its path is shown in the
-  error details, for debugging.
+  error details, for debugging. Known and left as is: pruning is not aware of a second running
+  instance of the app.
 - **Cancel:** kills the whole process tree (`taskkill /T /F` on Windows, a process-group kill on
   Unix). The reason: a Python console-script `.exe` on Windows is a launcher that starts
   `python.exe` as a child. Killing only the launcher could leave the separator running on the GPU
   (unmeasured for the real engine; process-tree kill is the safe default). Measured with the mock
   engine: cancel returned to the start screen in 211 ms (browser preview) and in the Rust test
-  `cancels_quickly`, which bounds it at 4 s.
+  `cancels_quickly`, which bounds it at 4 s. Since V2, closing the window during a run kills the
+  engine's process tree the same way (test: `kill_now_stops_the_engine_before_it_returns`).
 
 ## 4. Progress streaming and error handling
 
@@ -92,7 +102,11 @@ BOM and CRLF are tolerated. Unknown fields are ignored. `percent` is clamped to 
 also keeps it monotonic. A non-JSON line on stdout is a contract violation, but it is shown in the
 log rather than killing the run: one stray `print` from a library should not lose a 2-minute
 separation. stderr is never parsed. Its last 40 lines become the "Details" of an error. Tests:
-`contract::tests::*` (8 tests, including the contract's own `result.json` example).
+`contract::tests::*` (12 tests, including the contract's own `result.json` example and the
+model-specific `separator` settings of the V2 models). Since V2 the line reader keeps a
+half-read line when the other stream is served first (test:
+`a_line_survives_a_reader_future_dropped_half_way`). Known and left as is: a stage or event
+name the app does not know, from a newer engine, gets no special handling.
 
 **One error type.** Every command fails with `{kind, message, engine_error_type, details}`. `kind`
 is one of `engine_not_found`, `spawn_failed`, `engine_failed`, `cancelled`, `bad_result`, `busy`,
@@ -147,7 +161,11 @@ even if the main thread is busy.
   afterwards (`performance.memory`). On the desktop the bytes come through the `read_stem` IPC
   command instead of HTTP; that path is timed in `PROJECT_LOG.md` once the desktop build runs.
   Memory grows with song length (about 0.35 MB per second per stem, decoded as float32), which is
-  acceptable for songs, not for hour-long recordings.
+  acceptable for songs, not for hour-long recordings. Known and left as is: there is no length
+  guard, so a very long track is still decoded into memory.
+- Transport edge cases (V2, `mixer/audioEngine.test.ts`): play pressed twice while the audio
+  context is waking up starts each stem once, and pause pressed before the context is ready
+  stays paused.
 - Spec: "All scheduled times in the Web Audio API are relative to the value of `currentTime`"
   (<https://webaudio.github.io/web-audio-api/>).
 
@@ -196,9 +214,11 @@ reducer through effects (`usePlayer.ts`). The 60 fps playhead is local component
 reducer.
 
 **Why.** The whole app is one screen with one flow. A reducer makes each transition a plain
-function that vitest can check without a browser, Tauri or audio device (9 tests). Examples: late
+function that vitest can check without a browser, Tauri or audio device (13 tests in
+`state.test.ts` since V2). Examples: late
 events after a cancel are ignored, progress never goes backwards, speed is clamped, and the speed
-preference survives a new track.
+preference survives a new track. Since V2, "Open another file" keeps the current track until a
+file is really picked.
 
 **Alternatives.** Redux, Zustand, XState: more dependencies for one component tree with no shared
 global stores. Keeping audio nodes in React state was rejected: audio objects are mutable and
@@ -369,7 +389,8 @@ file is removed, by code reading only).
 `<engine> models --json` (`engine_models`), stores the choice as `engine_model` in
 `settings.json`, and passes it as `--model <name>` right after `--json`.
 
-**Why.** New separators are being added to the engine in parallel. Because the list comes from
+**Why.** New separators were added to the engine on another branch while this was built, and
+more will follow. Because the list comes from
 the engine, a model registered there shows up in the app with no app change, and a model the
 installed engine lacks is never offered. See `docs/justification/engine.md` section 13 for the
 command itself.
@@ -378,15 +399,25 @@ command itself.
 - The list is asked for when Settings opens, not at start-up: it takes about 3 s (Python has to
   import PyTorch) and most sessions never open Settings. It is remembered per engine command.
 - "Engine default" is its own first entry and stores nothing, so a future engine can change its
-  default without the app pinning the old one.
+  default without the app pinning the old one. With it selected the app passes no `--model`.
+- The engine's default depends on the machine, and the entry names the model that will really
+  run: the list's `default` (`bs_roformer_sw` with a CUDA graphics card, `htdemucs_6s` without),
+  or its `default_cpu` when the extra engine options contain `--device cpu`. When the engine
+  sends a `note` (it does when its default is not `bs_roformer_sw`), Settings shows that
+  sentence as is. `accelerator`, `default_cpu` and `note` are optional; an engine that does
+  not send them still works (engine.md section 13).
 - Models the engine marks `development_only` are hidden in release builds and labelled
   `[development]` in debug builds.
 - When the engine provides them, the picker shows a readable name, the download size on first
-  use and a licence note. All three are optional.
+  use and a licence note. All three are optional. For the default with CUDA the download is
+  699 MB the first time.
 - A saved model the current engine does not list stays selected with a warning, instead of
   being silently replaced.
 - Extra engine options are appended after the model, so a `--model` typed there wins; the dialog
-  says so when that is the case.
+  says so when that is the case. It is recognised the ways the engine's argument parser accepts
+  it: `--model x`, `--model=x` and unambiguous abbreviations such as `--mod x`.
+- An "Ask the engine again" link is always shown and reloads the list, for after the engine was
+  installed or updated.
 - An engine older than the `models` command exits with code 2. The app shows "This engine cannot
   list its models" and keeps working with the default.
 
@@ -396,10 +427,17 @@ command itself.
 **Evidence (measured).** Rust tests: `lists_the_mock_engines_models`,
 `an_engine_without_the_models_command_is_reported_clearly`, `the_chosen_model_reaches_the_engine`,
 `builds_engine_arguments_with_the_chosen_model_before_the_extras`, `parses_the_contract_model_list`.
-Desktop app with the real engine: the list showed `htdemucs_6s` and `hpss-baseline [development]`;
+TypeScript tests: `settings.test.tsx` renders the picker with and without CUDA, with
+`--device cpu` in the extra options, with `--model` written three ways, and checks the reload
+link; `engineArgs.test.ts` covers the option parsing; `models.test.ts` the labels and the
+download note.
+Desktop app with the real engine, before the two V2 branches were merged: the list showed
+`htdemucs_6s` and `hpss-baseline [development]`;
 with `hpss-baseline` chosen, the next run's `result.json` named that separator and the mixer had
-its three rows. On a trial merge with the separation branch the engine listed eight models; the
-app has not been run against that merged engine (*unmeasured*).
+its three rows. After the merge (measured, section 16) the list showed the engine's eight
+models with "Engine default (bs_roformer_sw)" first, a run with nothing chosen used
+`bs_roformer_sw` on the graphics card, and `hpss-baseline` chosen in Settings was the model the
+next run used.
 
 ## 13. Finding the engine in a development checkout
 
@@ -477,12 +515,21 @@ engine's last log lines and the run folder, which is the intended behaviour for 
 
 | check | result |
 |---|---|
-| `npm test` (vitest) | 84 tests in 12 files pass |
+| `npm test` (vitest) | 100 tests in 15 files pass (84 in 12 files when V2 was first verified) |
 | `npx tsc --noEmit`, `npm run build` | clean |
-| `cargo check`, `cargo test --lib` | clean; 40 tests pass (GNU toolchain, see below) |
-| browser preview, mock-engine output | 63 end-to-end checks pass |
-| browser preview, real-engine output (3:00 generated track) | 63 checks pass |
-| **desktop app (debug build), real engine, 3:00 generated MP4** | 62 checks pass |
+| `cargo check`, `cargo test --lib` | clean; 47 tests pass (40 when V2 was first verified; GNU toolchain, see below) |
+| browser preview, mock-engine output | 64 end-to-end checks pass (63 when V2 was first verified) |
+| browser preview, real-engine output (3:00 generated track) | 63 checks pass (not repeated after the merge) |
+| **desktop app (debug build), real engine, 3:00 generated MP4**, before the two V2 branches were merged | 62 checks pass, with `htdemucs_6s` |
+| **the same after the merge, on a fresh 3:00 generated MP4, no model chosen** | 62 checks pass; the engine ran `bs_roformer_sw` on the graphics card (its `result.json`: 47.8 s in all, 39.5 s of separation) |
+| closing the window while the engine separates (desktop, once) | the engine's three processes were gone 4 s later and the GPU memory was back at its idle level |
+
+Tests added since V2 was first verified. TypeScript: the Settings and model picker rendering
+(`settings.test.tsx`), the extra-options parsing (`engineArgs.test.ts`), the transport while
+the audio context wakes up (`audioEngine.test.ts`). Rust: the line reader survives a dropped
+read (`a_line_survives_a_reader_future_dropped_half_way`), `kill_now` stops the engine, the
+model-specific `separator` settings reach the UI, and a first-run download and a device error
+come through the mock engine.
 
 **Which desktop build.** The Microsoft C++ Build Tools were not installed when V2 was verified
 (the installer was waiting for an administrator approval), so the MSVC Rust toolchain could not
@@ -499,7 +546,14 @@ large"). Nothing in the repository depends on the GNU toolchain.
   models hidden, production CSP).
 - The native file, save and folder dialogs and OS drag-and-drop (not automatable; they call the
   same functions the script calls).
-- Anything on real music, and macOS.
-- From the desktop run: time from choosing the 3:00 file to a ready mixer was 28.9 s and 29.7 s (two runs), of which
-  the engine reports 13 to 14 s. The rest is loading and decoding six 63.5 MB stems in the
-  webview; it was not broken down further.
+- The app on real music, and macOS. (The engine's separators were scored on real excerpts,
+  engine.md section 11; the app was only run on generated audio.)
+- A first-run download of the default model's weights from the app: they were already in the
+  cache, so the download messages were only seen through the mock engine.
+- Whether the engine kept running after the window was closed before the fix: the fix was
+  checked on the desktop, the earlier behaviour was not reproduced there.
+- From the desktop runs: time from choosing the 3:00 file to a ready mixer was 28.9 s and
+  29.7 s with `htdemucs_6s` (two runs, the engine reports 13 to 14 s of it), and 55.0 s with
+  the V2 default `bs_roformer_sw` (one run, the engine reports 47.8 s). The rest is loading and
+  decoding six 63.5 MB stems in the webview: about 15 s in the first two runs and about 7 s in
+  the third. Why it differs was not investigated, and it was not broken down further.
