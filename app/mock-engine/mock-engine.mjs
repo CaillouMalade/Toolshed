@@ -8,8 +8,14 @@
 // 32-bit float, like the real engine.
 //
 // Usage: node mock-engine.mjs process <input> --out <dir> [--device d] [--model m] [--json]
+//        node mock-engine.mjs models [--json]
+//
+// Models: `htdemucs_6s` (default, six stems), `mock-duo` (two stems, to check that
+// the model chosen in the app really reaches the engine) and `mock-dev` (marked
+// development_only, to check that the app hides such models from users).
 //
 // Environment knobs (tests and manual checks):
+//   MOCK_ENGINE_NO_MODELS set to 1: behave like an engine older than the `models` command (exit 2)
 //   MOCK_ENGINE_DURATION  track length in seconds (default 24)
 //   MOCK_ENGINE_STEP_MS   delay between progress events (default 150)
 //   MOCK_ENGINE_FAIL      stage name at which to fail with exit code 1 (e.g. "separate")
@@ -24,12 +30,33 @@ const BPM = 120;
 // ---------- CLI ----------
 
 function usage(msg) {
-  process.stderr.write(`mock-engine: ${msg}\nusage: mock-engine process <input> --out <dir> [--device auto|cuda|cpu] [--model htdemucs_6s] [--json]\n`);
+  process.stderr.write(`mock-engine: ${msg}\nusage: mock-engine process <input> --out <dir> [--device auto|cuda|cpu] [--model htdemucs_6s] [--json]\n       mock-engine models [--json]\n`);
   process.exit(2);
 }
 
+// What `models --json` prints (engine/CONTRACT.md, "Listing the separators").
+const MODELS = [
+  { name: "htdemucs_6s", default: true, sources: ["drums", "bass", "other", "vocals", "guitar", "piano"], uses_accelerator: true, development_only: false, description: "" },
+  { name: "mock-duo", default: false, sources: ["vocals", "other"], uses_accelerator: false, development_only: false, description: "Two generated parts, to test choosing a model." },
+  { name: "mock-dev", default: false, sources: ["drums", "bass", "other"], uses_accelerator: false, development_only: true, description: "Development-only entry, hidden from users." },
+];
+
+function listModels(argv) {
+  if (process.env.MOCK_ENGINE_NO_MODELS === "1") usage("argument command: invalid choice: 'models' (choose from 'process')");
+  const unexpected = argv.find((a) => a !== "--json");
+  if (unexpected) usage(`unexpected argument ${unexpected}`);
+  if (argv.includes("--json")) {
+    const listing = { schema_version: 1, engine: { name: "music-encoder-engine-mock", version: "0.0.0" }, default: "htdemucs_6s", models: MODELS };
+    console.log(JSON.stringify(listing));
+  } else {
+    for (const m of MODELS) console.log(`${m.name}${m.default ? " (default)" : ""}: ${m.sources.join(", ")}`);
+  }
+  process.exit(0);
+}
+
 function parseArgs(argv) {
-  if (argv[0] !== "process") usage("expected the 'process' command");
+  if (argv[0] === "models") listModels(argv.slice(1));
+  if (argv[0] !== "process") usage("expected the 'process' or 'models' command");
   const opts = { input: null, out: null, device: "auto", model: "htdemucs_6s", json: false };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
@@ -44,6 +71,9 @@ function parseArgs(argv) {
   if (!opts.input) usage("missing <input>");
   if (!opts.out) usage("missing --out <dir>");
   if (!["auto", "cuda", "cpu"].includes(opts.device)) usage(`bad --device ${opts.device}`);
+  if (!MODELS.some((m) => m.name === opts.model)) {
+    usage(`argument --model: invalid choice: '${opts.model}' (choose from ${MODELS.map((m) => `'${m.name}'`).join(", ")})`);
+  }
   return opts;
 }
 
@@ -194,7 +224,7 @@ function synthSilence() {
 }
 
 // htdemucs_6s source order.
-const SOURCES = [
+const ALL_SOURCES = [
   ["drums", synthDrums],
   ["bass", synthBass],
   ["other", synthOther],
@@ -202,6 +232,8 @@ const SOURCES = [
   ["guitar", synthGuitar],
   ["piano", synthSilence],
 ];
+// The chosen model decides which stems are written, in the order it lists them.
+const SOURCES = MODELS.find((m) => m.name === opts.model).sources.map((name) => ALL_SOURCES.find(([n]) => n === name));
 
 // ---------- analysis (simple versions of what the engine reports) ----------
 
@@ -283,7 +315,7 @@ async function main() {
   timings.decode_s = (Date.now() - t) / 1000;
 
   t = Date.now();
-  emit("progress", "load_model", 5, "Loading separator htdemucs_6s (mock)");
+  emit("progress", "load_model", 5, `Loading separator ${opts.model} (mock)`);
   await sleep(stepMs);
   checkpoint("load_model", 7);
   emit("progress", "load_model", 10, "Separator ready on cpu (mock)");
@@ -355,7 +387,7 @@ async function main() {
     input: { path: input, container: "mock", audio_codec: "mock", original_sample_rate: SR, original_channels: 2 },
     audio: { sample_rate: SR, channels: 2, sample_format: "float32", duration_s: round(n / SR, 3), num_samples: n },
     separator: {
-      name: "mock",
+      name: opts.model,
       device: opts.device === "cuda" ? "cuda" : "cpu",
       segment_s: 7.8,
       overlap: 0.25,
