@@ -63,3 +63,47 @@ git status --short
 git diff --check
 git ls-files | grep -iE '\.(wav|mp3|mp4|mov|mkv|webm|flac|th|pt|pth|safetensors|ckpt|onnx)$'   # expect no output
 ```
+
+## 2026-12-04: V2 separation (branch `v2-separation`, from `v1-engine`)
+
+Goal: a measurably better separator, especially for guitar, on the 6 GB laptop GPU. Full reasoning, survey table with sources and licence reading: `docs/justification/engine.md`, section 11.
+
+- **Default separator changed: `htdemucs_6s` -> `bs_roformer_sw`** (BS-RoFormer "SW", 6 stems). `htdemucs_6s` stays available, unchanged.
+- New `--model` names: `bs_roformer_sw`, `htdemucs_ft`, `scnet_xl_ihf`, `bs_roformer_4stems_ft`, `melband_guitar` (guitar + rest), `melband_vocals_kj` (vocals + rest). Band-split models run from network definitions vendored from ZFTurbo's MSST (MIT) in `separation/vendor/msst/`; weights download at first use to `~/.cache/music-encoder/models`, each pinned to an immutable URL and a SHA-256, loaded with `weights_only=True`. Nothing but code is committed.
+- Measured on the 50 MUSDB18 test clips (6.8 s each) via AAC MP4 -> engine CLI -> museval, median SDR in dB; time and peak GPU memory on a 2:57 file (26 clips joined), RTX 4050 Laptop, runs started with the GPU at 55 C or cooler:
+
+| model | vocals | drums | bass | other | separation 2:57 | peak GPU memory |
+|---|---|---|---|---|---|---|
+| htdemucs_6s (V1) | 8.78 | 9.07 | 8.37 | 5.01 | 6.5 s (27x) | 848 MB |
+| htdemucs_ft | 8.73 | 9.42 | 9.67 | 5.52 | 25.7 s (6.9x) | 1328 MB |
+| bs_roformer_4stems_ft | 10.44 | 9.81 | 5.84 | 6.05 | 40.6 s (4.4x) | 1756 MB |
+| scnet_xl_ihf | 11.35 | 10.64 | 8.21 | 6.98 | 32.4 s (5.5x) | 2518 MB |
+| **bs_roformer_sw** (default) | 12.13 | 11.28 | 10.17 | 8.00 | 42.4 s (4.2x) | 1656 MB |
+| melband_vocals_kj | 12.01 | | | | 32.9 s (5.4x) | 1878 MB |
+| melband_guitar | | | | | 17.5 s (10x) | 1126 MB |
+| cascade: melband_vocals_kj then bs_roformer_sw | 12.01 | 11.54 | 10.07 | 8.04 | 89.9 s (2.0x) | 1878 MB |
+
+- Guitar: MUSDB has no guitar stem and MoisesDB needs an account (not downloaded). Built a remix test instead: GuitarSet microphone recordings (CC BY 4.0) mixed over MUSDB vocals + drums + bass, 50 clips, same path. Median guitar SDR: `htdemucs_6s` 9.90, `melband_guitar` 10.52, `bs_roformer_sw` 14.83. Harder version with the song's own `other` stem left in, on the 11 clips whose song has no guitar: 5.14, 4.94 and 11.15. Guitar on real multitrack songs is still unmeasured.
+- Combinations tried, none better than `bs_roformer_sw` alone: equal-weight ensembles with `scnet_xl_ihf`, `htdemucs_ft` and `bs_roformer_4stems_ft` (best case +0.07 dB on drums for -0.8 dB on bass); guitar averaged with `melband_guitar` (13.12 against 14.83); the cascade in the table (no gain, twice the time). `EnsembleSeparator` and `CascadeSeparator` stay in `separation/combo.py` with tests but are not registered as models.
+- Settings measured on the 2:57 file: fp16 on CUDA gives the same SDR to two decimals as fp32 in half the time; overlap 0.25 instead of 0.5 would save a third of the time for 0.02 to 0.15 dB (kept 0.5, quality first).
+- **CPU warning**: `bs_roformer_sw` took 777 s for the 2:57 file on the CPU (4.4x slower than real time); `htdemucs_6s` took 50 s. On a machine without CUDA the app should pass `--model htdemucs_6s`.
+- **Licences**: no model is cleared for commercial use. `bs_roformer_sw` has no licence at all, undisclosed training data, and is downloaded from a re-upload (the first uploader's account is gone). Weights are never committed or bundled; the project stays non-commercial. If documented origins matter more than the measured quality, the default is one constant (`DEFAULT_MODEL`).
+- **Contract (additive only, schema stays 1)**: `--model` accepts the new names and its default is now `bs_roformer_sw`; new `Models` section in `engine/CONTRACT.md`; new optional environment variable `MUSIC_ENCODER_CACHE`; `separator` in `result.json` may carry `precision` (`fp16`/`fp32`) and `members`, and `shifts` is `null` for the new models; the `load_model` stage now sends progress events during a weight download. The `Separator` interface gained only optional members with defaults (`on_download`, plus the existing `info()` and `peak_memory_mb()`). For the app's model picker (`models --json` on branch `v2`): `music_encoder_engine.separation.MODEL_INFO` is a JSON-serialisable dict `name -> {label, stems, download_mb, for_users, commercial_use, licence, default}`, next to `DEFAULT_MODEL` and `REGISTRY`.
+- New dependencies: `einops`, `rotary-embedding-torch`, `beartype`; dependency group `eval` (`musdb`, `museval`) for the scripts in `engine/eval/`.
+- Not verified: no listening test; no full song scored; piano untested; whether `bs_roformer_sw` was trained on MUSDB test songs (its data is undisclosed, so its MUSDB scores may be inflated; the guitar test and the MUSDB-only `scnet_xl_ihf` reference argue the lead is real but do not prove it); one clip of `bs_roformer_4stems_ft` failed once with a CUDA launch failure while four evaluations shared the GPU and passed when repeated; under sustained load the laptop GPU slows down (`bs_roformer_sw` 65 s instead of 42 s, seen once); other hardware.
+
+Commands (from `engine/`; `<musdb>` = MUSDB18 7-second sample, `<guitarset>` = GuitarSet `audio_mono-mic`, both outside the repository; `<exe>` = `.venv/Scripts/music-encoder-engine.exe`):
+
+```sh
+uv sync --group eval
+uv run pytest
+uv run python eval/eval_musdb.py <musdb> <work>/musdb-<model> <exe> --model <model> --keep-stems --resume --score-workers 3
+uv run python eval/eval_guitar_remix.py <musdb> <guitarset> <work>/guitar-<model> <exe> --model <model> --keep-stems --resume --score-workers 2
+uv run python eval/eval_guitar_remix.py <musdb> <guitarset> <work>/guitarhard-<model> <exe> --model <model> --keep-stems --resume --with-other --score-workers 2
+uv run python eval/guitar_hard_split.py <work>
+uv run python eval/combine_cached.py musdb <musdb> <work> --quick
+uv run python eval/combine_cached.py guitar <musdb> <work> <guitarset> --quick
+uv run python eval/long_timing.py <musdb> <work>/long-<model> <exe> cuda --model <model> --repeat 3 --cool-to 55
+uv run python eval/long_timing.py <musdb> <work>/longcpu-<model> <exe> cpu --model <model>
+uv run python eval/settings_check.py <musdb> bs_roformer_sw scnet_xl_ihf --pause 75
+```
