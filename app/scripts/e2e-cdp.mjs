@@ -7,6 +7,15 @@
 //      $env:MUSIC_ENCODER_ENGINE = "node <repo>\app\mock-engine\mock-engine.mjs"
 //      npm run tauri dev
 // 2. node scripts/e2e-cdp.mjs <input-file> [--port 9222] [--out screenshots] [--expect-error]
+//         [--export-dir <dir>] [--pick-model <name>]
+//
+// V2 checks: keyboard shortcuts (real key events), the model list in Settings,
+// and export. For export on the desktop, start the app with
+// MUSIC_ENCODER_EXPORT_DIR=<dir> (exports then skip the native dialogs) and pass
+// the same folder as --export-dir; the script reads the files back and compares
+// them with the stems. In the browser preview the "saved" files stay in memory
+// and no flag is needed. --pick-model chooses that model in Settings and
+// processes the file again to check the engine really used it (desktop only).
 //
 // It drives the same code path as a picked/dropped file (the dev-only
 // window.__musicEncoderTest hook calls the same processFile function), checks
@@ -14,13 +23,19 @@
 // runs a sample-alignment test of the sync strategy inside WebView2, and saves
 // screenshots. The native file dialog and OS drag-and-drop are not driven here.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
+// Plain TypeScript without imports: Node 24 runs it directly (type stripping).
+import { decodeWav } from "../src/mixer/wav.ts";
 
 const args = process.argv.slice(2);
-const input = args.find((a) => !a.startsWith("--"));
-const port = Number(args[args.indexOf("--port") + 1] || 9222) || 9222;
-const outDir = resolve(args.includes("--out") ? args[args.indexOf("--out") + 1] : "screenshots");
+const VALUE_FLAGS = ["--port", "--out", "--export-dir", "--pick-model"];
+const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
+const input = args.find((a, i) => !a.startsWith("--") && !VALUE_FLAGS.includes(args[i - 1]));
+const port = Number(flag("--port") || 9222) || 9222;
+const outDir = resolve(flag("--out") ?? "screenshots");
+const exportDir = flag("--export-dir") ? resolve(flag("--export-dir")) : null;
+const pickModel = flag("--pick-model");
 const expectError = args.includes("--expect-error");
 if (!input) {
   console.error("usage: node scripts/e2e-cdp.mjs <input-file> [--port 9222] [--out dir] [--expect-error]");
@@ -97,6 +112,82 @@ async function waitFor(expr, timeoutMs, label) {
 
 const state = () => evaluate("window.__musicEncoderTest.state()");
 const engine = () => evaluate("window.__musicEncoderEngine.debugSnapshot()");
+const dispatch = (action) => evaluate(`window.__musicEncoderTest.dispatch(${JSON.stringify(action)})`);
+
+// A real key press through the browser's input pipeline (keydown + keyup), as a user would type it.
+const KEYS = {
+  " ": { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
+  m: { key: "m", code: "KeyM", windowsVirtualKeyCode: 77, text: "m" },
+  s: { key: "s", code: "KeyS", windowsVirtualKeyCode: 83, text: "s" },
+  ArrowDown: { key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 },
+  ArrowUp: { key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: 38 },
+};
+async function pressKey(name) {
+  const k = KEYS[name];
+  await send("Input.dispatchKeyEvent", { type: k.text ? "keyDown" : "rawKeyDown", ...k });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: k.key, code: k.code, windowsVirtualKeyCode: k.windowsVirtualKeyCode });
+  await sleep(120);
+}
+const click = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`, { gesture: true });
+const clickButton = (text) =>
+  evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)}).click()`, { gesture: true });
+// Change a <select> the way React expects (native setter + a bubbling change event).
+const chooseOption = (selector, value) =>
+  evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)});
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, ${JSON.stringify(value)});
+    el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+const isPreview = async () => evaluate("!!window.__musicEncoderPreview");
+
+// ---------- reading audio back, for the export checks ----------
+/** Bytes of a stem: from disk on the desktop, over HTTP from the dev server in the preview. */
+async function stemBytes(path, origin) {
+  if (/^[a-zA-Z]:[\\/]|^\//.test(path) && !(await isPreview())) return new Uint8Array(readFileSync(path));
+  return new Uint8Array(await (await fetch(new URL(path, origin))).arrayBuffer());
+}
+/** Bytes of the newest exported file: read from --export-dir, or from the preview's memory. */
+async function exportedBytes(path) {
+  if (!(await isPreview())) return new Uint8Array(readFileSync(path));
+  const size = await evaluate(`(() => {
+    const hit = [...window.__musicEncoderPreview.exports].reverse().find(e => e.path === ${JSON.stringify(path)});
+    window.__e2eBytes = hit ? hit.bytes : null;
+    return hit ? hit.bytes.length : -1;
+  })()`);
+  if (size < 0) throw new Error(`no export recorded for ${path}`);
+  // In slices: one message carrying a whole song is more than the WebSocket client accepts.
+  const out = new Uint8Array(size);
+  const SLICE = 3 * 256 * 1024;
+  for (let at = 0; at < size; at += SLICE) {
+    const b64 = await evaluate(`(() => { const part = window.__e2eBytes.subarray(${at}, ${Math.min(size, at + SLICE)});
+      let text = ''; for (let i = 0; i < part.length; i += 0x8000) text += String.fromCharCode.apply(null, part.subarray(i, i + 0x8000));
+      return btoa(text); })()`);
+    out.set(Buffer.from(b64, "base64"), at);
+  }
+  await evaluate("window.__e2eBytes = null");
+  return out;
+}
+const exportStatus = () =>
+  evaluate(`(() => { const el = document.querySelector('[data-testid="export-status"]');
+    return el ? { state: el.dataset.state, lines: [...el.querySelectorAll('p')].map(p => p.textContent) } : null; })()`);
+async function waitExport(label) {
+  await waitFor(`['done','error','idle'].includes(document.querySelector('[data-testid="export-status"]')?.dataset.state)`, 120000, label);
+  return exportStatus();
+}
+/** Largest difference between an exported channel and the gain-weighted sum of the stems. */
+function maxDiffToSum(exported, stems, gains, scale = 1) {
+  let worst = 0;
+  for (let ch = 0; ch < exported.channels.length; ch++) {
+    const ref = new Float64Array(exported.channels[ch].length);
+    for (const [name, wav] of Object.entries(stems)) {
+      const g = gains[name] ?? 1;
+      const data = wav.channels[Math.min(ch, wav.channels.length - 1)];
+      for (let i = 0; i < Math.min(ref.length, data.length); i++) ref[i] += g * data[i];
+    }
+    const out = exported.channels[ch];
+    for (let i = 0; i < ref.length; i++) worst = Math.max(worst, Math.abs(out[i] - ref[i] * scale));
+  }
+  return worst;
+}
+const peakOf = (wav) => wav.channels.reduce((p, c) => c.reduce((q, v) => Math.max(q, Math.abs(v)), p), 0);
 
 // ---------- the flow ----------
 await waitFor("!!window.__musicEncoderTest", 30000, "app test hook (is this a dev build?)");
@@ -257,6 +348,257 @@ const hz = await evaluate(`(async () => {
 })()`);
 check(Math.abs(hz - 220) <= 3, "playbackRate 0.5 alone halves the pitch (440 Hz sine -> about 220 Hz)", `${hz} Hz`);
 
+// ================= V2: keyboard shortcuts =================
+// Back to a neutral mixer first (the checks above left solo, mute and a volume change).
+await evaluate(`(() => { const d = window.__musicEncoderTest.dispatch;
+  d({type: 'clear_solo'}); d({type: 'toggle_mute', name: ${JSON.stringify(b)}});
+  d({type: 'set_volume', name: ${JSON.stringify(c)}, db: 0}); d({type: 'set_speed', speed: 1}); })()`);
+await evaluate("document.activeElement?.blur()");
+s = await state();
+check(s.mixer.focused === stems[0], "first row is highlighted for the keyboard", s.mixer.focused);
+await pressKey("ArrowDown");
+check((await state()).mixer.focused === stems[1], "Down arrow moves the highlight to the next row", (await state()).mixer.focused);
+await pressKey("m");
+check((await state()).mixer.channels[1].muted === true, `M mutes the highlighted row (${stems[1]})`);
+check((await state()).mixer.channels.filter((x) => x.muted).length === 1, "M touches no other row");
+await pressKey("m");
+check((await state()).mixer.channels[1].muted === false, "M again unmutes it");
+await pressKey(" ");
+await sleep(400);
+check((await engine()).playing === true, "Space starts playback");
+await pressKey("s");
+check((await state()).mixer.channels[1].solo === true, `S solos the highlighted row (${stems[1]})`);
+await sleep(250); // gains are smoothed on the audio clock, which only runs during playback
+const soloGains = Object.fromEntries(Object.entries((await engine()).tracks).map(([k, t]) => [k, t.gain]));
+check(soloGains[stems[1]] > 0.99 && stems.filter((n) => n !== stems[1]).every((n) => soloGains[n] < 0.01), "the solo is audible in the audio graph");
+await pressKey("s");
+check((await state()).mixer.channels[1].solo === false, "S again clears the solo");
+await pressKey("ArrowUp");
+await pressKey("ArrowUp");
+check((await state()).mixer.focused === stems[0], "Up arrow stops at the first row");
+const rowClasses = await evaluate("[...document.querySelectorAll('.channel')].map(e => e.classList.contains('channel-focused'))");
+check(rowClasses[0] === true && rowClasses.filter(Boolean).length === 1, "exactly the highlighted row is styled as focused");
+await pressKey(" ");
+await sleep(200);
+check((await engine()).playing === false, "Space pauses playback");
+// Space on a focused button belongs to the button, not to play/pause.
+await evaluate("document.querySelector('.channel .btn-toggle').focus()");
+await pressKey(" ");
+await sleep(200);
+s = await state();
+check((await engine()).playing === false && s.mixer.channels[0].muted === true, "Space on the focused Mute button presses that button and does not start playback");
+await dispatch({ type: "toggle_mute", name: stems[0] });
+await evaluate("document.activeElement?.blur()");
+await screenshot("06-shortcuts.png");
+
+// ================= V2: model list in Settings =================
+await clickButton("Settings");
+await waitFor(`['ready','error'].includes(document.querySelector('[data-testid="model-field"]')?.dataset.state)`, 90000, "the engine's model list");
+const modelUi = await evaluate(`(() => { const f = document.querySelector('[data-testid="model-field"]');
+  return { state: f.dataset.state, options: [...f.querySelectorAll('option')].map(o => ({ value: o.value, text: o.textContent })), text: f.textContent }; })()`);
+check(modelUi.state === "ready", "Settings lists the engine's models", modelUi.options.map((o) => o.text).join(" | ") || modelUi.text);
+check(modelUi.options[0]?.value === "" && /Engine default \(/.test(modelUi.options[0].text), "first option is the engine default, named", modelUi.options[0]?.text);
+check(modelUi.options.some((o) => /\[development\]/.test(o.text)), "development-only models are labelled (this is a development build)");
+// With a dialog open the mixer shortcuts are off.
+await pressKey("m");
+check((await state()).mixer.channels.every((x) => !x.muted), "shortcuts are disabled while a dialog is open");
+const otherModel = modelUi.options.find((o) => o.value !== "" && !/\[development\]/.test(o.text) && !/Engine default/.test(o.text) && o.value !== modelUi.options[1]?.value) ?? modelUi.options.find((o) => o.value !== "");
+if (otherModel) {
+  await chooseOption("#model-select", otherModel.value);
+  await waitFor(`document.querySelector('#model-select').value === ${JSON.stringify(otherModel.value)} && !document.querySelector('#model-select').disabled`, 10000, "model choice saved");
+  await screenshot("07-settings-model.png");
+  await chooseOption("#model-select", "");
+  await waitFor(`document.querySelector('#model-select').value === '' && !document.querySelector('#model-select').disabled`, 10000, "model reset to default");
+  check(true, "a model can be chosen and reset to the engine default", otherModel.text);
+}
+if (await isPreview()) {
+  // An engine without the `models` command: a clear notice, not a broken dialog.
+  await evaluate("window.__musicEncoderPreview.modelsUnsupported = true");
+  await clickButton("Close");
+  await sleep(100);
+  await evaluate("window.__musicEncoderTest.reloadModels()");
+  await clickButton("Settings");
+  await waitFor(`document.querySelector('[data-testid="model-field"]')?.dataset.state === 'error'`, 10000, "model list error");
+  const notice = await evaluate(`document.querySelector('[data-testid="model-field"]').textContent`);
+  check(/cannot list its models/.test(notice), "an engine without the models command shows a clear notice", notice.slice(0, 90));
+  await evaluate("window.__musicEncoderPreview.modelsUnsupported = false");
+  await evaluate("window.__musicEncoderTest.reloadModels()");
+}
+await clickButton("Close");
+await sleep(150);
+
+// ================= V2: export =================
+s = await state();
+const origin = await evaluate("location.origin");
+const stemWavs = {};
+for (const st of s.result.stems) stemWavs[st.name] = decodeWav(await stemBytes(st.path, origin));
+const trackFrames = Math.max(...Object.values(stemWavs).map((w) => w.channels[0].length));
+const unity = Object.fromEntries(stems.map((n) => [n, 1]));
+
+async function exportMixWith(format) {
+  await click('[data-testid="open-export"]');
+  await waitFor(`!!document.querySelector('[data-testid="export-mix"]')`, 5000, "export dialog");
+  await chooseOption(".export-panel select", format);
+  await sleep(50);
+  const t = Date.now();
+  await click('[data-testid="export-mix"]');
+  await sleep(100);
+  const st = await waitExport(`mix export (${format})`);
+  const ms = Date.now() - t;
+  const saved = st.state === "done" ? st.lines[0].replace(/^Saved /, "") : null;
+  return { status: st, path: saved, ms };
+}
+
+// 1. Every stem at unity, original speed, 32-bit float: the file must be the sum of the stems.
+let ex = await exportMixWith("float32");
+check(ex.status.state === "done", "mix export (float) finishes", `${ex.status.lines?.join(" / ")} in ${ex.ms} ms`);
+if (ex.path) {
+  const wav = decodeWav(await exportedBytes(ex.path));
+  check(wav.sampleRate === s.result.audio.sample_rate && wav.format === "float32" && wav.channels.length === 2, "export is stereo float WAV at the stems' sample rate", `${wav.sampleRate} Hz`);
+  check(wav.channels[0].length === trackFrames, "export has the track's length in samples", `${wav.channels[0].length}`);
+  const diff = maxDiffToSum(wav, stemWavs, unity);
+  check(diff < 1e-6, "export at unity equals the sum of the stems (max abs difference < 1e-6)", `max difference ${diff.toExponential(2)}, mix peak ${peakOf(wav).toFixed(3)}`);
+}
+await screenshot("08-export-done.png");
+await clickButton("Close");
+
+// 2. Volume, mute and solo are in the file; 16-bit is turned down only if it would clip.
+await dispatch({ type: "set_volume", name: stems[0], db: -6 });
+await dispatch({ type: "toggle_mute", name: stems[1] });
+await sleep(100);
+const mixGains = { ...unity, [stems[0]]: Math.pow(10, -6 / 20), [stems[1]]: 0 };
+ex = await exportMixWith("pcm16");
+check(ex.status.state === "done", "mix export (16-bit, -6 dB and a mute) finishes", ex.status.lines?.join(" / "));
+if (ex.path) {
+  const wav = decodeWav(await exportedBytes(ex.path));
+  // What the float mix would peak at decides the gain the encoder applied.
+  let peak = 0;
+  for (let ch = 0; ch < 2; ch++) {
+    for (let i = 0; i < trackFrames; i++) {
+      let v = 0;
+      for (const [name, w] of Object.entries(stemWavs)) v += (mixGains[name] ?? 1) * (w.channels[ch][i] ?? 0);
+      peak = Math.max(peak, Math.abs(v));
+    }
+  }
+  const scale = peak > 1 ? 1 / peak : 1;
+  const diff = maxDiffToSum(wav, stemWavs, mixGains, scale);
+  check(wav.format === "pcm16" && diff < 1.5 / 32767, "16-bit export matches the weighted sum within one quantisation step", `max difference ${diff.toExponential(2)}, expected gain ${scale.toFixed(4)}`);
+  check(/turned down/.test(ex.status.lines.join(" ")) === peak > 1, "the dialog says so exactly when a 16-bit export was turned down", `reference peak ${peak.toFixed(3)}`);
+}
+await clickButton("Close");
+
+// 3. Speed: half speed without pitch correction doubles the length; with correction the length follows the speed.
+await dispatch({ type: "set_speed", speed: 0.5 });
+await dispatch({ type: "set_keep_pitch", keepPitch: false });
+ex = await exportMixWith("float32");
+if (ex.path) {
+  const wav = decodeWav(await exportedBytes(ex.path));
+  check(wav.channels[0].length === Math.ceil(trackFrames / 0.5), "0.5x export is twice as long", `${wav.channels[0].length} frames`);
+  check(/-mix-0\.50x\.wav$/.test(ex.path), "the file name carries the speed", ex.path.split(/[\\/]/).pop());
+} else check(false, "0.5x export finishes", ex.status.lines?.join(" / "));
+await clickButton("Close");
+await dispatch({ type: "set_speed", speed: 0.8 });
+await dispatch({ type: "set_keep_pitch", keepPitch: true });
+ex = await exportMixWith("float32");
+if (ex.path) {
+  const wav = decodeWav(await exportedBytes(ex.path));
+  check(wav.channels[0].length === Math.ceil(trackFrames / 0.8) && peakOf(wav) > 0.01, "0.8x export with pitch kept has the expected length and is not silent", `${wav.channels[0].length} frames, peak ${peakOf(wav).toFixed(3)}, ${ex.ms} ms`);
+} else check(false, "0.8x export with pitch kept finishes", ex.status.lines?.join(" / "));
+await clickButton("Close");
+await dispatch({ type: "set_speed", speed: 1 });
+
+// 4. Nothing audible: the button is disabled and the dialog says why.
+for (const n of stems) if (n !== stems[1]) await dispatch({ type: "toggle_mute", name: n });
+await click('[data-testid="open-export"]');
+await sleep(200);
+const silent = await evaluate(`({ disabled: document.querySelector('[data-testid="export-mix"]').disabled, text: document.querySelector('[data-testid="mix-summary"]').textContent })`);
+check(silent.disabled && /silent/.test(silent.text), "with every part muted the mix cannot be exported and the dialog says why", silent.text);
+await screenshot("09-export-silent.png");
+await clickButton("Close");
+for (const n of stems) await dispatch({ type: "toggle_mute", name: n });
+await dispatch({ type: "set_volume", name: stems[0], db: 0 });
+
+// 5. Closing the save dialog is not an error (preview only: the native dialog cannot be driven).
+if (await isPreview()) {
+  const before = await evaluate("window.__musicEncoderPreview.exports.length");
+  await evaluate("window.__musicEncoderPreview.dismissNextDialog = true");
+  await click('[data-testid="open-export"]');
+  await sleep(150);
+  await click('[data-testid="export-mix"]');
+  await sleep(400);
+  const st = await exportStatus();
+  check(st.state === "idle" && (await evaluate("window.__musicEncoderPreview.exports.length")) === before, "closing the save dialog writes nothing and shows no error");
+  await clickButton("Close");
+}
+
+// 6. Stems: the chosen parts are copied bit for bit.
+await click('[data-testid="open-export"]');
+await sleep(200);
+await clickButton("None");
+await evaluate(`[...document.querySelectorAll('.export-stems input')].slice(0, 2).forEach(i => i.click())`);
+await sleep(100);
+await click('[data-testid="export-stems"]');
+await sleep(100);
+const stemExport = await waitExport("stem export");
+check(stemExport.state === "done" && /Saved 2 files/.test(stemExport.lines[0]), "two chosen parts are exported", stemExport.lines?.join(" / "));
+if (stemExport.state === "done") {
+  const folder = stemExport.lines[0].replace(/^Saved 2 files to /, "");
+  let identical = 0;
+  for (const [i, name] of stems.slice(0, 2).entries()) {
+    const file = stemExport.lines[i + 1];
+    const copy = await exportedBytes((await isPreview()) ? `${folder}/${file}` : join(folder, file));
+    const original = await stemBytes(s.result.stems[i].path, origin);
+    if (copy.length === original.length && Buffer.compare(Buffer.from(copy), Buffer.from(original)) === 0 && file.endsWith(`-${name}.wav`)) identical++;
+  }
+  check(identical === 2, "exported parts are byte-identical to the engine's stem files");
+}
+await screenshot("10-export-stems.png");
+await clickButton("Close");
+if (exportDir) console.log(`exports written to ${exportDir}`);
+
+// Evidence for the export design: the exporter's speed change (linear interpolation)
+// against Chromium's own playbackRate, rendered offline on the same samples.
+const resample = await evaluate(`(async () => {
+  const { addResampled, outputFrames } = await import('/src/mixer/exportMix.ts');
+  const sr = 44100, n = sr * 2, src = new Float32Array(n);
+  for (let i = 0; i < n; i++) src[i] = 0.4 * Math.sin(2 * Math.PI * 440 * i / sr) + 0.2 * Math.sin(2 * Math.PI * 3000 * i / sr);
+  const out = {};
+  for (const rate of [0.5, 0.75, 1.25, 1.5]) {
+    const frames = outputFrames(n, rate);
+    const ctx = new OfflineAudioContext(1, frames, sr);
+    const buf = ctx.createBuffer(1, n, sr); buf.copyToChannel(src, 0);
+    const node = ctx.createBufferSource(); node.buffer = buf; node.playbackRate.value = rate; node.connect(ctx.destination); node.start(0);
+    const web = (await ctx.startRendering()).getChannelData(0);
+    const mine = new Float32Array(frames); addResampled(mine, src, 1, rate, 0, frames);
+    let worst = 0; for (let i = 0; i < frames - 2; i++) worst = Math.max(worst, Math.abs(web[i] - mine[i]));
+    out[rate] = worst;
+  }
+  return out;
+})()`).catch((e) => ({ error: String(e) }));
+console.log(`export resampling vs Chromium playbackRate, max abs difference per speed: ${JSON.stringify(resample)}`);
+if (!resample.error) check(Object.values(resample).every((d) => d < 1e-3), "export speed change matches Chromium's playbackRate rendering (max difference < 1e-3)", JSON.stringify(resample));
+
+// ================= V2: the chosen model reaches the engine (desktop only) =================
+if (pickModel && !(await isPreview())) {
+  await clickButton("Settings");
+  await waitFor(`document.querySelector('[data-testid="model-field"]')?.dataset.state === 'ready'`, 90000, "model list");
+  await chooseOption("#model-select", pickModel);
+  await waitFor(`document.querySelector('#model-select').value === ${JSON.stringify(pickModel)} && !document.querySelector('#model-select').disabled`, 10000, "model saved");
+  await clickButton("Close");
+  await dispatch({ type: "reset" });
+  await sleep(200);
+  await evaluate(`void window.__musicEncoderTest.processFile(${JSON.stringify(resolve(input))})`);
+  await waitFor("['ready','error'].includes(window.__musicEncoderTest.state().phase)", 20 * 60_000, `run with model ${pickModel}`);
+  s = await state();
+  check(s.phase === "ready" && s.result.separator.name === pickModel, `the engine ran the model chosen in Settings (${pickModel})`, s.phase === "ready" ? `${s.result.separator.name}: ${s.result.stems.map((x) => x.name).join(", ")}` : JSON.stringify(s.error));
+  await screenshot("11-picked-model.png");
+  await clickButton("Settings");
+  await waitFor(`!!document.querySelector('#model-select')`, 90000, "model list");
+  await chooseOption("#model-select", "");
+  await waitFor(`document.querySelector('#model-select').value === '' && !document.querySelector('#model-select').disabled`, 10000, "model reset");
+  await clickButton("Close");
+}
+
 // Cancel: start another run and cancel it mid-way.
 await evaluate("window.__musicEncoderTest.dispatch({type: 'reset'})");
 await sleep(200);
@@ -274,6 +616,8 @@ await evaluate(`void window.__musicEncoderTest.processFile(${JSON.stringify(reso
 await waitFor("window.__musicEncoderTest.state().phase === 'error'", 10000, "error for a missing file");
 s = await state();
 check(s.error.kind === "invalid_input", "missing input shows an error", s.error.message);
+const panel = await evaluate(`({ title: document.querySelector('.error-panel h2')?.textContent, buttons: [...document.querySelectorAll('.error-panel button')].map(b => b.textContent.trim()) })`);
+check(panel.title === "This file cannot be used" && !panel.buttons.includes("Try again"), "the error panel names the problem and offers only actions that can help", `${panel.title} [${panel.buttons.join(", ")}]`);
 await screenshot("05-error-missing-input.png");
 await evaluate("window.__musicEncoderTest.dispatch({type: 'reset'})");
 
