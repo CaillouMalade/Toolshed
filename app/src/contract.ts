@@ -152,6 +152,12 @@ export interface EngineModel {
   development_only: boolean;
   description: string;
   problem?: string | null;
+  /** Optional display fields (absent on engines that do not know them). */
+  label?: string | null;
+  /** Approximate size of the weights downloaded the first time the model is used. */
+  download_mb?: number | null;
+  /** Short note on what the weights may be used for. */
+  licence?: string | null;
 }
 
 export interface ModelList {

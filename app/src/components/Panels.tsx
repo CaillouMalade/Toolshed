@@ -102,7 +102,17 @@ export function offeredModels(list: ModelList, current: string | null, devBuild:
 
 export function modelOptionLabel(m: EngineModel): string {
   const parts = m.sources ? `${m.sources.length} parts: ${m.sources.map(stemLabel).join(", ")}` : "parts unknown";
-  return `${m.name} (${parts})${m.development_only ? " [development]" : ""}`;
+  const dev = m.development_only ? " [development]" : "";
+  // With a readable name from the engine, the technical name follows it; the parts are listed either way.
+  return m.label ? `${m.label} - ${m.name} (${parts})${dev}` : `${m.name} (${parts})${dev}`;
+}
+
+/** "Downloads about 667 MB the first time it is used." or null when nothing is downloaded or the size is unknown. */
+export function modelDownloadNote(m: EngineModel): string | null {
+  const mb = m.download_mb;
+  if (typeof mb !== "number" || !(mb > 0)) return null;
+  const size = mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+  return `Downloads about ${size} the first time it is used.`;
 }
 
 function ModelField({
@@ -163,6 +173,11 @@ function ModelField({
             ))}
           </select>
           {chosen?.description && <p className="muted small">{chosen.description}</p>}
+          {chosen && (modelDownloadNote(chosen) || chosen.licence) && (
+            <p className="muted small" data-testid="model-notes">
+              {[modelDownloadNote(chosen), chosen.licence ? `Licence: ${chosen.licence}` : null].filter(Boolean).join(" ")}
+            </p>
+          )}
           {chosen?.problem && <p className="warn small">The engine could not load this model's details: {chosen.problem}</p>}
           {!known && (
             <p className="warn small">

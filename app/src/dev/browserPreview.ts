@@ -30,7 +30,7 @@ const PREVIEW_MODELS: ModelList = {
   default: "htdemucs_6s",
   models: [
     { name: "htdemucs_6s", default: true, sources: ["drums", "bass", "other", "vocals", "guitar", "piano"], uses_accelerator: true, development_only: false, description: "" },
-    { name: "preview-duo", default: false, sources: ["vocals", "other"], uses_accelerator: false, development_only: false, description: "Two parts (browser preview stand-in)." },
+    { name: "preview-duo", default: false, sources: ["vocals", "other"], uses_accelerator: false, development_only: false, description: "Two parts (browser preview stand-in).", label: "Preview duo", download_mb: 1200, licence: "Stand-in, nothing is downloaded." },
     { name: "preview-dev", default: false, sources: ["drums", "bass", "other"], uses_accelerator: false, development_only: true, description: "Development-only entry." },
   ],
 };

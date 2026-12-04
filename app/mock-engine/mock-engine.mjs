@@ -37,7 +37,7 @@ function usage(msg) {
 // What `models --json` prints (engine/CONTRACT.md, "Listing the separators").
 const MODELS = [
   { name: "htdemucs_6s", default: true, sources: ["drums", "bass", "other", "vocals", "guitar", "piano"], uses_accelerator: true, development_only: false, description: "" },
-  { name: "mock-duo", default: false, sources: ["vocals", "other"], uses_accelerator: false, development_only: false, description: "Two generated parts, to test choosing a model." },
+  { name: "mock-duo", default: false, sources: ["vocals", "other"], uses_accelerator: false, development_only: false, description: "Two generated parts, to test choosing a model.", label: "Mock duo", download_mb: 43, licence: "Generated tones, no weights." },
   { name: "mock-dev", default: false, sources: ["drums", "bass", "other"], uses_accelerator: false, development_only: true, description: "Development-only entry, hidden from users." },
 ];
 

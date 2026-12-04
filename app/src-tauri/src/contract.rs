@@ -184,6 +184,14 @@ pub struct ModelInfo {
     /// Why the engine could not inspect the model, if it could not.
     #[serde(default)]
     pub problem: Option<String>,
+    /// Optional display fields: a readable name, the approximate download on first use and
+    /// a short licence note. Engines that do not know them leave them out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_mb: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub licence: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -405,7 +413,7 @@ mod tests {
         let stdout = concat!(
             "some library banner\n",
             r#"{"schema_version": 1, "engine": {"name": "music-encoder-engine", "version": "0.1.0"}, "default": "htdemucs_6s", "models": ["#,
-            r#"{"name": "htdemucs_6s", "default": true, "sources": ["drums", "bass", "other", "vocals", "guitar", "piano"], "uses_accelerator": true, "development_only": false, "description": ""},"#,
+            r#"{"name": "htdemucs_6s", "default": true, "sources": ["drums", "bass", "other", "vocals", "guitar", "piano"], "uses_accelerator": true, "development_only": false, "description": "", "label": "HT Demucs 6-stem", "download_mb": 53, "licence": "Non-commercial."},"#,
             r#"{"name": "hpss-baseline", "default": false, "sources": ["drums", "bass", "other"], "uses_accelerator": false, "development_only": true, "description": "Fast split.", "future": 1},"#,
             r#"{"name": "broken", "sources": null, "uses_accelerator": null, "problem": "weights missing"}]}"#,
             "\r\n\r\n"
@@ -415,7 +423,11 @@ mod tests {
         assert_eq!(list.models.len(), 3);
         assert!(list.models[0].default && !list.models[0].development_only);
         assert_eq!(list.models[0].sources.as_ref().unwrap().len(), 6);
-        assert!(list.models[1].development_only);
+        assert_eq!(list.models[0].label.as_deref(), Some("HT Demucs 6-stem"));
+        assert_eq!(list.models[0].download_mb, Some(53.0));
+        assert_eq!(list.models[0].licence.as_deref(), Some("Non-commercial."));
+        assert!(list.models[1].development_only && list.models[1].label.is_none());
+        assert!(!serde_json::to_string(&list.models[1]).unwrap().contains("label"));
         assert_eq!(list.models[2].sources, None);
         assert_eq!(list.models[2].problem.as_deref(), Some("weights missing"));
         assert!(!list.models[2].default && list.models[2].description.is_empty());
