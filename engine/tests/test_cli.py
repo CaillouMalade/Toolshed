@@ -57,3 +57,42 @@ def test_missing_input_ends_with_error_event(tmp_path):
 def test_bad_usage_exits_2(tmp_path):
     proc = run_cli("process", tmp_path / "x.wav")  # --out missing
     assert proc.returncode == 2
+
+
+def test_models_json_lists_every_registered_separator():
+    from music_encoder_engine.contract import check_models
+    from music_encoder_engine.separation import DEFAULT_MODEL, REGISTRY
+
+    proc = run_cli("models", "--json")
+    assert proc.returncode == 0, proc.stderr
+    lines = proc.stdout.splitlines()
+    assert len(lines) == 1, "stdout must be exactly one JSON line"
+    listing = json.loads(lines[0])
+    assert check_models(listing) == []
+    assert {m["name"] for m in listing["models"]} == set(REGISTRY)
+    assert listing["default"] == DEFAULT_MODEL and listing["models"][0]["name"] == DEFAULT_MODEL
+    by_name = {m["name"]: m for m in listing["models"]}
+    assert by_name["hpss-baseline"]["development_only"] is True
+    assert by_name["hpss-baseline"]["sources"] == ["drums", "bass", "other"]
+    assert by_name[DEFAULT_MODEL]["development_only"] is False
+
+
+def test_models_plain_text():
+    proc = run_cli("models")
+    assert proc.returncode == 0, proc.stderr
+    assert "htdemucs_6s (default): drums, bass, other, vocals, guitar, piano" in proc.stdout
+    assert "hpss-baseline (development only)" in proc.stdout
+
+
+def test_a_broken_separator_is_still_listed(monkeypatch):
+    from music_encoder_engine import cli
+    from music_encoder_engine.contract import check_models
+
+    def broken():
+        raise RuntimeError("weights file missing")
+
+    monkeypatch.setitem(cli.REGISTRY, "broken-model", broken)
+    listing = cli.list_models()
+    assert check_models(listing) == []
+    entry = {m["name"]: m for m in listing["models"]}["broken-model"]
+    assert entry["sources"] is None and "weights file missing" in entry["problem"]

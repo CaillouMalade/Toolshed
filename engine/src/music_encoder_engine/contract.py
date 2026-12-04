@@ -133,3 +133,29 @@ def check_result(result_path: Path, check_files: bool = True) -> list[str]:
     res = need(r, "resources", dict, "") or {}
     need(res, "peak_vram_mb", NUMBER, "resources", nullable=True)
     return problems
+
+
+def check_models(listing: dict) -> list[str]:
+    """Checks the object printed by `music-encoder-engine models --json`."""
+    problems: list[str] = []
+    if listing.get("schema_version") != 1:
+        problems.append("schema_version must be 1")
+    models = listing.get("models")
+    if not isinstance(models, list) or not models:
+        return problems + ["models must be a non-empty list"]
+    names = [m.get("name") for m in models]
+    if len(set(names)) != len(names) or not all(isinstance(n, str) and n for n in names):
+        problems.append("model names must be unique non-empty strings")
+    if listing.get("default") not in names:
+        problems.append("default must name one of the models")
+    if [m.get("name") for m in models if m.get("default") is True] != [listing.get("default")]:
+        problems.append("exactly the default model must have default: true")
+    for m in models:
+        sources = m.get("sources")
+        if sources is not None and not (isinstance(sources, list) and all(isinstance(s, str) for s in sources)):
+            problems.append(f"model {m.get('name')}.sources must be a list of strings or null")
+        if not isinstance(m.get("development_only"), bool):
+            problems.append(f"model {m.get('name')}.development_only must be a boolean")
+        if not isinstance(m.get("description"), str):
+            problems.append(f"model {m.get('name')}.description must be a string")
+    return problems

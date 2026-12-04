@@ -6,6 +6,7 @@ a description of the track (duration, tempo, key, loudness, which parts play whe
 ```
 uv sync
 uv run music-encoder-engine process song.mp4 --out out/ --json
+uv run music-encoder-engine models          # which separators --model accepts
 ```
 
 - Contract with the desktop app (CLI flags, progress events, `result.json`): [CONTRACT.md](CONTRACT.md).
@@ -39,14 +40,17 @@ src/music_encoder_engine/
   synth.py          synthetic test signals (no real recordings anywhere)
 tests/              pytest, synthetic audio only
 scripts/e2e.py      generate a synthetic MP4 and run the full CLI on it
+scripts/bench_describe.py   time the describe stage part by part on a generated track
 ```
 
 ## Adding a separator
 
 Subclass `separation.base.Separator` (`sources`, `sample_rate`, `load(device)`,
 `separate(mix, progress)`), optionally reuse `separation.chunking.overlap_add`, and register a
-factory in `separation/__init__.py`. Nothing else changes; the app reads stem names from
-`result.json`.
+factory in `separation/__init__.py`. Nothing else changes: the app reads stem names from
+`result.json`, and its model list from `music-encoder-engine models --json`, which is built
+from that registry. Optional class attributes `description` (one sentence shown in the list)
+and `development_only = True` (hides a test helper from users) are read if present.
 
 ## Tests
 

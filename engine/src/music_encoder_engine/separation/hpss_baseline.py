@@ -19,6 +19,8 @@ BASS_CUTOFF_HZ = 150.0
 
 class HpssBaseline(Separator):
     name = "hpss-baseline"
+    description = "Fast signal-processing split for development and tests, not a real separator."
+    development_only = True
 
     @property
     def sources(self) -> list[str]:

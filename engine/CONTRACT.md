@@ -22,6 +22,7 @@ music-encoder-engine process <input> --out <dir> [--device auto|cuda|cpu] [--mod
 - `--model`: separator to use. `htdemucs_6s` (the default) is the real one.
   `hpss-baseline` is a weightless signal-processing splitter (drums / bass / other, CPU,
   seconds, no download) for developing and testing the app; never show it to users.
+  The accepted names are whatever `models` lists (see [Listing the separators](#listing-the-separators)).
 - `--json`: machine mode, see below. Without it, human-readable progress lines go to stdout.
 
 Equivalent module form (same arguments): `python -m music_encoder_engine process ...`.
@@ -29,6 +30,48 @@ Equivalent module form (same arguments): `python -m music_encoder_engine process
 Optional environment variables: `MUSIC_ENCODER_FFMPEG` and `MUSIC_ENCODER_FFPROBE` (paths to
 the binaries if they are not on `PATH`, e.g. when the app bundles them), `HF_HOME` (where model
 weights are cached; default `~/.cache/huggingface`).
+
+### Listing the separators
+
+```
+music-encoder-engine models [--json]
+```
+
+Added 2026-12-04 (additive: `process` and `result.json` are unchanged, schema stays 1). It
+lets the app offer a model choice without hard-coding names: a separator registered in the
+engine appears here with no change on the app side.
+
+With `--json`, stdout carries **exactly one line**: a JSON object. Without it, one readable
+line per model. Exit code 0. Nothing is loaded or downloaded; it takes about 3 s because
+Python has to import PyTorch (measured 2.7 to 2.8 s on the development laptop).
+
+```json
+{
+  "schema_version": 1,
+  "engine": {"name": "music-encoder-engine", "version": "0.1.0"},
+  "default": "htdemucs_6s",
+  "models": [
+    {"name": "htdemucs_6s", "default": true, "sources": ["drums", "bass", "other", "vocals", "guitar", "piano"],
+     "uses_accelerator": true, "development_only": false, "description": ""},
+    {"name": "hpss-baseline", "default": false, "sources": ["drums", "bass", "other"],
+     "uses_accelerator": false, "development_only": true,
+     "description": "Fast signal-processing split for development and tests, not a real separator."}
+  ]
+}
+```
+
+- `models`: every value `--model` accepts. The default comes first, then the other real
+  models, then development-only ones.
+- `name`: pass it to `process --model`. `default`: true for exactly one entry, the one
+  `process` uses when `--model` is absent (also given as the top-level `default`).
+- `sources`: the stems the model outputs, in order, or `null` if the engine could not
+  inspect the model (then a `problem` string says why, and choosing it will likely fail).
+- `uses_accelerator`: false for CPU-only separators (`--device` is then ignored). May be `null`.
+- `development_only`: true for helpers that must not be offered to users.
+- `description`: one short sentence, possibly empty. Safe to display as is.
+
+An engine older than this command exits with code 2 (`models` is not a known command); the
+app must treat that as "no model list" and keep working with the default model.
 
 ### Exit codes
 

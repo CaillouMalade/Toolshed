@@ -20,6 +20,9 @@ ProgressFn = Callable[[float, str], None]
 
 class Separator(ABC):
     name: str = "separator"
+    # Optional, shown by `music-encoder-engine models` and in the app's model list.
+    description: str = ""  # one short sentence for a person choosing a model
+    development_only: bool = False  # True hides the model from users (test/dev helpers)
 
     @property
     @abstractmethod
