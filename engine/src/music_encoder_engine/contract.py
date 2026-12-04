@@ -1,0 +1,135 @@
+"""Checks that result.json and the event stream follow CONTRACT.md. Used by the tests and by
+scripts/e2e.py; returns a list of problems (empty = conforms)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import soundfile as sf
+
+EVENT_TYPES = {"progress", "done", "error"}
+STAGES = ["start", "decode", "load_model", "separate", "write", "describe", "done"]
+ERROR_TYPES = {"input", "decode", "device", "model", "separation", "io", "internal"}
+STEM_FIELDS = {"name": str, "path": str, "present": bool, "energy_share": (int, float),
+               "rms_dbfs": (int, float), "active_seconds": (int, float), "active_ranges": list}
+NUMBER = (int, float)
+
+
+def check_events(lines: list[str]) -> list[str]:
+    problems: list[str] = []
+    events = []
+    for i, line in enumerate(lines):
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            problems.append(f"line {i} is not JSON: {line[:80]!r}")
+    if problems or not events:
+        return problems or ["no events"]
+    last_pct, last_stage = -1.0, 0
+    for i, ev in enumerate(events):
+        for field, kind in (("event", str), ("stage", str), ("percent", NUMBER), ("message", str)):
+            if not isinstance(ev.get(field), kind):
+                problems.append(f"event {i} field {field} missing or wrong type")
+        if ev.get("event") not in EVENT_TYPES:
+            problems.append(f"event {i} unknown event type {ev.get('event')}")
+        if ev.get("stage") not in STAGES:
+            problems.append(f"event {i} unknown stage {ev.get('stage')}")
+            continue
+        pct = ev.get("percent", -1)
+        if not 0 <= pct <= 100 or pct < last_pct:
+            problems.append(f"event {i} percent {pct} out of range or decreasing")
+        stage_idx = STAGES.index(ev["stage"])
+        if ev.get("event") == "progress" and stage_idx < last_stage:
+            problems.append(f"event {i} stage {ev['stage']} goes backwards")
+        last_pct, last_stage = max(last_pct, pct), max(last_stage, stage_idx)
+    final = events[-1]
+    terminal = [e for e in events if e.get("event") in ("done", "error")]
+    if len(terminal) != 1 or terminal[0] is not final:
+        problems.append("there must be exactly one done/error event and it must be last")
+    if final.get("event") == "done" and (final.get("percent") != 100 or not isinstance(final.get("result_path"), str)):
+        problems.append("done event needs percent 100 and result_path")
+    if final.get("event") == "error" and final.get("error_type") not in ERROR_TYPES:
+        problems.append(f"error event has bad error_type {final.get('error_type')}")
+    return problems
+
+
+def check_result(result_path: Path, check_files: bool = True) -> list[str]:
+    problems: list[str] = []
+    r = json.loads(Path(result_path).read_text(encoding="utf-8"))
+    out_dir = Path(result_path).parent
+
+    def need(obj, key, kind, where, nullable=False):
+        value = obj.get(key) if isinstance(obj, dict) else None
+        if value is None and nullable and isinstance(obj, dict) and key in obj:
+            return None
+        if not isinstance(value, kind) or (kind is NUMBER and isinstance(value, bool)):
+            problems.append(f"{where}.{key} missing or not {kind}")
+        return value
+
+    if r.get("schema_version") != 1:
+        problems.append("schema_version must be 1")
+    need(r, "engine", dict, "")
+    inp = need(r, "input", dict, "") or {}
+    need(inp, "path", str, "input")
+    audio = need(r, "audio", dict, "") or {}
+    sr = need(audio, "sample_rate", int, "audio")
+    channels = need(audio, "channels", int, "audio")
+    num_samples = need(audio, "num_samples", int, "audio")
+    need(audio, "duration_s", NUMBER, "audio")
+    sep = need(r, "separator", dict, "") or {}
+    need(sep, "name", str, "separator")
+    if sep.get("device") not in ("cuda", "cpu"):
+        problems.append("separator.device must be cuda or cpu")
+    sources = need(sep, "sources", list, "separator") or []
+    stems = need(r, "stems", list, "") or []
+    if [s.get("name") for s in stems] != sources:
+        problems.append("stems order/names must equal separator.sources")
+    share_sum = 0.0
+    for s in stems:
+        for key, kind in STEM_FIELDS.items():
+            if not isinstance(s.get(key), kind):
+                problems.append(f"stem {s.get('name')}.{key} missing or wrong type")
+        share_sum += s.get("energy_share", 0)
+        ranges = s.get("active_ranges", [])
+        prev_end = -1.0
+        for rng in ranges:
+            if len(rng) != 2 or not rng[0] < rng[1] or rng[0] < prev_end:
+                problems.append(f"stem {s.get('name')} bad or overlapping range {rng}")
+            prev_end = rng[1] if len(rng) == 2 else prev_end
+        if s.get("path") != f"stems/{s.get('name')}.wav":
+            problems.append(f"stem {s.get('name')} path should be stems/<name>.wav")
+        if check_files:
+            wav = out_dir / s.get("path", "")
+            if not wav.is_file():
+                problems.append(f"missing stem file {wav}")
+            else:
+                info = sf.info(str(wav))
+                if (info.samplerate, info.channels, info.frames, info.subtype) != (sr, channels, num_samples, "FLOAT"):
+                    problems.append(f"{wav.name}: {info.samplerate} Hz {info.channels} ch {info.frames} frames "
+                                    f"{info.subtype}, expected {sr} Hz {channels} ch {num_samples} FLOAT")
+    if stems and abs(share_sum - 1) > 0.01:
+        problems.append(f"energy shares sum to {share_sum}")
+    desc = need(r, "description", dict, "") or {}
+    need(desc, "duration_s", NUMBER, "description")
+    need(desc, "sample_rate", int, "description")
+    need(desc, "tempo_bpm", NUMBER, "description", nullable=True)
+    need(desc, "beat_count", int, "description")
+    key = need(desc, "key", dict, "description", nullable=True)
+    if key:
+        for k, kind in (("tonic", str), ("mode", str), ("label", str), ("correlation", NUMBER),
+                        ("confidence", NUMBER), ("runner_up", dict)):
+            need(key, k, kind, "description.key")
+        if key.get("mode") not in ("major", "minor"):
+            problems.append("key.mode must be major or minor")
+        if not 0 <= key.get("confidence", -1) <= 1:
+            problems.append("key.confidence must be within 0..1")
+    need(desc, "loudness_lufs", NUMBER, "description", nullable=True)
+    need(desc, "peak_dbfs", NUMBER, "description")
+    need(desc, "summary", str, "description")
+    timings = need(r, "timings", dict, "") or {}
+    for k in ("decode_s", "load_model_s", "separate_s", "write_s", "describe_s", "total_s"):
+        need(timings, k, NUMBER, "timings")
+    res = need(r, "resources", dict, "") or {}
+    need(res, "peak_vram_mb", NUMBER, "resources", nullable=True)
+    return problems
