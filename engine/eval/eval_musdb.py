@@ -114,6 +114,15 @@ def score_clip(data: str, index: int, clip_dir: str, keep: bool, wall: float) ->
             "summary": res["description"]["summary"]}
 
 
+def _finished(clip_dir: Path) -> bool:
+    """True if an earlier run left a complete engine output for this clip."""
+    try:
+        json.loads((clip_dir / "out" / "result.json").read_text(encoding="utf-8"))
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("data"), ap.add_argument("work"), ap.add_argument("exe")
@@ -122,6 +131,8 @@ def main() -> None:
     ap.add_argument("--device", default="auto")
     ap.add_argument("--keep-stems", action="store_true")
     ap.add_argument("--score-workers", type=int, default=4)
+    ap.add_argument("--resume", action="store_true",
+                    help="reuse stems a previous --keep-stems run left in <work_dir>; only score them")
     a = ap.parse_args()
     data, work = Path(a.data), Path(a.work)
     work.mkdir(parents=True, exist_ok=True)
@@ -139,6 +150,9 @@ def main() -> None:
         for i, tr in enumerate(tracks):
             d = work / f"t{i:02d}"
             d.mkdir(exist_ok=True)
+            if a.resume and _finished(d):
+                pending[pool.submit(score_clip, str(data), i, str(d), a.keep_stems, None)] = i
+                continue
             wav, mp4 = d / "mix.wav", d / "mix.mp4"
             sf.write(wav, tr.audio, tr.rate, subtype="FLOAT")
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=320x240:r=10",
@@ -165,7 +179,7 @@ def main() -> None:
             if "sdr" in rows[i]:
                 print(f"[{i}] {rows[i]['track']}: " + " ".join(
                     f"{k}={v:.2f}" if v is not None else f"{k}=nan" for k, v in rows[i]["sdr"].items())
-                    + f" | {rows[i]['wall_s']:.1f}s", flush=True)
+                    + (f" | {rows[i]['wall_s']:.1f}s" if rows[i]["wall_s"] else " | reused"), flush=True)
             else:
                 print(f"[{i}] {rows[i]['error']}", flush=True)
     summary = summarise(rows)
