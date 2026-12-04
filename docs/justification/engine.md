@@ -206,6 +206,10 @@ CPU run):
 
 The nvidia-smi figure is larger than torch's because it includes the CUDA context.
 
+These are the V1 numbers. In V2 the describe row fell to about 1.5 s and the engine total to
+about 13 s on CUDA, with the same results; see
+[section 11](#11-making-describe-fast-v2).
+
 ## 6. Output format
 
 **One 32-bit float WAV per source, 44.1 kHz stereo.** Lossless, same length as the mix, and the
@@ -408,9 +412,9 @@ All test audio is generated in the test (`synth.py`); no recordings are used.
 | test file | proves |
 |---|---|
 | `test_decode.py` | mono 48 kHz WAV and AAC-in-MP4 decode to 44.1 kHz stereo at the right level and pitch; no-audio, missing and garbage files give the right error types |
-| `test_describe.py` | click-track tempo within 1 BPM (90/120/140), the synthetic band is not halved, four triads give the right key, noise and silence give no key, sine loudness, stem ranges and presence on a constructed example |
+| `test_describe.py` | click-track tempo within 1 BPM (90/120/140), the synthetic band is not halved, four triads give the right key, noise and silence give no key, sine loudness, stem ranges and presence on a constructed example. V2: the fast level code equals the V1 formula (relative error below 1e-12, four shapes), the threaded harmonic filter equals `librosa.decompose.hpss` (below 1e-6), the parallel describe returns exactly what the serial one and the separate functions return, a failing warm-up never fails a run |
 | `test_chunking.py` | overlap-add reconstructs exactly for many lengths and batch sizes |
-| `test_cli.py` | JSON event stream and `result.json` match the contract (via `contract.py`), exit codes 0/1/2, error event on bad input |
+| `test_cli.py` | JSON event stream and `result.json` match the contract (via `contract.py`), exit codes 0/1/2, error event on bad input. V2: `models --json` prints exactly one valid line listing every registered separator, a separator that cannot be built is still listed with its problem, optional display fields are copied only when well-typed |
 | `test_pipeline.py` | out-of-memory fallback in `auto`, no fallback with `--device cuda` |
 | `test_separation_smoke.py` | real `htdemucs_6s` inference: six stems, correct shapes, stems sum to the mix within -20 dB, drums and bass land in the right stems (skipped if weights are not cached) |
 
@@ -427,6 +431,121 @@ under real bleed.
 - Overlap 0.25 versus quality; fp32 versus fp16.
 - Surround downmix; macOS / MPS; WebView decoding of float WAV (app side).
 
+## 11. Making describe fast (V2)
+
+**The problem.** On a 3-minute track the describe stage took as long as the neural network:
+6.95 s and 7.02 s against 6.74 s and 6.49 s of separation (measured, two CUDA runs of the V1
+code through the CLI, 2026-12-04). Describing a track is simple arithmetic next to
+separating it, so that was waste.
+
+**Where the time went** (measured with `scripts/bench_describe.py`, 3:00 synthetic track, six
+stems, each part timed three times after a warm-up call, best time kept):
+
+| part | V1 | V2 | what changed |
+|---|---|---|---|
+| first-call overhead in a fresh process | about 2.5 s | 0 s in the stage | warmed up on a spare thread while the separator runs |
+| key | 1.86 s | 0.83 s | the harmonic filter runs on 8 threads (1.39 s to 0.27 s); the CQT is unchanged (0.44 s) |
+| per-stem activity | 1.11 s | 0.09 s | one pass over each stem instead of two, in small blocks, stems in parallel |
+| tempo | 0.94 s | 1.11 s | unchanged work (onset envelope 0.58 s, beat tracker 0.45 s); slightly slower when it shares the CPU |
+| loudness | 0.47 s | 0.47 s | unchanged |
+| describe, all parts, warm | 4.55 s | 1.25 to 1.32 s | the parts now run at the same time, so the total is close to the slowest one |
+| describe, V2 code on one thread | | 2.50 s | what the code changes alone bring, without parallelism |
+
+**Result through the CLI** (same 3:00 MP4, CUDA, `timings.describe_s` in `result.json`):
+
+| | V1 run 1 | V1 run 2 | V2 run 1 | V2 run 2 | V2 run 3 | V2 run 4 |
+|---|---|---|---|---|---|---|
+| describe | 6.95 s | 7.02 s | 1.48 s | 1.56 s | 1.98 s | 1.42 s |
+| separate | 6.74 s | 6.49 s | 6.15 s | 6.56 s | 8.43 s | 6.62 s |
+| total in engine | 27.24 s | 17.77 s | 12.49 s | 13.44 s | 17.45 s | 13.66 s |
+
+The total of V1 run 1 includes about 10 s outside the listed stages (not investigated; run 2
+is the fair V1 total). V2 run 3 was taken while other programs were using the CPU and the
+GPU, and is kept to show the spread. Describe is about 4.5 times faster and the whole engine
+4 to 5 s faster per track.
+
+**Results are the same.** `result.json` from the V2 code has the same stems and description
+as the V1 file for this track (tempo 120.0 BPM and 359 beats, C major with correlation 0.888,
+-15.3 LUFS, the same ranges and energy shares). The tests pin the tolerances: levels within
+1e-12 relative, the harmonic filter within 1e-6 relative of librosa's.
+
+**What was done, and why each step is safe.**
+
+1. *Harmonic filter on several threads.* The key detector first removes drum hits from the
+   spectrogram with two median filters: one along time (keeps sustained notes) and one along
+   frequency (keeps hits). The one along time treats each row by itself and the one along
+   frequency each column by itself, so the spectrogram can be cut into blocks of rows and
+   blocks of columns, filtered on different threads, and stitched back with identical
+   values. SciPy's filter releases Python's lock while it works, so threads really run at
+   the same time.
+2. *One pass for the levels.* V1 squared every sample of every stem twice (once per half of
+   the overlapping 100 ms windows) in large float64 arrays. V2 squares each 50 ms slice once,
+   in blocks small enough to stay in the CPU cache (64 slices, about 2 MB), and builds the
+   overlapping windows by adding neighbouring slices. Same sums; with the stems also handled
+   in parallel, this part went from 1.11 s to 0.09 s.
+3. *The parts run at the same time.* Tempo, key, loudness, peak and stem activity do not
+   depend on each other, so they run on five threads. NumPy, SciPy and the resampler release
+   the lock, which is why threads are enough.
+4. *One analysis signal.* The mix is resampled to 22.05 kHz once and shared by tempo and key
+   (V1 already analysed at that rate; the resampling is now explicit and done once).
+5. *Warm-up.* The first describe in a process loads librosa's submodules, SciPy's filters,
+   the resampler and the compiled beat tracker: about 2.5 s. The pipeline now runs describe
+   once on four seconds of generated signal, on a background thread, while the separator is
+   busy; it is joined before the real describe. A failed warm-up is ignored.
+
+**Alternatives considered.**
+- *Worker processes instead of threads.* They avoid Python's lock entirely, but each stem
+  (63.5 MB for 3 minutes) would have to be copied to the worker, and starting a Python
+  process with NumPy and librosa costs more than the work it would do. Rejected; threads got
+  the stage to the length of its slowest part.
+- *Analysing at a lower sample rate still (11 kHz).* It would cut tempo and key further, but
+  it changes the numbers (the onset envelope loses the hi-hat band), and the brief was to
+  keep results. Not done; *unmeasured*.
+- *Computing levels on the GPU.* The stems are already on the CPU as NumPy arrays when
+  describe runs, and the level pass is now 0.09 s. Nothing to gain.
+- *A faster tempo method.* Tempo is now the slowest part (1.1 s), but it is librosa's onset
+  envelope and beat tracker with V1's exact settings. Replacing them would change results;
+  left alone.
+- *Skipping the harmonic filter for the key.* It would save 0.3 s, but it is what keeps drums
+  from pulling the key estimate (section 7). Kept.
+
+**Limits.** All of this was measured on one laptop (8 cores, 16 threads) with synthetic
+audio. The thread count is capped at 8; on a 2-core machine the gain is the single-thread
+figure (4.55 s to 2.50 s). *Unmeasured:* other CPUs, tracks much longer than 3 minutes
+(the work grows linearly with length, so the ratio should hold).
+
+## 12. Listing the separators (V2)
+
+**Decision.** `music-encoder-engine models --json` prints one JSON line with every separator
+`--model` accepts: name, whether it is the default, the stems it outputs, whether it uses the
+GPU, and whether it is a development helper. The list is built from the separator registry.
+
+**Why.** The app's model picker must not hard-code names: another line of work is adding
+separators, and they should appear in the app the day they are registered. The engine is the
+only place that knows what it can run.
+
+**Alternatives.**
+- *The app keeps its own list.* Two lists drift apart; a model the engine lacks would be
+  offered and fail.
+- *Parse `process --help`.* It gives names only, in a format meant for people.
+- *Put the list in `result.json`.* It would only be known after a run.
+
+**Details that matter.**
+- Building a separator object never loads or downloads weights, so the command is safe to
+  call at any time. It still takes 2.7 to 2.8 s (measured), because Python has to import
+  PyTorch; the app asks once per engine command and remembers the answer.
+- A separator that cannot be built is still listed, with `sources: null` and a `problem`
+  string, so one broken model does not hide the others (test:
+  `test_a_broken_separator_is_still_listed`).
+- Optional display fields (`label`, `download_mb`, `licence`) are copied from the
+  separation package's `MODEL_INFO` table when it exists. This branch has no such table; the
+  separation branch does. Checked on a trial merge of the two branches (not committed): the
+  merge was clean and the command listed all eight models with their labels, stems and
+  download sizes, and passed `contract.check_models`.
+- It is an additive contract change: `process` and `result.json` are untouched, schema stays
+  1, and an engine without the command exits with code 2, which the app reports as "this
+  engine cannot list its models" and carries on with the default.
+
 ## Reproducing the numbers
 
 From `engine/`:
@@ -437,6 +556,17 @@ uv run pytest
 uv run python scripts/e2e.py --seconds 180 --device cuda --workdir <dir outside the repo>
 uv run python scripts/e2e.py --seconds 180 --device cpu --workdir <dir outside the repo>
 ```
+
+V2 additions:
+
+```
+uv run python scripts/bench_describe.py --seconds 180 --out <file outside the repo>
+uv run music-encoder-engine models --json
+```
+
+`bench_describe.py` prints the per-part timings of section 11 and, with `--out`, the values
+describe returned, to compare two versions of the code. The V1 column came from running the
+same script against the V1 `describe.py`.
 
 The batch-size table and the librosa tempo comparison came from short throwaway scripts run in
 a scratch directory with the same modules (`DemucsSeparator(batch_size=b)` on
