@@ -161,7 +161,10 @@ export interface EngineModel {
 }
 
 export interface ModelList {
+  /** The model the engine uses on this machine when none is chosen (without CUDA, a faster one). */
   default: string | null;
+  /** Why the default is what it is, when the engine has something to say (e.g. no CUDA graphics card). */
+  note?: string | null;
   models: EngineModel[];
 }
 

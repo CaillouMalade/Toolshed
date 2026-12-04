@@ -71,9 +71,10 @@ Mock engine on its own (writes stems into the git-ignored `mock-output/`):
 
 ```sh
 node mock-engine/mock-engine.mjs process any-existing-file --out mock-output/run1 --json
-node mock-engine/mock-engine.mjs models --json     # htdemucs_6s (default), mock-duo, mock-dev (development only)
+node mock-engine/mock-engine.mjs models --json     # bs_roformer_sw (default), htdemucs_6s, mock-duo, mock-dev (development only)
 # knobs: MOCK_ENGINE_DURATION=24  MOCK_ENGINE_STEP_MS=150  MOCK_ENGINE_FAIL=<stage>  MOCK_ENGINE_CRASH=<stage>
 #        MOCK_ENGINE_NO_MODELS=1 (behave like an engine older than the models command)
+#        MOCK_ENGINE_NO_CUDA=1 (behave like a machine without CUDA: htdemucs_6s becomes the default)
 ```
 
 ## Automated end-to-end check

@@ -172,6 +172,11 @@ function ModelField({
               </option>
             ))}
           </select>
+          {list.note && (
+            <p className="muted small" data-testid="model-list-note">
+              {list.note}
+            </p>
+          )}
           {chosen?.description && <p className="muted small">{chosen.description}</p>}
           {chosen && (modelDownloadNote(chosen) || chosen.licence) && (
             <p className="muted small" data-testid="model-notes">

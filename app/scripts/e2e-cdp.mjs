@@ -422,7 +422,15 @@ if (await isPreview()) {
   const notice = await evaluate(`document.querySelector('[data-testid="model-field"]').textContent`);
   check(/cannot list its models/.test(notice), "an engine without the models command shows a clear notice", notice.slice(0, 90));
   await evaluate("window.__musicEncoderPreview.modelsUnsupported = false");
+  // An engine on a machine without CUDA: another default, and the reason is shown.
+  await evaluate("window.__musicEncoderPreview.noCuda = true");
   await evaluate("window.__musicEncoderTest.reloadModels()");
+  await waitFor(`!!document.querySelector('[data-testid="model-list-note"]')`, 10000, "the engine's note about its default");
+  const noCuda = await evaluate(`({ first: document.querySelector('#model-select option').textContent, note: document.querySelector('[data-testid="model-list-note"]').textContent })`);
+  check(/Engine default \(htdemucs_6s\)/.test(noCuda.first) && /No CUDA/.test(noCuda.note), "without CUDA the engine default is the fast model and Settings says why", `${noCuda.first} | ${noCuda.note.slice(0, 60)}`);
+  await evaluate("window.__musicEncoderPreview.noCuda = false");
+  await evaluate("window.__musicEncoderTest.reloadModels()");
+  await waitFor(`document.querySelector('[data-testid="model-field"]')?.dataset.state === 'ready' && !document.querySelector('[data-testid="model-list-note"]')`, 10000, "model list back to normal");
 }
 await clickButton("Close");
 await sleep(150);

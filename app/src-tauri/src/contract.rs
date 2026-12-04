@@ -196,8 +196,13 @@ pub struct ModelInfo {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModelList {
+    /// The model the engine uses on this machine when none is chosen. It depends on the
+    /// machine: without CUDA the engine defaults to a faster model.
     #[serde(default)]
     pub default: Option<String>,
+    /// Optional: why the default is what it is (e.g. no CUDA graphics card). Shown as is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     pub models: Vec<ModelInfo>,
 }
 
@@ -431,6 +436,21 @@ mod tests {
         assert_eq!(list.models[2].sources, None);
         assert_eq!(list.models[2].problem.as_deref(), Some("weights missing"));
         assert!(!list.models[2].default && list.models[2].description.is_empty());
+        assert_eq!(list.note, None);
+        assert!(!serde_json::to_string(&list).unwrap().contains("note"));
+    }
+
+    #[test]
+    fn keeps_the_note_of_an_engine_on_a_machine_without_cuda() {
+        let stdout = concat!(
+            r#"{"schema_version": 1, "default": "htdemucs_6s", "accelerator": null, "#,
+            r#""note": "No CUDA graphics card was found, so the default is HT Demucs.", "models": ["#,
+            r#"{"name": "htdemucs_6s", "default": true, "sources": ["drums"]}, {"name": "bs_roformer_sw", "default": false, "sources": ["drums"]}]}"#
+        );
+        let list = parse_model_list(stdout).unwrap();
+        assert_eq!(list.default.as_deref(), Some("htdemucs_6s"));
+        assert!(list.note.as_deref().unwrap().starts_with("No CUDA"));
+        assert!(serde_json::to_string(&list).unwrap().contains(r#""note":"No CUDA"#));
     }
 
     #[test]

@@ -10,12 +10,15 @@
 // Usage: node mock-engine.mjs process <input> --out <dir> [--device d] [--model m] [--json]
 //        node mock-engine.mjs models [--json]
 //
-// Models: `htdemucs_6s` (default, six stems), `mock-duo` (two stems, to check that
-// the model chosen in the app really reaches the engine) and `mock-dev` (marked
-// development_only, to check that the app hides such models from users).
+// Models: `bs_roformer_sw` (the default, six stems) and `htdemucs_6s` (six stems; the
+// default when the run is on the CPU, as in the real engine), `mock-duo` (two stems, to
+// check that the model chosen in the app really reaches the engine) and `mock-dev`
+// (marked development_only, to check that the app hides such models from users).
 //
 // Environment knobs (tests and manual checks):
 //   MOCK_ENGINE_NO_MODELS set to 1: behave like an engine older than the `models` command (exit 2)
+//   MOCK_ENGINE_NO_CUDA   set to 1: behave like a machine without CUDA (the default model
+//                         becomes htdemucs_6s, `models` says why in `note`)
 //   MOCK_ENGINE_DURATION  track length in seconds (default 24)
 //   MOCK_ENGINE_STEP_MS   delay between progress events (default 150)
 //   MOCK_ENGINE_FAIL      stage name at which to fail with exit code 1 (e.g. "separate")
@@ -30,26 +33,37 @@ const BPM = 120;
 // ---------- CLI ----------
 
 function usage(msg) {
-  process.stderr.write(`mock-engine: ${msg}\nusage: mock-engine process <input> --out <dir> [--device auto|cuda|cpu] [--model htdemucs_6s] [--json]\n       mock-engine models [--json]\n`);
+  process.stderr.write(`mock-engine: ${msg}\nusage: mock-engine process <input> --out <dir> [--device auto|cuda|cpu] [--model <name>] [--json]\n       mock-engine models [--json]\n`);
   process.exit(2);
 }
 
 // What `models --json` prints (engine/CONTRACT.md, "Listing the separators").
+const SIX = ["drums", "bass", "other", "vocals", "guitar", "piano"];
+const DEFAULT_MODEL = "bs_roformer_sw";
+const CPU_DEFAULT_MODEL = "htdemucs_6s";
+const NO_CUDA = process.env.MOCK_ENGINE_NO_CUDA === "1";
+/** Same rule as the real engine: the fast model when the run will be on the CPU. */
+const defaultModel = (device) => (device === "cuda" || (device !== "cpu" && !NO_CUDA) ? DEFAULT_MODEL : CPU_DEFAULT_MODEL);
 const MODELS = [
-  { name: "htdemucs_6s", default: true, sources: ["drums", "bass", "other", "vocals", "guitar", "piano"], uses_accelerator: true, development_only: false, description: "" },
-  { name: "mock-duo", default: false, sources: ["vocals", "other"], uses_accelerator: false, development_only: false, description: "Two generated parts, to test choosing a model.", label: "Mock duo", download_mb: 43, licence: "Generated tones, no weights." },
-  { name: "mock-dev", default: false, sources: ["drums", "bass", "other"], uses_accelerator: false, development_only: true, description: "Development-only entry, hidden from users." },
+  { name: "bs_roformer_sw", sources: SIX, uses_accelerator: true, development_only: false, description: "", label: "BS-RoFormer SW (6 stems, best quality)", download_mb: 699, licence: "Mock: generated tones, nothing is downloaded." },
+  { name: "htdemucs_6s", sources: SIX, uses_accelerator: true, development_only: false, description: "", label: "HT Demucs (6 stems, fast)", download_mb: 55, licence: "Mock: generated tones, nothing is downloaded." },
+  { name: "mock-duo", sources: ["vocals", "other"], uses_accelerator: false, development_only: false, description: "Two generated parts, to test choosing a model.", label: "Mock duo", download_mb: 43, licence: "Generated tones, no weights." },
+  { name: "mock-dev", sources: ["drums", "bass", "other"], uses_accelerator: false, development_only: true, description: "Development-only entry, hidden from users." },
 ];
 
 function listModels(argv) {
   if (process.env.MOCK_ENGINE_NO_MODELS === "1") usage("argument command: invalid choice: 'models' (choose from 'process')");
   const unexpected = argv.find((a) => a !== "--json");
   if (unexpected) usage(`unexpected argument ${unexpected}`);
+  // Default first, as in the real engine; `default` follows the machine.
+  const chosen = defaultModel("auto");
+  const models = MODELS.map((m) => ({ ...m, default: m.name === chosen })).sort((a, b) => Number(b.default) - Number(a.default));
   if (argv.includes("--json")) {
-    const listing = { schema_version: 1, engine: { name: "music-encoder-engine-mock", version: "0.0.0" }, default: "htdemucs_6s", models: MODELS };
+    const listing = { schema_version: 1, engine: { name: "music-encoder-engine-mock", version: "0.0.0" }, default: chosen, accelerator: NO_CUDA ? null : "cuda", models };
+    if (chosen !== DEFAULT_MODEL) listing.note = "No CUDA graphics card was found, so the default is HT Demucs (6 stems, fast). (Mock engine.)";
     console.log(JSON.stringify(listing));
   } else {
-    for (const m of MODELS) console.log(`${m.name}${m.default ? " (default)" : ""}: ${m.sources.join(", ")}`);
+    for (const m of models) console.log(`${m.name}${m.default ? " (default)" : ""}: ${m.sources.join(", ")}`);
   }
   process.exit(0);
 }
@@ -57,7 +71,7 @@ function listModels(argv) {
 function parseArgs(argv) {
   if (argv[0] === "models") listModels(argv.slice(1));
   if (argv[0] !== "process") usage("expected the 'process' or 'models' command");
-  const opts = { input: null, out: null, device: "auto", model: "htdemucs_6s", json: false };
+  const opts = { input: null, out: null, device: "auto", model: null, json: false };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--json") opts.json = true;
@@ -71,6 +85,8 @@ function parseArgs(argv) {
   if (!opts.input) usage("missing <input>");
   if (!opts.out) usage("missing --out <dir>");
   if (!["auto", "cuda", "cpu"].includes(opts.device)) usage(`bad --device ${opts.device}`);
+  opts.modelGiven = opts.model !== null;
+  opts.model ??= defaultModel(opts.device);
   if (!MODELS.some((m) => m.name === opts.model)) {
     usage(`argument --model: invalid choice: '${opts.model}' (choose from ${MODELS.map((m) => `'${m.name}'`).join(", ")})`);
   }
@@ -298,6 +314,9 @@ async function main() {
   const input = resolve(opts.input);
   const out = resolve(opts.out);
   emit("progress", "start", 0, "Arguments accepted (mock engine)");
+  if (!opts.modelGiven && opts.model !== DEFAULT_MODEL) {
+    emit("progress", "start", 0, `No CUDA graphics card for this run: using ${opts.model}, because ${DEFAULT_MODEL} is very slow on a processor`);
+  }
   checkpoint("start", 0);
 
   if (!existsSync(input) || !statSync(input).isFile()) {

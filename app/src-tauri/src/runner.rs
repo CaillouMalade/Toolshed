@@ -353,11 +353,51 @@ mod tests {
     async fn lists_the_mock_engines_models() {
         let Some(cmd) = mock_command() else { return };
         let list = list_models(&cmd, &[], MODELS_TIMEOUT).await.expect("mock lists models");
-        assert_eq!(list.default.as_deref(), Some("htdemucs_6s"));
+        assert_eq!(list.default.as_deref(), Some("bs_roformer_sw"));
+        assert_eq!(list.note, None);
         let names: Vec<_> = list.models.iter().map(|m| m.name.as_str()).collect();
-        assert_eq!(names, ["htdemucs_6s", "mock-duo", "mock-dev"]);
-        assert!(list.models[2].development_only);
-        assert_eq!(list.models[1].sources.as_deref(), Some(&["vocals".to_string(), "other".to_string()][..]));
+        assert_eq!(names, ["bs_roformer_sw", "htdemucs_6s", "mock-duo", "mock-dev"]);
+        assert!(list.models[0].default && !list.models[1].default);
+        assert!(list.models[3].development_only);
+        assert_eq!(list.models[2].sources.as_deref(), Some(&["vocals".to_string(), "other".to_string()][..]));
+    }
+
+    #[tokio::test]
+    async fn without_cuda_the_engine_default_is_the_fast_model_and_the_list_says_why() {
+        let Some(mut cmd) = mock_command() else { return };
+        let no_cuda = env(&[("MOCK_ENGINE_NO_CUDA", "1")]);
+        let list = list_models(&cmd, &no_cuda, MODELS_TIMEOUT).await.expect("mock lists models");
+        assert_eq!(list.default.as_deref(), Some("htdemucs_6s"));
+        assert_eq!(list.models[0].name, "htdemucs_6s");
+        assert_eq!(list.models.iter().filter(|m| m.default).count(), 1);
+        assert!(list.note.as_deref().unwrap_or("").contains("No CUDA"), "{:?}", list.note);
+
+        // No model chosen in the app: no --model is passed and the engine picks for the machine.
+        cmd.extra_args.clear();
+        let run = |model: Option<&str>, extra: Vec<(String, String)>| {
+            let mut cmd = cmd.clone();
+            cmd.model = model.map(str::to_string);
+            async move {
+                let fx = fixture();
+                let messages = Mutex::new(Vec::new());
+                let result = run_engine(
+                    RunSpec { command: &cmd, input: &fx.input, run_dir: &fx.run_dir, extra_env: extra },
+                    Arc::new(CancelToken::default()),
+                    |m| messages.lock().unwrap().push(m),
+                )
+                .await
+                .expect("mock run succeeds");
+                let said_so = messages.into_inner().unwrap().iter().any(
+                    |m| matches!(m, RunMessage::Engine { event } if event.message.contains("using htdemucs_6s")),
+                );
+                (result.separator.name, said_so)
+            }
+        };
+        let quick = |extra: &[(&str, &str)]| [env(&[("MOCK_ENGINE_DURATION", "3"), ("MOCK_ENGINE_STEP_MS", "1")]), env(extra)].concat();
+        assert_eq!(run(None, quick(&[("MOCK_ENGINE_NO_CUDA", "1")])).await, ("htdemucs_6s".to_string(), true));
+        assert_eq!(run(None, quick(&[])).await, ("bs_roformer_sw".to_string(), false));
+        // A model chosen in Settings is passed on and never replaced.
+        assert_eq!(run(Some("bs_roformer_sw"), quick(&[("MOCK_ENGINE_NO_CUDA", "1")])).await, ("bs_roformer_sw".to_string(), false));
     }
 
     #[tokio::test]
