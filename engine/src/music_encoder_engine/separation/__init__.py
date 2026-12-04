@@ -11,7 +11,9 @@ from typing import Callable
 
 from .base import ProgressFn, Separator
 
-DEFAULT_MODEL = "htdemucs_6s"
+# Chosen by measurement (docs/justification/engine.md, section 11): best on every MUSDB part and
+# on the guitar test, 1.7 GB of GPU memory. htdemucs_6s, the V1 default, is about 6x faster.
+DEFAULT_MODEL = "bs_roformer_sw"
 
 
 def _demucs(name: str) -> Callable[[], Separator]:
@@ -38,6 +40,9 @@ def _hpss() -> Separator:
     return HpssBaseline()
 
 
+# Combinations (separation/combo.py) are not registered: none of the ones measured beat
+# bs_roformer_sw alone. To try one, add a factory here, for example
+#   CascadeSeparator("name", MsstSeparator("melband_vocals_kj"), "vocals", MsstSeparator("bs_roformer_sw"))
 REGISTRY: dict[str, Callable[[], Separator]] = {
     "htdemucs_6s": _demucs("htdemucs_6s"),
     "htdemucs_ft": _demucs("htdemucs_ft"),
@@ -59,31 +64,31 @@ _NC = "No clear licence on the weights: treat as non-commercial, personal use on
 # (docs/justification/engine.md, V2 section). `for_users` is False for development-only entries.
 MODEL_INFO: dict[str, dict] = {
     "htdemucs_6s": dict(
-        label="HT Demucs 6-stem (fast)", stems=_SIX, download_mb=53, for_users=True,
+        label="HT Demucs (6 stems, fast)", stems=_SIX, download_mb=55, for_users=True,
         commercial_use=False, licence=_NC + " Code MIT; author: weights likely CC BY-NC."),
     "htdemucs_ft": dict(
-        label="HT Demucs fine-tuned (4 stems)", stems=_FOUR, download_mb=321, for_users=True,
+        label="HT Demucs fine-tuned (4 stems)", stems=_FOUR, download_mb=336, for_users=True,
         commercial_use=False, licence=_NC + " Code MIT; trained on MUSDB18-HQ plus 800 songs."),
     "bs_roformer_sw": dict(
-        label="BS-RoFormer SW (6 stems)", stems=_SIX, download_mb=667, for_users=True,
+        label="BS-RoFormer SW (6 stems, best quality)", stems=_SIX, download_mb=699, for_users=True,
         commercial_use=False,
         licence="No licence declared, training data unknown, original uploader's account "
                 "deleted: non-commercial, personal use only."),
     "bs_roformer_4stems_ft": dict(
-        label="BS-RoFormer 4-stem fine-tune", stems=_FOUR, download_mb=503, for_users=True,
+        label="BS-RoFormer 4-stem fine-tune", stems=_FOUR, download_mb=527, for_users=True,
         commercial_use=False,
         licence="Tagged Apache-2.0 by its uploader, but fine-tuned from MUSDB18-HQ weights on "
                 "undisclosed data: treat as non-commercial."),
     "scnet_xl_ihf": dict(
-        label="SCNet XL (4 stems, MUSDB only)", stems=_FOUR, download_mb=204, for_users=True,
+        label="SCNet XL (4 stems, MUSDB only)", stems=_FOUR, download_mb=214, for_users=True,
         commercial_use=False,
         licence="Code MIT; weights trained on MUSDB18-HQ, which is for non-commercial research."),
     "melband_guitar": dict(
-        label="Guitar only (guitar / everything else)", stems=["guitar", "other"], download_mb=43,
+        label="Guitar only (guitar / everything else)", stems=["guitar", "other"], download_mb=45,
         for_users=True, commercial_use=False,
         licence="No licence declared, training data unknown: non-commercial, personal use only."),
     "melband_vocals_kj": dict(
-        label="Vocals only (vocals / instrumental)", stems=["vocals", "other"], download_mb=871,
+        label="Vocals only (vocals / instrumental)", stems=["vocals", "other"], download_mb=913,
         for_users=True, commercial_use=False,
         licence="Tagged MIT by its author, but training data is undisclosed: treat as non-commercial."),
     "hpss-baseline": dict(
