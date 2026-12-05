@@ -1,13 +1,29 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { cancelRun, engineModels, engineStatus, inTauri, linkFromShortcut, resolveLink, setEngineCommand, setEngineModel, startRun } from "./api";
-import type { EngineStatus, RunMessage } from "./contract";
+import {
+  cancelRun,
+  engineModels,
+  engineStatus,
+  inTauri,
+  libraryDelete,
+  libraryFind,
+  libraryList,
+  libraryOpen,
+  linkFromShortcut,
+  resolveLink,
+  searchTracks,
+  setEngineCommand,
+  setEngineModel,
+  startRun,
+} from "./api";
+import type { EngineStatus, Library, LibraryEntry, RunMessage, RunMeta } from "./contract";
 import { toAppError } from "./contract";
 import { baseName } from "./describe";
 import { errorMessage } from "./errors";
+import { entryLabel, entryMeta, formatCreated } from "./library";
 import { linkFromText } from "./links";
-import { chosenUpload, initialLinkState, linkReducer } from "./linkState";
+import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
 import { shortcutFor } from "./mixer/shortcuts";
 import { initialState, reducer } from "./state";
 import { usePlayer } from "./usePlayer";
@@ -18,6 +34,7 @@ import { Icon } from "./components/Icon";
 import { LoadingPanel, ProgressPanel } from "./components/ProgressPanel";
 import { ACCEPTED_EXTENSIONS, DropZone, ErrorPanel, SettingsPanel, type ModelsState } from "./components/Panels";
 import { LinkCard, LinkField } from "./components/LinkPanel";
+import { LibraryPanel, type LibraryState } from "./components/Library";
 import { Modal } from "./components/Modal";
 
 export function App() {
@@ -29,8 +46,12 @@ export function App() {
   const [dragging, setDragging] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [link, linkDispatch] = useReducer(linkReducer, initialLinkState);
-  // The link field over the mixer: a dialog, so a paste never throws away the loaded track.
+  // "Open a track" over the mixer: the field, a file button and the library in a dialog, so a
+  // paste never throws away the loaded track.
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [library, setLibrary] = useState<LibraryState>({ status: "loading" });
+  // A library track that could not be opened (its folder was removed outside the app...).
+  const [libraryProblem, setLibraryProblem] = useState<string | null>(null);
   // Focus the card's main button when a lookup started from the keyboard or a paste ends.
   const [focusCard, setFocusCard] = useState(false);
   const lookupSeq = useRef(0);
@@ -44,6 +65,13 @@ export function App() {
     engineStatus().then(setStatus, (e) => console.error("engine_status failed", e));
   }, [tauri]);
   useEffect(refreshStatus, [refreshStatus]);
+
+  const showLibrary = useCallback((l: Library) => setLibrary({ status: "ready", library: l }), []);
+  const refreshLibrary = useCallback(() => {
+    if (!tauri) return;
+    libraryList().then(showLibrary, (e) => setLibrary({ status: "error", message: errorMessage(e) }));
+  }, [tauri, showLibrary]);
+  useEffect(refreshLibrary, [refreshLibrary]);
 
   // The engine's model list. Asked once per engine command (it takes a few
   // seconds: the engine has to start Python), when Settings is first opened.
@@ -75,15 +103,56 @@ export function App() {
   stateRef.current = state;
   const linkRef = useRef(link);
   linkRef.current = link;
+  const libraryRef = useRef(library);
+  libraryRef.current = library;
+  const statusRef = useRef(status);
+  statusRef.current = status;
+
+  // A track opened from the library: the Open button that was clicked is gone, so the focus
+  // goes to the notice that says what happened (only if it was lost, never taken from elsewhere).
+  const fromLibraryRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.phase !== "ready" || !state.fromLibrary) return;
+    const active = document.activeElement;
+    if (!active || active === document.body) fromLibraryRef.current?.focus();
+  }, [state.phase, state.fromLibrary]);
 
   const busy = state.phase === "running" || state.phase === "loading_audio";
   const busyRef = useRef(busy);
   busyRef.current = busy;
 
-  /** Run the engine on a file path or a link (`label` names a link's run). */
-  const processInput = useCallback(async (input: string, opts: { label?: string | null; isLink?: boolean } = {}) => {
+  /** Open a finished run from the library. `inputPath`: the file or link as given now (a file may have moved). */
+  const openEntry = useCallback(
+    async (entry: LibraryEntry, inputPath?: string) => {
+      if (busyRef.current) return;
+      setLibraryProblem(null);
+      try {
+        const outcome = await libraryOpen(entry.id);
+        setLinkDialogOpen(false);
+        dispatch({ type: "library_opened", outcome, entry, inputPath: inputPath ?? entry.input, label: entryLabel(entry) });
+      } catch (err) {
+        setLibraryProblem(`“${entry.title}” could not be opened: ${errorMessage(err)}`);
+        refreshLibrary();
+      }
+    },
+    [refreshLibrary],
+  );
+
+  /**
+   * Run the engine on a file path or a link (`label` names a link's run, `meta` is kept with it).
+   * A file already in the library opens from there at once, unless `force` (separate again).
+   */
+  const processInput = useCallback(async (input: string, opts: { label?: string | null; isLink?: boolean; meta?: RunMeta | null; force?: boolean } = {}) => {
     if (busyRef.current) return;
+    // A link's card has already offered the library's copy: starting it means separating again.
+    // A model chosen in Settings since the track was separated is a reason to separate it again.
+    if (!opts.force && !opts.isLink && tauri) {
+      const hit = await libraryFind([input]).catch(() => null);
+      const chosenModel = statusRef.current?.model ?? null;
+      if (hit && (chosenModel === null || chosenModel === hit.model)) return openEntry(hit, input);
+    }
     busyRef.current = true;
+    setLibraryProblem(null);
     setCancelling(false);
     setLinkDialogOpen(false);
     dispatch({ type: "run_requested", inputPath: input, label: opts.label ?? null, isLink: opts.isLink ?? false });
@@ -93,14 +162,16 @@ export function App() {
       else dispatch({ type: "stderr", line: m.line });
     };
     try {
-      const outcome = await startRun(input, onMessage, opts.isLink ? opts.label : null);
+      const outcome = await startRun(input, onMessage, opts.isLink ? opts.label : null, opts.isLink ? opts.meta : null);
       dispatch({ type: "run_succeeded", outcome });
     } catch (err) {
       dispatch({ type: "run_failed", error: toAppError(err) });
     } finally {
       setCancelling(false);
+      // A finished run is now in the library; a stopped one may have left an unfinished folder.
+      refreshLibrary();
     }
-  }, []);
+  }, [tauri, openEntry, refreshLibrary]);
   const processFile = useCallback((path: string) => processInput(path), [processInput]);
 
   // ---------- links ----------
@@ -121,13 +192,44 @@ export function App() {
         });
         return;
       }
+      // Separated before? The library answers at once, long before the lookup does.
+      const checkLibrary = (inputs: string[]) =>
+        libraryFind(inputs).then(
+          (entry) => linkDispatch({ type: "library_hit", seq, entry }),
+          () => {},
+        );
+      void checkLibrary([url]);
       resolveLink(url).then(
-        (resolved) => linkDispatch({ type: "lookup_done", seq, resolved }),
+        (resolved) => {
+          linkDispatch({ type: "lookup_done", seq, resolved });
+          // The page that will be fetched may have been separated from another link.
+          if (resolved.kind === "track" && resolved.page_url !== url) void checkLibrary([url, resolved.page_url]);
+        },
         (err) => linkDispatch({ type: "lookup_failed", seq, error: toAppError(err) }),
       );
     },
     [tauri],
   );
+
+  /** Songs by artist or title (Deezer); picking one looks it up like a pasted Deezer link. */
+  const search = useCallback(
+    (text: string) => {
+      if (!tauri) return;
+      const query = text.trim().replace(/\s+/g, " ");
+      if (!query) return;
+      const seq = ++lookupSeq.current;
+      linkDispatch({ type: "search_started", query, seq });
+      setFocusCard(true);
+      searchTracks(query).then(
+        (found) => linkDispatch({ type: "search_done", seq, found }),
+        (err) => linkDispatch({ type: "lookup_failed", seq, error: toAppError(err) }),
+      );
+    },
+    [tauri],
+  );
+
+  /** Enter in the field: a link is looked up, anything else is searched for. */
+  const submitField = useCallback((text: string) => (linkFromText(text) ? lookUp(text) : search(text)), [lookUp, search]);
 
   /** A link arrived by paste, drop or shortcut file: show it where the user is. */
   const openLink = useCallback(
@@ -142,8 +244,32 @@ export function App() {
 
   const startLink = useCallback(() => {
     const upload = chosenUpload(linkRef.current);
-    if (upload) void processInput(upload.url, { label: upload.title, isLink: true });
+    if (upload) void processInput(upload.url, { label: upload.title, isLink: true, meta: chosenMeta(linkRef.current), force: true });
   }, [processInput]);
+
+  /** The mixer's track came from the library: separate it again now. */
+  const separateAgain = useCallback(() => {
+    const s = stateRef.current;
+    if (!s.inputPath) return;
+    void processInput(s.inputPath, {
+      label: s.inputLabel,
+      isLink: s.inputIsLink,
+      meta: s.fromLibrary ? entryMeta(s.fromLibrary) : null,
+      force: true,
+    });
+  }, [processInput]);
+
+  const deleteRuns = useCallback(
+    async (ids: string[]) => {
+      try {
+        for (const id of ids) showLibrary(await libraryDelete(id));
+      } catch (err) {
+        refreshLibrary();
+        throw new Error(errorMessage(err));
+      }
+    },
+    [showLibrary, refreshLibrary],
+  );
 
   const choose = useCallback(async () => {
     if (!tauri || busyRef.current) return;
@@ -287,7 +413,17 @@ export function App() {
     if (!import.meta.env.DEV) return;
     (window as unknown as Record<string, unknown>).__musicEncoderTest = {
       processFile: (path: string) => processFile(path),
+      // Always separates, even a file already in the library (the checks that time or cancel a run).
+      separateFile: (path: string) => processInput(path, { force: true }),
       lookUp: (text: string) => openLink(text),
+      search: (text: string) => search(text),
+      library: () => libraryRef.current,
+      openEntry: (id: string) => {
+        const l = libraryRef.current;
+        const entry = l.status === "ready" ? l.library.entries.find((e) => e.id === id) : undefined;
+        return entry ? openEntry(entry) : Promise.reject(new Error(`no library entry ${id}`));
+      },
+      refreshLibrary: () => refreshLibrary(),
       link: () => linkRef.current,
       chooseMatch: (url: string) => linkDispatch({ type: "choose", url }),
       startLink: () => startLink(),
@@ -299,7 +435,7 @@ export function App() {
       dispatch,
       reloadModels: () => loadModels(true),
     };
-  }, [processFile, loadModels, openLink, startLink]);
+  }, [processFile, processInput, loadModels, openLink, startLink, search, openEntry, refreshLibrary]);
 
   const linkField = (label?: string) => (
     <LinkField
@@ -307,7 +443,7 @@ export function App() {
       label={label}
       disabled={!tauri}
       onText={(text) => linkDispatch({ type: "text", text })}
-      onSubmit={(text) => lookUp(text)}
+      onSubmit={submitField}
       onClear={() => linkDispatch({ type: "clear" })}
     />
   );
@@ -318,6 +454,7 @@ export function App() {
         autoFocus={focusCard}
         onChoose={(url) => linkDispatch({ type: "choose", url })}
         onStart={startLink}
+        onOpenHit={(entry) => void openEntry(entry)}
         onPickTrack={(url) => lookUp(url, { fromCollection: true })}
         onBackToCollection={() => linkDispatch({ type: "back_to_collection" })}
         onClear={() => linkDispatch({ type: "clear" })}
@@ -327,6 +464,20 @@ export function App() {
   // The current track stays until a file is really picked (starting a run resets the state):
   // closing the file dialog must not throw away the track being listened to.
   const newFile = () => void choose();
+
+  // The words in the field narrow the library too; a link does not.
+  const libraryFilter = linkFromText(link.text) ? "" : link.text;
+  const libraryPanel = (headingLevel: 2 | 3) => (
+    <LibraryPanel
+      state={library}
+      filter={libraryFilter}
+      openRunDir={state.phase === "ready" ? state.runDir : null}
+      onOpen={(entry) => void openEntry(entry)}
+      onDelete={deleteRuns}
+      headingLevel={headingLevel}
+      problem={libraryProblem}
+    />
+  );
 
   return (
     <div className={`app${dragging ? " app-dragging" : ""}`}>
@@ -343,16 +494,18 @@ export function App() {
           )}
           <div className="topbar-actions">
             {(state.phase === "ready" || state.phase === "error") && (
-              <>
-                <button type="button" className="btn btn-sm" onClick={newFile}>
-                  <Icon name="folder" size={18} />
-                  Open another file
-                </button>
-                <button type="button" className="btn btn-sm" onClick={() => setLinkDialogOpen(true)} disabled={!tauri}>
-                  <Icon name="link" size={18} />
-                  Open a link
-                </button>
-              </>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  refreshLibrary();
+                  setLinkDialogOpen(true);
+                }}
+                disabled={!tauri}
+              >
+                <Icon name="shelf" size={18} />
+                Open a track
+              </button>
             )}
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => { refreshStatus(); setSettingsOpen(true); }} disabled={!tauri}>
               <Icon name="settings" size={18} />
@@ -372,6 +525,13 @@ export function App() {
             </p>
           </div>
         )}
+        {/* Where the library is in view (the start screen, the dialog), the reason is shown in it. */}
+        {libraryProblem && state.phase !== "idle" && !linkDialogOpen && (
+          <div className="sketch alert alert-warning" role="alert">
+            <Icon name="warning" />
+            <p>{libraryProblem}</p>
+          </div>
+        )}
         {state.warnings.map((w) => (
           <div key={w} className="sketch alert alert-warning" role="status">
             <Icon name="warning" />
@@ -380,14 +540,17 @@ export function App() {
         ))}
 
         {state.phase === "idle" && (
-          <DropZone
-            onChoose={choose}
-            dragging={dragging}
-            status={status}
-            onOpenSettings={() => setSettingsOpen(true)}
-            linkField={linkField()}
-            linkCard={linkCard(!linkDialogOpen)}
-          />
+          <>
+            <DropZone
+              onChoose={choose}
+              dragging={dragging}
+              status={status}
+              onOpenSettings={() => setSettingsOpen(true)}
+              linkField={linkField()}
+              linkCard={linkCard(!linkDialogOpen)}
+            />
+            {tauri && <div className="sketch card library-card">{libraryPanel(2)}</div>}
+          </>
         )}
 
         {state.phase === "running" && (
@@ -403,6 +566,19 @@ export function App() {
         )}
 
         {state.phase === "loading_audio" && state.result && <LoadingPanel loaded={player.loaded} total={state.result.stems.length} />}
+
+        {state.phase === "ready" && state.fromLibrary && (
+          <div ref={fromLibraryRef} tabIndex={-1} className="sketch alert alert-info library-notice" role="status" data-testid="from-library">
+            <Icon name="shelf" />
+            <p>
+              Opened from your library
+              {formatCreated(state.fromLibrary.created_utc) ? `, separated ${formatCreated(state.fromLibrary.created_utc)}` : ""}.{" "}
+              <button type="button" className="link" onClick={separateAgain}>
+                Separate it again
+              </button>
+            </p>
+          </div>
+        )}
 
         {state.phase === "ready" && state.result && (
           <div className="results">
@@ -421,7 +597,17 @@ export function App() {
         {state.phase === "error" && state.error && (
           <ErrorPanel
             error={state.error}
-            onRetry={state.inputPath ? () => processInput(state.inputPath!, { label: state.inputLabel, isLink: state.inputIsLink }) : null}
+            onRetry={
+              state.inputPath
+                ? () =>
+                    processInput(state.inputPath!, {
+                      label: state.inputLabel,
+                      isLink: state.inputIsLink,
+                      meta: state.inputIsLink ? chosenMeta(link) : null,
+                      force: true,
+                    })
+                : null
+            }
             onNewFile={newFile}
             onOpenSettings={() => setSettingsOpen(true)}
             onBackToLink={state.inputIsLink && link.lookup.status !== "empty" ? () => dispatch({ type: "reset" }) : null}
@@ -441,10 +627,17 @@ export function App() {
 
       {linkDialogOpen && (
         <Modal titleId="link-dialog-title" closeLabel="Close" className="link-dialog" onClose={() => setLinkDialogOpen(false)}>
-          <h2 id="link-dialog-title">Open a link</h2>
-          <p className="hint">The track in the mixer stays until the new one starts.</p>
-          {linkField("Link")}
+          <h2 id="link-dialog-title">Open a track</h2>
+          <p className="hint">The track in the mixer stays until the new one opens.</p>
+          {linkField()}
+          <p className="dialog-file">
+            <button type="button" className="btn" onClick={newFile}>
+              <Icon name="folder" size={18} />
+              Choose a file…
+            </button>
+          </p>
           {linkCard(true)}
+          {libraryPanel(3)}
         </Modal>
       )}
 

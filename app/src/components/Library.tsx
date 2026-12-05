@@ -1,0 +1,241 @@
+// The library: every track already separated, newest first, to open again at once or delete.
+// Nothing is deleted without the user asking and confirming (src-tauri/src/library.rs).
+
+import { useEffect, useRef, useState } from "react";
+import type { Library, LibraryEntry } from "../contract";
+import { entryFacts, entryStorage, filterLibrary, formatBytes, formatCreated, repeatedTitles, trackCount } from "../library";
+import { Icon } from "./Icon";
+import { Thumb } from "./LinkPanel";
+import { Modal } from "./Modal";
+import { Notice } from "./Panels";
+
+/** What the library shows: not read yet, read, or why it could not be read. */
+export type LibraryState = { status: "loading" } | { status: "ready"; library: Library } | { status: "error"; message: string };
+
+/** What the confirmation dialog is about: one track, or every unfinished run. */
+type Pending = { kind: "entry"; entry: LibraryEntry } | { kind: "unfinished"; count: number; bytes: number };
+
+interface Props {
+  state: LibraryState;
+  /** The words in the search field narrow the list (a link or empty text shows everything). */
+  filter: string;
+  /** The run folder of the track in the mixer, marked "Open now". */
+  openRunDir: string | null;
+  onOpen: (entry: LibraryEntry) => void;
+  /** Delete run folders; resolves once they are gone, rejects with a message. */
+  onDelete: (ids: string[]) => Promise<void>;
+  /** Where the heading sits in the outline: 2 on the start screen, 3 inside the dialog. */
+  headingLevel?: 2 | 3;
+  /** Why the last track could not be opened, shown here, where the user clicked. */
+  problem?: string | null;
+}
+
+/** How long the typing has to pause before the number of matches is read out. */
+const ANNOUNCE_DELAY_MS = 500;
+
+export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, headingLevel = 2, problem = null }: Props) {
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const section = useRef<HTMLElement>(null);
+  // After a delete: the position of the row that went, so the focus lands on its neighbour.
+  const focusAfterDelete = useRef<number | null>(null);
+  const Heading = headingLevel === 2 ? "h2" : "h3";
+
+  const ready = state.status === "ready" ? state.library : null;
+  const shown = ready ? filterLibrary(ready.entries, filter) : [];
+  const total = ready?.entries.length ?? 0;
+  const countText =
+    shown.length === total ? "" : shown.length === 0 ? `No track in your library matches “${filter.trim()}”.` : `${shown.length} of ${total} match “${filter.trim()}”.`;
+  // The list narrows at every key; the count is read out once the typing pauses.
+  const [announced, setAnnounced] = useState(countText);
+  useEffect(() => {
+    const t = window.setTimeout(() => setAnnounced(countText), ANNOUNCE_DELAY_MS);
+    return () => window.clearTimeout(t);
+  }, [countText]);
+
+  useEffect(() => {
+    const at = focusAfterDelete.current;
+    if (at === null || pending) return;
+    focusAfterDelete.current = null;
+    const opens = section.current?.querySelectorAll<HTMLButtonElement>(".library-item .library-open");
+    // The next row's Open button (the previous one after the last row), else the heading.
+    const next = at >= 0 && opens && opens.length > 0 ? opens[Math.min(at, opens.length - 1)] : null;
+    if (next) next.focus();
+    else {
+      const heading = section.current?.querySelector<HTMLElement>("#library-title");
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+    }
+  });
+
+  if (state.status === "loading") return null;
+  if (state.status === "error") {
+    return (
+      <section className="library" aria-labelledby="library-title">
+        <Heading id="library-title">Your library</Heading>
+        <Notice tone="danger">The library could not be read: {state.message}</Notice>
+      </section>
+    );
+  }
+
+  const { entries, unfinished, total_bytes } = state.library;
+  const twice = repeatedTitles(entries);
+  const unfinishedBytes = unfinished.reduce((sum, u) => sum + u.bytes, 0);
+
+  const confirm = async () => {
+    if (!pending) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await onDelete(pending.kind === "entry" ? [pending.entry.id] : unfinished.map((u) => u.id));
+      focusAfterDelete.current = pending.kind === "entry" ? Math.max(0, shown.findIndex((e) => e.id === pending.entry.id)) : -1;
+      setPending(null);
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const cancel = () => {
+    setPending(null);
+    setDeleteError(null);
+  };
+
+  return (
+    <section ref={section} className="library" aria-labelledby="library-title" data-testid="library">
+      <div className="library-head">
+        <Heading id="library-title">
+          <Icon name="shelf" size={22} />
+          Your library
+        </Heading>
+        {entries.length > 0 && (
+          <p className="hint library-total">
+            {trackCount(entries.length)} · {formatBytes(total_bytes)} on this computer
+          </p>
+        )}
+      </div>
+
+      {problem && (
+        <Notice tone="danger" role="alert">
+          {problem}
+        </Notice>
+      )}
+
+      {entries.length === 0 ? (
+        <p className="library-empty">Nothing here yet. Every track you separate is kept here, and opens again at once.</p>
+      ) : (
+        <>
+          {/* Always in the page, so that a change of count is read out without moving the focus. */}
+          <p className="hint library-filter-count" role="status">
+            {announced}
+          </p>
+          {shown.length > 0 && (
+            <ul className="library-list" aria-label="Tracks in your library">
+              {shown.map((e) => (
+                <LibraryRow
+                  key={e.id}
+                  entry={e}
+                  repeated={twice.has(e.title)}
+                  isOpen={e.run_dir === openRunDir}
+                  onOpen={onOpen}
+                  onDelete={() => setPending({ kind: "entry", entry: e })}
+                />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+
+      {unfinished.length > 0 && (
+        <p className="hint library-unfinished">
+          {unfinished.length === 1
+            ? `1 run that did not finish takes ${formatBytes(unfinishedBytes)}.`
+            : `${unfinished.length} runs that did not finish take ${formatBytes(unfinishedBytes)}.`}{" "}
+          <button type="button" className="link" onClick={() => setPending({ kind: "unfinished", count: unfinished.length, bytes: unfinishedBytes })}>
+            {unfinished.length === 1 ? "Remove the unfinished run" : "Remove the unfinished runs"}
+          </button>
+        </p>
+      )}
+
+      {pending && (
+        <Modal
+          titleId="delete-title"
+          closeLabel="Cancel"
+          className="confirm-dialog"
+          canClose={!deleting}
+          onClose={cancel}
+        >
+          <h2 id="delete-title">{pending.kind === "entry" ? `Delete “${pending.entry.title}”?` : "Remove the unfinished runs?"}</h2>
+          <p>
+            {pending.kind === "entry"
+              ? `Its separated parts (${formatBytes(pending.entry.bytes)}) are removed from this computer. To play it again, it has to be separated again.`
+              : `What they left behind (${formatBytes(pending.bytes)}) is removed. Nothing in your library is touched.`}
+          </p>
+          {pending.kind === "entry" && !pending.entry.is_link && <p className="hint">The original file is not touched.</p>}
+          {deleteError && (
+            <Notice tone="danger" role="alert">
+              {deleteError}
+            </Notice>
+          )}
+          <div className="dialog-actions">
+            <button type="button" className="btn btn-danger" onClick={() => void confirm()} disabled={deleting} data-testid="confirm-delete">
+              <Icon name="trash" size={18} />
+              {deleting ? "Deleting…" : pending.kind === "entry" ? "Delete track" : "Remove runs"}
+            </button>
+            <button type="button" className="btn" onClick={cancel} disabled={deleting}>
+              Cancel
+            </button>
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+interface RowProps {
+  entry: LibraryEntry;
+  /** Another track has the same title: the date and time tell them apart, in the names too. */
+  repeated: boolean;
+  isOpen: boolean;
+  onOpen: (e: LibraryEntry) => void;
+  onDelete: () => void;
+}
+
+function LibraryRow({ entry: e, repeated, isOpen, onOpen, onDelete }: RowProps) {
+  const when = repeated ? formatCreated(e.created_utc, undefined, true) : "";
+  const name = when ? `${e.title}, separated ${when}` : e.title;
+  return (
+    <li className={`library-item${isOpen ? " library-item-open" : ""}`} data-id={e.id}>
+      {e.thumbnail_data ? (
+        <Thumb data={e.thumbnail_data} size="square" />
+      ) : (
+        <span className="thumb thumb-square library-file" aria-hidden>
+          <Icon name={e.is_link ? "link" : "folder"} size={22} />
+        </span>
+      )}
+      <div className="library-text">
+        <p className="library-title">{e.title}</p>
+        <p className="library-facts">{entryFacts(e)}</p>
+        <p className="library-storage">{entryStorage(e, undefined, repeated)}</p>
+      </div>
+      <div className="library-actions">
+        {isOpen ? (
+          <span className="mark library-open-now">Open now</span>
+        ) : (
+          <>
+            <button type="button" className="btn btn-sm library-open" onClick={() => onOpen(e)} aria-label={`Open ${name}`}>
+              Open
+            </button>
+            <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={onDelete} aria-label={`Delete ${name}`} title="Delete">
+              <Icon name="trash" size={18} />
+            </button>
+          </>
+        )}
+      </div>
+    </li>
+  );
+}

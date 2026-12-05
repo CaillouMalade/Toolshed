@@ -2007,6 +2007,201 @@ kbd {
   margin: var(--space-5) var(--space-3) var(--space-3);
 }
 
+.dialog-file {
+  margin-top: var(--space-3);
+}
+
+/* "Already in your library" under the card's picture and title. */
+.link-card > .notice {
+  margin-top: var(--space-4);
+}
+
+/* ---------- Search results: songs to pick, with their album cover ---------- */
+.thumb-square {
+  width: 48px;
+  height: 48px;
+}
+
+.results-title {
+  margin-top: var(--space-2);
+}
+
+.results-empty {
+  margin: var(--space-3) 0 0;
+}
+
+.result-pick {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  padding-block: var(--space-2);
+}
+
+.result-text {
+  display: grid;
+  min-width: 0;
+}
+
+.result-title {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- The library: tracks already separated ---------- */
+.library-card {
+  width: 100%;
+  max-width: 860px;
+  margin-inline: auto;
+}
+
+.link-dialog .library {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  background: var(--tex-stroke) no-repeat top / 100% 8px;
+}
+
+.library-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.library-head h2,
+.library-head h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.library-head h2 {
+  font-size: var(--text-xl);
+}
+
+.library-head h3 {
+  font-size: var(--text-lg);
+}
+
+.library-total {
+  margin: 0;
+}
+
+.library-filter-count:empty {
+  display: none;
+}
+
+.library-filter-count {
+  margin: var(--space-2) 0 0;
+}
+
+.library-empty {
+  margin: var(--space-3) 0 0;
+  color: var(--color-ink-soft);
+}
+
+/* The dialog scrolls already: one scrollbar, not two. */
+.link-dialog .library-list {
+  max-height: none;
+  overflow-y: visible;
+}
+
+.library-list {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 4px;
+  display: grid;
+  gap: var(--space-1);
+  max-height: 440px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.library-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-wash);
+}
+
+.library-item-open {
+  background: var(--color-selection) var(--tex-tooth);
+}
+
+/* A file has no picture: its icon in the same frame. */
+.library-file {
+  display: grid;
+  place-items: center;
+  color: var(--color-ink-soft);
+}
+
+.library-text {
+  display: grid;
+  min-width: 0;
+}
+
+.library-text p {
+  margin: 0;
+}
+
+.library-title {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.library-facts,
+.library-storage {
+  font-size: var(--text-sm);
+  font-variation-settings: var(--vary-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-soft);
+}
+
+.library-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.library-open-now {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.library-unfinished {
+  margin: var(--space-3) 0 0;
+}
+
+/* Narrow: the buttons go under the words instead of squeezing them. */
+@media (max-width: 520px) {
+  .library-item {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .library-actions {
+    grid-column: 2;
+  }
+}
+
+.library-notice p {
+  margin: 0;
+}
+
+/* ---------- A button that deletes: the danger wash, the danger ink ---------- */
+.btn-danger {
+  --wash: var(--color-danger-bg);
+  color: var(--color-danger-fg);
+}
+
+.confirm-dialog {
+  width: min(92vw, 520px);
+}
+
+.confirm-dialog p {
+  margin: var(--space-3) 0 0;
+}
+
 /* ---------- Windows high-contrast mode: the drawn lines are backgrounds, which it removes ---------- */
 @media (forced-colors: active) {
   /* Paper grain, pencil tooth and drawn strokes are pictures in the pencil's own colour: on a
@@ -2047,6 +2242,7 @@ kbd {
   }
 
   .candidate-chosen,
+  .library-item-open,
   .track-pick:hover {
     outline: 2px solid Highlight;
   }

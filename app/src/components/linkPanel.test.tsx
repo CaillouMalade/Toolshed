@@ -2,19 +2,21 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Resolved } from "../contract";
 import { initialLinkState, linkReducer, type LinkState } from "../linkState";
-import { deezerAlbum, deezerTrack, youtubeTrack } from "../test/linkFixtures";
+import { deezerAlbum, deezerTrack, libraryEntry, searchResults, youtubeTrack } from "../test/linkFixtures";
 import { LinkCard, LinkField, TERMS_NOTE } from "./LinkPanel";
 
 const noop = () => {};
 const card = (link: LinkState) =>
-  renderToStaticMarkup(<LinkCard link={link} onChoose={noop} onStart={noop} onPickTrack={noop} onBackToCollection={noop} onClear={noop} />);
+  renderToStaticMarkup(
+    <LinkCard link={link} onChoose={noop} onStart={noop} onOpenHit={noop} onPickTrack={noop} onBackToCollection={noop} onClear={noop} />,
+  );
 const looked = (resolved: Resolved) =>
   linkReducer(linkReducer(initialLinkState, { type: "lookup_started", url: resolved.input_url, seq: 1 }), { type: "lookup_done", seq: 1, resolved });
 
 describe("LinkField", () => {
   it("is a labelled field with the terms note next to it", () => {
     const html = renderToStaticMarkup(<LinkField link={initialLinkState} disabled={false} onText={noop} onSubmit={noop} onClear={noop} />);
-    expect(html).toContain('<label class="label" for="link-input">Or paste a link</label>');
+    expect(html).toContain('<label class="label" for="link-input">Search for a song, or paste a link</label>');
     expect(html).toContain('aria-describedby="link-hint"');
     expect(html).toContain(TERMS_NOTE);
     // Nothing typed yet: the button waits.
@@ -91,6 +93,72 @@ describe("LinkCard", () => {
     expect(html.match(/class="track-pick"/g)).toHaveLength(3);
     expect(html).toContain("Guest Singer");
     expect(html).toContain("3 tracks");
+  });
+});
+
+describe("searching and the library", () => {
+  const field = (link: LinkState) => renderToStaticMarkup(<LinkField link={link} disabled={false} onText={noop} onSubmit={noop} onClear={noop} />);
+
+  it("the button says Search for words and Look up for a link", () => {
+    expect(field({ ...initialLinkState, text: "sea glass" })).toMatch(/<button type="submit"[^>]*>.*Search<\/button>/);
+    expect(field({ ...initialLinkState, text: "youtu.be/abc" })).toMatch(/<button type="submit"[^>]*>.*Look up<\/button>/);
+    const searching = linkReducer(initialLinkState, { type: "search_started", query: "sea glass", seq: 1 });
+    expect(field(searching)).toContain("Searching…");
+    expect(card(searching)).toContain("Searching Deezer for “sea glass”…");
+  });
+
+  it("lists the songs found as buttons, with how many more there are", () => {
+    const found = linkReducer(linkReducer(initialLinkState, { type: "search_started", query: "sea glass", seq: 1 }), {
+      type: "search_done",
+      seq: 1,
+      found: searchResults("sea glass", 3),
+    });
+    const html = card(found);
+    expect(html).toContain("Results for “sea glass”");
+    expect(html.match(/class="track-pick result-pick"/g)).toHaveLength(3);
+    expect(html).toContain("Paper Lanterns · Low Tide");
+    expect(html).toContain("The 3 best of 40. Add a word to narrow it down.");
+  });
+
+  it("says what to try when nothing was found", () => {
+    const none = linkReducer(linkReducer(initialLinkState, { type: "search_started", query: "zzz", seq: 1 }), {
+      type: "search_done",
+      seq: 1,
+      found: searchResults("zzz", 0),
+    });
+    const html = card(none);
+    expect(html).toContain("Nothing found for “zzz”");
+    expect(html).toContain("Check the spelling");
+    expect(html).not.toContain("track-pick");
+  });
+
+  it("a failed search is about the search, not about a file", () => {
+    const failed = [
+      { type: "search_started" as const, query: "x".repeat(300), seq: 1 },
+      { type: "lookup_failed" as const, seq: 1, error: { kind: "invalid_input" as const, message: "That search is too long." } },
+    ].reduce(linkReducer, initialLinkState);
+    expect(card(failed)).toContain("This search cannot be run");
+    expect(card(failed)).not.toContain("file");
+  });
+
+  it("offers the library's copy at once while the link is still being looked up", () => {
+    const s = linkReducer(linkReducer(initialLinkState, { type: "lookup_started", url: "https://www.deezer.com/track/9000001", seq: 1 }), {
+      type: "library_hit",
+      seq: 1,
+      entry: libraryEntry(),
+    });
+    const html = card(s);
+    expect(html).toContain('data-state="in-library"');
+    expect(html).toContain("Open from your library");
+    expect(html).toMatch(/Already in your library: separated .*2026\./);
+  });
+
+  it("makes opening the library's copy the main action once the link is found, and separating again the second", () => {
+    const s = linkReducer(looked(deezerTrack()), { type: "library_hit", seq: 1, entry: libraryEntry() });
+    const html = card(s);
+    expect(html).toMatch(/class="btn btn-primary"[^>]*data-testid="link-open-hit"/);
+    expect(html).toMatch(/class="btn"[^>]*data-testid="link-start"[^>]*>Separate again/);
+    expect(html).not.toContain("Separate this track");
   });
 });
 

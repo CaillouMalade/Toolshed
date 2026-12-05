@@ -1,7 +1,7 @@
 // Invented link lookups shaped like the engine's `resolve --json` answers (engine/CONTRACT.md, "Links").
 // Artists and titles are made up; the URLs point nowhere real.
 
-import type { MatchCandidate, ResolvedCollection, ResolvedTrack } from "../contract";
+import type { LibraryEntry, MatchCandidate, ResolvedCollection, ResolvedTrack, SearchResults } from "../contract";
 
 export function candidate(over: Partial<MatchCandidate> = {}): MatchCandidate {
   return {
@@ -80,5 +80,48 @@ export function deezerAlbum(): ResolvedCollection {
         { index: 2, title: "Driftwood", artist: "Guest Singer", duration_s: 240, url: "https://www.deezer.com/track/9000003" },
       ],
     },
+  };
+}
+
+export function searchResults(query = "sea glass", n = 3): SearchResults {
+  const titles = ["Sea Glass", "Sea Glass (Live)", "Paper Boats", "Low Tide", "Lantern Song"];
+  return {
+    schema_version: 1,
+    ok: true,
+    kind: "search",
+    query,
+    source: { site: "deezer", name: "Deezer" },
+    total: n === 0 ? 0 : 40,
+    results: titles.slice(0, n).map((title, i) => ({
+      index: i,
+      title,
+      artist: "Paper Lanterns",
+      album: "Low Tide",
+      duration_s: 200 + i,
+      url: `https://www.deezer.com/track/910000${i}`,
+      thumbnail_data: "data:image/svg+xml;base64,PHN2Zy8+",
+    })),
+  };
+}
+
+export function libraryEntry(over: Partial<LibraryEntry> = {}): LibraryEntry {
+  return {
+    id: "20261203-100000-Sea_Glass",
+    run_dir: "C:/runs/20261203-100000-Sea_Glass",
+    created_utc: "2026-12-03T10:00:00Z",
+    title: "Sea Glass",
+    artist: "Paper Lanterns",
+    input: "https://www.youtube.com/watch?v=mockTopic01",
+    is_link: true,
+    source_url: "https://www.deezer.com/track/9000001",
+    site: "Deezer",
+    thumbnail_data: "data:image/svg+xml;base64,PHN2Zy8+",
+    duration_s: 214,
+    tempo_bpm: 119.6,
+    key: "A minor",
+    model: "bs_roformer_sw",
+    parts: ["drums", "bass", "vocals"],
+    bytes: 480_000_000,
+    ...over,
   };
 }

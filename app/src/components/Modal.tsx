@@ -46,7 +46,10 @@ export function Modal({ titleId, closeLabel, className, onClose, canClose = true
       aria-labelledby={titleId}
       onCancel={(e) => {
         // Escape: React decides whether the dialog goes away, never the browser on its own.
+        // A dialog opened from inside another one (a confirmation) closes alone: React would
+        // otherwise pass the event on to the outer dialog too.
         e.preventDefault();
+        e.stopPropagation();
         if (canClose) onClose();
       }}
       onClick={(e) => {

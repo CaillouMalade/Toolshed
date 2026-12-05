@@ -250,6 +250,76 @@ export interface ResolvedCollection {
 
 export type Resolved = ResolvedTrack | ResolvedCollection;
 
+/** One song found by `search` (Deezer): picking it resolves its `url` like a pasted Deezer link. */
+export interface SearchResult {
+  index: number;
+  title: string;
+  artist?: string | null;
+  album?: string | null;
+  duration_s?: number | null;
+  /** The Deezer track page. */
+  url: string;
+  thumbnail_url?: string | null;
+  thumbnail_data?: string | null;
+}
+
+/** `search --json -- <words>`: songs by artist or title (engine/CONTRACT.md, "Links"). */
+export interface SearchResults {
+  schema_version: number;
+  ok: true;
+  kind: "search";
+  query: string;
+  source: LinkSource;
+  /** How many Deezer found in all (more than `results` when it found many). */
+  total: number;
+  results: SearchResult[];
+}
+
+/** What the app knows about a link when it starts a run on it (kept in the run's track.json). */
+export interface RunMeta {
+  title?: string | null;
+  artist?: string | null;
+  /** The link the user looked up, when it differs from what is fetched (a Deezer track). */
+  source_url?: string | null;
+  /** Safe to display ("Deezer", "YouTube"). */
+  site?: string | null;
+  thumbnail_data?: string | null;
+}
+
+/** One finished track in the library (src-tauri/src/library.rs `LibraryEntry`). */
+export interface LibraryEntry {
+  /** The run folder's name: what opening and deleting take. */
+  id: string;
+  run_dir: string;
+  /** When the run started, "YYYY-MM-DDTHH:MM:SSZ". */
+  created_utc: string;
+  title: string;
+  artist: string | null;
+  /** The file path or the link that was separated. */
+  input: string;
+  is_link: boolean;
+  /** The link the user looked up, when it differs from `input` (a Deezer track). */
+  source_url: string | null;
+  site: string | null;
+  thumbnail_data: string | null;
+  duration_s: number;
+  tempo_bpm: number | null;
+  key: string | null;
+  /** The separator that made the parts. */
+  model: string;
+  parts: string[];
+  /** Size of its folder on disk. */
+  bytes: number;
+}
+
+/** Every finished track, newest first, and the folders of runs that never finished. */
+export interface Library {
+  entries: LibraryEntry[];
+  unfinished: { id: string; bytes: number }[];
+  total_bytes: number;
+  dir: string;
+}
+
 /** Where the mix will be written (chosen in the native save dialog). */
 export interface ExportTarget {
   path: string;

@@ -2,7 +2,7 @@
 // except the 60 fps playhead, lives here so it can be unit-tested without a
 // browser, a Tauri runtime or audio hardware.
 
-import type { AppError, EngineEvent, EngineResult, RunOutcome } from "./contract";
+import type { AppError, EngineEvent, EngineResult, LibraryEntry, RunOutcome } from "./contract";
 import { SUPPORTED_SCHEMA_VERSION } from "./contract";
 import { applyPreset, EMPTY_SELECTION, playAllExcept, playOnly, PRESETS, rangeBetween, select, selectAll, type PresetId, type Selection, type SelectMode } from "./mixer/backing";
 import { ChannelState, clampDb, clampSpeed } from "./mixer/gains";
@@ -56,6 +56,8 @@ export interface AppState {
   mixer: MixerState;
   /** Non-fatal notices (for example an unexpected schema version). */
   warnings: string[];
+  /** The track was opened from the library instead of being separated now. */
+  fromLibrary: LibraryEntry | null;
 }
 
 export type Action =
@@ -65,6 +67,8 @@ export type Action =
   | { type: "stderr"; line: string }
   | { type: "run_succeeded"; outcome: RunOutcome }
   | { type: "run_failed"; error: AppError }
+  /** A finished run read back from the library; `inputPath` is the file or link as given now. */
+  | { type: "library_opened"; outcome: RunOutcome; entry: LibraryEntry; inputPath: string; label: string | null }
   | { type: "audio_loaded" }
   | { type: "audio_failed"; error: AppError }
   | { type: "reset" }
@@ -106,7 +110,16 @@ export const initialState: AppState = {
   stderrTail: [],
   mixer: { channels: [], speed: 1, keepPitch: true, focused: null, selection: EMPTY_SELECTION, transpose: 0, loop: NO_LOOP, countIn: false },
   warnings: [],
+  fromLibrary: null,
 };
+
+function schemaWarnings(result: EngineResult): string[] {
+  return result.schema_version !== SUPPORTED_SCHEMA_VERSION
+    ? [
+        `The engine wrote schema version ${result.schema_version}; this app understands version ${SUPPORTED_SCHEMA_VERSION}. Some details may be missing.`,
+      ]
+    : [];
+}
 
 /** Default mixer: every stem at 0 dB, nothing muted or soloed. */
 export function channelsFor(result: EngineResult): ChannelState[] {
@@ -172,12 +185,7 @@ export function reducer(state: AppState, action: Action): AppState {
     case "run_succeeded": {
       if (state.phase !== "running") return state;
       const { result, run_dir } = action.outcome;
-      const warnings =
-        result.schema_version !== SUPPORTED_SCHEMA_VERSION
-          ? [
-              `The engine wrote schema version ${result.schema_version}; this app understands version ${SUPPORTED_SCHEMA_VERSION}. Some details may be missing.`,
-            ]
-          : [];
+      const warnings = schemaWarnings(result);
       return {
         ...state,
         phase: "loading_audio",
@@ -193,6 +201,25 @@ export function reducer(state: AppState, action: Action): AppState {
       if (state.phase !== "running") return state;
       if (action.error.kind === "cancelled") return { ...initialState, mixer: state.mixer };
       return { ...state, phase: "error", error: action.error };
+
+    case "library_opened": {
+      // Not over a run in progress: the engine's answer would have nowhere to go.
+      if (state.phase === "running" || state.phase === "loading_audio") return state;
+      const { result, run_dir } = action.outcome;
+      return {
+        ...initialState,
+        mixer: { ...keptPreferences(state.mixer), channels: channelsFor(result), focused: result.stems[0]?.name ?? null },
+        phase: "loading_audio",
+        inputPath: action.inputPath,
+        inputLabel: action.label,
+        inputIsLink: action.entry.is_link,
+        runDir: run_dir,
+        result,
+        progress: { ...initialState.progress, percent: 100, stage: "done" },
+        warnings: schemaWarnings(result),
+        fromLibrary: action.entry,
+      };
+    }
 
     case "audio_loaded":
       return state.phase === "loading_audio" ? { ...state, phase: "ready" } : state;

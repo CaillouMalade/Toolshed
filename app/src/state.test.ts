@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { initialState, reducer, STDERR_TAIL_LINES, type Action, type AppState } from "./state";
 import { sampleResult } from "./test/fixtures";
+import { libraryEntry } from "./test/linkFixtures";
 
 const apply = (actions: Action[], from: AppState = initialState) => actions.reduce(reducer, from);
 const ev = (stage: string, percent: number, message = "") => ({ type: "engine_event" as const, event: { event: "progress" as const, stage, percent, message } });
@@ -17,6 +18,39 @@ describe("run lifecycle", () => {
     expect(s.warnings).toEqual([]);
     s = reducer(s, { type: "audio_loaded" });
     expect(s.phase).toBe("ready");
+  });
+
+  it("opens a finished run from the library straight into loading the audio", () => {
+    const entry = libraryEntry();
+    const ready = apply([
+      { type: "run_requested", inputPath: "old.wav" },
+      { type: "run_succeeded", outcome: { run_dir: "d0", result: sampleResult() } },
+      { type: "audio_loaded" },
+      { type: "set_speed", speed: 0.75 },
+      { type: "set_transpose", semitones: 3 },
+    ]);
+    const s = reducer(ready, {
+      type: "library_opened",
+      outcome: { run_dir: entry.run_dir, result: sampleResult() },
+      entry,
+      inputPath: entry.input,
+      label: "Paper Lanterns - Sea Glass",
+    });
+    expect(s).toMatchObject({ phase: "loading_audio", inputPath: entry.input, inputLabel: "Paper Lanterns - Sea Glass", inputIsLink: true, runDir: entry.run_dir });
+    expect(s.fromLibrary?.id).toBe(entry.id);
+    expect(s.mixer.channels.map((c) => c.name)).toEqual(["drums", "bass", "piano"]);
+    // The listener's speed stays; the old track's transpose does not.
+    expect([s.mixer.speed, s.mixer.transpose]).toEqual([0.75, 0]);
+    expect(reducer(s, { type: "audio_loaded" }).phase).toBe("ready");
+    // A run started afterwards is not "from the library".
+    expect(reducer(s, { type: "run_requested", inputPath: "x" }).fromLibrary).toBeNull();
+  });
+
+  it("never opens a library track over a run in progress", () => {
+    const running = apply([{ type: "run_requested", inputPath: "x" }]);
+    const entry = libraryEntry();
+    const action: Action = { type: "library_opened", outcome: { run_dir: "d", result: sampleResult() }, entry, inputPath: "y", label: null };
+    expect(reducer(running, action)).toBe(running);
   });
 
   it("never lets progress go backwards and clamps to 100", () => {

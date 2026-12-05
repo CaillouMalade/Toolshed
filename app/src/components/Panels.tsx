@@ -48,8 +48,8 @@ export function DropZone({
   return (
     <section className={`sketch card dropzone${dragging ? " dragging" : ""}`} aria-labelledby="drop-title">
       <FileToPartsDoodle />
-      <h2 id="drop-title">Drop a video or audio file here</h2>
-      <p className="note">MP4, MOV, MKV, MP3, WAV, FLAC… or a link</p>
+      <h2 id="drop-title">Find a song, paste a link or drop a file</h2>
+      <p className="note">A song's name, a YouTube or Deezer link, an MP3 or a video…</p>
       <p className="lead">The app separates it into parts and describes the track.</p>
       <div className="sources">
         <div className="source-file">

@@ -2,7 +2,20 @@
 // rejection is normalised to AppError so the UI has one error shape.
 
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { EngineStatus, ExportDone, ExportTarget, ModelList, Resolved, RunMessage, RunOutcome, StemsExported } from "./contract";
+import type {
+  EngineStatus,
+  ExportDone,
+  ExportTarget,
+  Library,
+  LibraryEntry,
+  ModelList,
+  Resolved,
+  RunMessage,
+  RunMeta,
+  RunOutcome,
+  SearchResults,
+  StemsExported,
+} from "./contract";
 import { toAppError } from "./contract";
 
 async function call<T>(cmd: string, args?: Record<string, unknown> | Uint8Array): Promise<T> {
@@ -31,11 +44,39 @@ export function engineModels(): Promise<ModelList> {
   return call("engine_models");
 }
 
-/** Run the engine on a file path or an http(s) link. `title` names a link's run folder. */
-export function startRun(input: string, onMessage: (m: RunMessage) => void, title?: string | null): Promise<RunOutcome> {
+/**
+ * Run the engine on a file path or an http(s) link. `title` names a link's run folder; `meta`
+ * (a link's title, artist, picture) is kept with the run for the library.
+ */
+export function startRun(input: string, onMessage: (m: RunMessage) => void, title?: string | null, meta?: RunMeta | null): Promise<RunOutcome> {
   const channel = new Channel<RunMessage>();
   channel.onmessage = onMessage;
-  return call("start_run", { input, title: title ?? null, onEvent: channel });
+  return call("start_run", { input, title: title ?? null, meta: meta ?? null, onEvent: channel });
+}
+
+/** Songs by artist or title (`<engine> search`; Deezer, about a second, needs the network). */
+export function searchTracks(query: string): Promise<SearchResults> {
+  return call("search_tracks", { query });
+}
+
+/** Every track already separated, newest first. */
+export function libraryList(): Promise<Library> {
+  return call("library_list");
+}
+
+/** The newest finished run of a file path or a link (any of `inputs`), or null. */
+export function libraryFind(inputs: string[]): Promise<LibraryEntry | null> {
+  return call("library_find", { inputs });
+}
+
+/** A finished run, read from disk: the same answer as a run that just ended. */
+export function libraryOpen(id: string): Promise<RunOutcome> {
+  return call("library_open", { id });
+}
+
+/** Delete a finished (or unfinished) run's folder; resolves with the library as it is now. */
+export function libraryDelete(id: string): Promise<Library> {
+  return call("library_delete", { id });
 }
 
 /** What a link would fetch (`<engine> resolve <link> --json`; a few seconds, needs the network). */

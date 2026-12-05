@@ -1,12 +1,15 @@
-// The link field (next to "Choose a file…") and the card that shows what a link will fetch:
-// thumbnail, title, artist, length and source; for a Deezer track, the YouTube upload it was
-// matched with and the other candidates; for an album or a playlist, its tracks to pick from.
+// The one field (next to "Choose a file…": a song's artist or title, or a link) and the card
+// that shows what it found: songs to pick from; for a link, thumbnail, title, artist, length and
+// source; for a Deezer track, the YouTube upload it was matched with and the other candidates;
+// for an album or a playlist, its tracks to pick from; and, when the track was separated
+// before, the way to open it from the library at once.
 
-import { useEffect, useRef, type FormEvent } from "react";
-import type { MatchCandidate, ResolvedCollection, ResolvedTrack } from "../contract";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { LibraryEntry, MatchCandidate, ResolvedCollection, ResolvedTrack, SearchResults } from "../contract";
 import { explainError } from "../errors";
-import { candidateSummary, confidenceNote, formatDuration } from "../links";
-import type { LinkState } from "../linkState";
+import { formatCreated } from "../library";
+import { candidateSummary, confidenceNote, formatDuration, looksLikeLink } from "../links";
+import { backLabel, type LinkState } from "../linkState";
 import { Icon } from "./Icon";
 import { Notice } from "./Panels";
 
@@ -15,7 +18,6 @@ export const TERMS_NOTE =
 
 interface FieldProps {
   link: LinkState;
-  /** "Or paste a link" next to the file button; just "Link" in the dialog that is already about links. */
   label?: string;
   disabled: boolean;
   onText: (text: string) => void;
@@ -23,16 +25,18 @@ interface FieldProps {
   onClear: () => void;
 }
 
-/** The field and its button. Enter looks the link up; Escape empties the field. */
-export function LinkField({ link, label = "Or paste a link", disabled, onText, onSubmit, onClear }: FieldProps) {
-  const busy = link.lookup.status === "resolving";
+/** The field and its button. Enter searches (or looks a link up); Escape empties the field. */
+export function LinkField({ link, label = "Search for a song, or paste a link", disabled, onText, onSubmit, onClear }: FieldProps) {
+  const busy = link.lookup.status === "resolving" || link.lookup.status === "searching";
   const failed = link.lookup.status === "error";
+  // The button says what Enter will do: a link is looked up, anything else is searched for.
+  const isLink = looksLikeLink(link.text);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (link.text.trim()) onSubmit(link.text);
   };
   return (
-    <form className="link-form" onSubmit={submit} role="search" aria-label="Look up a link">
+    <form className="link-form" onSubmit={submit} role="search" aria-label="Find a track">
       <label className="label" htmlFor="link-input">
         {label}
       </label>
@@ -41,9 +45,8 @@ export function LinkField({ link, label = "Or paste a link", disabled, onText, o
           id="link-input"
           className={`input link-input${failed ? " input-error" : ""}`}
           type="text"
-          inputMode="url"
           value={link.text}
-          placeholder="https://…"
+          placeholder="Artist and song, or a link"
           spellCheck={false}
           autoComplete="off"
           disabled={disabled}
@@ -58,12 +61,12 @@ export function LinkField({ link, label = "Or paste a link", disabled, onText, o
           }}
         />
         <button type="submit" className="btn btn-secondary" disabled={disabled || busy || !link.text.trim()}>
-          <Icon name="link" size={18} />
-          {busy ? "Looking up…" : "Look up"}
+          <Icon name={isLink ? "link" : "search"} size={18} />
+          {busy ? (link.lookup.status === "searching" ? "Searching…" : "Looking up…") : isLink ? "Look up" : "Search"}
         </button>
       </div>
       <p className="hint" id="link-hint">
-        Ctrl+V anywhere in the window pastes a link. Deezer tracks are found on YouTube, since Deezer's own audio is copy-protected.
+        Songs are found on Deezer, then on YouTube, since Deezer's own audio is copy-protected. Ctrl+V anywhere in the window pastes a link.
       </p>
       <p className="hint link-terms" data-testid="link-terms">
         {TERMS_NOTE}
@@ -72,7 +75,7 @@ export function LinkField({ link, label = "Or paste a link", disabled, onText, o
   );
 }
 
-function Thumb({ data, size }: { data?: string | null; size: "cover" | "video" | "small" }) {
+export function Thumb({ data, size }: { data?: string | null; size: "cover" | "video" | "small" | "square" }) {
   // Only data: URIs are shown: the window never loads an image from the network itself.
   if (!data || !data.startsWith("data:image/")) return <span className={`thumb thumb-${size} thumb-empty`} aria-hidden />;
   return <img className={`thumb thumb-${size}`} src={data} alt="" />;
@@ -82,6 +85,8 @@ interface CardProps {
   link: LinkState;
   onChoose: (url: string) => void;
   onStart: () => void;
+  /** Open the library's copy of this track (`link.hit`). */
+  onOpenHit: (entry: LibraryEntry) => void;
   onPickTrack: (url: string) => void;
   onBackToCollection: () => void;
   onClear: () => void;
@@ -94,7 +99,18 @@ export function LinkCard(props: CardProps) {
   const { link } = props;
   const l = link.lookup;
   if (l.status === "empty") return null;
+  if (l.status === "searching") {
+    return (
+      <div className="sketch card link-card link-card-busy" data-testid="link-card" data-state="searching">
+        <Notice tone="info" role="status">
+          Searching Deezer for “{l.query}”…
+        </Notice>
+      </div>
+    );
+  }
   if (l.status === "resolving") {
+    // Already separated: it opens from the library at once, while the lookup carries on.
+    if (link.hit) return <HitCard hit={link.hit} {...props} />;
     return (
       <div className="sketch card link-card link-card-busy" data-testid="link-card" data-state="resolving">
         <Notice tone="info" role="status">
@@ -106,7 +122,10 @@ export function LinkCard(props: CardProps) {
   if (l.status === "error") {
     // The link's own reasons first (errors.ts asks links.ts), then the app's other errors
     // (no engine, an engine too old for links...), with the same titles as the error panel.
-    const view = explainError(l.error);
+    const view =
+      l.search && l.error.kind === "invalid_input"
+        ? { title: "This search cannot be run", hint: "Type a few words of the artist's name or the title." }
+        : explainError(l.error);
     return (
       <div className="link-error" id="link-error" role="alert" data-testid="link-card" data-state="error" data-reason={l.error.reason ?? undefined}>
         <Notice tone="danger">
@@ -117,15 +136,66 @@ export function LinkCard(props: CardProps) {
       </div>
     );
   }
+  if (l.status === "results") return <ResultsCard found={l.found} {...props} />;
   if (l.status === "collection") return <CollectionCard resolved={l.resolved} {...props} />;
   return <TrackCard resolved={l.resolved} chosen={l.chosen} {...props} />;
 }
 
-function TrackCard({ resolved: r, chosen, link, onChoose, onStart, onBackToCollection, onClear, autoFocus }: CardProps & { resolved: ResolvedTrack; chosen: string }) {
+/** "Already in your library: separated 3 Dec 2026." */
+function hitNote(hit: LibraryEntry): string {
+  const date = formatCreated(hit.created_utc);
+  return date ? `Already in your library: separated ${date}.` : "Already in your library.";
+}
+
+/** A link being looked up that was separated before: open it now. */
+function HitCard({ hit, onOpenHit, onClear, autoFocus }: CardProps & { hit: LibraryEntry }) {
+  const open = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (autoFocus) open.current?.focus();
+  }, [autoFocus, hit]);
+  // Filled after the card shows, so that a screen reader reads it as news.
+  const [still, setStill] = useState("");
+  useEffect(() => setStill("Still looking up the link, in case you want to separate it again."), []);
+  return (
+    <section className="sketch card link-card" aria-labelledby="link-card-title" data-testid="link-card" data-state="in-library">
+      <div className="link-card-main">
+        <Thumb data={hit.thumbnail_data} size="cover" />
+        <div className="link-card-text">
+          <h3 id="link-card-title" className="link-title">
+            {hit.title}
+          </h3>
+          <p className="link-facts">{[hit.artist, formatDuration(hit.duration_s)].filter(Boolean).join(" · ")}</p>
+        </div>
+      </div>
+      <Notice tone="success">{hitNote(hit)}</Notice>
+      <div className="actions">
+        <button ref={open} type="button" className="btn btn-primary" onClick={() => onOpenHit(hit)} data-testid="link-open-hit">
+          <Icon name="play" size={18} />
+          Open from your library
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={onClear}>
+          Clear
+        </button>
+      </div>
+      <p className="hint" role="status">
+        {still}
+      </p>
+    </section>
+  );
+}
+
+function TrackCard({ resolved: r, chosen, link, onChoose, onStart, onOpenHit, onBackToCollection, onClear, autoFocus }: CardProps & { resolved: ResolvedTrack; chosen: string }) {
   const start = useRef<HTMLButtonElement>(null);
+  const hit = link.hit;
+  // Once per lookup: choosing another upload or a late library answer must not move the focus.
   useEffect(() => {
     if (autoFocus) start.current?.focus();
   }, [autoFocus, r]);
+  // A library answer swaps the main button; only then, and only if the focus was on the old one.
+  useEffect(() => {
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (autoFocus && hit && lost) start.current?.focus();
+  }, [autoFocus, hit]);
   const match = r.match;
   const duration = formatDuration(r.duration_s);
   const candidates = match ? [match.best, ...match.alternatives] : [];
@@ -172,14 +242,31 @@ function TrackCard({ resolved: r, chosen, link, onChoose, onStart, onBackToColle
         </div>
       )}
 
+      {hit && (
+        <Notice tone="success" testId="link-hit">
+          {hitNote(hit)}
+        </Notice>
+      )}
       <div className="actions">
-        <button ref={start} type="button" className="btn btn-primary" onClick={onStart} data-testid="link-start">
-          <Icon name="play" size={18} />
-          Separate this track
-        </button>
+        {hit ? (
+          <>
+            <button ref={start} type="button" className="btn btn-primary" onClick={() => onOpenHit(hit)} data-testid="link-open-hit">
+              <Icon name="play" size={18} />
+              Open from your library
+            </button>
+            <button type="button" className="btn" onClick={onStart} data-testid="link-start">
+              Separate again
+            </button>
+          </>
+        ) : (
+          <button ref={start} type="button" className="btn btn-primary" onClick={onStart} data-testid="link-start">
+            <Icon name="play" size={18} />
+            Separate this track
+          </button>
+        )}
         {link.from && (
           <button type="button" className="btn" onClick={onBackToCollection}>
-            Back to the {link.from.collection.type === "album" ? "album" : "playlist"}
+            {backLabel(link.from)}
           </button>
         )}
         <button type="button" className="btn btn-ghost" onClick={onClear}>
@@ -209,6 +296,52 @@ function CandidateRow({ c, best }: { c: MatchCandidate; best?: boolean }) {
         )}
       </span>
     </span>
+  );
+}
+
+/** Songs found by artist or title: pick one, and it is looked up like a pasted Deezer link. */
+function ResultsCard({ found, onPickTrack, onClear, autoFocus }: CardProps & { found: SearchResults }) {
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (autoFocus) first.current?.focus();
+  }, [autoFocus, found]);
+  const n = found.results.length;
+  return (
+    <section className="sketch card link-card" aria-labelledby="link-card-title" data-testid="link-card" data-state="results">
+      <p className="link-source">
+        <span className="mark">Songs on {found.source.name}</span>
+      </p>
+      <h3 id="link-card-title" className="link-title results-title">
+        {n === 0 ? `Nothing found for “${found.query}”` : `Results for “${found.query}”`}
+      </h3>
+      {n === 0 ? (
+        <p className="results-empty">Check the spelling, or try the artist's name alone. A link or a file works too.</p>
+      ) : (
+        <>
+          <p className="link-pick-prompt">Pick a song: the app then finds the same recording on YouTube.</p>
+          <ul className="track-list result-list" aria-label={`Songs found for ${found.query}`}>
+            {found.results.map((t, i) => (
+              <li key={`${t.index}-${t.url}`}>
+                <button ref={i === 0 ? first : undefined} type="button" className="track-pick result-pick" onClick={() => onPickTrack(t.url)}>
+                  <Thumb data={t.thumbnail_data} size="square" />
+                  <span className="result-text">
+                    <span className="result-title">{t.title}</span>
+                    <span className="track-artist">{[t.artist, t.album].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  <span className="track-time">{formatDuration(t.duration_s) ?? ""}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {found.total > n && <p className="hint">The {n} best of {found.total}. Add a word to narrow it down.</p>}
+        </>
+      )}
+      <div className="actions">
+        <button type="button" className="btn btn-ghost" onClick={onClear}>
+          Clear
+        </button>
+      </div>
+    </section>
   );
 }
 
