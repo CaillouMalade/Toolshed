@@ -780,7 +780,8 @@ async function reworkCommand(o) {
       move(target, parts.get(others.includes("other") ? "other" : others[0]), 0.2);
       changed.add(o.part).add(others.includes("other") ? "other" : others[0]);
     } else {
-      const found = sources.filter((x) => x !== "other" && x !== o.part);
+      // As the engine (rework.py split_targets): a whole-track model moves only the parts the run lacks.
+      const found = sources.filter((x) => x !== "other" && x !== o.part && (sources.length <= 2 || !parts.has(x)));
       if (!found.length) fail(`the model found nothing to move out of ${o.part}`, "input", "separate");
       for (const name of found) {
         if (!parts.has(name)) { parts.set(name, [new Float32Array(target[0].length), new Float32Array(target[0].length)]); result.stems.push({ name, path: "" }); }

@@ -13,6 +13,8 @@ import {
   currentBleed,
   doneWords,
   editLabel,
+  instrumentsWords,
+  missingFinder,
   modelName,
   partWords,
   redoModels,
@@ -79,6 +81,8 @@ export function FixPanel({ part, id, mixer, dispatch, fix, onClose }: Props) {
   }, [redo, redoWith]);
 
   const split = splitModels(list, part);
+  const runParts = result.stems.map((s) => s.name);
+  const finder = missingFinder(list, part, runParts);
 
   // ---- going back ----
   const [confirmReset, setConfirmReset] = useState(false);
@@ -241,22 +245,36 @@ export function FixPanel({ part, id, mixer, dispatch, fix, onClose }: Props) {
             <h4 id={`${uid}-split`} className="label">
               Look inside
             </h4>
-            {split.length > 0 ? (
+            {split.length > 0 || finder ? (
               <>
                 <div className="fix-actions">
+                  {finder && (
+                    <button type="button" className="btn btn-sm" disabled={running} onClick={() => fix.onChange({ action: "split", part, model: finder.model.name })}>
+                      Find {instrumentsWords(finder.finds)} in {partWords(part)}
+                    </button>
+                  )}
                   {split.map((m) => (
                     <button key={m.name} type="button" className="btn btn-sm" disabled={running} onClick={() => fix.onChange({ action: "split", part, model: m.name })}>
                       Find the {stemLabel(specialistTarget(m)).toLowerCase()} in {partWords(part)}
                     </button>
                   ))}
                 </div>
-                <p className="hint">
-                  What it finds becomes its own part{result.stems.some((s) => split.some((m) => specialistTarget(m) === s.name)) ? ", or is added to it" : ""}.{" "}
-                  {takes(fix.estimate("model", split[0].name))} There is no piano model yet.
-                </p>
+                {finder && (
+                  <p className="hint" data-testid="finder-hint">
+                    {modelName(list, finder.model.name)} looks for {instrumentsWords(finder.finds)}; each becomes its own part, and the other parts
+                    stay as they are. {takes(fix.estimate("model", finder.model.name))}
+                  </p>
+                )}
+                {split.length > 0 && (
+                  <p className="hint">
+                    {finder ? "The other buttons look for one instrument: what they find" : "What it finds"} becomes its own part
+                    {result.stems.some((s) => split.some((m) => specialistTarget(m) === s.name)) ? ", or is added to it" : ""}.{" "}
+                    {takes(fix.estimate("model", split[0].name))}
+                  </p>
+                )}
               </>
             ) : (
-              <p className="hint">No specialist model can look inside {partWords(part)}.</p>
+              <p className="hint">No model can look inside {partWords(part)}.</p>
             )}
           </div>
         )}

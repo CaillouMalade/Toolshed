@@ -6,6 +6,8 @@ import {
   currentBleed,
   doneWords,
   editLabel,
+  instrumentsWords,
+  missingFinder,
   isSpecialist,
   modelName,
   partWords,
@@ -99,5 +101,30 @@ describe("the words", () => {
     expect(reworkErrorView({ kind: "engine_failed", message: "x", engine_error_type: "separation" }).hint).toMatch(/lighter model/);
     expect(reworkErrorView({ kind: "busy", message: "x" }).title).toBe("Another track is being separated");
     expect(reworkErrorView({ kind: "engine_failed", message: "x" }).hint).toBe("Try again. The parts are as they were.");
+  });
+});
+
+describe("finding the piano and the guitar inside Other (4-part runs)", () => {
+  const four = ["drums", "bass", "other", "vocals"];
+  it("offers the default 6-part model for the instruments the run lacks", () => {
+    const f = missingFinder(sampleModels(), "other", four)!;
+    expect(f.model.name).toBe("bs_roformer_sw");
+    expect(f.finds).toEqual(["piano", "guitar"]);
+    expect(instrumentsWords(f.finds)).toBe("the piano and the guitar");
+    // After the guitar specialist ran, only the piano is still missing.
+    expect(missingFinder(sampleModels(), "other", [...four, "guitar"])!.finds).toEqual(["piano"]);
+  });
+
+  it("offers nothing on a 6-part run, on another part, or without a model that makes them", () => {
+    expect(missingFinder(sampleModels(), "other", ["drums", "bass", "other", "vocals", "guitar", "piano"])).toBeNull();
+    expect(missingFinder(sampleModels(), "bass", four)).toBeNull();
+    const fourOnly = { ...sampleModels(), models: sampleModels().models.filter((m) => !m.sources?.includes("piano")) };
+    expect(missingFinder(fourOnly, "other", four)).toBeNull();
+  });
+
+  it("says what happened in words that fit a model finding several instruments", () => {
+    expect(doneWords({ action: "split", part: "other", model: "bs_roformer_sw" }, sampleModels())).toBe(
+      "Done: BS-RoFormer SW looked inside Other; the instruments it found have their own parts now.",
+    );
   });
 });

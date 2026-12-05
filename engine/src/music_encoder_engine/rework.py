@@ -345,6 +345,18 @@ def compute_bleed(stems: dict[str, np.ndarray], part: str, amount: float) -> dic
     return {name: stems[name] + deltas[i] for i, name in enumerate(names)}
 
 
+def split_targets(found: dict[str, np.ndarray], stems: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """What a split moves. A specialist (its instrument and `other`) moves its instrument, into
+    the part of that name when the run has one. A whole-track model looking inside a part (a
+    6-part model inside a 4-part run's `other`, for the piano and the guitar) moves only the
+    instruments the run has no part for: what it finds of the drums, the bass or the vocals in
+    `other` is bleed, which the bleed setting handles, and moving it would change parts the
+    user did not ask to change."""
+    if len(found) <= 2:
+        return found
+    return {k: v for k, v in found.items() if k == "other" or k not in stems}
+
+
 def compute_split(stems: dict[str, np.ndarray], part: str, found: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     """`found`: a model's output on `part` alone. Everything it found, except its `other`, moves
     from `part` to the part of the same name (added when the run has none). Returns every
@@ -419,6 +431,7 @@ def rework(run_dir: Path, action: str, reporter: Reporter, part: str | None = No
     elif action == "split":
         first_download = _first_download(model)
         out, separator, _ = _run_model(model, stems[part], requested_device, reporter)
+        out = split_targets(out, stems)
         separator_name = separator.name
         changed = compute_split(stems, part, out)
         target = ", ".join(k for k in changed if k != part)

@@ -55,6 +55,8 @@ class Fake(Separator):
 @pytest.fixture
 def fakes(monkeypatch):
     monkeypatch.setitem(REGISTRY, "fake_4", lambda: Fake("fake_4", {"drums": 0.2, "bass": 0.3, "other": 0.3, "vocals": 0.2}))
+    monkeypatch.setitem(REGISTRY, "fake_6", lambda: Fake("fake_6", {"drums": 0.1, "bass": 0.1, "other": 0.2, "vocals": 0.1,
+                                                                   "guitar": 0.2, "piano": 0.3}))
     monkeypatch.setitem(REGISTRY, "fake_guitar", lambda: Fake("fake_guitar", {"guitar": 0.4, "other": 0.6}))
 
 
@@ -202,6 +204,20 @@ def test_split_moves_what_the_specialist_finds_into_a_new_part(run, fakes):
     assert np.max(np.abs(total(after) - total(before))) < 1e-4
     assert r["separator"]["sources"] == ["drums", "bass", "other"], "what the model made is unchanged"
     assert "Guitar found in the rest" in r["edits"][0]["label"]
+
+
+def test_a_six_part_model_inside_other_moves_out_only_the_missing_instruments(run, fakes):
+    before = parts_of(run)
+    r = do(run, "split", part="other", model="fake_6")
+    after = parts_of(run)
+    # The run (made by hpss-baseline) has drums, bass and other: the vocals are missing too.
+    assert [s["name"] for s in r["stems"]] == ["drums", "bass", "other", "vocals", "guitar", "piano"]
+    assert np.max(np.abs(after["piano"] - 0.3 * before["other"])) < 1e-6
+    assert np.max(np.abs(after["guitar"] - 0.2 * before["other"])) < 1e-6
+    for name in ("drums", "bass"):  # what it found of them in Other stays in Other
+        assert np.array_equal(after[name], before[name]), name
+    assert np.max(np.abs(total(after) - total(before))) < 1e-4
+    assert sorted(r["edits"][0]["changed"]) == ["guitar", "other", "piano", "vocals"]
 
 
 def test_split_into_a_part_the_run_has_adds_to_it(run, fakes):

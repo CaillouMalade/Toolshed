@@ -50,7 +50,7 @@ const player: Player = {
 };
 
 describe("the fix panel", () => {
-  it("offers the A/B, the bleed, another model and its time, and says the piano has no specialist", () => {
+  it("offers the A/B, the bleed, another model and its time, and the specialists", () => {
     const html = panel("piano");
     expect(html).toContain("Fix the piano");
     expect(html).toContain(">Hear it alone</button>");
@@ -62,8 +62,24 @@ describe("the fix panel", () => {
     expect(html).toContain("Redo the piano</button>");
     expect(html).toContain("Takes about 45 s.");
     expect(html).toContain("Find the guitar in the piano</button>");
-    expect(html).toContain("There is no piano model yet.");
+    expect(html).not.toContain("piano model");
     expect(html).toContain("None yet: these are the parts as first separated.");
+  });
+
+  it("on a 4-part run, offers a 6-part model to find the piano and the guitar inside Other", () => {
+    const four = sampleResult();
+    four.separator = { ...four.separator, name: "htdemucs_ft", sources: ["drums", "bass", "other", "vocals"] };
+    four.stems = four.stems.filter((s) => ["drums", "bass", "other", "vocals"].includes(s.name));
+    const html = panel("other", fix({ result: four }));
+    // The engine's default (best quality) is picked among the models that find both.
+    expect(html).toContain("Find the piano and the guitar in Other</button>");
+    expect(html).toContain("BS-RoFormer SW looks for the piano and the guitar; each becomes its own part, and the other parts stay as they are.");
+    expect(html).toContain("Find the guitar in Other</button>");
+    expect(html).toContain("The other buttons look for one instrument");
+    // A 6-part run already has both: only the specialist.
+    expect(panel("other")).not.toContain("Find the piano");
+    // Not offered on another part.
+    expect(panel("bass", fix({ result: four }))).not.toContain("Find the piano");
   });
 
   it("keeps Apply off until the bleed moves, and every change off while one runs", () => {

@@ -69,6 +69,34 @@ export function splitModels(list: ModelList | null, part: string): EngineModel[]
   return list.models.filter((m) => usable(m) && isSpecialist(m) && specialistTarget(m) !== part);
 }
 
+/** Instruments a whole-track model can find inside Other that a run may lack. */
+const FINDABLE = ["piano", "guitar"];
+
+/**
+ * A whole-track model that can look inside `other` for the instruments the run has no part
+ * for (a 6-part model on a 4-part run: the piano and the guitar), and what it would find. The
+ * engine moves only those out (rework.py `split_targets`). The engine's default comes first
+ * (the best quality on this machine), else the first model that finds the most. Null when the
+ * run already has every findable part, or no model makes them.
+ */
+export function missingFinder(list: ModelList | null, part: string, runParts: string[]): { model: EngineModel; finds: string[] } | null {
+  if (!list || part !== "other") return null;
+  const missing = FINDABLE.filter((p) => !runParts.includes(p));
+  if (missing.length === 0) return null;
+  const candidates = list.models
+    .filter((m) => usable(m) && !isSpecialist(m) && m.sources!.includes("other"))
+    .map((m) => ({ model: m, finds: missing.filter((p) => m.sources!.includes(p)) }))
+    .filter((c) => c.finds.length > 0)
+    .sort((a, b) => b.finds.length - a.finds.length || Number(b.model.name === list.default) - Number(a.model.name === list.default));
+  return candidates[0] ?? null;
+}
+
+/** "the piano and the guitar" */
+export function instrumentsWords(parts: string[]): string {
+  const words = parts.map((p) => `the ${stemLabel(p).toLowerCase()}`);
+  return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
 /** The instrument a specialist finds ("guitar" for guitar / other). */
 export function specialistTarget(m: EngineModel): string {
   return m.sources?.find((s) => s !== "other") ?? m.name;
@@ -135,6 +163,9 @@ export function doneWords(change: ReworkChange, models: ModelList | null): strin
       return `Done: ${partWords(change.part)} redone with ${modelName(models, change.model)}. Listen, and undo it if it was better before.`;
     case "split": {
       const m = models?.models.find((x) => x.name === change.model);
+      if (m && !isSpecialist(m)) {
+        return `Done: ${modelName(models, change.model)} looked inside ${partWords(change.part)}; the instruments it found have their own parts now.`;
+      }
       const found = m ? `the ${stemLabel(specialistTarget(m)).toLowerCase()} part` : "its own part";
       return `Done: ${modelName(models, change.model)} looked inside ${partWords(change.part)}; what it found is in ${found} now.`;
     }
