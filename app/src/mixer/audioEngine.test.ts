@@ -5,6 +5,25 @@ vi.mock("./pitchCorrector.worklet.ts?worker&url", () => ({ default: "pitch-corre
 
 import { AudioEngine } from "./audioEngine";
 
+interface FakeSource {
+  buffer: { length: number } | null;
+  loop: boolean;
+  startedWith: { when: number; offset: number } | null;
+}
+
+/** A decoded buffer: 10 s of stereo at 44.1 kHz, every sample equal to its index (a ramp). */
+function fakeBuffer(length = 441000, channels = 2, sampleRate = 44100) {
+  const data = Array.from({ length: channels }, () => Float32Array.from({ length }, (_, i) => i));
+  return {
+    length,
+    sampleRate,
+    numberOfChannels: channels,
+    duration: length / sampleRate,
+    getChannelData: (ch: number) => data[ch],
+    copyToChannel: (src: Float32Array, ch: number) => data[ch].set(src),
+  };
+}
+
 /** Just enough of the Web Audio API for the transport: it counts the sources that were started. */
 class FakeContext {
   state: "suspended" | "running" = "suspended";
@@ -12,26 +31,54 @@ class FakeContext {
   sampleRate = 44100;
   destination = {};
   started = 0;
+  sources: FakeSource[] = [];
+  clicks: { frequency: number; at: number }[] = [];
   /** Resolve functions of the resume() calls still waiting. */
   resumes: (() => void)[] = [];
   audioWorklet = { addModule: () => Promise.reject(new Error("no worklet in this test")) };
 
   createGain() {
-    return { connect() {}, disconnect() {}, gain: { value: 1, setTargetAtTime() {}, setValueAtTime() {} } };
+    return {
+      connect() {},
+      disconnect() {},
+      gain: { value: 1, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} },
+    };
   }
   createBufferSource() {
-    return {
+    const source: FakeSource & Record<string, unknown> = {
       buffer: null,
+      loop: false,
+      startedWith: null,
       playbackRate: { value: 1, setValueAtTime() {} },
       connect() {},
       disconnect() {},
-      start: () => void this.started++,
+      start: (when: number, offset: number) => {
+        this.started++;
+        source.startedWith = { when, offset };
+      },
       stop() {},
       onended: null,
     };
+    this.sources.push(source);
+    return source;
+  }
+  createOscillator() {
+    const osc = {
+      frequency: { value: 0 },
+      connect() {},
+      start: (at: number) => this.clicks.push({ frequency: osc.frequency.value, at }),
+      stop() {},
+      onended: null,
+    };
+    return osc;
+  }
+  createBuffer(channels: number, length: number, sampleRate: number) {
+    const b = fakeBuffer(length, channels, sampleRate);
+    for (let ch = 0; ch < channels; ch++) b.getChannelData(ch).fill(0);
+    return b;
   }
   decodeAudioData() {
-    return Promise.resolve({ duration: 10, numberOfChannels: 2, getChannelData: () => new Float32Array(4) });
+    return Promise.resolve(fakeBuffer());
   }
   resume() {
     return new Promise<void>((done) => this.resumes.push(done));
@@ -91,5 +138,95 @@ describe("AudioEngine.play while the audio context is waking up", () => {
     engine.pause();
     await engine.play();
     expect(ctx.started).toBe(4);
+  });
+});
+
+describe("AudioEngine loop and count-in", () => {
+  beforeEach(() => {
+    vi.stubGlobal("AudioContext", FakeContext);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  async function running() {
+    const { engine, ctx } = await engineWithTwoStems();
+    ctx.state = "running";
+    return { engine, ctx };
+  }
+
+  it("plays every stem from the same-length loop copy, looping, inside the loop", async () => {
+    const { engine, ctx } = await running();
+    await engine.seek(4.5);
+    engine.setLoop({ start: 4, end: 6 });
+    await engine.play();
+    const started = ctx.sources.filter((s) => s.startedWith);
+    expect(started).toHaveLength(2);
+    expect(started.every((s) => s.loop && s.buffer?.length === 88200)).toBe(true);
+    expect(started.map((s) => s.startedWith!.offset)).toEqual([0.5, 0.5]); // 4.5 s is 0.5 s into the loop
+    expect(new Set(started.map((s) => s.startedWith!.when)).size).toBe(1);
+    expect(engine.loopRegion).toEqual({ start: 4, end: 6 });
+  });
+
+  it("a loop set while paused outside it moves the playhead to its start; clearing it plays the whole track again", async () => {
+    const { engine, ctx } = await running();
+    await engine.seek(8);
+    engine.setLoop({ start: 2, end: 3 });
+    expect(engine.position).toBe(2);
+    engine.setLoop(null);
+    await engine.play();
+    const last = ctx.sources[ctx.sources.length - 1];
+    expect(last.loop).toBe(false);
+    expect(last.buffer?.length).toBe(441000);
+  });
+
+  it("changing the loop while playing restarts the stems once, without a count-in", async () => {
+    const { engine, ctx } = await running();
+    engine.setCountIn(0.5);
+    await engine.play({ countIn: true });
+    expect(ctx.clicks).toHaveLength(4);
+    const before = ctx.started;
+    engine.setLoop({ start: 1, end: 2 });
+    await Promise.resolve();
+    expect(ctx.started - before).toBe(2);
+    expect(ctx.clicks).toHaveLength(4);
+    engine.setLoop({ start: 1, end: 2 }); // the same loop again: nothing restarts
+    expect(ctx.started - before).toBe(2);
+  });
+
+  it("counts in one bar at the speed in force, accent first, then starts the music on the next beat", async () => {
+    const { engine, ctx } = await running();
+    engine.setRate(0.5);
+    engine.setCountIn(0.5); // 120 BPM at 1.00x -> 1 s per click at 0.50x
+    await engine.play({ countIn: true });
+    ctx.clicks.forEach((c, i) => expect(c.at - ctx.clicks[0].at).toBeCloseTo(i, 9));
+    expect(ctx.clicks[0].frequency).toBeGreaterThan(ctx.clicks[1].frequency);
+    const musicAt = ctx.sources[0].startedWith!.when;
+    expect(musicAt - ctx.clicks[0].at).toBeCloseTo(4, 9);
+    expect(engine.countingIn).toBe(true);
+    expect(engine.position).toBe(0); // the playhead waits for the music
+  });
+
+  it("does not count in without a tempo, nor on a restart after a seek", async () => {
+    const { engine, ctx } = await running();
+    engine.setCountIn(null);
+    await engine.play({ countIn: true });
+    expect(ctx.clicks).toHaveLength(0);
+    engine.setCountIn(0.5);
+    await engine.seek(3);
+    expect(ctx.clicks).toHaveLength(0);
+  });
+
+  it("never stops at the end of the track while looping", async () => {
+    const { engine, ctx } = await running();
+    engine.setLoop({ start: 9, end: 10 });
+    await engine.play();
+    ctx.currentTime = 500;
+    expect(engine.tick()).toBe(false);
+    expect(engine.playing).toBe(true);
+    expect(engine.position).toBeGreaterThanOrEqual(9);
+    expect(engine.position).toBeLessThan(10);
   });
 });

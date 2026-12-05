@@ -8,17 +8,30 @@
 // sources, so they stay aligned through rate changes too.
 //
 // Graph: source -> stem gain -> mix bus -> pitch corrector (worklet) -> master -> speakers
+//        count-in clicks -> master (never pitch-shifted)
+//
+// A-B loop: each stem gets a copy of the loop with a crossfaded seam (practice.ts), played
+// by a looping source. All copies have the same length, so the stems wrap together, on the
+// audio thread, at the same sample.
 
 import { ClockAnchor, positionAt, stoppedAt, withRate, clamp } from "./clock";
 import type { StemAudio } from "./exportMix";
+import { buildLoopChannels, countInSchedule, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
 import workletUrl from "./pitchCorrector.worklet.ts?worker&url";
 
 /** Scheduling headroom so all sources get the same start time even if the main thread is busy. */
 const START_DELAY_S = 0.05;
 const GAIN_SMOOTHING_S = 0.015;
+/** Count-in click: the first beat higher, like a metronome's bar accent. */
+const CLICK_HZ_ACCENT = 1568; // G6
+const CLICK_HZ = 1047; // C6
+const CLICK_SECONDS = 0.05;
+const CLICK_LEVEL = 0.3;
 
 interface Track {
   buffer: AudioBuffer;
+  /** The loop's copy with a smooth seam, while an A-B loop is set. */
+  loopBuffer: AudioBuffer | null;
   gain: GainNode;
   source: AudioBufferSourceNode | null;
   /** What the current source was scheduled with (for diagnostics). */
@@ -33,6 +46,16 @@ export class AudioEngine {
   private readonly tracks = new Map<string, Track>();
   private anchor: ClockAnchor = stoppedAt(0);
   private keepPitch = true;
+  private semitones = 0;
+  /** The A-B loop as played: `end` is exactly start + the loop copies' length. */
+  private loop: LoopRegion | null = null;
+  /** The region last asked for (before rounding to whole samples), to ignore repeats. */
+  private requestedLoop: LoopRegion | null = null;
+  /** Seconds per count-in beat at 1.00x; null = no count-in. */
+  private countInBeat: number | null = null;
+  private clicks: OscillatorNode[] = [];
+  /** Context time the music comes in after a count-in (0 = no count-in under way). */
+  private countInUntil = 0;
   private disposed = false;
   /** Counts play/pause/seek requests, so a play() that was waiting knows it is out of date. */
   private transport = 0;
@@ -94,7 +117,7 @@ export class AudioEngine {
     const buffer = await this.ctx.decodeAudioData(bytes);
     const gain = this.ctx.createGain();
     gain.connect(this.mixBus);
-    this.tracks.set(name, { buffer, gain, source: null, scheduled: null });
+    this.tracks.set(name, { buffer, loopBuffer: null, gain, source: null, scheduled: null });
     this.duration = Math.max(this.duration, buffer.duration);
     return buffer;
   }
@@ -117,7 +140,11 @@ export class AudioEngine {
     return positionAt(this.anchor, this.ctx.currentTime, this.duration);
   }
 
-  async play(): Promise<void> {
+  /**
+   * Start playing. `countIn` (the user pressed play) clicks the count-in first, when one is
+   * set; a restart after a seek or a loop change never counts in again.
+   */
+  async play(opts: { countIn?: boolean } = {}): Promise<void> {
     if (this.anchor.playing || this.disposed || this.tracks.size === 0) return;
     const request = ++this.transport;
     if (this.ctx.state !== "running") {
@@ -128,20 +155,61 @@ export class AudioEngine {
     }
     let offset = this.anchor.offset;
     if (offset >= this.duration - 0.01) offset = 0;
+    const loop = this.loop;
+    if (loop) offset = startInLoop(offset, loop);
     const rate = this.anchor.rate;
-    const when = this.ctx.currentTime + START_DELAY_S;
+    let when = this.ctx.currentTime + START_DELAY_S;
+    this.countInUntil = 0;
+    if (opts.countIn && this.countInBeat !== null) {
+      when = this.scheduleCountIn(when, this.countInBeat / rate);
+      this.countInUntil = when;
+    }
+    this.startSources(when, offset, rate);
+    this.anchor = { ctxTime: when, offset, rate, playing: true, loop };
+  }
+
+  /** One source per stem, all with the same `when` and `offset`: the audio thread aligns them to the sample. */
+  private startSources(when: number, offset: number, rate: number): void {
+    const loop = this.loop;
     for (const track of this.tracks.values()) {
       const source = this.ctx.createBufferSource();
-      source.buffer = track.buffer;
+      let trackOffset: number;
+      if (loop && track.loopBuffer) {
+        source.buffer = track.loopBuffer;
+        source.loop = true;
+        trackOffset = Math.max(0, offset - loop.start);
+      } else {
+        source.buffer = track.buffer;
+        trackOffset = Math.min(offset, track.buffer.duration);
+      }
       source.playbackRate.value = rate;
       source.connect(track.gain);
-      // Same `when` and `offset` for every stem: the audio thread aligns them to the sample.
-      const trackOffset = Math.min(offset, track.buffer.duration);
       source.start(when, trackOffset);
       track.source = source;
       track.scheduled = { when, offset: trackOffset };
     }
-    this.anchor = { ctxTime: when, offset, rate, playing: true };
+  }
+
+  /** Schedule the count-in clicks from `when`; returns when the music comes in. */
+  private scheduleCountIn(when: number, beatSeconds: number): number {
+    const { clicks, musicAt } = countInSchedule(beatSeconds);
+    clicks.forEach((t, i) => {
+      const at = when + t;
+      const osc = this.ctx.createOscillator();
+      osc.frequency.value = i === 0 ? CLICK_HZ_ACCENT : CLICK_HZ;
+      const env = this.ctx.createGain();
+      // A short ping: 2 ms attack (no click of its own), then an exponential fall.
+      env.gain.setValueAtTime(0, at);
+      env.gain.linearRampToValueAtTime(CLICK_LEVEL, at + 0.002);
+      env.gain.exponentialRampToValueAtTime(0.0005, at + CLICK_SECONDS);
+      osc.connect(env);
+      env.connect(this.master);
+      osc.start(at);
+      osc.stop(at + CLICK_SECONDS + 0.01);
+      osc.onended = () => env.disconnect();
+      this.clicks.push(osc);
+    });
+    return when + musicAt;
   }
 
   pause(): void {
@@ -150,6 +218,54 @@ export class AudioEngine {
     const pos = this.position;
     this.stopSources();
     this.anchor = stoppedAt(pos, this.anchor.rate);
+  }
+
+  /** The count-in is still clicking: play was pressed but the music has not come in yet. */
+  get countingIn(): boolean {
+    return this.anchor.playing && this.ctx.currentTime < this.countInUntil;
+  }
+
+  /** Count in before playing: `beatSeconds` at 1.00x (null = no count-in). Takes effect at the next play. */
+  setCountIn(beatSeconds: number | null): void {
+    this.countInBeat = beatSeconds !== null && beatSeconds > 0 ? beatSeconds : null;
+  }
+
+  /**
+   * Loop `region` (null = no loop). While playing, the sources restart at once: at the same
+   * position when it is inside the new loop, else at the loop's start.
+   */
+  setLoop(region: LoopRegion | null): void {
+    const clamped = region ? { start: clamp(region.start, 0, this.duration), end: clamp(region.end, 0, this.duration) } : null;
+    const next = clamped && clamped.end > clamped.start ? clamped : null;
+    if (sameRegion(this.requestedLoop, next)) return;
+    this.requestedLoop = next;
+    let played: LoopRegion | null = null;
+    for (const track of this.tracks.values()) {
+      if (!next) {
+        track.loopBuffer = null;
+        continue;
+      }
+      const sr = track.buffer.sampleRate;
+      const channels = Array.from({ length: track.buffer.numberOfChannels }, (_, ch) => track.buffer.getChannelData(ch));
+      const copy = buildLoopChannels(channels, sr, next);
+      const buffer = this.ctx.createBuffer(copy.length, copy[0].length, sr);
+      copy.forEach((data, ch) => buffer.copyToChannel(data, ch));
+      track.loopBuffer = buffer;
+      played ??= { start: next.start, end: next.start + buffer.length / sr };
+    }
+    const wasPlaying = this.anchor.playing;
+    // Inside the new loop the playhead stays; outside it, it moves to the loop's start.
+    const pos = played ? startInLoop(this.position, played) : this.position;
+    this.transport++;
+    this.stopSources();
+    this.loop = played;
+    this.anchor = stoppedAt(pos, this.anchor.rate);
+    if (wasPlaying) void this.play();
+  }
+
+  /** The loop region being played, or null. */
+  get loopRegion(): LoopRegion | null {
+    return this.loop;
   }
 
   async seek(seconds: number): Promise<void> {
@@ -176,6 +292,12 @@ export class AudioEngine {
     this.updateCorrector();
   }
 
+  /** Transpose everything by whole semitones (through the same master-bus shifter). */
+  setSemitones(semitones: number): void {
+    this.semitones = semitones;
+    this.updateCorrector();
+  }
+
   /** Linear gains by stem name (see gains.ts for the mute/solo rules). */
   setGains(gains: Record<string, number>): void {
     const now = this.ctx.currentTime;
@@ -190,7 +312,7 @@ export class AudioEngine {
    * true when it just reached the end.
    */
   tick(): boolean {
-    if (this.anchor.playing && this.position >= this.duration - 1e-3) {
+    if (this.anchor.playing && !this.anchor.loop && this.position >= this.duration - 1e-3) {
       this.stopSources();
       this.anchor = stoppedAt(this.duration, this.anchor.rate);
       return true;
@@ -209,6 +331,8 @@ export class AudioEngine {
         length: t.buffer.length,
         sampleRate: t.buffer.sampleRate,
         channels: t.buffer.numberOfChannels,
+        loopLength: t.loopBuffer?.length ?? null,
+        looping: t.source?.loop ?? null,
       };
     }
     return {
@@ -220,6 +344,10 @@ export class AudioEngine {
       playing: this.playing,
       rate: this.rate,
       keepPitch: this.keepPitch,
+      semitones: this.semitones,
+      loop: this.loop,
+      countInBeat: this.countInBeat,
+      countingIn: this.countingIn,
       correctorRatio: this.corrector?.parameters.get("ratio")?.value ?? null,
       tracks,
     };
@@ -233,11 +361,18 @@ export class AudioEngine {
 
   private updateCorrector(): void {
     if (!this.corrector) return;
-    const ratio = this.keepPitch ? 1 / this.anchor.rate : 1;
+    const ratio = pitchRatio(this.anchor.rate, this.keepPitch, this.semitones);
     this.corrector.parameters.get("ratio")?.setValueAtTime(ratio, this.ctx.currentTime);
   }
 
   private stopSources(): void {
+    for (const osc of this.clicks.splice(0)) {
+      try {
+        osc.stop();
+      } catch {
+        // already stopped
+      }
+    }
     for (const track of this.tracks.values()) {
       if (track.source) {
         try {
