@@ -17,6 +17,13 @@ uses other people's pretrained models (see [Licences](#licences-and-what-you-may
    control for everything, with or without keeping the pitch.
 3. Export the mix you hear as one WAV, or chosen parts as separate files.
 4. Choose the separation model in Settings. The list comes from the engine.
+5. Paste a link instead of choosing a file: YouTube, YouTube Music, SoundCloud or Bandcamp, or a
+   Deezer track. The app shows what it found (title, artist, length, picture) before anything is
+   downloaded. Deezer's own audio is copy-protected and is never downloaded: the app finds the
+   same recording on YouTube, shows which upload it picked and why, and lets you pick another.
+   The downloaded audio is deleted once it is decoded; only the separated parts are kept.
+   Downloading from YouTube and other sites may go against their terms of use: this is for
+   personal use, with music you have the right to use.
 
 Two programs do this. The **engine** ([engine/](engine/README.md), Python and PyTorch) does the
 audio work from the command line. The **desktop app** ([app/](app/README.md), Tauri: Rust and
@@ -46,6 +53,7 @@ Studio C++ build tools. A CUDA graphics card is optional.
 cd engine
 uv sync
 uv run music-encoder-engine process song.mp4 --out out/ --json    # the engine alone
+uv run music-encoder-engine resolve https://www.deezer.com/track/3135556 --json   # what a link would fetch
 
 cd ../app
 npm install
@@ -103,6 +111,11 @@ The full list is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The short 
   installer is built.
 - **Your audio.** You must have the right to use the files you process. Separating a recording
   gives you no rights over the recording or over the parts taken out of it.
+- **Links.** Audio from a link is downloaded with [yt-dlp](https://github.com/yt-dlp/yt-dlp)
+  (Unlicense). Downloading from YouTube and other sites may go against their terms of use; this
+  is for personal use, with music you have the right to use. Copy protection is never worked
+  around: Deezer is only asked for a track's details, and Spotify, Apple Music and Tidal links
+  are refused.
 
 No audio, video, tabs, datasets, model weights or secrets may be committed here. The tests use
 generated sounds only.

@@ -59,6 +59,8 @@ Direct dependencies, with the licence each package declares in its metadata:
 | pyloudnorm, einops, rotary-embedding-torch, beartype, pyyaml | MIT |
 | huggingface-hub | Apache-2.0 |
 | packaging | Apache-2.0 or BSD-2-Clause |
+| yt-dlp (fetches the audio of a link; 2026.11.23 at the time of writing) | Unlicense (public domain) |
+| yt-dlp-ejs (the scripts yt-dlp runs to read YouTube pages) | Unlicense AND MIT AND ISC: its own code is public domain; it bundles `meriyah` (ISC) and `astring` (MIT) |
 
 Installed with them, and worth knowing about because they are not permissive: `soxr`
 (LGPL-2.1-or-later), `lameenc` (LGPL-3.0-or-later) and the `libsndfile` library inside
@@ -94,6 +96,9 @@ no release build yet.
   built.
 - **Microsoft Edge WebView2** displays the app's window on Windows. It is part of Windows 11.
 
+To read YouTube pages yt-dlp runs those scripts in a JavaScript runtime the user already has
+(Deno, Node or Bun); none is installed by the engine.
+
 ## 6. Datasets used for measurements
 
 MUSDB18 and GuitarSet were used to measure separation quality (`engine/eval/`). They stay
@@ -105,3 +110,17 @@ non-commercial research and education. GuitarSet is CC BY 4.0.
 The app works on files you give it. You are responsible for having the right to use them:
 separating a recording does not give you rights over the recording or the parts taken out of
 it.
+
+## 8. Sites the engine reads when given a link
+
+Only when the user gives a link (engine.md section 14):
+
+- **YouTube, YouTube Music, SoundCloud, Bandcamp** (and other sites yt-dlp reads): the engine
+  downloads the audio of the one track asked for, decodes it and deletes it. Downloading from
+  these sites may go against their terms of use. The app and the READMEs say so; the project is
+  for personal use, with music the user has the right to use.
+- **Deezer**: only its public API (`api.deezer.com`), for a track's title, artist, length,
+  album, ISRC and cover. No Deezer audio is downloaded: full tracks are copy-protected (DRM),
+  and the project does not get around copy protection. The same track is looked for on YouTube
+  instead. Spotify, Apple Music and Tidal links are refused.
+- Thumbnails and covers are fetched by the engine to show on the card, and not kept.

@@ -14,6 +14,15 @@ What it does:
   WAV, 16-bit or 32-bit float, or copies chosen parts to a folder as separate files.
 - **Model choice:** Settings lists the separation models the engine reports
   (`music-encoder-engine models --json`). A model added to the engine appears there by itself.
+- **Links:** paste a YouTube, YouTube Music, SoundCloud, Bandcamp or Deezer link in the field
+  next to "Choose a file…", or press Ctrl+V anywhere in the window, or drop a browser's `.url`
+  shortcut. The engine's `resolve` answer is shown as a card (picture, title, artist, length,
+  source); for Deezer, the YouTube upload it was matched with, why, and the other candidates to
+  choose from; for an album or a playlist, its tracks. "Separate this track" starts the run,
+  whose first step is "Fetching the audio". Over the mixer, the same field opens in a dialog and
+  the loaded track stays until the new run starts. Pictures arrive from the engine as `data:`
+  URIs: the window itself still loads nothing from the network. Downloading from YouTube and
+  other sites may go against their terms of use; the app says so under the field.
 
 ## Design
 
@@ -91,6 +100,13 @@ node mock-engine/mock-engine.mjs models --json     # bs_roformer_sw (default), h
 #        MOCK_ENGINE_NO_MODELS=1 (behave like an engine older than the models command)
 #        MOCK_ENGINE_NO_CUDA=1 (behave like a machine without CUDA: htdemucs_6s becomes the default)
 #        MOCK_ENGINE_DOWNLOAD_MB=699 (show the progress messages of a first-run weights download)
+# links (invented answers, no network): a Deezer track link gets a match and alternatives, a
+# Deezer album or playlist a track list, any other http(s) link a plain track
+node mock-engine/mock-engine.mjs resolve https://www.deezer.com/track/90001 --json
+node mock-engine/mock-engine.mjs process https://www.youtube.com/watch?v=x --out mock-output/link1 --json
+#        a link with mock-error=<reason> fails with that reason (e.g. ...watch?v=x&mock-error=private)
+#        MOCK_ENGINE_RESOLVE_MS=500 (how long resolve takes)  MOCK_ENGINE_NO_RESOLVE=1 (an engine older than resolve)
+#        MOCK_ENGINE_FAIL=fetch (a link run that fails while fetching)
 ```
 
 ## Automated end-to-end check
@@ -132,6 +148,17 @@ Two more scripts use the same connection and the same dev-only hooks; they check
 node scripts/design-shots.mjs package.json --port 9222 --out screenshots/design    # the key screens at 1440x900
 node scripts/playback-perf.mjs package.json --port 9222    # frame rate and audio clock while playing, pencil filters on and off
 ```
+
+The link flow has its own script. It checks the card's states, the window's paste handler, the
+focus after a lookup and the dialog over the mixer, and takes the screenshots at 1440x900:
+
+```sh
+node scripts/link-shots.mjs --port 9222 --out screenshots/links-mock          # with the mock engine: invented links, no network
+node scripts/link-shots.mjs --port 9222 --out screenshots/links-real --real   # with the real engine: real links, downloads a CC BY SoundCloud track
+```
+
+After a `--real` run, delete its run folder (`%APPDATA%\dev.musicencoder.app\runs\...`): it holds
+the stems of someone's music.
 
 If port 1420 is taken (another checkout's dev server, for example), run Vite on another port
 and tell Tauri about it with a small JSON file:
