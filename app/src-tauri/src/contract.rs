@@ -231,6 +231,10 @@ pub struct ModelInfo {
     pub download_mb: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub licence: Option<String>,
+    /// Whether the model's weights are already on this machine (`None`: the engine does not
+    /// say). The app words the first download from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub downloaded: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -498,7 +502,7 @@ mod tests {
         let stdout = concat!(
             "some library banner\n",
             r#"{"schema_version": 1, "engine": {"name": "music-encoder-engine", "version": "0.1.0"}, "default": "htdemucs_6s", "models": ["#,
-            r#"{"name": "htdemucs_6s", "default": true, "sources": ["drums", "bass", "other", "vocals", "guitar", "piano"], "uses_accelerator": true, "development_only": false, "description": "", "label": "HT Demucs 6-stem", "download_mb": 53, "licence": "Non-commercial."},"#,
+            r#"{"name": "htdemucs_6s", "default": true, "sources": ["drums", "bass", "other", "vocals", "guitar", "piano"], "uses_accelerator": true, "development_only": false, "description": "", "label": "HT Demucs 6-stem", "download_mb": 53, "licence": "Non-commercial.", "downloaded": false},"#,
             r#"{"name": "hpss-baseline", "default": false, "sources": ["drums", "bass", "other"], "uses_accelerator": false, "development_only": true, "description": "Fast split.", "future": 1},"#,
             r#"{"name": "broken", "sources": null, "uses_accelerator": null, "problem": "weights missing"}]}"#,
             "\r\n\r\n"
@@ -511,6 +515,10 @@ mod tests {
         assert_eq!(list.models[0].label.as_deref(), Some("HT Demucs 6-stem"));
         assert_eq!(list.models[0].download_mb, Some(53.0));
         assert_eq!(list.models[0].licence.as_deref(), Some("Non-commercial."));
+        // Passed on to the app (it was dropped here at first, so the app never saw it).
+        assert_eq!(list.models[0].downloaded, Some(false));
+        assert!(serde_json::to_string(&list.models[0]).unwrap().contains(r#""downloaded":false"#));
+        assert_eq!(list.models[1].downloaded, None);
         assert!(list.models[1].development_only && list.models[1].label.is_none());
         assert!(!serde_json::to_string(&list.models[1]).unwrap().contains("label"));
         assert_eq!(list.models[2].sources, None);
