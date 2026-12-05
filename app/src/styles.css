@@ -1628,10 +1628,6 @@ kbd {
     grid-template-columns: minmax(0, 1fr) var(--size-control-xs) var(--size-control-xs) minmax(80px, 120px) 7ch auto;
   }
 
-  .fix-groups {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .waveform-wrap {
     grid-column: 1 / -1;
   }

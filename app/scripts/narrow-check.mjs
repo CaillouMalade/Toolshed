@@ -28,6 +28,22 @@ await ev(`window.__musicEncoderTest.dispatch({ type: 'reset' }); true`);
 await sleep(800);
 await report("start screen");
 await shot("01-start.png");
+// Lyric lines (the generated track has no singing): the app's own markup for a line with chords
+// and one without, with the app's CSS, in a list placed on the page. The time must not overlap
+// the words or chords, and the lines' words must start at the same place.
+const lyrics = await ev(`(() => {
+  const ul = document.createElement('ul');
+  ul.className = 'seek-list lyric-list lyric-list-chords';
+  ul.innerHTML = '<li><button type="button"><span class="seek-time">0:12</span><span class="lyric-words"><span class="lyric-word"><span class="lyric-chord" aria-hidden="true">Am</span>Words</span> <span class="lyric-word"><span class="lyric-chord" aria-hidden="true"> </span>on</span> <span class="lyric-word"><span class="lyric-chord" aria-hidden="true">F</span>a line</span></span></button></li>'
+    + '<li><button type="button"><span class="seek-time">1:04</span><span class="lyric-words"><span class="lyric-word">Short</span></span></button></li>';
+  document.querySelector('main').prepend(ul);
+  const rows = [...ul.querySelectorAll('button')].map((b) => { const t = b.querySelector('.seek-time').getBoundingClientRect(); const w = b.querySelector('.lyric-words').getBoundingClientRect(); return { overlap: t.right > w.left + 1 && t.bottom > w.top + 1 && w.bottom > t.top + 1, left: Math.round(w.left) }; });
+  ul.remove();
+  return { rows, aligned: rows[0].left === rows[1].left };
+})()`);
+const lyricsOk = lyrics.rows.every((r) => !r.overlap) && lyrics.aligned;
+if (!lyricsOk) fails++;
+console.log(`${lyricsOk ? "PASS" : "FAIL"} lyric lines: time clear of the words, words aligned: ${JSON.stringify(lyrics)}`);
 // A link: its card with the picture.
 await type("#link-input", "https://soundcloud.com/naanmoons/rainy-day-free-download-creative-commons-attribution-copyleft");
 await ev(`document.querySelector('.link-form').requestSubmit(); true`);

@@ -3069,6 +3069,17 @@ picks a search result and opens its other uploads, on the start screen and in th
 checks nothing reaches past the dialog's edge (all 7 pass; `screenshots/cycle6/r6-narrow`; the
 real uploads had spaced names, so the no-space case is covered by the CSS rule, not by the run).
 
+**Round 7** (one new agent, interface and accessibility). Round 6's high confirmed fixed. **0 high,
+1 medium**, 3 low. The medium was round 6's own lyric fix: its narrow rule had the same weight as
+the plain `.lyric-words` rule that comes later in the file, so it never applied, and at 320 px a
+line's time was drawn over its first chord or word. Fixed (the narrow rules name `.lyric-list`
+too), and `narrow-check.mjs` now places the app's markup for a line with chords and one without on
+the page at 320 px and checks the time clears the words and the lines' words start at the same
+place; with the old rule put back in the page, that check fails (words at 184 and 224 px). Low
+fixed: a 760 px rule for the Fix panel's groups that a later rule always overrode, removed. Left
+(low): the "Choose another upload" words have about 115 px inside the dialog at 320 px (they wrap,
+nothing is cut); the Settings model list saves on every arrow key in a closed list.
+
 ## 49. Release build (cycle 6)
 
 `npx tauri build` on the final commit (it regenerates the licence list first): builds; the NSIS

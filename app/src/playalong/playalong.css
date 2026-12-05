@@ -433,11 +433,12 @@
     grid-column: 2;
   }
 
-  .lyric-words {
+  /* .lyric-list in front: the plain .lyric-words rule comes later in this file and would win. */
+  .lyric-list .lyric-words {
     grid-column: 2;
   }
 
-  .lyric-word {
+  .lyric-list .lyric-word {
     overflow-wrap: anywhere;
   }
 }
