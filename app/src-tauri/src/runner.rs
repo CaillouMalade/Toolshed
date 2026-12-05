@@ -101,6 +101,65 @@ pub fn engine_args(input: &str, run_dir: &Path, model: Option<&str>, extra: &[St
     args
 }
 
+/// What to change in a finished run (`<engine> rework`, engine/CONTRACT.md). Sent by the UI.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+pub struct ReworkAction {
+    /// `redo`, `split`, `bleed`, `undo` or `reset`.
+    pub action: String,
+    #[serde(default)]
+    pub part: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub amount: Option<f64>,
+}
+
+/// A part or model name becomes a command-line argument: keep it to one plain word.
+fn plain_word(what: &str, v: &Option<String>) -> Result<String, AppError> {
+    match v.as_deref().map(str::trim) {
+        Some(w) if !w.is_empty() && !w.starts_with('-') && !w.chars().any(|c| c.is_whitespace() || c == '"') => Ok(w.to_string()),
+        _ => Err(AppError::new(ErrorKind::InvalidInput, format!("Not a {what} name: {v:?}"))),
+    }
+}
+
+/// Arguments after the configured program: `rework <run> --json <action> [--device D]`. Of the
+/// extra options from Settings only `--device` is passed on: the others belong to `process`.
+pub fn rework_args(run_dir: &Path, action: &ReworkAction, extra: &[String]) -> Result<Vec<String>, AppError> {
+    let mut args = vec!["rework".to_string(), run_dir.to_string_lossy().into_owned(), "--json".into()];
+    match action.action.as_str() {
+        "redo" | "split" => {
+            args.push(format!("--{}", action.action));
+            args.push(plain_word("part", &action.part)?);
+            args.push("--model".into());
+            args.push(plain_word("model", &action.model)?);
+        }
+        "bleed" => {
+            let amount = action.amount.filter(|a| a.is_finite() && (-1.0..=1.0).contains(a)).ok_or_else(|| {
+                AppError::new(ErrorKind::InvalidInput, "The bleed setting goes from -1 to 1.")
+            })?;
+            args.push("--bleed".into());
+            args.push(plain_word("part", &action.part)?);
+            args.push("--amount".into());
+            args.push(format!("{amount}"));
+        }
+        "undo" | "reset" => args.push(format!("--{}", action.action)),
+        other => return Err(AppError::new(ErrorKind::InvalidInput, format!("Unknown change: {other:?}"))),
+    }
+    let mut i = 0;
+    while i < extra.len() {
+        if extra[i] == "--device" && i + 1 < extra.len() {
+            args.push("--device".into());
+            args.push(extra[i + 1].clone());
+            i += 1;
+        } else if let Some(v) = extra[i].strip_prefix("--device=") {
+            args.push("--device".into());
+            args.push(v.to_string());
+        }
+        i += 1;
+    }
+    Ok(args)
+}
+
 /// How long `models --json` may take (measured about 3 s: Python has to import PyTorch).
 pub const MODELS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
@@ -237,9 +296,24 @@ pub async fn run_engine(
     cancel: Arc<CancelToken>,
     on_message: impl Fn(RunMessage),
 ) -> Result<EngineResult, AppError> {
+    let args = engine_args(spec.input, spec.run_dir, spec.command.model.as_deref(), &spec.command.extra_args);
+    run_engine_args(spec.command, &args, spec.run_dir, &spec.extra_env, cancel, on_message).await
+}
+
+/// Run the engine with `args` (after the configured program and its own arguments) and read the
+/// result.json it reports: `process` (through `run_engine`) or `rework`.
+pub async fn run_engine_args(
+    command: &EngineCommand,
+    args: &[String],
+    run_dir: &Path,
+    extra_env: &[(String, String)],
+    cancel: Arc<CancelToken>,
+    on_message: impl Fn(RunMessage),
+) -> Result<EngineResult, AppError> {
+    let spec = RunSpec { command, input: "", run_dir, extra_env: extra_env.to_vec() };
     let mut cmd = Command::new(&spec.command.program);
     cmd.args(&spec.command.args)
-        .args(engine_args(spec.input, spec.run_dir, spec.command.model.as_deref(), &spec.command.extra_args))
+        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -493,6 +567,74 @@ mod tests {
         assert_eq!(engine_args(link, Path::new("out"), None, &[])[1], link, "a link is passed on as one argument");
     }
 
+    fn change(action: &str, part: Option<&str>, model: Option<&str>, amount: Option<f64>) -> ReworkAction {
+        ReworkAction { action: action.into(), part: part.map(Into::into), model: model.map(Into::into), amount }
+    }
+
+    #[test]
+    fn builds_rework_arguments_and_passes_on_only_the_device() {
+        let run = Path::new("runs/one");
+        let extra: Vec<String> = ["--device", "cpu", "--model", "x"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(
+            rework_args(run, &change("redo", Some("bass"), Some("htdemucs_ft"), None), &extra).unwrap(),
+            ["rework", "runs/one", "--json", "--redo", "bass", "--model", "htdemucs_ft", "--device", "cpu"]
+        );
+        assert_eq!(
+            rework_args(run, &change("bleed", Some("guitar"), None, Some(-0.5)), &[]).unwrap(),
+            ["rework", "runs/one", "--json", "--bleed", "guitar", "--amount", "-0.5"]
+        );
+        assert_eq!(rework_args(run, &change("undo", None, None, None), &["--device=cuda".into()]).unwrap(), ["rework", "runs/one", "--json", "--undo", "--device", "cuda"]);
+        // Nothing that could become another option or a second argument gets through.
+        for bad in [
+            change("redo", Some("--reset"), Some("m"), None),
+            change("split", Some("other"), Some("two words"), None),
+            change("split", Some("other"), None, None),
+            change("bleed", Some("bass"), None, Some(1.5)),
+            change("bleed", Some("bass"), None, Some(f64::NAN)),
+            change("delete", None, None, None),
+        ] {
+            assert_eq!(rework_args(run, &bad, &[]).unwrap_err().kind, ErrorKind::InvalidInput, "{bad:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn reworks_a_mock_run_and_reads_the_changed_result() {
+        let Some(cmd) = mock_command() else { return };
+        let fx = fixture();
+        let quick = env(&[("MOCK_ENGINE_DURATION", "3"), ("MOCK_ENGINE_STEP_MS", "1")]);
+        let first = run_engine(
+            RunSpec { command: &cmd, input: &fx.input, run_dir: &fx.run_dir, extra_env: quick.clone() },
+            Arc::new(CancelToken::default()),
+            |_| {},
+        )
+        .await
+        .expect("mock run succeeds");
+        let mix = first.mix.as_ref().expect("the original is kept");
+        assert!(Path::new(&mix.path).is_absolute() && Path::new(&mix.path).is_file(), "{}", mix.path);
+        assert!(first.edits.is_empty());
+
+        let rework = |c: ReworkAction| {
+            let (cmd, dir, quick) = (cmd.clone(), fx.run_dir.clone(), quick.clone());
+            async move {
+                let args = rework_args(&dir, &c, &cmd.extra_args).unwrap();
+                run_engine_args(&cmd, &args, &dir, &quick, Arc::new(CancelToken::default()), |_| {}).await
+            }
+        };
+        let split = rework(change("split", Some("other"), Some("melband_guitar"), None)).await.expect("split succeeds");
+        assert_eq!(split.edits.len(), 1);
+        assert_eq!((split.edits[0].action.as_str(), split.edits[0].part.as_str()), ("split", "other"));
+        let other = split.stems.iter().find(|s| s.name == "other").unwrap();
+        assert!(other.path.ends_with("other.e1.wav") && Path::new(&other.path).is_absolute(), "{}", other.path);
+
+        let undone = rework(change("undo", None, None, None)).await.expect("undo succeeds");
+        assert!(undone.edits.is_empty());
+        assert!(undone.stems.iter().all(|s| !s.path.contains(".e")), "back to the first files");
+
+        let err = rework(change("undo", None, None, None)).await.unwrap_err();
+        assert_eq!(err.engine_error_type.as_deref(), Some("input"));
+        assert!(err.message.contains("nothing to undo"), "{}", err.message);
+    }
+
     #[tokio::test]
     async fn lists_the_mock_engines_models() {
         let Some(cmd) = mock_command() else { return };
@@ -500,9 +642,9 @@ mod tests {
         assert_eq!(list.default.as_deref(), Some("bs_roformer_sw"));
         assert_eq!(list.note, None);
         let names: Vec<_> = list.models.iter().map(|m| m.name.as_str()).collect();
-        assert_eq!(names, ["bs_roformer_sw", "htdemucs_6s", "mock-duo", "mock-dev"]);
+        assert_eq!(names, ["bs_roformer_sw", "htdemucs_6s", "mock-duo", "htdemucs_ft", "melband_guitar", "mock-dev"]);
         assert!(list.models[0].default && !list.models[1].default);
-        assert!(list.models[3].development_only);
+        assert!(list.models[5].development_only);
         assert_eq!(list.models[2].sources.as_deref(), Some(&["vocals".to_string(), "other".to_string()][..]));
     }
 

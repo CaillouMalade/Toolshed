@@ -12,6 +12,13 @@
 //        node mock-engine.mjs resolve <link> [--json] [--no-thumbnails]
 //        node mock-engine.mjs search [--json] [--limit n] [--no-thumbnails] [--] <words...>
 //        node mock-engine.mjs version [--json]
+//        node mock-engine.mjs rework <run folder> (--redo P --model M | --split P --model M |
+//                                                  --bleed P --amount S | --undo | --reset) [--json]
+//
+// `rework` (engine/CONTRACT.md, "rework") follows the real rules (new files `stems/<p>.e<N>.wav`,
+// `edits` with the stem list before each change, undo and reset, the parts' sum kept) with plain
+// arithmetic instead of models: a redo keeps 80 % of the part, a split moves 40 % of the part to
+// the specialist's target, a bleed setting moves up to 30 % between the part and the others.
 //
 // Links (engine/CONTRACT.md, "Links"): nothing is fetched and no network is used. `resolve`
 // answers from invented metadata: a Deezer track link gets a "Matched on YouTube" answer with
@@ -41,7 +48,7 @@
 //   MOCK_ENGINE_NO_SEARCH    set to 1: behave like an engine older than `search` (exit 2)
 //   MOCK_ENGINE_CRASH     stage name at which to exit 3 without an error event
 
-import { mkdirSync, writeFileSync, existsSync, statSync } from "node:fs";
+import { mkdirSync, writeFileSync, existsSync, statSync, readFileSync, readdirSync, renameSync, unlinkSync } from "node:fs";
 import { resolve, join } from "node:path";
 
 const SR = 44100;
@@ -65,6 +72,8 @@ const MODELS = [
   { name: "bs_roformer_sw", sources: SIX, uses_accelerator: true, development_only: false, description: "", label: "BS-RoFormer SW (6 stems, best quality)", download_mb: 699, licence: "Mock: generated tones, nothing is downloaded." },
   { name: "htdemucs_6s", sources: SIX, uses_accelerator: true, development_only: false, description: "", label: "HT Demucs (6 stems, fast)", download_mb: 55, licence: "Mock: generated tones, nothing is downloaded." },
   { name: "mock-duo", sources: ["vocals", "other"], uses_accelerator: false, development_only: false, description: "Two generated parts, to test choosing a model.", label: "Mock duo", download_mb: 43, licence: "Generated tones, no weights." },
+  { name: "htdemucs_ft", sources: ["drums", "bass", "other", "vocals"], uses_accelerator: true, development_only: false, description: "", label: "HT Demucs fine-tuned (4 stems)", download_mb: 336, licence: "Mock: generated tones, nothing is downloaded." },
+  { name: "melband_guitar", sources: ["guitar", "other"], uses_accelerator: true, development_only: false, description: "", label: "Guitar only (guitar / everything else)", download_mb: 45, licence: "Mock: generated tones, nothing is downloaded." },
   { name: "mock-dev", sources: ["drums", "bass", "other"], uses_accelerator: false, development_only: true, description: "Development-only entry, hidden from users." },
 ];
 
@@ -231,6 +240,7 @@ function parseArgs(argv) {
   }
   if (argv[0] === "resolve") return { resolve: argv.slice(1) };
   if (argv[0] === "search") return { search: argv.slice(1) };
+  if (argv[0] === "rework") return parseRework(argv.slice(1));
   if (argv[0] !== "process") usage("expected the 'process' or 'models' command");
   const opts = { input: null, out: null, device: "auto", model: null, json: false };
   for (let i = 1; i < argv.length; i++) {
@@ -254,11 +264,32 @@ function parseArgs(argv) {
   return opts;
 }
 
+function parseRework(argv) {
+  const o = { rework: true, run: null, action: null, part: null, model: null, amount: null, json: false, device: "auto" };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--json") o.json = true;
+    else if (["--redo", "--split", "--bleed"].includes(a)) { if (o.action) usage("one action at a time"); o.action = a.slice(2); o.part = argv[++i]; }
+    else if (a === "--undo" || a === "--reset") { if (o.action) usage("one action at a time"); o.action = a.slice(2); }
+    else if (a === "--model") o.model = argv[++i];
+    else if (a === "--amount") o.amount = Number(argv[++i]);
+    else if (a === "--device") o.device = argv[++i];
+    else if (a.startsWith("--")) usage(`unknown option ${a}`);
+    else if (o.run === null) o.run = a;
+    else usage(`unexpected argument ${a}`);
+  }
+  if (!o.run || !o.action) usage("rework needs a run folder and one action");
+  if ((o.action === "redo" || o.action === "split") && !o.model) usage(`--${o.action} needs --model`);
+  if (o.model && !MODELS.some((m) => m.name === o.model)) usage(`argument --model: invalid choice: '${o.model}'`);
+  if (o.action === "bleed" && !(o.amount >= -1 && o.amount <= 1)) usage("--bleed needs --amount between -1 and 1");
+  return o;
+}
+
 const opts = parseArgs(process.argv.slice(2));
 if (opts.resolve) await resolveCommand(opts.resolve);
 if (opts.search) await searchCommand(opts.search);
 // The device a real engine would report: the graphics card unless told otherwise or absent.
-const usesAccelerator = MODELS.find((m) => m.name === opts.model).uses_accelerator;
+const usesAccelerator = opts.rework ? true : MODELS.find((m) => m.name === opts.model).uses_accelerator;
 const runDevice = usesAccelerator && (opts.device === "cuda" || (opts.device === "auto" && !NO_CUDA)) ? "cuda" : "cpu";
 const downloadMb = Math.max(0, Number(process.env.MOCK_ENGINE_DOWNLOAD_MB ?? 0));
 const duration = Math.max(2, Number(process.env.MOCK_ENGINE_DURATION ?? 24));
@@ -416,7 +447,7 @@ const ALL_SOURCES = [
   ["piano", synthSilence],
 ];
 // The chosen model decides which stems are written, in the order it lists them.
-const SOURCES = MODELS.find((m) => m.name === opts.model).sources.map((name) => ALL_SOURCES.find(([n]) => n === name));
+const SOURCES = (MODELS.find((m) => m.name === opts.model)?.sources ?? []).map((name) => ALL_SOURCES.find(([n]) => n === name));
 
 // ---------- analysis (simple versions of what the engine reports) ----------
 
@@ -522,7 +553,7 @@ async function main() {
   emit("progress", "decode", Math.max(lastPercent, 1), "Decoding input (mock: content ignored)");
   await sleep(stepMs);
   checkpoint("decode", 3);
-  emit("progress", "decode", 5, `Decoded ${duration.toFixed(1)} s of audio`);
+  emit("progress", "decode", 5, `Decoded ${duration.toFixed(1)} s of audio`, { duration_s: duration });
   timings.decode_s = (Date.now() - t) / 1000;
 
   t = Date.now();
@@ -639,11 +670,145 @@ async function main() {
     timings,
     resources: { peak_vram_mb: null },
   };
+  // The decoded original, kept next to the parts (here the parts' sum).
+  writeFileSync(join(out, "mix.wav"), wavFloat32([mixL, mixR]));
+  result.mix = { path: "mix.wav" };
   const resultPath = join(out, "result.json");
   writeFileSync(resultPath, JSON.stringify(result, null, 2));
   emit("progress", "describe", 99, "Description written");
   emit("done", "done", 100, `Finished in ${timings.total_s.toFixed(1)} s`, { result_path: resultPath });
 }
+
+// ---------- rework ----------
+
+/** Read a 32-bit float stereo WAV (the layout this mock and the real engine write). */
+function readWav(path) {
+  const buf = readFileSync(path);
+  let o = 12;
+  while (o + 8 <= buf.length) {
+    const id = buf.toString("ascii", o, o + 4);
+    const size = buf.readUInt32LE(o + 4);
+    if (id === "data") {
+      const frames = Math.floor(size / 8);
+      const L = new Float32Array(frames);
+      const R = new Float32Array(frames);
+      for (let i = 0; i < frames; i++) { L[i] = buf.readFloatLE(o + 8 + i * 8); R[i] = buf.readFloatLE(o + 12 + i * 8); }
+      return [L, R];
+    }
+    o += 8 + size + (size % 2);
+  }
+  throw new Error(`no data chunk in ${path}`);
+}
+
+function describeStem(name, path, data, total) {
+  const ranges = activeRanges(data);
+  const e = energy(data);
+  return { name, path, present: e / (total || 1) > 0.01 && ranges.length > 0, energy_share: round(e / (total || 1), 3),
+    rms_dbfs: round(rmsDbfs(data), 1), active_seconds: round(ranges.reduce((a, [x, y]) => a + (y - x), 0), 2), active_ranges: ranges };
+}
+
+/** Move `fraction` of `from` into `to` (both [L, R]), in place: the sum stays the same. */
+function move(from, to, fraction) {
+  for (let ch = 0; ch < 2; ch++) for (let i = 0; i < from[ch].length; i++) { const v = from[ch][i] * fraction; from[ch][i] -= v; to[ch][i] += v; }
+}
+
+async function reworkCommand(o) {
+  const fail = (message, error_type = "input", stage = "start") => {
+    process.stderr.write(`mock-engine: ${message}\n`);
+    emit("error", stage, lastPercent, message, { error_type });
+    process.exit(1);
+  };
+  const run = resolve(o.run);
+  const resultPath = join(run, "result.json");
+  if (!existsSync(resultPath)) fail(`no result.json in ${run}: not a finished run`);
+  const result = JSON.parse(readFileSync(resultPath, "utf8"));
+  const edits = result.edits ?? [];
+  emit("progress", "start", 0, `Changing the parts of ${run} (mock engine)`);
+  checkpoint("start", 0);
+  const finish = () => {
+    result.edits = edits;
+    writeFileSync(resultPath + ".tmp", JSON.stringify(result, null, 2));
+    renameSync(resultPath + ".tmp", resultPath);
+    const keep = new Set([...result.stems.map((s) => s.path), ...edits.flatMap((e) => e.previous_stems.map((s) => s.path))]);
+    for (const f of readdirSync(join(run, "stems"))) if (/\.e\d+\.wav$/.test(f) && !keep.has(`stems/${f}`)) unlinkSync(join(run, "stems", f));
+    emit("progress", "describe", 99, "Parts measured");
+    emit("done", "done", 100, "Finished (mock engine)", { result_path: resultPath });
+    process.exit(0);
+  };
+  if (o.action === "undo" || o.action === "reset") {
+    if (!edits.length) fail("nothing to undo: these are the parts as first separated");
+    result.stems = (o.action === "reset" ? edits[0] : edits[edits.length - 1]).previous_stems;
+    edits.splice(o.action === "reset" ? 0 : edits.length - 1);
+    finish();
+  }
+  const names = result.stems.map((s) => s.name);
+  if (!names.includes(o.part)) fail(`this track has no part called '${o.part}' (it has: ${names.join(", ")})`);
+  if (o.action === "bleed" && edits.at(-1)?.action === "bleed" && edits.at(-1)?.part === o.part) result.stems = edits.pop().previous_stems;
+  if (o.action === "bleed" && o.amount === 0) finish();
+  const previous = result.stems.map((s) => ({ ...s }));
+  const parts = new Map(result.stems.map((s) => [s.name, readWav(join(run, s.path))]));
+  emit("progress", "decode", 5, "Read the parts");
+  const target = parts.get(o.part);
+  const others = names.filter((n) => n !== o.part);
+  const changed = new Set();
+  let model = null;
+  if (o.action === "bleed") {
+    const into = others.includes("other") ? "other" : others[0];
+    if (o.amount < 0) move(target, parts.get(into), -o.amount * 0.3);
+    else move(parts.get(into), target, o.amount * 0.3);
+    changed.add(o.part).add(into);
+  } else {
+    model = o.model;
+    emit("progress", "load_model", 5, `Loading ${model} (mock)`);
+    for (let step = 1; downloadMb > 0 && step <= 4; step++) {
+      await sleep(stepMs);
+      emit("progress", "load_model", 5 + step, `Downloading ${model}.ckpt: ${Math.round((downloadMb * step) / 4)} of ${Math.round(downloadMb)} MB`);
+    }
+    checkpoint("load_model", 7);
+    const sources = MODELS.find((m) => m.name === model).sources;
+    for (let c = 1; c <= 4; c++) {
+      await sleep(stepMs);
+      if (c === 2) checkpoint("separate", 30);
+      emit("progress", "separate", 10 + 75 * (c / 4), `Separating (mock): chunk ${c}/4`);
+    }
+    if (o.action === "redo") {
+      if (!sources.includes(o.part)) fail(`${model} has no ${o.part} part (it outputs: ${sources.join(", ")})`, "input", "separate");
+      move(target, parts.get(others.includes("other") ? "other" : others[0]), 0.2);
+      changed.add(o.part).add(others.includes("other") ? "other" : others[0]);
+    } else {
+      const found = sources.filter((x) => x !== "other" && x !== o.part);
+      if (!found.length) fail(`the model found nothing to move out of ${o.part}`, "input", "separate");
+      for (const name of found) {
+        if (!parts.has(name)) { parts.set(name, [new Float32Array(target[0].length), new Float32Array(target[0].length)]); result.stems.push({ name, path: "" }); }
+        move(target, parts.get(name), 0.4 / found.length);
+        changed.add(name);
+      }
+      changed.add(o.part);
+    }
+  }
+  const id = Math.max(0, ...edits.map((e) => e.id), ...readdirSync(join(run, "stems")).map((f) => Number(/\.e(\d+)\.wav$/.exec(f)?.[1] ?? 0))) + 1;
+  const files = [];
+  for (const name of changed) {
+    checkpoint("write", 85);
+    const rel = `stems/${name}.e${id}.wav`;
+    writeFileSync(join(run, rel), wavFloat32(parts.get(name)));
+    files.push(rel);
+    result.stems.find((s) => s.name === name).path = rel;
+    emit("progress", "write", 88, `Wrote ${rel}`);
+  }
+  emit("progress", "describe", 90, "Measuring the parts (mock)");
+  const total = [...parts.values()].reduce((a, d) => a + energy(d), 0);
+  result.stems = result.stems.map((s) => describeStem(s.name, s.path, parts.get(s.name), total));
+  const words = o.part === "other" ? "the rest" : `the ${o.part}`;
+  const label = o.action === "bleed" ? `${words[0].toUpperCase()}${words.slice(1)}: ${o.amount < 0 ? "less bleed" : "more complete"} (${Math.round(Math.abs(o.amount) * 100)}%)`
+    : o.action === "redo" ? `${words[0].toUpperCase()}${words.slice(1)} redone with ${model}` : `Parts found in ${words} with ${model}`;
+  edits.push({ id, action: o.action, part: o.part, model, amount: o.action === "bleed" ? o.amount : null, label, changed: [...changed], files,
+    seconds: (Date.now() - t0) / 1000, previous_stems: previous });
+  finish();
+}
+
+// `rework` exits when it is done; it runs here, once everything above is defined.
+if (opts.rework) await reworkCommand(opts);
 
 main().catch((err) => {
   process.stderr.write(`mock-engine: ${err?.stack ?? err}\n`);

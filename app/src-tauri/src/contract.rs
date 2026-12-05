@@ -37,6 +37,10 @@ pub struct EngineEvent {
     /// Link failures only: a finer cause than `error_type` (engine/CONTRACT.md, "Links").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// The track's length, on the event that ends the decode stage (since 2026-12-05): the app
+    /// estimates the time left from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_s: Option<f64>,
 }
 
 /// Result of parsing one stdout line.
@@ -165,6 +169,37 @@ pub struct EngineResult {
     pub timings: BTreeMap<String, f64>,
     #[serde(default)]
     pub resources: Option<Resources>,
+    /// The decoded original (`mix.wav`, since 2026-12-05). `None` for older runs, or when the
+    /// file is gone; its path is made absolute like the stems'.
+    #[serde(default)]
+    pub mix: Option<MixInfo>,
+    /// Changes made to the parts after the separation (`rework`), oldest first.
+    #[serde(default)]
+    pub edits: Vec<EditInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MixInfo {
+    pub path: String,
+}
+
+/// One change made by `rework` (engine/CONTRACT.md, "rework"). The stem lists it keeps for undo
+/// stay on disk: the UI only needs what to show.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EditInfo {
+    pub id: u32,
+    pub action: String,
+    pub part: String,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub amount: Option<f64>,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub changed: Vec<String>,
+    #[serde(default)]
+    pub seconds: Option<f64>,
 }
 
 // ---------- `models --json` ----------
@@ -303,6 +338,11 @@ pub fn load_result(json: &str, run_dir: &Path) -> Result<EngineResult, AppError>
         }
         stem.path = abs.to_string_lossy().into_owned();
     }
+    // The original is optional: a bad or missing one only means there is nothing to compare with.
+    result.mix = result.mix.take().and_then(|m| {
+        let abs = resolve_stem_path(run_dir, &m.path).ok()?;
+        abs.is_file().then(|| MixInfo { path: abs.to_string_lossy().into_owned() })
+    });
     Ok(result)
 }
 
@@ -345,6 +385,7 @@ mod tests {
                 result_path: None,
                 error_type: None,
                 reason: None,
+                duration_s: None,
             })
         );
     }

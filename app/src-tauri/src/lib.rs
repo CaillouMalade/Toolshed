@@ -10,6 +10,8 @@
 //! - `library_list` / `library_find` / `library_open` / `library_delete`: the tracks already
 //!   separated (library.rs). Nothing is ever deleted unless the user asks.
 //! - `link_from_shortcut`: the link inside a dropped `.url` / `.webloc` shortcut.
+//! - `separate_again`: a library track separated again with another model, from its kept original.
+//! - `rework_track`: change a library track's parts (`<engine> rework`): redo, split, bleed, undo.
 //! - `cancel_run`: kill the running engine.
 //! - `read_stem`: hand a stem WAV's bytes to the webview (only from the runs folder).
 //! - `export_begin` / `export_chunk` / `export_finish` / `export_abort`: save the
@@ -283,9 +285,11 @@ async fn start_run(
     input: String,
     title: Option<String>,
     meta: Option<library::RunMeta>,
+    model: Option<String>,
     on_event: Channel<RunMessage>,
 ) -> Result<RunOutcome, AppError> {
     let is_link = links::is_link(&input);
+    let model = checked_model(model)?;
     let input = if is_link {
         links::check_link(&input)?
     } else {
@@ -294,8 +298,95 @@ async fn start_run(
         }
         input
     };
+    let folder = if is_link {
+        FolderName::Named(title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "link".into()))
+    } else {
+        FolderName::FromFile
+    };
+    let info = library::track_info_for(&input, is_link, meta);
+    process_into_library(&app, state.inner(), &input, folder, info, model, on_event).await
+}
 
-    let cmd = current_command(&app)?;
+/// Separate a library track again with `model` (the whole track), from the original it kept
+/// (`mix.wav`): nothing is fetched or decoded again. Without a kept original, from the file or
+/// link it came from. The first separation stays in the library next to the new one.
+#[tauri::command]
+async fn separate_again(
+    app: AppHandle,
+    state: State<'_, RunState>,
+    id: String,
+    model: Option<String>,
+    on_event: Channel<RunMessage>,
+) -> Result<RunOutcome, AppError> {
+    let root = runs_root(&app)?;
+    let (dir, result) = library::open(&root, &id)?;
+    let info = library::read_track_info(&dir).unwrap_or_else(|| library::track_info_for(&result.input.path, links::is_link(&result.input.path), None));
+    let input = match &result.mix {
+        Some(mix) => mix.path.clone(),
+        None if info.is_link => links::check_link(&info.input)?,
+        None if Path::new(&info.input).is_file() => info.input.clone(),
+        None => {
+            return Err(AppError::new(
+                ErrorKind::InvalidInput,
+                "This track was separated before the app kept a copy of the original, and its file is no longer where it was. Open the file again to separate it.",
+            ))
+        }
+    };
+    let model = checked_model(model)?;
+    let title = library::read_entry(&dir).map(|e| e.title).unwrap_or_else(|| "track".into());
+    process_into_library(&app, state.inner(), &input, FolderName::Named(title), info, model, on_event).await
+}
+
+/// Change the parts of a library track (`<engine> rework`): redo one with another model, split
+/// one with a specialist, less bleed or more complete, undo. Only the changed parts are computed;
+/// the first separation's files are never overwritten (engine/CONTRACT.md).
+#[tauri::command]
+async fn rework_track(
+    app: AppHandle,
+    state: State<'_, RunState>,
+    id: String,
+    change: runner::ReworkAction,
+    on_event: Channel<RunMessage>,
+) -> Result<RunOutcome, AppError> {
+    let root = runs_root(&app)?;
+    let dir = library::run_dir_of(&root, &id)?;
+    let cmd = found_command(&app)?;
+    let args = runner::rework_args(&dir, &change, &cmd.extra_args)?;
+    let token = claim_run(state.inner())?;
+    let _guard = ActiveGuard(state.inner());
+    *state.active_dir.lock().unwrap() = Some(dir.clone());
+    let mut argv = cmd.argv();
+    argv.extend(args.iter().cloned());
+    let _ = on_event.send(RunMessage::Started { run_dir: dir.to_string_lossy().into_owned(), command: argv.join(" ") });
+    let result = runner::run_engine_args(&cmd, &args, &dir, &[], token, |m| {
+        let _ = on_event.send(m);
+    })
+    .await?;
+    Ok(RunOutcome { run_dir: dir.to_string_lossy().into_owned(), result })
+}
+
+/// A model name for one run (instead of the one in Settings): one plain word, or none.
+fn checked_model(model: Option<String>) -> Result<Option<String>, AppError> {
+    let model = model.map(|m| m.trim().to_string()).filter(|m| !m.is_empty());
+    if let Some(m) = &model {
+        if m.starts_with('-') || m.chars().any(|c| c.is_whitespace() || c == '"') {
+            return Err(AppError::new(ErrorKind::InvalidInput, format!("Not a model name: {m:?}")));
+        }
+    }
+    Ok(model)
+}
+
+/// How a new run folder is named.
+enum FolderName {
+    /// After the file's name.
+    FromFile,
+    /// After a title (a link's "Artist - Title", or the track a run separates again).
+    Named(String),
+}
+
+/// The configured engine, or a clear "not found".
+fn found_command(app: &AppHandle) -> Result<config::EngineCommand, AppError> {
+    let cmd = current_command(app)?;
     if config::find_program(&cmd.program).is_none() {
         return Err(AppError::new(
             ErrorKind::EngineNotFound,
@@ -306,42 +397,62 @@ async fn start_run(
             ),
         ));
     }
+    Ok(cmd)
+}
 
+/// Take the one "run in progress" slot (a separation or a change of parts), or say it is taken.
+fn claim_run(state: &RunState) -> Result<Arc<CancelToken>, AppError> {
     let token = Arc::new(CancelToken::default());
-    {
-        let mut active = state.active.lock().unwrap();
-        if active.is_some() {
-            return Err(AppError::new(ErrorKind::Busy, "A track is already being processed."));
-        }
-        *active = Some(token.clone());
+    let mut active = state.active.lock().unwrap();
+    if active.is_some() {
+        return Err(AppError::new(ErrorKind::Busy, "A track is already being processed."));
     }
-    let _guard = ActiveGuard(state.inner());
+    *active = Some(token.clone());
+    Ok(token)
+}
 
-    let root = runs_root(&app)?;
+/// Run `process` into a new run folder of the library, with `info` as its track.json and
+/// `model` instead of the one chosen in Settings when given.
+async fn process_into_library(
+    app: &AppHandle,
+    state: &RunState,
+    input: &str,
+    folder: FolderName,
+    info: library::TrackInfo,
+    model: Option<String>,
+    on_event: Channel<RunMessage>,
+) -> Result<RunOutcome, AppError> {
+    let mut cmd = found_command(app)?;
+    if model.is_some() {
+        cmd.model = model;
+    }
+    let token = claim_run(state)?;
+    let _guard = ActiveGuard(state);
+
+    let root = runs_root(app)?;
     std::fs::create_dir_all(&root).map_err(|e| AppError::io("creating the runs folder", e))?;
     // Earlier runs are the library: they stay until the user deletes them (library.rs).
-    let run_dir = if is_link {
-        config::new_run_dir_named(&root, title.as_deref().filter(|t| !t.trim().is_empty()).unwrap_or("link"), SystemTime::now())
-    } else {
-        config::new_run_dir(&root, Path::new(&input), SystemTime::now())
+    let run_dir = match folder {
+        FolderName::Named(name) => config::new_run_dir_named(&root, &name, SystemTime::now()),
+        FolderName::FromFile => config::new_run_dir(&root, Path::new(input), SystemTime::now()),
     };
     std::fs::create_dir_all(&run_dir).map_err(|e| AppError::io("creating the run folder", e))?;
     *state.active_dir.lock().unwrap() = Some(run_dir.clone());
     // Where the track came from, so the library can name it and find it again. A failure to
     // write it costs only that, not the run.
-    if let Err(e) = library::write_track_info(&run_dir, &library::track_info_for(&input, is_link, meta)) {
+    if let Err(e) = library::write_track_info(&run_dir, &info) {
         eprintln!("warning: {}", e.message);
     }
 
     let mut argv = cmd.argv();
-    argv.extend(runner::engine_args(&input, &run_dir, cmd.model.as_deref(), &cmd.extra_args));
+    argv.extend(runner::engine_args(input, &run_dir, cmd.model.as_deref(), &cmd.extra_args));
     let _ = on_event.send(RunMessage::Started {
         run_dir: run_dir.to_string_lossy().into_owned(),
         command: argv.join(" "),
     });
 
     let outcome = runner::run_engine(
-        RunSpec { command: &cmd, input: &input, run_dir: &run_dir, extra_env: vec![] },
+        RunSpec { command: &cmd, input, run_dir: &run_dir, extra_env: vec![] },
         token,
         |m| {
             let _ = on_event.send(m);
@@ -573,6 +684,8 @@ pub fn run() {
             library_delete,
             link_from_shortcut,
             start_run,
+            separate_again,
+            rework_track,
             cancel_run,
             read_stem,
             export_begin,

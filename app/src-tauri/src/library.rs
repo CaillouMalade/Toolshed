@@ -90,6 +90,12 @@ pub struct LibraryEntry {
     pub key: Option<String>,
     /// The separator that made the parts (`separator.name`).
     pub model: String,
+    /// Where it ran (`cuda` or `cpu`), and how long each stage took: what the app estimates
+    /// the next run's time from.
+    pub device: String,
+    pub timings: std::collections::BTreeMap<String, f64>,
+    /// How many changes were made to the parts after the separation (`rework`).
+    pub edits: usize,
     pub parts: Vec<String>,
     /// Size of the run folder on disk.
     pub bytes: u64,
@@ -313,6 +319,9 @@ pub fn read_entry(run_dir: &Path) -> Option<LibraryEntry> {
         tempo_bpm: result.description.tempo_bpm,
         key: result.description.key.as_ref().map(|k| k.label.clone()),
         model: result.separator.name.clone(),
+        device: result.separator.device.clone(),
+        timings: result.timings.clone(),
+        edits: result.edits.len(),
         parts: result.stems.iter().map(|s| s.name.clone()).collect(),
         bytes: folder_size(run_dir),
         keys: entry_keys(&info),
