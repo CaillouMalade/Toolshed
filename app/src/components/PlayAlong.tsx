@@ -234,6 +234,16 @@ function JobArea({ job, state, onStop, onRetry }: { job: Job; state: PlayAlongSt
   );
 }
 
+/** No chord: a dash to see, "none" to hear. */
+function None() {
+  return (
+    <>
+      <span aria-hidden="true">–</span>
+      <span className="visually-hidden">none</span>
+    </>
+  );
+}
+
 function ChordsView({ chords, t, name, onSeek, paged }: { chords: ChordSegment[]; t: number; name: (c: ChordSegment) => string; onSeek: (t: number) => void; paged: boolean }) {
   const { now, next } = nowAndNext(chords, t);
   const real = useMemo(() => chords.filter((c) => c.label !== "N"), [chords]);
@@ -243,10 +253,10 @@ function ChordsView({ chords, t, name, onSeek, paged }: { chords: ChordSegment[]
       <p className="chord-now-next">
         <span className="label">Now</span>
         <span className="chord-now" data-testid="chord-now">
-          {now && now.label !== "N" ? name(now) : "–"}
+          {now && now.label !== "N" ? name(now) : <None />}
         </span>
         <span className="label">Next</span>
-        <span className="chord-next">{next ? name(next) : "–"}</span>
+        <span className="chord-next">{next ? name(next) : <None />}</span>
       </p>
       <ChordStrip chords={chords} t={t} name={name} onSeek={onSeek} paged={paged} />
       <details className="pa-more">

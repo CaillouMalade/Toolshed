@@ -165,7 +165,7 @@ const frame = () =>
     const shift = track ? -Number(/translateX\\((-?[\\d.]+)px\\)/.exec(track.style.transform)?.[1] ?? NaN) : null;
     const cur = document.querySelector('.lyric-list [aria-current="true"]');
     return { t: p.position, playing: p.playing, width: strip?.clientWidth ?? null, shift, playhead: head ? parseFloat(head.style.left) : null,
-      chordNow: document.querySelector('[data-testid="chord-now"]')?.textContent ?? null,
+      chordNow: document.querySelector('[data-testid="chord-now"]')?.textContent.replace("none", "") ?? null,
       line: cur ? Number(cur.dataset.index) : null };
   })()`);
 
