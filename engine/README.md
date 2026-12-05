@@ -32,6 +32,21 @@ stored in this repository. The default model with a GPU, `bs_roformer_sw`, is a 
 SHA-256 before it is loaded. The two Demucs models go to the Hugging Face cache
 (`~/.cache/huggingface/hub`, or `$HF_HOME/hub`).
 
+## Installing for the desktop app
+
+The desktop app's release build looks for the engine in its own data folder. To put it there:
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\install-for-app.ps1   # Windows
+sh scripts/install-for-app.sh                                         # macOS, Linux
+```
+
+It installs the locked versions without the test tools, as a copy (the app keeps working if this
+checkout moves), into `%LOCALAPPDATA%\dev.musicencoder.app\engine`,
+`~/Library/Application Support/dev.musicencoder.app/engine` or
+`~/.local/share/dev.musicencoder.app/engine`. Run it again to update; delete the folder to remove
+it. Model weights stay in the caches above and are shared with the development install.
+
 ## Links
 
 `process` and `resolve` accept a link wherever a file path goes: YouTube, YouTube Music,
