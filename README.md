@@ -95,8 +95,8 @@ computer and downloads it once, showing what it is doing:
 
 | version | when | download | on disk |
 |---|---|---|---|
-| NVIDIA graphics card | Windows with an NVIDIA card and a recent driver | 2.9 GB | 5.0 GB (measured) |
-| Processor only | Windows without one (also works with one) | 0.4 GB | 1.3 GB (measured) |
+| NVIDIA graphics card | Windows with an NVIDIA card and a recent driver | 2.9 GB | 5.1 GB (measured) |
+| Processor only | Windows without one (also works with one) | 0.5 GB | 1.4 GB (measured) |
 | Apple Silicon | macOS (processor and Apple GPU) | about 0.3 GB | not measured on a Mac |
 
 Each file is checked against a checksum fixed in that version of the app. The engine goes into

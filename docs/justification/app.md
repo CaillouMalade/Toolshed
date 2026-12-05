@@ -2168,9 +2168,189 @@ jump out of pass-through). At ratio 1 the output equals the input bit for bit, w
 - **Listening.** Nobody has listened to the new shifter; every quality statement above is a
   number on synthetic signals. Real music (voices, distorted guitars, cymbals, dense mixes) was
   not measured either.
-- The worklet in the real app: CPU and glitches on the audio thread in WebView2, the desktop
-  end-to-end scripts (`e2e-cdp.mjs`, `practice-check.mjs`, including the export at 1.00x against
-  the stems' sum and the transposed export's pitch), and the app as a whole were not run in this
-  cycle.
+- Glitches on the audio thread in WebView2 (nothing in the page can see an underrun), and the
+  audio-thread load itself: the cost below was measured on the page's main thread.
 - Whether the exported file is sample for sample what the worklet plays (section 9).
 - The stereo image on real recordings, beyond the two tests above; 88.2 and 96 kHz.
+
+**Checked in the running app after the merge into `loop-4`** (development build, real engine,
+CUDA, the generated 40 s track):
+- `e2e-cdp.mjs`: 61 checks pass, among them the pitch-corrector worklet loading, its ratio at
+  0.5x (2), the bypass with Keep pitch off, and the export at 1.00x equal to the stems' sum within
+  1.45e-7 (the 1.00x path is still a plain copy).
+- `practice-check.mjs`: 33 checks pass. Its first run failed one: an export of the loudest part
+  transposed +12 measured 0.00 semitones. The export was right (its peaks moved from 32.3 and
+  43.1 Hz to 64.6 and 88.8 Hz, and the app's file matched `renderMix` in Node within 1.5e-5); the
+  check compared spectra from 60 Hz, below which this generated bass sits, and the old granular
+  shifter measured 0 on the same stem too. From 30 Hz with a 32768-point FFT the check measures
+  12.00 semitones (11.25 with the old shifter).
+- Cost inside WebView2 (Edge 158), the shifter imported into the page and run on a 10 s stereo
+  signal in 128-sample blocks, best of three: 54.8 ms per second of audio at ratio 2 and 55.6 ms at
+  +2 semitones (about 5.5 % of one core), the slowest block 1.2 to 1.3 ms of the 2.9 ms a block
+  may take; the old shifter 2.1 to 2.2 ms per second. The same as measured in Node.
+- The Keep pitch tooltip now says "(drum hits may smear slightly)" instead of "(some smearing)".
+
+## 33. Time estimates: the 2x miss explained, and what they now count (2026-12-05, branch `loop-4`)
+
+**The question (cycle 3).** Whole-track runs had taken about twice the time the app announced.
+
+**What was measured.** `scripts/estimate-check.mjs` drives the development build, separates a file
+and then the same track again with a second model, and times each piece from the click to the
+mixer: the engine's start, the engine's own timings (`result.json`), and reading the parts into
+the mixer. Generated tracks (no real music), RTX 4050 laptop, CUDA.
+
+| run | what the app said | click to mixer | engine (separating) | engine end to mixer |
+|---|---|---|---|---|
+| 40 s, idle GPU, cycle-3 code | (not captured) | 20.86 s | 16.72 s (8.78) | 1.45 s |
+| 40 s again, `bs_roformer_4stems_ft`, idle | about 15 s | 19.22 s | 15.40 s (9.19) | 0.98 s |
+| 150 s, idle, cycle-3 code | about 40 s | 50.14 s | 42.78 s (34.40) | 4.53 s |
+| 150 s again, idle | about 45 s | 45.87 s | 40.05 s (32.80) | 3.22 s |
+| 40 s while another 150 s separation ran on the same GPU | about 15 s | 32.58 s | 28.40 s (20.03) | 1.37 s |
+| the same, again with `bs_roformer_4stems_ft` | about 20 s | 30.18 s | 26.32 s (19.53) | 0.99 s |
+
+**Explanation.** On an idle machine the estimates were 20 to 25 % short, not 2x: they left out
+the engine's start (Python and PyTorch loading before its first line, 2.6 to 2.8 s) and reading
+the parts into the mixer (0.021 to 0.036 s per second of track). The separation itself ran at the
+measured speed (0.224 s per second of music against 0.229 in `MEASURED_SPEED`). With a second
+separation on the same graphics card, the separation took 2.1 times as long (19.5 s against 9.2 s)
+and the whole run took 1.5 to 2.2 times what was said. Cycle 3's runs were measured while other checks shared the GPU,
+which fits its 2x.
+
+**Decision.**
+- `estimateRun` adds `ENGINE_START_S` (2.7 s) and `LOAD_S_PER_S` (0.03 s per second of track) to
+  the learned speed and overhead.
+- Once 15 % of the separation is done, the time left comes from the separation's own pace
+  (`remainingFromPace`: the time it took so far for its share of the work, scaled to the rest, plus
+  writing and loading). Whatever slows this run down (another program on the GPU, a hot laptop)
+  then shows within a few seconds. The line's tooltip says which: "From the separation's pace so
+  far", or "Estimated from this machine's earlier runs: …".
+- A run or change that downloaded its model first (`first_download`, engine.md 20.2) is left out
+  of what the estimates learn. Before a link's run, the card says "The separation model downloads
+  first, once (699 MB)." when the engine says the default model is not on the machine.
+
+**After (idle GPU, final code).**
+
+| run | said | took | the raw estimate with this library |
+|---|---|---|---|
+| 40 s, `bs_roformer_sw` | about 15 s | 18.58 s | 19.4 s |
+| 40 s again, `bs_roformer_4stems_ft` | about 15 s | 18.29 s | 19.2 s |
+| 150 s, `bs_roformer_sw` | about 45 s | 49.05 s | 47.0 s |
+| 150 s again, `bs_roformer_4stems_ft` | about 45 s | 44.81 s | 46.2 s |
+
+The raw estimates (computed in the page afterwards with the library as it stood) are within 4 to
+6 % of the measured times; the shown words round to 5 s, so a short track can read up to 2.5 s low
+("about 15 s" for 17 s).
+
+**Tests.** `estimate.test.ts` (the new terms, first downloads left out), `timeLeft.test.tsx` (the
+pace taking over at 15 %, the two tooltips), `linkPanel.test.tsx` (the download line),
+`models.test.ts` (the download note follows `downloaded`).
+
+**Not verified.** The pace-based time left in the running app under contention (tests only); the
+estimates on the processor and on a Mac; a slow connection's first download (only "699 MB" is
+said, no time).
+
+## 34. Each development checkout gets its own runs and settings
+
+**Problem.** Every development build on the machine used the same runs folder and settings, so
+one checkout's checks could open, change or delete another's runs (cycle 3, open item 6).
+
+**Decision** (`config::data_dirs`).
+- `MUSIC_ENCODER_DATA_DIR=D` puts everything in D: runs in `D/runs`, settings in
+  `D/settings.json`, the engine and its tools in `D/local` (the fresh-install check uses it).
+- Otherwise a debug build uses `dev-runs/<checkout>` and `dev-settings/<checkout>/settings.json`
+  under the app's data folders, where `<checkout>` is the checkout folder's name (at most 40
+  characters) and 8 hex digits of an FNV-1a hash of its path (lower-cased on Windows), for example
+  `loop-4-78ab5de04c393cab-85a0b328`. The installed engine (`local`) stays shared: it is large and
+  the same for every checkout.
+- A release build is unchanged (`runs` and `settings.json` as before).
+- The check scripts ask the running app for its runs folder (`__musicEncoderTest.runsDir()`)
+  instead of guessing it.
+
+**Evidence.** Rust tests for the three cases and the checkout name (unsafe characters replaced,
+same path in another case gives the same id on Windows). This checkout's development build used
+`…\dev.musicencoder.app\dev-runs\loop-4-78ab5de04c393cab-85a0b328` for every check of this cycle,
+and the fresh installs used their own `MUSIC_ENCODER_DATA_DIR`.
+
+## 35. One app: the first-launch setup installs play along too; sizes measured again
+
+**Decision.** After the merge, the engine bundle's lock (the one the setup installs) has the play
+along libraries: Basic Pitch's ONNX runtime, faster-whisper and CTranslate2, Deno, and no PyAV
+(engine.md 20.1). The setup's size model was updated from two fresh installs of this branch's
+installer (`libraries_unpacked`: the libraries take 1.72 times their download with CUDA, 3.33
+times on the processor; before play along 1.70 and 3.41).
+
+**Evidence (measured, `scripts/fresh-install-check.mjs`, each install in its own folders with
+`MUSIC_ENCODER_DATA_DIR`, an empty model cache, a fresh WebView2 profile and a PATH without
+Python or FFmpeg).** Generated 40 s file, then the CC BY SoundCloud link of section 22.
+
+| | NVIDIA graphics card | Processor only |
+|---|---|---|
+| choice on the screen | Download 2.9 GB, about 5.1 GB on disk | Download 460 MB, about 1.4 GB on disk (said 1.5 GB before the new ratio) |
+| setup, first click to done | 1.8 min | 0.9 min |
+| on disk | engine 4,847 MB, FFmpeg 202, Python 66, uv 33: 5.15 GB | engine 1,131 MB, FFmpeg 202, Python 66, uv 33: 1.43 GB |
+| downloads and cache left behind | none | none |
+| file, dialog to mixer (with the model's first download) | 54 s (700 MB) | 43.9 s (55 MB) |
+| link, Separate to mixer | 53.1 s | 57.3 s |
+| chords, first time | 6.3 s in the app | 5.8 s (the installed engine's command line) |
+| guitar tab, first time (Basic Pitch model) | 8.0 s in the app | 7.6 s; bass 6.8 s (command line) |
+| lyrics, transcribed, first time (Whisper downloaded, 464 MB) | 18.2 s, then 4.9 s (command line) | 25.3 s, then 9.6 s (command line) |
+| `av` (PyAV) installed | no | no |
+
+The lyrics were transcribed through each install's own engine on generated speech, because the
+CC track has no singing: the card says so and disables "Transcribe the singing". The check script
+did not know that state; in the CUDA run it waited on a button that did nothing, and a first fix
+(treating the card's "No singing was heard" note as an end) ended all three play-along steps
+at once in the processor-only run, whose 0.2 s figures were therefore discarded. The script now
+waits for the step before, and skips a button that stays disabled, with the card's reason. Cycle
+3's play-along branch had seen the chords take 25.5 s on a fresh install; here they took 6.3 s and
+5.8 s (not investigated further).
+
+**Not verified.** A slow connection; the uninstaller (the two test installs were removed by
+running it, see PROJECT_LOG); the Mac.
+
+## 36. Find the piano and the guitar in Other (a 4-part run)
+
+**Decision.** In the Fix panel of Other, under "Look inside", a run without a piano or a guitar
+part gets "Find the piano and the guitar in Other" (`missingFinder`: offered for Other only, when
+a whole-track model in the list finds one or both of the missing instruments; the engine's default
+is preferred among the models that find the most). The hint under it names the model and says
+each instrument becomes its own part and the other parts stay as they are. The specialists keep
+their buttons ("Find the guitar in Other"), with their own hint. The old line "There is no piano
+model yet" is gone. The engine side is engine.md 20.3.
+
+When the change is done the line names what was found, from the parts the change added and their
+share of the track: "Done: BS-RoFormer SW (6 stems, best quality) found the guitar (16% of the
+track) and the piano (3%) in Other; each has its own part now." A part under 0.5 % of the track
+is "next to nothing"; when both are, the line says so and that Undo removes them. (The first
+version of this line said "the instruments it found have their own parts now" even when the new
+parts were silent; found in the review below.)
+
+**Evidence.** Tests: when the button is offered and when not (6-part run, another part, no model
+that finds them), the hints, the done line in its three cases, the reducer keeping the added parts.
+In the running app, the 56 s MUSDB mix separated with `htdemucs_ft`: the button and hints shown,
+the change took 21.0 s from the click, the parts list then had guitar 16 % and piano 3 %, and the
+line above was shown (screenshots `p1-fix-other-4part.png`, `p2-after-split.png`, scratch only).
+
+## 37. Interface review of the merged app (cycle 4)
+
+**Scope.** The app after merging play along, packaging, cycle 3 and this cycle's work, reviewed
+with the interface-review, better-accessibility, better-layout, better-writing and better-motion
+skills on the running development build (real engine, CUDA): home, progress with the time left,
+mixer, Fix panel, Play along (chords, tab, lyrics, while running and done), 0.5x, export,
+Settings, and 400 px wide. The fresh installs added the setup screens (CUDA and processor-only).
+
+| severity | domain | what | fix |
+|---|---|---|---|
+| Medium | writing, truth | Settings and the model lists said "Downloads about 699 MB the first time it is used" for models already on the machine, and the link card never warned of a first download: the Rust `ModelInfo` dropped the engine's `downloaded` field | the field is passed on (with a Rust test); Settings now shows only the licence for a downloaded model |
+| Medium | writing | After "Find the piano and the guitar in Other" the line did not name what was found, and said the same when both new parts were silent | the line names the instruments and their share, or says it found next to nothing (section 36) |
+| Low | writing | "Getting the lyrics: Getting the lyrics" while the lyrics ran | the engine's words follow the job's only when they add something (`runningWords`) |
+| Low | writing | Keep pitch: "(some smearing)" no longer describes the new corrector | "(drum hits may smear slightly)" |
+
+At 400 px neither Settings nor the mixer page scrolls sideways; the setup screen passed the same
+check in both fresh installs. Left as they were (low, from before this cycle): the progress line
+shows the engine's own words ("Loading bs_roformer_sw on cuda"), Settings names the default model
+by its id, the parts list cuts long section lists ("+1 m…") without a way to see them all, and the
+playhead runs up to 50 ms ahead of the sound when the speed is not 1.00x (section 32).
+
+**Not verified.** A screen reader (NVDA) and a keyboard-only walk of the new controls (the Fix
+panel's new button is a native button in the existing group); forced colours; 200 % zoom.

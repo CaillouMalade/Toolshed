@@ -964,3 +964,117 @@ node scripts/fresh-install-check.mjs --installer "src-tauri/target/release/bundl
    the downloaded models in `~/.cache`.
 3. A generated licence list of the Rust and npm dependencies (for example `cargo-about`).
 4. A first launch with the processor-only choice, a slow connection, and each failure screen.
+
+## 2026-12-05: improvement loop cycle 4 (branch `loop-4`, from `loop-3`)
+
+Local only: nothing pushed, tagged or published. Target: `IMPROVEMENT_LOOP.md`. This cycle merged
+the two side branches into the loop and took the open items of all three logs, in Arthur's order:
+licensing, one app that works as a whole, a runs folder per development build, the time estimates,
+practice at 0.5x, a piano for 4-part runs, a fresh interface review, macOS only where Windows can
+test it.
+
+**Merged.** `play-along` (13d641e) and `packaging` (aebb7d3) into `loop-4`, keeping every feature of
+the three branches; documentation sections renumbered (engine.md 15 to 19, app.md 26 to 31). Then
+`loop-4-stretch` (1d0e16a), the pitch corrector written by a subagent in its own worktree and
+reviewed and re-checked here.
+
+**Baseline after the merges.** Engine `uv run pytest`: 232 pass. App: 336 tests in 34 files, `tsc`
+clean. `cargo test`: 86 pass, clippy clean. Release build: 2.32 MiB installer.
+
+**What was built.**
+- Licensing: PyAV (whose wheel ships GPL x264/x265 inside its FFmpeg) is no longer installed;
+  faster-whisper imports through a stand-in module (engine.md 20.1). THIRD_PARTY_NOTICES.md: PyAV
+  removed, a licence audit of the 70 installed distributions (no GPL), ctranslate2's bundled cuDNN
+  and Intel OpenMP runtime.
+- One app: the first-launch setup installs the play-along libraries; the size model's ratios were
+  re-measured by two fresh installs (app.md 35). The installer's fresh-install check now covers
+  play along, and skips a step whose button stays disabled.
+- Each development checkout has its own runs and settings; `MUSIC_ENCODER_DATA_DIR` moves all of
+  an app's data (app.md 34).
+- Time estimates: the 2x explained (another separation on the same GPU); the engine's start and
+  the loading of the parts are now counted, the time left follows the separation's pace after
+  15 %, first downloads are said and not learned from. The engine says which models are
+  downloaded and which runs downloaded theirs (app.md 33, engine.md 20.2).
+- Practice at 0.5x: a phase-vocoder pitch corrector with phase locking and a low-delay window
+  replaces the granular one, in playback and export (app.md 32).
+- A piano for 4-part runs: "Find the piano and the guitar in Other" lets a 6-part model move out
+  only the parts the run lacks; the done line names what it found (engine.md 20.3, app.md 36).
+- Interface review of the merged app: 2 medium and 2 low findings, all fixed; one of them a real
+  bug (the app never received the engine's `downloaded`) (app.md 37).
+
+**Verified state (final code unless said).**
+
+| check | result |
+|---|---|
+| Engine `uv run pytest` (private `--basetemp`) | 237 pass (135 s) |
+| App `npx vitest run`, `tsc --noEmit` | 378 tests in 37 files pass; clean |
+| `cargo test`, `cargo clippy --all-targets -D warnings` | 88 pass; clippy clean |
+| Release build (`npx tauri build`) | builds; installer 2.33 MiB (2,445,326 bytes) |
+| Fresh install, CUDA (installer built at 72a2514, before the piano commit and the merge of the pitch corrector): install, setup, generated file, CC BY link, chords, guitar tab | all pass; setup 1.8 min, 5.15 GB on disk, file 54 s with the 700 MB model download, link 53.1 s, chords 6.3 s, tab 8.0 s. Lyrics: the track has no singing, the button is disabled (the check was ended by hand and counted as not passed) |
+| Fresh install, processor only, same installer | all install and separation steps pass; setup 0.9 min, 1.43 GB, file 43.9 s, link 57.3 s; the app's play-along timings of this run are invalid (a script mistake, app.md 35) and were replaced by the installed engine's command line: chords 5.8 s, tabs 7.6 / 6.8 s |
+| Whisper in both installed engines, empty cache, generated speech | CUDA 18.2 s with the 464 MB download, 4.9 s after; processor 25.3 s / 9.6 s; lines right; no `av` installed |
+| `e2e-cdp.mjs` (dev build, real engine, generated 40 s) | 61 pass; export at 1.00x equals the stems' sum within 1.45e-7 |
+| `practice-check.mjs` | 33 pass, after fixing the check's 60 Hz floor (the export was right) |
+| New pitch corrector in WebView2 | 55 ms per second of audio, slowest block 1.3 ms of 2.9 ms |
+| Estimates, idle GPU, generated 40 s / 150 s, two models each | took 18.6 / 18.3 s and 49.1 / 44.8 s; raw estimates 19.4 / 19.2 s and 47.0 / 46.2 s |
+| Piano and guitar inside Other (8 MUSDB sample clips, 4-part `htdemucs_ft`), command line and app | guitar 78.5 %, piano 14.6 % of Other; drums, bass, vocals bit-identical; sum within 1.5e-8; 18.5 s (command line), 21.0 s (app) |
+
+Screenshots (scratch, not in the repository): the setup screens and both mixers of each fresh
+install, the practice and end-to-end checks, the Fix panel before and after the piano finder, and
+the review set (home, progress, mixer, Play along, 0.5x, export, Settings, 400 px).
+
+**Not verified.** Listening to the new pitch corrector, or any real music through it; glitches on
+WebView2's audio thread; a screen reader and a keyboard-only walk of this cycle's controls; the
+pace-based time left under contention in the app (tests only); the quality of the piano and
+guitar found in Other (no reference); the Mac (nothing built or run there); a slow connection.
+
+**Clean-up.** Both test installs were removed with their own uninstallers (silent). The uninstaller
+left `HKCU\Software\musicencoder\Music Encoder` pointing at the removed folder; it was this test's
+key and was deleted by hand. The test installs' engines, model caches, WebView2 profiles and run
+folders, the MUSDB sample and the joined mix, the generated audio and speech, the exports and the
+run folders this cycle's checks made in this checkout's development runs folder were deleted by
+name. The shared engine in `%LOCALAPPDATA%` was not touched.
+
+**Commands.**
+```
+cd engine; uv run pytest -q --basetemp <scratch>
+cd app; npx vitest run; npx tsc --noEmit
+cd app/src-tauri; cargo test; cargo clippy --all-targets -- -D warnings
+cd app; npx tauri build
+node scripts/fresh-install-check.mjs --installer <setup.exe> --dir <new> --cache <new> --data <new> --file <wav> --link <CC link> --torch cuda|cpu --port 9223
+node scripts/estimate-check.mjs <wav> --again bs_roformer_4stems_ft --port <cdp port>
+node scripts/e2e-cdp.mjs <wav> --port <cdp port> --export-dir <dir>   (app started with MUSIC_ENCODER_EXPORT_DIR=<dir>)
+node scripts/practice-check.mjs <wav> --port <cdp port> --export-dir <dir>
+music-encoder-engine process <mix> --model htdemucs_ft --out <run> --json
+music-encoder-engine rework <run> --split other --model bs_roformer_sw --json
+```
+
+**Against `IMPROVEMENT_LOOP.md`.**
+
+| item | state after cycle 4 |
+|---|---|
+| 1. One field | met |
+| 2. Progress, time up front, library | met; the estimates are within about 6 % on an idle machine and follow the separation's pace when it is slower |
+| 3. Backing track | met |
+| 4. Practise | "good quality at 0.5x": much better by every measure on synthetic signals, nobody has listened |
+| 5. When it didn't work properly | met, now with a piano for 4-part runs (through a 6-part model, as no piano-only model exists) |
+| 6. Export | met |
+| 7. Play along | met (from `play-along`); accuracy on real songs with reference answers not measured |
+| 8. macOS | prepared (`packaging`), not built or run; needs Arthur |
+| Quality bars | tests, release build, justification: met. SDR unchanged (separation code untouched). Interface review: 0 high, 2 medium, 2 low, all fixed; no screen reader |
+
+**Open items for cycle 5, ranked by impact.**
+1. Listen to the new pitch corrector at 0.5x on real music (voice, distorted guitar, cymbals),
+   and if needed add transient handling for drum hits; measure the audio thread in WebView2.
+2. macOS (item 8): build and run on Arthur's MacBook (needs Arthur for the code to reach it).
+3. A screen-reader (NVDA) and keyboard-only pass over the mixer, the Fix panel, Play along and the
+   setup screens.
+4. Score the bleed setting on the MUSDB clips and listen on real music (cycle 3's item 4).
+5. The uninstaller leaves `HKCU\Software\musicencoder`; decide whether it should also offer to
+   remove the downloaded models and the runs.
+6. Play-along accuracy on real recordings with reference chords and tabs, if a CC set with
+   annotations can be found.
+7. Low review findings left: the progress line shows the engine's raw words ("Loading
+   bs_roformer_sw on cuda"), Settings names the default model by its id, long section lists are
+   cut in the parts list, and the playhead runs up to 50 ms ahead of the sound when not at 1.00x.
+8. A generated licence list for the Rust and npm dependencies (packaging's item 3).

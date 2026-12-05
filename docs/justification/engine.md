@@ -1803,6 +1803,90 @@ band-split models, how fast, with what memory, and whether the fallback catches 
 Apple GPU raises. That needs Arthur's MacBook; `.github/workflows/release.yml` also runs the
 engine tests on an Apple Silicon runner, but that has never been run either (nothing was pushed).
 
+## 20. Cycle 4: no PyAV, what is downloaded, and a piano for 4-part runs (2026-12-05, branch `loop-4`)
+
+### 20.1 The engine installs without PyAV (no GPL x264/x265)
+
+**Decision.** `pyproject.toml` excludes PyAV (`[tool.uv] exclude-dependencies = ["av"]`), so
+`uv.lock` has no `av` and neither `uv sync` nor the app's first-launch setup installs it. Before
+faster-whisper is imported, `playalong/lyrics.py` (`without_pyav`) puts a stand-in `av` module in
+`sys.modules`; any attribute of it raises `AttributeError` saying PyAV is not installed.
+
+**Why.** faster-whisper depends on PyAV only to decode files (`faster_whisper.audio.decode_audio`);
+the engine always hands it samples it decoded itself with FFmpeg (LGPL build). PyAV's Windows wheel
+bundles its own FFmpeg 9.0.2 built with `libx264` and `libx265`, whose DLLs ship in the wheel; both
+are GPL-2.0-or-later. Shipping them would put GPL code in every install for a feature the engine
+never uses. faster-whisper imports `av` at the top of its audio module, so the import has to
+succeed. The stand-in raises `AttributeError` rather than `ImportError`: `inspect.getmodule` (which
+librosa's lazy loader uses while walking the stack) calls `hasattr(module, "__file__")` on every
+loaded module, and an `ImportError` there broke the first real run.
+
+**Evidence (measured).**
+- `tests/test_playalong.py`: the lock has no `av` package; faster-whisper imports with the stand-in,
+  `av.open` raises the clear error, `inspect.getmodule` still works.
+- Generated speech (Windows' own speech synthesiser, four sentences, no real song) transcribed
+  without PyAV in this checkout: 4.8 s on CUDA, 6.4 s on the processor, the four lines word for word.
+- In the engine the installer's first-launch setup made (fresh installs, app.md section 35): no `av`
+  folder in `site-packages`; the same speech transcribed with an empty Whisper cache in 18.2 s on
+  CUDA (464 MB downloaded first), 4.9 s the second time; 25.3 s and 9.6 s with the processor-only
+  install. The lines were right both times ("The light is soft and the wind is" / "cold." are cut
+  in two by the 8-word rule of section 18).
+- Licence audit of the installed environment (70 distributions, CUDA build): no GPL declared, no
+  file named after a GPL codec. Details in THIRD_PARTY_NOTICES.md.
+
+**Not verified.** The processor-only and macOS environments were not audited distribution by
+distribution (they install a subset of the same lock, minus the CUDA wheels).
+
+### 20.2 Which models are downloaded, and which runs downloaded theirs
+
+**Decision.** `models --json` gives each model `downloaded`: true when its weights are in the cache,
+false when they are not, null when the engine cannot tell (`separation.weights_downloaded`, a file
+check without the network or hashing; models without weights are true). `result.json` gets
+`separator.first_download` and each `rework` edit `first_download`: true when that run downloaded
+the weights before loading them.
+
+**Why.** The app's estimates learn from past runs' timings; a run that downloaded 699 MB first has
+a load time that is mostly the download and must not be learned from. And the model lists said
+"Downloads about … the first time it is used" for weights already on the machine.
+
+**Evidence.** Tests: with empty caches (`MUSIC_ENCODER_CACHE` and `HF_HOME` pointed at empty
+folders, through the real command line) every model with weights says false and `hpss-baseline`
+true; a real run and a change say `first_download` false when the weights were there, a change that
+downloaded says true. In the running app (after the fix of app.md section 37): Settings no longer
+shows the download line for the downloaded default model.
+
+### 20.3 A piano for 4-part runs: a whole-track model looks inside Other
+
+**Decision.** `rework --split PART --model M` now depends on what M is. A specialist (two outputs:
+one instrument and `other`) is unchanged: what it finds moves out of PART. A whole-track model (more
+outputs) moves out of PART only the parts the run lacks, each added as a new part; the run's other
+parts stay as they are (`rework.split_targets`). So on a 4-part run (drums, bass, other, vocals),
+`--split other --model bs_roformer_sw` adds `guitar` and `piano` taken out of Other, and leaves
+drums, bass and vocals untouched. The app offers it as "Find the piano and the guitar in Other"
+(app.md section 36).
+
+**Why.** No piano-only model can be downloaded (section 15.3), but the 6-part models find a piano.
+Moving all six of their outputs would also re-split the drums, bass and vocals already in Other's
+leftovers and fight with the run's own parts; moving only what the run lacks keeps the change small
+and the sum exact.
+
+**Evidence (measured).**
+- Test: a fake 6-part model on a 3-part run's Other adds vocals, guitar and piano; drums and bass
+  are bit-identical; the parts still add up to the track.
+- Real engine, CUDA, 8 clips of the free MUSDB18 7-second sample joined into one 56 s file (deleted
+  afterwards): `htdemucs_ft` (4 parts) then the split with `bs_roformer_sw` (18.5 s). Drums, bass,
+  vocals and the first Other: the same files, same checksums. Other was replaced by three parts
+  adding up to it within 1.5e-8: guitar 78.5 % of its energy, piano 14.6 %, the rest 4.7 %. Clip by
+  clip, the first (Clara Berry And Wooldog, "Waltz For My Victims") went entirely to piano, the other
+  seven mostly to guitar. MUSDB has no separate piano or guitar reference, so this shows where the
+  energy went, not how clean it is; nobody listened.
+- The same in the running app (section 36): 21.0 s from the click, the same shares.
+- An electronic CC BY track (the SoundCloud track of section 14): the split found neither; both new
+  parts were silent. The app now says so (section 36).
+
+**Not verified.** Separation quality of the piano and guitar found this way (no reference); a
+4-part `scnet_xl_ihf` or `bs_roformer_4stems_ft` run (same rule, not run with real weights).
+
 ## Reproducing the numbers
 
 From `engine/`:
