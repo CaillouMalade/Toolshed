@@ -30,3 +30,17 @@ def make_mp4(wav: Path, mp4: Path, seconds: float) -> Path:
                     "-i", str(wav), "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", str(mp4)], check=True)
     return mp4
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """The test suite never opens a connection: links tests use fakes for yt-dlp and HTTP.
+    Anything that tries to reach the network fails loudly instead."""
+    import socket
+
+    def refuse(*args, **kwargs):
+        raise OSError("network access is disabled in the test suite")
+
+    monkeypatch.setattr(socket, "getaddrinfo", refuse)
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
