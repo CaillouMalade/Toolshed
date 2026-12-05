@@ -2320,6 +2320,27 @@ kbd {
   .result-pick .track-time {
     grid-column: 1;
   }
+
+  /* "Choose another upload": the same for the uploads to choose from. Their pictures go, and a
+     long channel name with no spaces ("PaperLanternsVEVO") breaks instead of widening the card. */
+  .link-match {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .candidate,
+  .candidate-row {
+    min-width: 0;
+  }
+
+  .candidate-row .thumb-small {
+    display: none;
+  }
+
+  .candidate-title,
+  .candidate-facts,
+  .candidate-why {
+    overflow-wrap: anywhere;
+  }
 }
 
 /* 320 px (a 1280 px window at 400 % zoom): the name gets a line of its own, or the volume's
@@ -2356,9 +2377,12 @@ kbd {
     padding-inline: var(--space-3);
   }
 
-  /* The page's and the cards' margins narrow, leaving the words the width. */
+  /* The page's and the cards' margins narrow, leaving the words the width. The drawn paper
+     behind a tall card is turned a little and can reach past the edge: it is clipped, not
+     scrolled to (clip, unlike hidden, leaves the sticky top bar alone). */
   main {
     padding-inline: var(--space-4);
+    overflow-x: clip;
   }
 
   .card {

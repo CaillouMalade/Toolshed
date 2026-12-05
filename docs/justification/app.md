@@ -3053,10 +3053,26 @@ past the edge, no clipped text in a card or dialog (all pass; `screenshots/cycle
 The reviewer also noted that the browser preview (`?preview=`, development only) crashes: its
 stand-in lacks the library, search, link and Play along commands (left for cycle 7).
 
+**Round 6** (one new agent, interface and accessibility; its first run failed on an API error
+before reporting and was started again). Round 5's findings confirmed fixed, and every surface not
+yet tried at 320 px fits (engine setup, progress and error panels, an export in progress, album
+lists, the library, Settings and the confirm dialogs, Play along while working and failed).
+**1 high, 0 medium**, 4 low. The high: "Choose another upload" in a found track's card kept each
+upload's radio, picture and words side by side, leaving the words about 60 px; a channel name with
+no spaces widened the page, or was cut off in the "Open a track" dialog, which opens that list by
+itself when the match is weak. Fixed under 480 px: the uploads drop their picture and long names
+break. Lows fixed: the drawn paper behind a tall card, turned a little, no longer scrolls the page
+sideways (clipped under 420 px); lyric lines put their time above the words under 420 px and long
+words break. Left (low): Settings' model choice cut off at 320 px, like the export's format
+option; on a failed engine setup the steps come after the buttons. `narrow-check.mjs` now also
+picks a search result and opens its other uploads, on the start screen and in the dialog, and
+checks nothing reaches past the dialog's edge (all 7 pass; `screenshots/cycle6/r6-narrow`; the
+real uploads had spaced names, so the no-space case is covered by the CSS rule, not by the run).
+
 ## 49. Release build (cycle 6)
 
 `npx tauri build` on the final commit (it regenerates the licence list first): builds; the NSIS
-installer is 2.37 MiB (2,480,785 bytes), with the reworded strings of section 46 compiled in
+installer is 2.37 MiB (2,481,500 bytes), with the reworded strings of section 46 compiled in
 (`windows/English.nsh`, checked by `nsisStrings.test.mjs`). Not run this cycle: installing it and
 walking the installer and uninstaller dialogs on screen (the reworded ones need the app open or
 an older version installed), and the release exe itself (the dev build ran every check).

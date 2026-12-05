@@ -1,5 +1,7 @@
 // Reflow at 320 CSS px (a 1280 px window at 400 % zoom, WCAG 1.4.10), in the running app:
-// the start screen, a found link's card, search results, the mixer page and the Export dialog.
+// the start screen, a found link's card, search results, a picked result with its other uploads
+// open (the YouTube match of a Deezer track), the mixer page, the Export dialog, and the same
+// picked result inside the "Open a track" dialog.
 // Fails on a sideways scroll, an element past the window's edge, or clipped text in a card or
 // dialog. Needs the network (a CC link and a Deezer search) and the engine (one separation).
 //   node scripts/narrow-check.mjs <port> <out dir> <audio file>
@@ -15,7 +17,7 @@ const send = (method, params = {}) => new Promise((r) => { const i = ++id; pendi
 const ev = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.result?.value;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const waitFor = async (expr, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (await ev(expr)) return true; await sleep(300); } return false; };
-const overflow = () => ev(`(() => { const w = document.documentElement.clientWidth; const bad = []; for (const el of document.querySelectorAll('body *')) { const r = el.getBoundingClientRect(); if (r.width > 0 && !el.closest('.waveform-wrap') && (r.right > w + 1 || r.left < -1)) bad.push(el.tagName + '.' + String(el.className?.baseVal ?? el.className).slice(0, 40) + ' ' + Math.round(r.left) + '-' + Math.round(r.right)); } const clipped = []; for (const el of document.querySelectorAll('dialog[open] *, .link-card *')) { if (el.children.length === 0 && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible' && el.textContent.trim()) clipped.push(el.className + ': ' + el.textContent.trim().slice(0, 30)); } return { w, sw: document.documentElement.scrollWidth, bad: bad.slice(0, 8), clipped: clipped.slice(0, 8) }; })()`);
+const overflow = () => ev(`(() => { const w = document.documentElement.clientWidth; const bad = []; for (const el of document.querySelectorAll('body *')) { const r = el.getBoundingClientRect(); if (r.width > 0 && !el.closest('.waveform-wrap') && (r.right > w + 1 || r.left < -1)) bad.push(el.tagName + '.' + String(el.className?.baseVal ?? el.className).slice(0, 40) + ' ' + Math.round(r.left) + '-' + Math.round(r.right)); } const clipped = []; for (const el of document.querySelectorAll('dialog[open] *, .link-card *')) { if (el.children.length === 0 && !el.closest('.visually-hidden') && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible' && el.textContent.trim()) clipped.push(el.className + ': ' + el.textContent.trim().slice(0, 30)); } const box = document.querySelector('dialog[open] .dialog-scroll'); if (box) { const edge = box.getBoundingClientRect().right; for (const el of box.querySelectorAll('*')) { const r = el.getBoundingClientRect(); if (r.width > 0 && !el.closest('.visually-hidden') && r.right > edge + 1) clipped.push('past the dialog: ' + String(el.className).slice(0, 30) + ' ' + Math.round(r.right - edge) + ' px'); } } return { w, sw: document.documentElement.scrollWidth, bad: bad.slice(0, 8), clipped: clipped.slice(0, 8) }; })()`);
 const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); writeFileSync(`${out}/${name}`, Buffer.from(s.result.data, "base64")); };
 const type = (sel, text) => ev(`(() => { const i = document.querySelector('${sel}'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
 let fails = 0;
@@ -43,6 +45,17 @@ await sleep(500);
 await ev(`document.querySelector('[data-testid=link-card]')?.scrollIntoView(); true`);
 await report("search results");
 await shot("03-results.png");
+// A result picked: the Deezer track's YouTube match, with the other uploads to choose from.
+const pickAndOpen = async (label, file) => {
+  await ev(`document.querySelector('.result-pick')?.click(); true`);
+  const matched = await waitFor(`document.querySelector('[data-testid=link-card]')?.dataset.state === 'track' && !!document.querySelector('.link-alternatives')`, 60000);
+  if (!matched) { fails++; console.log(`FAIL ${label}: no match with other uploads (${await ev(`document.querySelector('[data-testid=link-card]')?.dataset.state`)})`); return; }
+  await ev(`(() => { const d = document.querySelector('.link-alternatives'); d.open = true; d.scrollIntoView(); return true; })()`);
+  await sleep(500);
+  await report(label);
+  await shot(file);
+};
+await pickAndOpen("a picked result with its other uploads", "03b-uploads.png");
 await ev(`[...document.querySelectorAll('.link-card .btn-ghost')].find(b => b.textContent.trim() === 'Clear')?.click(); true`);
 // The mixer page and the Export dialog.
 await ev(`void window.__musicEncoderTest.separateFile(${JSON.stringify(wav)}); true`);
@@ -58,6 +71,15 @@ await shot("05-export.png");
 await ev(`document.querySelector('dialog[open] .dialog-scroll')?.scrollTo(0, 99999); true`);
 await shot("06-export-end.png");
 await ev(`document.querySelector('dialog[open]')?.close(); true`);
+await sleep(500);
+// The same inside the "Open a track" dialog, where the card is clipped rather than scrolled.
+await ev(`[...document.querySelectorAll('.topbar button')].find(b => b.textContent.includes('Open a track'))?.click(); true`);
+await waitFor(`!!document.querySelector('dialog[open] #link-input')`, 5000);
+await type("dialog[open] #link-input", "daft punk harder better faster");
+await ev(`document.querySelector('dialog[open] .link-form').requestSubmit(); true`);
+await waitFor(`document.querySelector('dialog[open] [data-testid=link-card]')?.dataset.state === 'results'`, 30000);
+await pickAndOpen("the same in the Open a track dialog", "07-dialog-uploads.png");
+await ev(`[...document.querySelectorAll('dialog[open] .link-card .btn-ghost')].find(b => b.textContent.trim() === 'Clear')?.click(); document.querySelector('dialog[open]')?.close(); true`);
 await send("Emulation.clearDeviceMetricsOverride");
 console.log(fails ? `${fails} check(s) failed` : "all checks passed");
 process.exit(fails ? 1 : 0);

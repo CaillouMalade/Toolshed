@@ -418,6 +418,30 @@
   grid-column: 2;
 }
 
+/* At 320 px the time takes a row of its own above the words, so a line keeps its width, and a
+   long word breaks instead of scrolling the list sideways. */
+@media (max-width: 420px) {
+  .lyric-list {
+    max-height: min(24rem, 70dvh);
+  }
+
+  .lyric-list button {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+
+  .lyric-list .seek-time {
+    grid-column: 2;
+  }
+
+  .lyric-words {
+    grid-column: 2;
+  }
+
+  .lyric-word {
+    overflow-wrap: anywhere;
+  }
+}
+
 .lyric-words {
   grid-column: 3;
   display: flex;
