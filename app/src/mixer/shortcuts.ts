@@ -11,7 +11,8 @@
 //   O            hear the original track instead of the parts, and back (the A/B)
 //
 // A shortcut never steals a key from a control that needs it: typing in a text
-// field, Space on a button or checkbox, arrows on a slider or a list.
+// field, Space on a button or checkbox, arrows on a slider or a list. The letter and symbol
+// keys can be turned off in Settings (WCAG 2.1.4: speech input types letters), `letters: false`.
 
 export type Shortcut =
   | "toggle_play"
@@ -75,7 +76,8 @@ function focusKind(target: KeyPress["target"]): Focus {
   return "other";
 }
 
-export function shortcutFor(press: KeyPress): Shortcut | null {
+export function shortcutFor(press: KeyPress, opts: { letters?: boolean } = {}): Shortcut | null {
+  const letters = opts.letters ?? true;
   const focus = focusKind(press.target);
   if (focus === "text") return null;
   const key = press.key.length === 1 ? press.key.toLowerCase() : press.key;
@@ -88,6 +90,7 @@ export function shortcutFor(press: KeyPress): Shortcut | null {
     return "toggle_play";
   }
   if (focus === "select") return null; // letters and arrows pick an option in a list
+  if (!letters && ["m", "s", "l", "o", "[", "]"].includes(key)) return null;
   if (key === "m") return press.repeat ? null : "mute";
   if (key === "s") return press.repeat ? null : "solo";
   if (key === "l") return press.repeat ? null : "toggle_loop";

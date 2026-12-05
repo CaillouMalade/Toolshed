@@ -37,7 +37,7 @@ export function AnotherModelDialog({
   const choice = offered.find((m) => m.name === picked) ?? offered[0] ?? null;
 
   return (
-    <Modal titleId="another-model-title" closeLabel="Close" className="another-model" onClose={onClose}>
+    <Modal titleId="another-model-title" closeLabel="Close model choice" className="another-model" onClose={onClose}>
       <h2 id="another-model-title">Separate the track again</h2>
       <p className="hint">
         The parts in the mixer were made by {modelName(list, current)}. Another model separates the original again; nothing is downloaded

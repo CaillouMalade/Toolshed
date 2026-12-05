@@ -3,7 +3,7 @@
 // and undo. The engine does the work (`rework`); the mixer keeps playing meanwhile, and the
 // changed parts swap in where the playhead is.
 
-import { useEffect, useId, useState, type CSSProperties, type Dispatch } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import type { EngineResult, ModelList } from "../contract";
 import { stemLabel } from "../describe";
 import {
@@ -60,7 +60,6 @@ function takes(seconds: number | null): string {
 
 export function FixPanel({ part, id, mixer, dispatch, fix, onClose }: Props) {
   const { result, rework } = fix;
-  const label = stemLabel(part);
   const edits = result.edits ?? [];
   const list: ModelList | null = fix.models.status === "ready" ? fix.models.list : null;
   const running = rework.status === "running";
@@ -85,17 +84,41 @@ export function FixPanel({ part, id, mixer, dispatch, fix, onClose }: Props) {
   const [confirmReset, setConfirmReset] = useState(false);
   useEffect(() => setConfirmReset(false), [edits.length]);
 
+  // ---- where the keyboard focus goes when the button it is on goes away or is disabled ----
+  const panelRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const confirmOpened = useRef(false);
+  useEffect(() => {
+    if (confirmReset) keepRef.current?.focus();
+    else if (confirmOpened.current && !panelRef.current?.contains(document.activeElement)) backRef.current?.focus();
+    confirmOpened.current = confirmReset;
+  }, [confirmReset]);
+  const lost = () => {
+    const a = document.activeElement;
+    return !a || a === document.body || (a instanceof HTMLButtonElement && a.disabled);
+  };
+  useEffect(() => {
+    // A change starts: the pressed button is now disabled, so the focus goes to Stop. It ends:
+    // Stop is gone, so the focus goes to the panel's title (the list of changes follows it).
+    const panel = panelRef.current;
+    if (!panel) return;
+    if (running && (lost() || panel.contains(document.activeElement))) panel.querySelector<HTMLButtonElement>("[data-stop]")?.focus();
+    else if (!running && lost()) headingRef.current?.focus();
+  }, [running]);
+
   const soloAlone = mixer.channels.every((c) => c.solo === (c.name === part));
   const original = mixer.listen === "original";
 
   return (
-    <section className="fix-panel" id={id} aria-labelledby={headingId}>
+    <section className="fix-panel" id={id} aria-labelledby={headingId} ref={panelRef}>
       <div className="fix-head">
-        <h3 id={headingId}>
+        <h3 id={headingId} ref={headingRef} tabIndex={-1}>
           <Icon name="wrench" size={20} />
-          Fix the {label.toLowerCase()}
+          Fix {partWords(part)}
         </h3>
-        <button type="button" className="btn btn-icon btn-sm btn-ghost" aria-label={`Close fixing the ${label.toLowerCase()}`} title="Close" onClick={onClose}>
+        <button type="button" className="btn btn-icon btn-sm btn-ghost" aria-label={`Close fixing ${partWords(part)}`} title="Close" onClick={onClose}>
           <Icon name="close" size={18} />
         </button>
       </div>
@@ -136,7 +159,8 @@ export function FixPanel({ part, id, mixer, dispatch, fix, onClose }: Props) {
           <h4 id={`${uid}-bleed`} className="label">
             Bleed
           </h4>
-          <div className="fix-actions bleed-row">
+          {/* The scale and its two ends stay on one line; Apply and the setting in words follow. */}
+          <div className="bleed-scale">
             <span className="soft bleed-end" aria-hidden>
               Less bleed
             </span>
@@ -157,6 +181,8 @@ export function FixPanel({ part, id, mixer, dispatch, fix, onClose }: Props) {
             <span className="soft bleed-end" aria-hidden>
               More complete
             </span>
+          </div>
+          <div className="fix-actions">
             <button type="button" className="btn btn-sm" disabled={running || bleed === inForce} onClick={() => fix.onChange({ action: "bleed", part, amount: bleed })}>
               Apply
             </button>
@@ -257,7 +283,7 @@ export function FixPanel({ part, id, mixer, dispatch, fix, onClose }: Props) {
                 <button type="button" className="btn btn-sm btn-danger" disabled={running} onClick={() => fix.onChange({ action: "reset" })}>
                   Remove the changes
                 </button>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmReset(false)}>
+                <button ref={keepRef} type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmReset(false)}>
                   Keep them
                 </button>
               </div>
@@ -267,7 +293,7 @@ export function FixPanel({ part, id, mixer, dispatch, fix, onClose }: Props) {
                   <Icon name="undo" size={18} />
                   Undo the last change
                 </button>
-                <button type="button" className="btn btn-sm btn-ghost" disabled={running} onClick={() => setConfirmReset(true)}>
+                <button ref={backRef} type="button" className="btn btn-sm btn-ghost" disabled={running} onClick={() => setConfirmReset(true)}>
                   Back to the first separation…
                 </button>
               </div>
@@ -300,7 +326,7 @@ export function ReworkStatus({
         </p>
         <div className="progress-row">
           <ProgressBar fraction={rework.percent / 100} label={changeWords(rework.change, models)} />
-          <button type="button" className="btn btn-sm" onClick={onCancel} disabled={rework.cancelling}>
+          <button type="button" className="btn btn-sm" data-stop onClick={onCancel} disabled={rework.cancelling}>
             {rework.cancelling ? "Stopping…" : "Stop"}
           </button>
         </div>
@@ -314,9 +340,12 @@ export function ReworkStatus({
         <Icon name="danger" size={18} />
         <div>
           <p>
-            <strong>{view.title}.</strong> {rework.error.message}
+            <strong>{view.title}.</strong> {view.hint}
           </p>
-          <p>{view.hint}</p>
+          <details className="log">
+            <summary>What the engine said</summary>
+            <pre>{rework.error.message}</pre>
+          </details>
           <button type="button" className="btn btn-sm" onClick={onDismiss}>
             Dismiss
           </button>

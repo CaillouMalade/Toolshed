@@ -55,7 +55,7 @@ describe("the fix panel", () => {
     expect(html).toContain("Fix the piano");
     expect(html).toContain(">Hear it alone</button>");
     expect(html).toMatch(/aria-pressed="false"[^>]*>.*?Original<\/button>/);
-    expect(html).toMatch(/type="range"[^>]*aria-label="Bleed of the piano"[^>]*aria-valuetext="Off"/);
+    expect(html).toMatch(/type="range"[^>]*aria-label="Bleed of the piano"[^>]*aria-valuetext="As separated"/);
     expect(html).toContain("Takes about 10 s.");
     // The sample run was made by htdemucs_6s; bs_roformer_sw also makes a piano part.
     expect(html).toContain('<option value="bs_roformer_sw">BS-RoFormer SW</option>');
@@ -87,8 +87,8 @@ describe("the fix panel", () => {
     expect(html).toContain("<li>The bass: less bleed, 50%</li><li>The drums redone with BS-RoFormer SW</li>");
     expect(html).toContain("Undo the last change</button>");
     expect(html).toContain("Back to the first separation…</button>");
-    expect(html).toContain("The new parts could not be saved.</strong> No space left.");
-    expect(html).toContain("Check the free disk space and try again. The parts are as they were.");
+    expect(html).toContain("The new parts could not be saved.</strong> Check the free disk space and try again. The parts are as they were.");
+    expect(html).toContain("<summary>What the engine said</summary><pre>No space left.</pre>");
   });
 
   it("says when the original was not kept, and while the models are listed", () => {

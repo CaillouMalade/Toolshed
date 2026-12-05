@@ -32,6 +32,10 @@ describe("shortcutFor", () => {
     expect(shortcutFor(press("O", { target: on("BUTTON") }))).toBe("toggle_original");
     expect(shortcutFor(press("o", { repeat: true }))).toBeNull();
     expect(shortcutFor(press("o", { target: on("INPUT", "text") }))).toBeNull();
+    // Letter keys off (Settings): the letters do nothing, the other keys still work.
+    for (const k of ["m", "s", "l", "o", "[", "]"]) expect(shortcutFor(press(k), { letters: false })).toBeNull();
+    expect(shortcutFor(press(" "), { letters: false })).toBe("toggle_play");
+    expect(shortcutFor(press("ArrowDown"), { letters: false })).toBe("row_down");
     expect(shortcutFor(press("]", { target: on("INPUT", "range") }))).toBe("loop_b");
     expect(shortcutFor(press("l"))).toBe("toggle_loop");
     expect(shortcutFor(press("L", { repeat: true }))).toBeNull();

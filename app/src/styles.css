@@ -1096,8 +1096,9 @@ main > .alert {
 /* ---------- Mixer ---------- */
 .mixer-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-2) var(--space-4);
   margin-bottom: var(--space-4);
 }
 
@@ -2178,7 +2179,22 @@ kbd {
 }
 
 /* Narrow: the buttons go under the words instead of squeezing them. */
+/* Phone width: the row takes three lines, in its reading order: name, mute, solo; volume,
+   its value, Fix; the waveform. */
 @media (max-width: 520px) {
+  .channel {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .channel .mute,
+  .channel .solo {
+    justify-self: center;
+  }
+
+  .fix-row {
+    padding-inline-start: var(--space-2);
+  }
+
   .library-item {
     grid-template-columns: auto minmax(0, 1fr);
   }
@@ -2275,6 +2291,8 @@ kbd {
   /* Pressed, ticked and filled are told by a wash, which the theme would remove: these keep
      the drawing's own colours (dark ink on a pastel), readable on a light or a dark theme. */
   .btn-toggle.on,
+  .btn-toggle-text.on,
+  .fix-toggle.on,
   .check input:checked {
     forced-color-adjust: none;
   }
@@ -2416,8 +2434,17 @@ kbd {
   font-size: var(--text-xs);
 }
 
+.bleed-scale {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .slider.bleed {
-  width: 120px;
+  flex: 1 1 96px;
+  min-width: 72px;
+  max-width: 160px;
 }
 
 .select.select-sm {

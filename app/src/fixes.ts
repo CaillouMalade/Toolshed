@@ -14,15 +14,23 @@ export type ReworkChange =
 /** Steps of the bleed setting: from "less bleed" (-1) to "more complete" (+1). */
 export const BLEED_STEP = 0.25;
 
-/** "the guitar", "the rest" for `other`. */
+/**
+ * A part inside a sentence: "the guitar"; `other` keeps the name its row and the presets give
+ * it, "Other" (one part, one name).
+ */
 export function partWords(part: string): string {
-  return part === "other" ? "the rest" : `the ${stemLabel(part).toLowerCase()}`;
+  return part === "other" ? "Other" : `the ${stemLabel(part).toLowerCase()}`;
 }
 
-/** A model's name for people: its label from the engine, else its technical name. */
+/**
+ * A model's name for people: "the guitar model" for a specialist (its label says the same in
+ * more words, which reads badly inside a sentence), else its label from the engine, else its
+ * technical name.
+ */
 export function modelName(models: ModelList | null, name: string | null | undefined): string {
   if (!name) return "another model";
   const m = models?.models.find((x) => x.name === name);
+  if (m && isSpecialist(m)) return `the ${stemLabel(specialistTarget(m)).toLowerCase()} model`;
   return m?.label?.trim() || name;
 }
 
@@ -76,9 +84,9 @@ export function currentBleed(edits: EditInfo[], part: string): number {
   return last && last.action === "bleed" && last.part === part && typeof last.amount === "number" ? last.amount : 0;
 }
 
-/** Words for a bleed amount: "Off", "Less bleed, 50 %", "More complete, 25 %". */
+/** Words for a bleed amount: "As separated", "Less bleed, 50 %", "More complete, 25 %". */
 export function bleedWords(amount: number): string {
-  if (Math.abs(amount) < 1e-9) return "Off";
+  if (Math.abs(amount) < 1e-9) return "As separated";
   const pct = new Intl.NumberFormat("en", { style: "percent" }).format(Math.abs(amount));
   return amount < 0 ? `Less bleed, ${pct}` : `More complete, ${pct}`;
 }
@@ -125,8 +133,11 @@ export function doneWords(change: ReworkChange, models: ModelList | null): strin
       return `Applied to ${partWords(change.part)}: ${bleedWords(change.amount).toLowerCase()}.`;
     case "redo":
       return `Done: ${partWords(change.part)} redone with ${modelName(models, change.model)}. Listen, and undo it if it was better before.`;
-    case "split":
-      return `Done looking inside ${partWords(change.part)} with ${modelName(models, change.model)}: what it found is its own part now.`;
+    case "split": {
+      const m = models?.models.find((x) => x.name === change.model);
+      const found = m ? `the ${stemLabel(specialistTarget(m)).toLowerCase()} part` : "its own part";
+      return `Done: ${modelName(models, change.model)} looked inside ${partWords(change.part)}; what it found is in ${found} now.`;
+    }
     case "undo":
       return "The last change was undone.";
     case "reset":
@@ -160,7 +171,7 @@ export function reworkErrorView(error: AppError): { title: string; hint: string 
     case "io":
       return { title: "The new parts could not be saved", hint: `Check the free disk space and try again. ${unchanged}` };
     case "input":
-      return { title: "This change cannot be made", hint: unchanged };
+      return { title: "This change cannot be made", hint: `Pick another model or another part, then try again. ${unchanged}` };
     default:
       return { title: "The change did not finish", hint: `Try again. ${unchanged}` };
   }

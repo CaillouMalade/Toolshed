@@ -24,11 +24,12 @@ import { toAppError } from "./contract";
 import { baseName } from "./describe";
 import { errorMessage } from "./errors";
 import { estimateChange, estimateRun, likelyDevice } from "./estimate";
-import type { ReworkChange } from "./fixes";
+import { modelName, type ReworkChange } from "./fixes";
 import { entryLabel, entryMeta, formatCreated } from "./library";
 import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
 import { shortcutFor } from "./mixer/shortcuts";
+import { readLetterShortcuts, writeLetterShortcuts } from "./prefs";
 import { initialState, reducer } from "./state";
 import { usePlayer } from "./usePlayer";
 import { DescriptionPanel } from "./components/DescriptionPanel";
@@ -49,6 +50,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [anotherModelOpen, setAnotherModelOpen] = useState(false);
+  const [letterShortcuts, setLetterShortcuts] = useState(readLetterShortcuts);
   const [models, setModels] = useState<ModelsState>({ status: "idle" });
   const [dragging, setDragging] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -447,7 +449,7 @@ export function App() {
         repeat: e.repeat,
         shiftKey: e.shiftKey,
         target: e.target instanceof HTMLElement ? e.target : null,
-      });
+      }, { letters: letterShortcuts });
       if (!shortcut) return;
       e.preventDefault();
       switch (shortcut) {
@@ -484,7 +486,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.phase, dialogOpen, player.toggle]);
+  }, [state.phase, dialogOpen, player.toggle, letterShortcuts]);
 
   // The export dialog belongs to the loaded track: close it when the track goes away.
   useEffect(() => {
@@ -573,7 +575,7 @@ export function App() {
     failedModel !== LIGHTER
       ? {
           label: "Try the lighter model",
-          why: `HT Demucs 6 needs much less graphics memory and runs on any processor; its parts are a little less clean.`,
+          why: `${modelList ? modelName(modelList, LIGHTER) : "The lighter model"} needs much less graphics memory and runs well on the processor; its parts are a little less clean.`,
           run: () =>
             void processInput(state.inputPath!, {
               label: state.inputLabel,
@@ -818,6 +820,11 @@ export function App() {
             setStatus(await setEngineModel(model));
           }}
           onReloadModels={() => loadModels(true)}
+          letterShortcuts={letterShortcuts}
+          onLetterShortcuts={(on) => {
+            setLetterShortcuts(on);
+            writeLetterShortcuts(on);
+          }}
         />
       )}
     </div>

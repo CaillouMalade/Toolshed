@@ -49,7 +49,7 @@ describe("what the fix panel offers", () => {
 
 describe("the words", () => {
   it("names parts and models for people", () => {
-    expect(partWords("other")).toBe("the rest");
+    expect(partWords("other")).toBe("Other");
     expect(partWords("bass")).toBe("the bass");
     expect(modelName(sampleModels(), "htdemucs_ft")).toBe("HT Demucs FT");
     expect(modelName(sampleModels(), "unknown_model")).toBe("unknown_model");
@@ -64,7 +64,7 @@ describe("the words", () => {
   });
 
   it("says a bleed amount in words", () => {
-    expect(bleedWords(0)).toBe("Off");
+    expect(bleedWords(0)).toBe("As separated");
     expect(bleedWords(-0.5)).toBe("Less bleed, 50%");
     expect(bleedWords(0.25)).toBe("More complete, 25%");
   });
@@ -72,9 +72,9 @@ describe("the words", () => {
   it("labels each change, with what a specialist found", () => {
     const list = sampleModels();
     expect(editLabel(edit({ amount: -1 }), list)).toBe("The bass: less bleed, 100%");
-    expect(editLabel(edit({ action: "redo", part: "other", model: "htdemucs_6s" }), list)).toBe("The rest redone with HT Demucs 6");
+    expect(editLabel(edit({ action: "redo", part: "other", model: "htdemucs_6s" }), list)).toBe("Other redone with HT Demucs 6");
     expect(editLabel(edit({ action: "split", part: "other", model: "melband_guitar", changed: ["other", "guitar"] }), list)).toBe(
-      "Guitar taken out of the rest by Mel-Band guitar",
+      "Guitar taken out of Other by the guitar model",
     );
     expect(editLabel(edit({ action: "future", label: "Something new" }), list)).toBe("Something new");
   });
@@ -82,7 +82,10 @@ describe("the words", () => {
   it("says what is running and what was done", () => {
     const list = sampleModels();
     expect(changeWords({ action: "redo", part: "bass", model: "htdemucs_ft" }, list)).toBe("Redoing the bass with HT Demucs FT");
-    expect(changeWords({ action: "split", part: "other", model: "melband_guitar" }, list)).toBe("Looking inside the rest with Mel-Band guitar");
+    expect(changeWords({ action: "split", part: "other", model: "melband_guitar" }, list)).toBe("Looking inside Other with the guitar model");
+    expect(doneWords({ action: "split", part: "other", model: "melband_guitar" }, list)).toBe(
+      "Done: the guitar model looked inside Other; what it found is in the guitar part now.",
+    );
     expect(changeWords({ action: "reset" }, list)).toBe("Going back to the first separation");
     expect(doneWords({ action: "bleed", part: "drums", amount: -0.25 }, list)).toBe("Applied to the drums: less bleed, 25%.");
     expect(doneWords({ action: "redo", part: "bass", model: "htdemucs_ft" }, list)).toMatch(/^Done: the bass redone with HT Demucs FT\. Listen, and undo/);

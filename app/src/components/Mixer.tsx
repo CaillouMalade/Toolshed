@@ -8,6 +8,7 @@ import { COUNT_IN_BEATS, countInBeatSeconds, displaySemitones, formatLoopTime, M
 import { SHORTCUT_HELP } from "../mixer/shortcuts";
 import type { Action, MixerState } from "../state";
 import type { Player } from "../usePlayer";
+import { partWords } from "../fixes";
 import { FixPanel, reworkAnnouncement, ReworkStatus, type FixContext } from "./FixPanel";
 import { Icon } from "./Icon";
 import { Waveform } from "./Waveform";
@@ -212,7 +213,7 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix,
                   className={`btn btn-sm btn-ghost fix-toggle${openFix === c.name ? " on" : ""}`}
                   aria-expanded={openFix === c.name}
                   aria-controls={openFix === c.name ? panelId : undefined}
-                  aria-label={`Fix the ${label.toLowerCase()}`}
+                  aria-label={`Fix ${partWords(c.name)}`}
                   title="Compare with the original, change the bleed, or redo this part"
                   onClick={() => {
                     if (openFix === c.name) closeFix();

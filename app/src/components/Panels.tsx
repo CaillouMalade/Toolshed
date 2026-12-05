@@ -303,9 +303,14 @@ export function SettingsPanel({
   onChooseModel,
   onReloadModels,
   onClose,
+  letterShortcuts,
+  onLetterShortcuts,
 }: {
   status: EngineStatus | null;
   models: ModelsState;
+  /** M, S, L, O, [ and ] as mixer shortcuts. */
+  letterShortcuts: boolean;
+  onLetterShortcuts: (on: boolean) => void;
   onSave: (command: string | null, extraArgs: string | null) => Promise<void>;
   onChooseModel: (model: string | null) => Promise<void>;
   onReloadModels: () => void;
@@ -335,6 +340,17 @@ export function SettingsPanel({
     <Modal titleId="settings-title" closeLabel="Close settings" className="settings-panel" onClose={onClose}>
       <h2 id="settings-title">Settings</h2>
       <ModelField status={status} models={models} onChoose={onChooseModel} onReload={onReloadModels} />
+      <hr className="divider" />
+      <div className="field">
+        <label className="check">
+          <input type="checkbox" checked={letterShortcuts} aria-describedby="letter-keys-hint" onChange={(e) => onLetterShortcuts(e.target.checked)} />
+          Letter keys as mixer shortcuts
+        </label>
+        <p className="hint" id="letter-keys-hint">
+          M, S, L, O, [ and ] mute, solo, loop and switch to the original. Turn them off if you use speech input or they get in the way;
+          Space, the arrows and Enter keep working.
+        </p>
+      </div>
       <hr className="divider" />
       <div className="field">
         <label className="label" htmlFor="engine-command">

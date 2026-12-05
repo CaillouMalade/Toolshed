@@ -32,9 +32,17 @@ const status = (chosen: string | null, over: Partial<EngineStatus> = {}): Engine
 function settings(list: ModelList, chosen: string | null = null, over: Partial<EngineStatus> = {}): string {
   const nothing = async () => {};
   return renderToStaticMarkup(
-    <SettingsPanel status={status(chosen, over)} models={{ status: "ready", list }} onSave={nothing} onChooseModel={nothing} onReloadModels={() => {}} onClose={() => {}} />,
+    <SettingsPanel status={status(chosen, over)} models={{ status: "ready", list }} onSave={nothing} onChooseModel={nothing} onReloadModels={() => {}} onClose={() => {}} letterShortcuts={true} onLetterShortcuts={() => {}} />,
   );
 }
+
+describe("letter-key shortcuts in Settings", () => {
+  it("can be turned off, and says which keys and what keeps working", () => {
+    const html = settings({ default: "bs_roformer_sw", models: [{ ...sw, default: true }] });
+    expect(html).toMatch(/<input type="checkbox" aria-describedby="letter-keys-hint" checked=""\/>Letter keys as mixer shortcuts/);
+    expect(html).toContain("Space, the arrows and Enter keep working.");
+  });
+});
 
 describe("model picker in Settings", () => {
   it("with a graphics card, names bs_roformer_sw as the engine default and shows its download and licence", () => {
