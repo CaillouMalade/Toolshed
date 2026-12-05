@@ -73,7 +73,7 @@ export function LoadingPanel({ loaded, total }: { loaded: number; total: number 
         </span>
       </div>
       <p className="progress-message muted" role="status">
-        Decoded {loaded} of {total} stems…
+        Decoded {loaded} of {total} parts…
       </p>
     </section>
   );

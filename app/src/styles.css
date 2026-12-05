@@ -1384,7 +1384,7 @@ kbd {
 }
 
 .waveform-dimmed .playhead {
-  border-inline-start-color: var(--color-line-faint);
+  border-inline-start-color: var(--color-ink-muted);
 }
 
 /* Narrow window: the waveform takes its own line under the controls. */

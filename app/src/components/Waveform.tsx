@@ -79,8 +79,9 @@ export function Waveform({ peaks, progress, dimmed, onSeekFraction, label }: Pro
       ctx.lineWidth = 1.5;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
-      // A part that is not heard is drawn like a disabled control: a faint dashed line, no colour.
-      ctx.strokeStyle = dimmed ? token("--color-line-faint", "#B4ADC2") : token("--color-line", "#4A4358");
+      // A part that is not heard loses its colour and its line is dashed. The line stays dark
+      // enough to read (the muted ink, 5.3:1 on the card): where the part plays is still worth seeing.
+      ctx.strokeStyle = dimmed ? token("--color-ink-muted", "#6E6880") : token("--color-line", "#4A4358");
       ctx.setLineDash(dimmed ? [5, 4] : []);
       ctx.stroke();
     }
