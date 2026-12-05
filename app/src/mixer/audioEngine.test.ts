@@ -351,6 +351,13 @@ describe("AudioEngine.heardPosition: the playhead follows what is heard", () => 
     (ctx as unknown as { outputLatency: number }).outputLatency = 0.064;
     expect(engine.soundDelay()).toBeCloseTo(0.064, 9);
     expect(at - engine.heardPosition).toBeCloseTo(0.064, 6);
+    // Pause stops where the sound was, so the playhead does not jump forward by the delay.
+    const heard = engine.heardPosition;
+    engine.pause();
+    expect(engine.position).toBeCloseTo(heard, 9);
+    expect(engine.heardPosition).toBeCloseTo(heard, 9);
+    await engine.play();
+    ctx.currentTime = 4;
     (ctx as unknown as { outputLatency: number }).outputLatency = 3; // nonsense: ignored
     expect(engine.soundDelay()).toBe(0);
     (ctx as unknown as { outputLatency: number }).outputLatency = Number.NaN;

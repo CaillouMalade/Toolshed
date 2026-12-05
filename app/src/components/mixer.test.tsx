@@ -123,6 +123,18 @@ describe("mixer: practice", () => {
     expect(html).toMatch(/<input type="checkbox" disabled="" aria-describedby="count-in-why"/);
   });
 
+  it("says what Keep pitch does in view, not only in a tooltip, and ties it to the box", () => {
+    let html = render(ready());
+    expect(html).toMatch(/<input type="checkbox" aria-describedby="keep-pitch-why" checked=""\/>/);
+    expect(html).toContain('<span id="keep-pitch-why" class="check-sub soft">same key at any speed</span>');
+    html = render(ready([{ type: "set_keep_pitch", keepPitch: false }]));
+    expect(html).toContain(">pitch follows the speed</span>");
+    // Without the corrector the box is off and the reason is given instead.
+    html = render(ready(), { pitchCorrectionAvailable: false });
+    expect(html).not.toContain("keep-pitch-why");
+    expect(html).toContain('aria-describedby="shifter-why"');
+  });
+
   it("keeps the keyboard shortcuts folded under a summary", () => {
     const html = render(ready());
     expect(html).toMatch(/<details class="shortcuts"><summary>Keyboard shortcuts<\/summary>/);

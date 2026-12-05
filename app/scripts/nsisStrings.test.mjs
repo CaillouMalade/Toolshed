@@ -27,6 +27,18 @@ describe("the uninstaller's custom files", () => {
     expect(ours).toMatch(/LangString deleteAppData \$\{LANG_ENGLISH\} "Also delete the engine, the downloaded models \(1\.4 to 8\.5 GB\) and the settings"/);
   });
 
+  it("every line is a comment or one whole LangString (a real line break would cut a string)", () => {
+    for (const line of ours.split(/\r?\n/).filter((l) => l.trim() !== "")) {
+      expect(line, line).toMatch(/^(;.*|LangString \w+ \$\{LANG_ENGLISH\} ".*")$/);
+    }
+  });
+
+  it("the strings are in plain words: nothing is killed, nothing asks for an 'operation'", () => {
+    const strings = ours.split(/\r?\n/).filter((l) => l.startsWith("LangString")).join("\n");
+    expect(strings).not.toMatch(/\bkill\b|operation|Insufficient|bootstrapper|!"/i);
+    expect(strings).toMatch(/LangString appRunningOkKill \$\{LANG_ENGLISH\} "\{\{product_name\}\} is open\.\$\\nClick OK to close it/);
+  });
+
   it("the hooks never delete the runs without the question, and keep them when silent", () => {
     // The deletion of the runs is guarded by $MeDeleteRuns, set only after the question's Yes.
     const deletions = [...hooks.matchAll(/RMDir \/r[^\n]*runs/g)];

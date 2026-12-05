@@ -311,10 +311,15 @@ export class AudioEngine {
     return when + musicAt;
   }
 
+  /**
+   * Stop where the sound was when pause was pressed (`heardPosition`), not where the sources
+   * were (up to 130 ms ahead at 0.5x): the playhead does not jump forward on pause, and play
+   * starts again from the last thing heard instead of skipping what was still on its way.
+   */
   pause(): void {
     this.transport++;
     if (!this.anchor.playing) return;
-    const pos = this.position;
+    const pos = this.heardPosition;
     this.stopSources();
     this.anchor = stoppedAt(pos, this.anchor.rate);
   }

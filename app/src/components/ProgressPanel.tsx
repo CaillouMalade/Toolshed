@@ -94,9 +94,14 @@ export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCance
         <span className="progress-pct">{pct}%</span>
       </div>
       {estimate && <TimeLeft seconds={estimate.seconds} since={estimate.since} pace={pace} durationS={progress.durationS ?? 0} />}
-      <p className="progress-message" role="status">
+      <p className="progress-message">
         <strong>{stageLabel(progress.stage)}</strong>
         {words ? ` - ${words}` : ""}
+      </p>
+      {/* Announced only when the stage changes, not at every piece ("3 of 10 pieces"): the
+          detail is on screen, and the percentage is in the progress bar. */}
+      <p className="visually-hidden" role="status" data-testid="stage-announce">
+        {stageLabel(progress.stage)}
       </p>
       <ol className="stage-list">
         {stageChecklist(progress.stage, isLink || progress.stages.includes("fetch")).map((s) => (

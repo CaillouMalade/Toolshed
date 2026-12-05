@@ -47,8 +47,11 @@ describe("progress", () => {
     expect(html).toMatch(/<li class="stage stage-done"><svg[^>]*>.*?<\/svg><span class="stage-label">Reading the audio<\/span><span class="visually-hidden">, done<\/span>/);
     expect(html).toMatch(/<li class="stage stage-active" aria-current="step">.*?Separating parts<\/span><span class="visually-hidden">, in progress<\/span>/);
     expect(html).toContain(", not started</span>");
-    // The message is announced; the percentage beside the bar is not repeated to a screen reader on every tick.
-    expect(html).toContain('<p class="progress-message" role="status"><strong>Separating parts</strong> - 2 of 4 pieces</p>');
+    // The detail is shown; only the stage is announced, so a screen reader is not told every
+    // piece ("2 of 4 pieces") nor the percentage beside the bar.
+    expect(html).toContain('<p class="progress-message"><strong>Separating parts</strong> - 2 of 4 pieces</p>');
+    expect(html).toContain('<p class="visually-hidden" role="status" data-testid="stage-announce">Separating parts</p>');
+    expect(html.match(/role="status"/g)).toHaveLength(1);
   });
 
   it("counts the parts while they load into the mixer", () => {

@@ -224,7 +224,9 @@ try {
     await waitFor(`(() => { const b = [...document.querySelectorAll('${PA} button')].find(b => b.textContent.trim() === 'Find the chords'); return b && !b.disabled; })()`, 10000, "Find the chords");
     await clickButton("Find the chords");
     await waitFor(`!!document.querySelector('[data-testid="progress-chords"]')`, 10000, "the chords' progress");
-    const tabButton = await buttonState(stems.some((s) => s.name === "guitar" || s.name === "other") ? "Build the guitar tab" : "Build the bass tab");
+    // The part the card chose itself (the bass when the guitar part is silent).
+    const chosen = await evaluate(`document.querySelector('input[name="pa-part"]:checked')?.value ?? "guitar"`);
+    const tabButton = await buttonState(`Build the ${chosen} tab`);
     check(tabButton?.disabled === true, "while the chords are found, the tab waits", JSON.stringify(tabButton));
     await shot("02-finding-chords.png");
     await clickButton("Stop");
@@ -235,7 +237,8 @@ try {
   }
 
   // ---------- make the three ----------
-  const part = stems.some((s) => s.name === "guitar" || s.name === "other") ? "guitar" : "bass";
+  // The part the card starts on (state.ts defaultPart: the guitar when one was heard, else the bass).
+  const part = (await evaluate(`document.querySelector('input[name="pa-part"]:checked')?.value ?? "guitar"`)) === "bass" ? "bass" : "guitar";
   const timings = {};
   if (fresh) {
     let t0 = performance.now();
@@ -255,7 +258,8 @@ try {
     timings.tab = (performance.now() - t0) / 1000;
     check(await evaluate(`!!document.querySelector('[data-testid="tab-strip"]')`), `the ${part} tab is shown`, `${timings.tab.toFixed(1)} s`);
 
-    if (stems.some((s) => s.name === "vocals")) {
+    // A track with no singing (a generated one) gets no lyrics: the card says so, checked below.
+    if (stems.some((s) => s.name === "vocals" && s.present)) {
       if (artist) await typeInto('input[name="artist"]', artist);
       if (title) await typeInto('input[name="title"]', title);
       t0 = performance.now();
@@ -353,7 +357,8 @@ try {
 
   // ---------- reduced motion: pages ----------
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-  await clickButton("Play");
+  // Without lyrics the keyboard part above is skipped and the player is still going.
+  if (!(await player()).playing) await clickButton("Play");
   await sleep(600);
   const shifts = new Set();
   const heads = [];

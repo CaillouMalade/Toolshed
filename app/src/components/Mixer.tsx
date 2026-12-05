@@ -349,18 +349,23 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
           title="Double-click to reset to 1.00x"
         />
         <span className="speed-value">{mixer.speed.toFixed(2)}x</span>
-        <label
-          className="check keep-pitch"
-          title={shifter ? "Correct the pitch so slower or faster playback stays in tune" : undefined}
-        >
+        <label className="check keep-pitch">
           <input
             type="checkbox"
             checked={mixer.keepPitch && shifter}
             disabled={!shifter}
-            aria-describedby={shifter ? undefined : "shifter-why"}
+            aria-describedby={shifter ? "keep-pitch-why" : "shifter-why"}
             onChange={(e) => dispatch({ type: "set_keep_pitch", keepPitch: e.target.checked })}
           />
-          Keep pitch
+          <span className="check-text">
+            Keep pitch
+            {/* What the box does, in view: it was only in a tooltip, which a keyboard or touch user never sees. */}
+            {shifter && (
+              <span id="keep-pitch-why" className="check-sub soft">
+                {mixer.keepPitch ? "same key at any speed" : "pitch follows the speed"}
+              </span>
+            )}
+          </span>
         </label>
         {!shifter && (
           <span id="shifter-why" className="soft hint-inline">

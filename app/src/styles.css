@@ -1230,6 +1230,17 @@ main > .alert {
   font-size: var(--text-xs);
 }
 
+/* A checkbox's label with a short line under it saying what the box does (Keep pitch). */
+.check-text {
+  display: flex;
+  flex-direction: column;
+  line-height: var(--leading-tight);
+}
+
+.check-sub {
+  font-size: var(--text-xs);
+}
+
 /* A text button that stays pressed (a preset in force, the loop on): coloured in inside a
    bolder line, like mute and solo. The aria-pressed state says it to screen readers. */
 .btn-toggle-text.on {
