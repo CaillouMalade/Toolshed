@@ -9,8 +9,11 @@ from pathlib import Path
 import soundfile as sf
 
 EVENT_TYPES = {"progress", "done", "error"}
-STAGES = ["start", "decode", "load_model", "separate", "write", "describe", "done"]
-ERROR_TYPES = {"input", "decode", "device", "model", "separation", "io", "internal"}
+STAGES = ["start", "fetch", "decode", "load_model", "separate", "write", "describe", "done"]
+ERROR_TYPES = {"input", "decode", "device", "model", "separation", "io", "internal", "network", "source"}
+LINK_REASONS = {"network", "private", "unavailable", "age_restricted", "geo_blocked", "login_required", "drm",
+                "drm_site", "unsupported", "live", "too_long", "not_found", "no_match", "collection",
+                "rate_limited", "site_changed"}
 STEM_FIELDS = {"name": str, "path": str, "present": bool, "energy_share": (int, float),
                "rms_dbfs": (int, float), "active_seconds": (int, float), "active_ranges": list}
 NUMBER = (int, float)
@@ -51,6 +54,8 @@ def check_events(lines: list[str]) -> list[str]:
         problems.append("done event needs percent 100 and result_path")
     if final.get("event") == "error" and final.get("error_type") not in ERROR_TYPES:
         problems.append(f"error event has bad error_type {final.get('error_type')}")
+    if final.get("event") == "error" and "reason" in final and final["reason"] not in LINK_REASONS:
+        problems.append(f"error event has unknown reason {final.get('reason')}")
     return problems
 
 
@@ -72,6 +77,10 @@ def check_result(result_path: Path, check_files: bool = True) -> list[str]:
     need(r, "engine", dict, "")
     inp = need(r, "input", dict, "") or {}
     need(inp, "path", str, "input")
+    if "link" in inp:
+        link = need(inp, "link", dict, "input") or {}
+        for k in ("url", "page_url", "site"):
+            need(link, k, str, "input.link")
     audio = need(r, "audio", dict, "") or {}
     sr = need(audio, "sample_rate", int, "audio")
     channels = need(audio, "channels", int, "audio")
@@ -168,4 +177,60 @@ def check_models(listing: dict) -> list[str]:
         for key, kind in (("label", str), ("licence", str), ("download_mb", (int, float))):
             if key in m and (not isinstance(m[key], kind) or isinstance(m[key], bool)):
                 problems.append(f"model {m.get('name')}.{key} has the wrong type")
+    return problems
+
+
+def check_resolve(obj: dict) -> list[str]:
+    """Checks the object printed by `music-encoder-engine resolve --json` (CONTRACT.md, Links)."""
+    problems: list[str] = []
+    if obj.get("schema_version") != 1:
+        problems.append("schema_version must be 1")
+    if obj.get("ok") is False:
+        if obj.get("error_type") not in ERROR_TYPES:
+            problems.append(f"bad error_type {obj.get('error_type')}")
+        if obj.get("reason") is not None and obj.get("reason") not in LINK_REASONS:
+            problems.append(f"unknown reason {obj.get('reason')}")
+        if not isinstance(obj.get("message"), str) or not obj.get("message"):
+            problems.append("message must be a non-empty string")
+        return problems
+    if obj.get("ok") is not True:
+        return problems + ["ok must be true or false"]
+    src = obj.get("source")
+    if not (isinstance(src, dict) and isinstance(src.get("site"), str) and isinstance(src.get("name"), str)):
+        problems.append("source must have site and name")
+    kind = obj.get("kind")
+    if kind == "track":
+        for key in ("title", "page_url"):
+            if not isinstance(obj.get(key), str) or not obj.get(key):
+                problems.append(f"{key} must be a non-empty string")
+        for key, kind_ in (("artist", str), ("duration_s", NUMBER), ("thumbnail_url", str), ("thumbnail_data", str)):
+            if obj.get(key) is not None and (not isinstance(obj[key], kind_) or isinstance(obj[key], bool)):
+                problems.append(f"{key} has the wrong type")
+        if isinstance(obj.get("thumbnail_data"), str) and not obj["thumbnail_data"].startswith("data:image/"):
+            problems.append("thumbnail_data must be a data:image/ URI")
+        match = obj.get("match")
+        if match is not None:
+            best = match.get("best") if isinstance(match, dict) else None
+            alts = match.get("alternatives") if isinstance(match, dict) else None
+            if not isinstance(best, dict) or not isinstance(alts, list):
+                problems.append("match needs best and alternatives")
+            else:
+                if best.get("url") != obj.get("page_url"):
+                    problems.append("page_url must be the best match's url")
+                for c in [best, *alts]:
+                    if not isinstance(c.get("url"), str) or not isinstance(c.get("title"), str):
+                        problems.append("every candidate needs url and title")
+                    if c.get("confidence") not in ("high", "medium", "low"):
+                        problems.append(f"bad confidence {c.get('confidence')}")
+    elif kind == "choose_track":
+        col = obj.get("collection")
+        tracks = col.get("tracks") if isinstance(col, dict) else None
+        if not isinstance(tracks, list) or not tracks:
+            problems.append("collection.tracks must be a non-empty list")
+        else:
+            for t in tracks:
+                if not isinstance(t.get("url"), str) or not isinstance(t.get("title"), str) or not isinstance(t.get("index"), int):
+                    problems.append("every track needs index, title and url")
+    else:
+        problems.append(f"unknown kind {kind}")
     return problems

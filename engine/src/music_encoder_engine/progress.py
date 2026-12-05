@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 from typing import TextIO
 
-# Overall percent range covered by each stage (CONTRACT.md).
+# Overall percent range covered by each stage (CONTRACT.md). `fetch` only happens when the
+# input is a link; `decode` then moves from 4 to 5, because the percent never goes back.
 STAGES: dict[str, tuple[float, float]] = {
     "start": (0.0, 0.0),
+    "fetch": (0.0, 4.0),
     "decode": (0.0, 5.0),
     "load_model": (5.0, 10.0),
     "separate": (10.0, 85.0),
@@ -44,6 +46,9 @@ class Reporter:
         self._emit({"event": "done", "stage": "done", "percent": 100, "message": message,
                     "result_path": result_path})
 
-    def error(self, stage: str, message: str, error_type: str) -> None:
-        self._emit({"event": "error", "stage": stage, "percent": self.percent, "message": message,
-                    "error_type": error_type})
+    def error(self, stage: str, message: str, error_type: str, reason: str | None = None) -> None:
+        payload = {"event": "error", "stage": stage, "percent": self.percent, "message": message,
+                   "error_type": error_type}
+        if reason:
+            payload["reason"] = reason
+        self._emit(payload)
