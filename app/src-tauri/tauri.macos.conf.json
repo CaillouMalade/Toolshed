@@ -1,12 +1,13 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "build": {
-    "beforeBuildCommand": "npm run build && npm run engine-bundle && sh scripts/build-ffmpeg-macos.sh src-tauri/ffmpeg-macos"
+    "beforeBuildCommand": "npm run build && npm run engine-bundle && npm run licenses && sh scripts/build-ffmpeg-macos.sh src-tauri/ffmpeg-macos"
   },
   "bundle": {
     "targets": ["app", "dmg"],
     "resources": {
       "../src/design/fonts/OFL.txt": "licenses/ShantellSans-OFL.txt",
+      "licenses/": "licenses/",
       "engine-bundle/": "engine-bundle/",
       "ffmpeg-macos/": "ffmpeg/"
     },

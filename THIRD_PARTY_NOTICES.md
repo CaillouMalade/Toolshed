@@ -15,6 +15,9 @@ It covers this repository's own code only; everything below keeps its own licenc
 | `engine/src/music_encoder_engine/playalong/vendor/basic_pitch/` | The note-event post-processing of [spotify/basic-pitch](https://github.com/spotify/basic-pitch) v0.4.0 (from `inference.py`, `note_creation.py`, `constants.py`), so its ONNX model can be run without the `basic-pitch` package, which cannot be installed on Python 3.12. Its `README.md` maps each function to its source and lists the changes | Apache-2.0. Copyright 2022 Spotify AB. The licence and the upstream `NOTICE` are in that folder |
 | `app/src/design/fonts/ShantellSans-Variable.woff2` | The font of the interface: Shantell Sans 1.011, variable (weight, italic, informal, bounce, spacing), from [arrowtype/shantell-sans](https://github.com/arrowtype/shantell-sans) at commit `e06acf5`, file `fonts/Shantell Sans/Web/ShantellSans[BNCE,INFM,SPAC,ital,wght].woff2`. Unmodified, only renamed | SIL Open Font License 1.1. Copyright 2022 The Shantell Sans Project Authors. No Reserved Font Name is declared. The licence text is `OFL.txt` in that folder, whose `README.md` gives the file's SHA-256; the installer puts the same text in the app's folder as `licenses/ShantellSans-OFL.txt` |
 
+| `app/src-tauri/windows/English.nsh` | The English strings of Tauri 2.13's NSIS installer (`crates/tauri-bundler/src/bundle/windows/nsis/languages/English.nsh`), with one string changed: the label of the uninstaller's box (docs/justification/app.md section 38) | MIT or Apache-2.0, as Tauri |
+| `app/scripts/licenses-extra/` | Licence texts that some packages do not ship, copied from their upstream repositories or packages (each file's source is recorded in `app/scripts/licenses-reviewed.json`) and added to the generated licence list (section 4) | the licence texts themselves |
+
 The font is part of the app, in the installer too, so the interface never asks Google Fonts or any other server for
 it. Nothing else is copied: no audio, no video, no dataset, no model weights, no lyrics.
 
@@ -129,15 +132,37 @@ from PyTorch's index during the setup, only when the user picks the NVIDIA versi
 | `dunce` | CC0-1.0, MIT-0 or Apache-2.0 |
 | Build and test tools only (not in the app): Vite, Vitest, `@vitejs/plugin-react` (MIT), TypeScript (Apache-2.0) | |
 
-The Rust dependency tree (418 packages at the time of writing) is almost entirely MIT or
-Apache-2.0; five packages are MPL-2.0. A release build should generate the full list with a
-tool such as `cargo about` and include it in the installer. That has not been done yet: it is an
-open item for the first public release.
+**The full list ships with the app (since 2026-12-05, cycle 5).** The release build runs
+`app/scripts/licenses.mjs`, which writes `licenses/THIRD_PARTY_LICENSES.txt` into the installed
+app: every Rust crate compiled into the program (normal dependencies for the build target, from
+`Cargo.lock`) and every npm package bundled into the interface (the non-`dev` entries of
+`package-lock.json`), each with its version, declared licence, repository and the licence and
+notice files it carries. It is generated, not committed, so it always matches the build; the
+reasons and the details are in [docs/justification/app.md](docs/justification/app.md) section 39.
+The build fails on a package that is not plainly permissive, or carries no licence text, until it
+is reviewed in `app/scripts/licenses-reviewed.json`. Reviewed on 2026-12-05:
+
+- Windows: 235 crates and 5 npm packages (`@tauri-apps/api`, `@tauri-apps/plugin-dialog`, `react`,
+  `react-dom`, `scheduler`). No GPL, LGPL or unknown licence.
+- **MPL-2.0**, used unmodified: `cssparser`, `selectors`, `dtoa-short` (through `tauri-utils`),
+  `option-ext` (through `dirs`), and `cssparser-macros` (a procedural macro, compile time only).
+  The list gives each one's version and repository, where its source is, as MPL-2.0 asks.
+- **Licence text missing from the published package**, added from upstream into
+  `app/scripts/licenses-extra/` with where it came from: `selectors` (the canonical MPL-2.0 text),
+  `alloc-stdlib` (BSD-3-Clause), `webview2-com`, `webview2-com-macros`, `webview2-com-sys` (MIT).
+- **Microsoft's WebView2 loader** (`WebView2LoaderStatic.lib`, WebView2 SDK 1.0.3650.58) is linked
+  into the Windows program by `webview2-com-sys`. It is under Microsoft's licence for the SDK, a
+  BSD-3-Clause-style text, which the list includes with the SDK's `NOTICE.txt`.
+- macOS (generated for `aarch64-apple-darwin`, not yet built on a Mac): 233 crates; besides the
+  above, 13 crates of the `objc2` family (MIT, or Zlib OR Apache-2.0 OR MIT) ship no licence file;
+  the texts come from the objc2 repository. That repository's `LICENSE.md` notes that these crates
+  are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows
+  distributing derived works. Every Tauri app for macOS links them; reported here, not settled.
 
 ## 5. What the installer carries, and what the app downloads on first launch
 
 The installer (Windows NSIS `.exe`, macOS `.dmg`) carries the app, the font and its licence,
-and the engine's own code as a wheel with `engine/pyproject.toml` and `engine/uv.lock`. No
+the licence list of section 4 (`licenses/THIRD_PARTY_LICENSES.txt`), and the engine's own code as a wheel with `engine/pyproject.toml` and `engine/uv.lock`. No
 Python, no library, no model. On first launch the app's setup screen downloads the rest, on the
 user's machine, from the projects' own servers (`app/src-tauri/src/setup.rs`):
 

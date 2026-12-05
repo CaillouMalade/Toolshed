@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
     "mock-engine": "node mock-engine/mock-engine.mjs",
-    "engine-bundle": "uv run --no-project --with packaging python ../engine/scripts/bundle_for_app.py src-tauri/engine-bundle"
+    "engine-bundle": "uv run --no-project --with packaging python ../engine/scripts/bundle_for_app.py src-tauri/engine-bundle",
+    "licenses": "node scripts/licenses.mjs --check"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

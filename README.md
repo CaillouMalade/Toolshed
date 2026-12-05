@@ -107,12 +107,14 @@ it is used (699 MB for the default one with an NVIDIA card, 55 MB without), into
 your home folder: `.cache/music-encoder` for the NVIDIA one, `.cache/huggingface` for the one
 without.
 
-To uninstall on Windows, use Settings > Apps. The engine (in `%LOCALAPPDATA%`) and your library
-of separated tracks (in `%APPDATA%\dev.musicencoder.app\runs`) stay on disk unless you tick
-"Delete the application data" in the uninstaller
-(not tried yet: see [docs/justification/app.md](docs/justification/app.md) section 30). The
-downloaded models stay in `.cache` either way: delete those two folders by hand to get the space
-back.
+To uninstall on Windows, use Settings > Apps. Tick "Also delete the engine and downloaded
+models" to get their space back (1.4 to 8.5 GB: the engine in `%LOCALAPPDATA%`, the models the
+app downloaded into `.cache`, and the settings). If you have separated tracks (your library, in
+`%APPDATA%\dev.musicencoder.app\runs`), the uninstaller also asks whether to delete them, box
+or no box; the answer it suggests is No. A silent uninstall (`uninstall.exe /S`) keeps everything;
+`/S /DELETEAPPDATA` deletes the engine and the models but still keeps your tracks
+([docs/justification/app.md](docs/justification/app.md) section 38). Other programs' models in
+`.cache/huggingface` are left alone.
 
 ## Running it from source (Windows)
 

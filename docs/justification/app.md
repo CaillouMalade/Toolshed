@@ -2354,3 +2354,201 @@ playhead runs up to 50 ms ahead of the sound when the speed is not 1.00x (sectio
 
 **Not verified.** A screen reader (NVDA) and a keyboard-only walk of the new controls (the Fix
 panel's new button is a native button in the existing group); forced colours; 200 % zoom.
+
+## 38. What the Windows uninstaller removes (cycle 5, branch `loop-5-packaging`)
+
+**Problem.** Cycle 4's test installs, removed with their own silent uninstallers, left the registry
+key `HKCU\Software\musicencoder\Music Encoder` behind (pointing at the removed folder). Section 30
+also left open what the uninstaller does with the gigabytes the app downloads after installing,
+and with the user's separated tracks.
+
+**What Tauri's uninstaller did (Tauri 2.13, read from the NSIS script it generates,
+`src-tauri/target/release/nsis/x64/installer.nsi`).** The confirm page has one box, "Delete the
+application data", unticked; `/DELETEAPPDATA` ticks it, also in a silent uninstall. Only when it is
+ticked does the uninstaller remove the key above, and then it runs `RmDir /r` on both
+`%APPDATA%\dev.musicencoder.app` and `%LOCALAPPDATA%\dev.musicencoder.app`. The first one holds the
+user's library, so one unexplained box deleted the engine and every separated track together. It
+never touches `~\.cache`, where the models are. Without the box, everything stays, including the key.
+
+**Where the data is** (release build; `config::data_dirs`, `setup.rs`'s `Layout`, the engine's
+`separation/weights.py`, `demucs_separator.py`, `playalong/lyrics.py`). Sizes measured on this
+laptop on 2026-12-05 by listing the folders (read only), and in section 35:
+
+| what | where | size |
+|---|---|---|
+| separated tracks (the library) | `%APPDATA%\dev.musicencoder.app\runs` | each run holds its parts as WAV files |
+| settings | `%APPDATA%\dev.musicencoder.app\settings.json` | bytes |
+| development builds' runs and settings (section 34) | `%APPDATA%\dev.musicencoder.app\dev-runs`, `dev-settings` | developers only |
+| engine, Python, FFmpeg, uv, `setup.json` | `%LOCALAPPDATA%\dev.musicencoder.app` | 1.43 GB processor-only, 5.15 GB NVIDIA (section 35); 1,368 MiB here, with WebView2 |
+| WebView2's data for the app's window | `%LOCALAPPDATA%\dev.musicencoder.app\EBWebView` | 101 MiB here |
+| band-split models and Basic Pitch | `%USERPROFILE%\.cache\music-encoder\models` (or `$MUSIC_ENCODER_CACHE\models`) | 2,288 MiB here with all six |
+| Demucs models | Hugging Face cache, `models--adefossez--HTDemucs-6s` and `-ft` | 52 and 321 MiB |
+| Whisper (lyrics) | Hugging Face cache, `models--Systran--faster-whisper-small` | 464 MiB |
+
+The Hugging Face cache is `%HF_HUB_CACHE%`, else `%HF_HOME%\hub`, else
+`%USERPROFILE%\.cache\huggingface\hub`, and other programs use it too. `MUSIC_ENCODER_DATA_DIR`
+moves the app's own folders for a check (section 34); the uninstaller does not follow it.
+
+**Decision** (`app/src-tauri/windows/hooks.nsh`, `windows/English.nsh`, wired in `tauri.conf.json`
+under `bundle > windows > nsis`).
+- Every uninstall that is not an update removes `HKCU\Software\musicencoder\Music Encoder`, and
+  `HKCU\Software\musicencoder` if it is then empty (`NSIS_HOOK_POSTUNINSTALL`). An update (`/UPDATE`,
+  which a newer installer passes to the old uninstaller) still keeps it, as Tauri does.
+- The box now reads **"Also delete the engine and downloaded models (1.4 to 8.5 GB)"** and stays
+  unticked. Ticked (or `/DELETEAPPDATA`), it deletes `%LOCALAPPDATA%\dev.musicencoder.app`,
+  `settings.json`, `~\.cache\music-encoder\models` (then `~\.cache\music-encoder` if it is empty),
+  and only the three Hugging Face repositories above. A `MUSIC_ENCODER_CACHE` folder is the user's
+  own and is not touched. 1.4 GB is the processor-only engine without a model; 8.5 GB is the NVIDIA
+  engine, its WebView2 data and every model (5.15 + 0.1 + 3.3 GB, rounded down).
+- The separated tracks are deleted only after a question, asked in an interactive uninstall when
+  `runs` holds at least one run: "Delete your separated tracks too?", with how many there are,
+  their size, the folder, and what Yes and No do. The default button is **No**, and a silent
+  answer is No. A silent (`/S`) or passive (`/P`) uninstall never asks and never deletes them,
+  `/DELETEAPPDATA` or not.
+- `dev-runs`, `dev-settings` and anything else left in `%APPDATA%\dev.musicencoder.app` stay; the
+  folder is removed only if it ends up empty.
+- So that Tauri's own block cannot delete the runs, `NSIS_HOOK_PREUNINSTALL` copies the box's state
+  into its own variable and sets the template's to 0 before that block runs.
+
+**Why.** The engine and the models are part of the program in all but name: the app put them
+there, they come back with a download, and they are what makes an uninstall leave gigabytes
+behind. The label now says what the box deletes and how much space it frees, so the user is told,
+not left to guess, and the choice stays theirs (unticked, as in Tauri and in most Windows
+uninstallers). Separated tracks are the user's work: a single box must not take them with the
+engine, so they get their own question, with No as the safe default. A silent uninstall has nobody
+to ask, so it keeps them even with `/DELETEAPPDATA` (a script that wants a clean slate can delete
+the folder itself). The settings go with the engine because they mostly name the engine command
+and the model. The Hugging Face cache is shared, so only the folders the engine itself downloaded
+are deleted; another program using the same Whisper model downloads it again, nothing is lost.
+
+**Alternatives considered.**
+- *Tick the box by default.* Frees the space for people who do not read the page, but deletes a
+  2.9 GB download for someone reinstalling to fix a problem. The hooks also have no place to run
+  before the page is shown. Not done.
+- *Change the label from the hooks file.* Tried with makensis 3.13: Tauri includes the hooks near
+  the top of its script and its language file later, and when a `LangString` is defined twice the
+  later one wins (warning 6030). Hence `customLanguageFiles`: a copy of Tauri's 28 English strings
+  with one changed. A test (`scripts/nsisStrings.test.mjs`) reads the Tauri CLI installed in
+  `node_modules` and fails if a Tauri upgrade adds a string the copy lacks, or renames a template
+  name the hooks use.
+- *A second box for the tracks on the same page,* or a custom page. Tauri's confirm-page functions
+  cannot be hooked, and a custom template means owning Tauri's script (about 670 lines generated) across upgrades.
+  NSIS's message box only has Yes and No buttons, so its text says what each one does.
+- *Keep everything the app downloads in its own folder* (point `HF_HOME` and `MUSIC_ENCODER_CACHE`
+  for the engine at `%LOCALAPPDATA%\dev.musicencoder.app`). The uninstaller could then delete one
+  folder, but it changes the engine's behaviour and would download the models again for existing
+  installs. Proposed for a later cycle, not done.
+
+**Evidence (measured, 2026-12-05, Windows 11).**
+- `npx tauri build`: builds; installer 2.36 MiB (2.33 before this branch). makensis on the generated
+  script reports one warning, `LangString "choowHowToInstall" is not set`, which the stock script of
+  cycle 4 (no hooks) reports too.
+- Before testing, `reg query` found no `HKCU\Software\musicencoder` and no `Uninstall\Music Encoder`
+  key, and no Start-menu or desktop shortcut. The real profile's app folders were listed (names,
+  run counts) before and after every scenario; the lists were identical at the end.
+- **A. The release installer, real profile.** Installed silently into a new scratch folder (1.8 s):
+  the key, the Uninstall key and two shortcuts appear. `uninstall.exe /S`: all four removed, the
+  install folder removed, `HKCU\Software\musicencoder` gone. This is the only run against the real
+  profile: with `/S` the hooks delete nothing but registry keys.
+- **B. The deletion paths, on a fake profile.** A copy of the same generated script with
+  `!define ME_UNINSTALL_TEST_ROOT` added at its top (the release build never sets it), which points
+  every folder the hooks delete into a scratch folder; for the test only, Tauri's own two `RmDir /r` lines
+  were also pointed there, so a failed takeover could not delete real data and would show in the
+  fake profile. The fake profile had three runs, settings, a dev run, an engine, WebView2 data,
+  two band-split models, the three Hugging Face repositories, another repository, a token file and
+  another program's cache folder.
+
+| scenario | asked | deleted | kept |
+|---|---|---|---|
+| B1 `/S` | no | nothing | everything; registry keys and shortcuts removed |
+| B2 `/S /DELETEAPPDATA` | no | engine folder, settings, both `music-encoder` models, the three repositories | runs, dev folders, other repository, token, other program's cache |
+| B3 interactive, box ticked, answer No | yes: "3 separated tracks (4 MB) are in …"; No is the default button | as B2 | as B2 |
+| B4 interactive, box not ticked, answer Yes | yes | the three runs | engine, models, settings, dev folders |
+| B5 `/P /DELETEAPPDATA` (passive) | no | as B2 | as B2 |
+| B6 `/S /UPDATE /DELETEAPPDATA` | no | nothing | everything, and the registry key (update) |
+| B7 interactive, no runs, box not ticked | no question | nothing | everything |
+
+  Each interactive run was driven with window messages and its pages captured (scratch only): the
+  label fits on one line at this laptop's 200 % display scaling, the question's default button is No
+  (`DLGC_DEFPUSHBUTTON` on No), each uninstaller ended with exit code 0. B6 left the key and the
+  shortcuts, as an update should; they had been created by that test and were deleted by hand.
+- The first interactive try failed in the test driver, not the uninstaller: the window title ends
+  with a space, and clicks sent as `BM_CLICK` across processes were unreliable (one left the
+  finished uninstaller showing its confirm page again, not explained). With `WM_COMMAND` clicks
+  every run behaved as above.
+- Tests: `scripts/nsisStrings.test.mjs` (5): the label, the guard on the runs' deletion, the copy's
+  strings against the Tauri CLI's (28 of 28), the template names the hooks use, no byte order mark
+  (Tauri adds one when it copies the file; two made makensis fail, found in the first build).
+
+**Not verified.** A real deletion on a real profile (by design: other copies of the app use the
+engine on this laptop); the branch that reads `HF_HOME` / `HF_HUB_CACHE` (the test variant skips
+it); another Windows account; a per-machine install (the app installs per user); the "Uninstall
+before installing" path of the reinstall page; how long the question takes to appear for a large
+library (the fake one had 3 runs and 4 MB); a screen reader on the uninstaller; any language
+other than English. macOS has no uninstaller: moving the app to the Bin leaves the engine, the
+models and the library where they are; not addressed in this cycle.
+
+## 39. A licence list of the Rust crates and npm packages, generated by the build
+
+**Decision.** `app/scripts/licenses.mjs` (Node, no dependency) writes
+`src-tauri/licenses/THIRD_PARTY_LICENSES.txt`, and the installer puts it in the app's `licenses`
+folder next to the font's licence. It lists every Rust crate reached from the app through normal
+dependencies for the build target (`cargo metadata --locked --filter-platform <target>`, with
+`--features tauri/custom-protocol` as `tauri build` adds it; build-script and test dependencies are
+left out, procedural macros are kept) and every package of `package-lock.json` not marked `dev`.
+For each: name, version, declared licence, repository, and its licence, copying, notice and
+copyright files from Cargo's registry or `node_modules`. Identical texts (after line endings and
+trailing spaces) are printed once with every package that carries them. Packages that are not
+plainly permissive, declare no licence, or carry no licence text are listed first.
+
+It runs in the release build (`npm run licenses`, part of `beforeBuildCommand` on Windows and
+macOS; the target comes from `TAURI_ENV_TARGET_TRIPLE`). With `--check` it fails when a flag is not
+in `scripts/licenses-reviewed.json`, where each reviewed flag has a note, and texts missing from a
+published package are added from `scripts/licenses-extra/` with the commit or package they were
+copied from.
+
+**Why generated, not committed.** It always matches the lock files of the build that ships it, a
+dependency update cannot leave it stale, and a half-megabyte file does not churn in git with every
+update. The cost: the release build needs Cargo's sources (it already does) and fails on a new
+flag until someone reviews it, which is the point. Only `src-tauri/licenses/README.md` is
+committed, so that `cargo build` finds the resource folder in a fresh checkout; it is installed
+too and explains the folder.
+
+**No way to open it from the app yet.** The file sits in the install folder next to the program,
+where Windows users look for licences; a link in Settings would need a new command to open a file
+and an interface review. Left for later.
+
+**What it found (2026-12-05).** Windows (x86_64-pc-windows-msvc): 235 crates, 5 npm packages
+(`@tauri-apps/api`, `@tauri-apps/plugin-dialog`, `react`, `react-dom`, `scheduler`), 492 KiB,
+9 flagged:
+- **MPL-2.0** (weak copyleft): `cssparser`, `selectors`, `dtoa-short` (through `tauri-utils` and
+  `dom_query`), `option-ext` (through `dirs`), and `cssparser-macros` (a procedural macro, compile
+  time only). All unmodified. MPL-2.0 asks that whoever receives the program can find the source of
+  those files: the list names each crate's version and repository, which is how that is met.
+  `selectors` ships no licence file; the canonical text from mozilla.org is added.
+- **No licence text in the package:** `alloc-stdlib` (BSD-3-Clause), `webview2-com`,
+  `webview2-com-macros`, `webview2-com-sys` (MIT); the texts come from their repositories at a
+  recorded commit. `webview2-com-sys` also carries Microsoft's WebView2 loader
+  (`WebView2LoaderStatic.lib`, SDK 1.0.3650.58), which an MSVC build links into the program
+  (`#[link(name = "WebView2LoaderStatic", kind = "static")]`): its licence is the SDK's
+  BSD-3-Clause-style `LICENSE.txt`, added with the SDK's `NOTICE.txt`, both from the NuGet package.
+- No GPL, LGPL or unknown licence.
+
+macOS (aarch64-apple-darwin, generated here with `--target`, not built on a Mac): 233 crates,
+518 KiB, 19 flagged: the MPL-2.0 crates and `alloc-stdlib` as above, and 13 crates of the `objc2`
+family (MIT, or Zlib OR Apache-2.0 OR MIT) that ship no licence file. Their repository's
+`LICENSE.md` also says the crates are derived from Apple's SDK headers and that it is unclear
+whether Apple's Xcode licence allows distributing such derived works. Every Tauri app for macOS
+links them; this is reported, not settled.
+
+**Evidence.** `node scripts/licenses.mjs --check` passes for both targets; the release build ran it
+and installed the file (503,396 bytes in the test install of section 38). Tests:
+`scripts/licenses.test.mjs` (50: the SPDX classification with OR, AND, WITH, `/` and errors; licence
+file names; normal-only walking with build, dev and target-specific edges; npm `dev` entries and
+nested paths; flags; reviewed flags; one text per identical licence; the extra texts exist and name
+a source). vitest now also runs `scripts/**/*.test.mjs`.
+
+**Not verified.** Whether every listed crate ends up in the binary (the list follows the
+dependency graph, so it may list more than the linker keeps, never less); the small helpers Vite
+adds to the bundle (Vite is MIT; not listed); the build on a Mac; a lawyer's reading of the MPL-2.0
+and Apple SDK points.
