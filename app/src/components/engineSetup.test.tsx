@@ -119,6 +119,8 @@ describe("Set up the engine in Settings", () => {
         onChooseModel={async () => {}}
         onReloadModels={nothing}
         onClose={nothing}
+        letterShortcuts={true}
+        onLetterShortcuts={nothing}
         onSetUpEngine={onSetUpEngine}
       />,
     );
