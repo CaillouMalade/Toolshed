@@ -179,9 +179,13 @@ Stages, in order, with the `percent` range each covers:
 | `decode` | 0 to 5 | ffmpeg decodes the input to 44.1 kHz stereo float WAV. After a `fetch` it moves from 4 to 5, since the percent never decreases |
 | `load_model` | 5 to 10 | separator weights loaded (downloaded on first run, which can take minutes). Since V2 a download sends progress events about once per percent, with messages like `Downloading BS-Rofo-SW-Fixed.ckpt: 120 of 699 MB`; the two Demucs models still stay at 5 while they download |
 | `separate` | 10 to 85 | separation, updated after every chunk |
-| `write` | 85 to 90 | stem WAV files written |
+| `write` | 85 to 90 | stem WAV files written, then `mix.wav` |
 | `describe` | 90 to 99 | tempo, key, loudness and per-stem activity computed |
 | `done` | 100 | final event |
+
+Since 2026-12-05 the progress event that ends the `decode` stage also carries `duration_s`, the
+track's length in seconds (optional: older engines leave it out), so that an app can say how
+long the rest will take as soon as it is known.
 
 The last line of a successful run is exactly one `done` event, with one extra field:
 
@@ -211,6 +215,7 @@ If the process dies without either line (killed, crash), treat it as an error.
 ```
 <out>/
   result.json
+  mix.wav          (since 2026-12-05: the decoded original)
   stems/
     vocals.wav
     drums.wav
@@ -227,6 +232,12 @@ If the process dies without either line (killed, crash), treat it as an error.
   same length in samples as the decoded input. Values can exceed ±1.0; the player should not
   assume they are clipped. Summing all stems at gain 1 approximately reconstructs the mix.
 - Size: about 0.35 MB per second per stem (a 4-minute song gives about 500 MB for 6 stems).
+- `mix.wav` (since 2026-12-05, branch `loop-3`): the decoded input, in the same format and
+  length as the stems (another 0.35 MB per second). It is what the app plays to compare a part
+  with the original, and what `rework` and a second separation start from, so a link is never
+  fetched twice. Named by `mix.path` in `result.json`; runs made before that date have neither.
+- After a [`rework`](#rework), changed parts live in new files `stems/<name>.e<N>.wav` and
+  `result.json` points at them; the first separation's `stems/<name>.wav` stay as they were.
 
 ## `result.json`
 
@@ -245,6 +256,7 @@ are **relative to `<out>`** with forward slashes.
     "original_channels": 2
   },
   "audio": {"sample_rate": 44100, "channels": 2, "sample_format": "float32", "duration_s": 183.42, "num_samples": 8088822},
+  "mix": {"path": "mix.wav"},
   "separator": {
     "name": "htdemucs_6s",
     "device": "cuda",
@@ -302,7 +314,12 @@ Field notes:
   model-specific settings for display/debugging and may be `null` or absent (they are
   `null` for `hpss-baseline`). Since V2 some models add `precision` (`"fp16"` or `"fp32"`)
   and `members` (the models an ensemble is made of), and `shifts` is `null` for them.
-- `stems` order is the separator's source order. Every entry has every field shown.
+- `mix` (optional, since 2026-12-05): where the decoded original is. Absent in older runs.
+- `stems` order is the separator's source order. Every entry has every field shown. After a
+  `rework` a part may have been added at the end (a split that found a guitar in a 4-stem run),
+  and `path` may be `stems/<name>.e<N>.wav`; `separator` still describes the first separation.
+- `edits` (optional, since 2026-12-05): the changes `rework` made, oldest first; absent or empty
+  when the parts are as first separated. See [rework](#rework).
 - `present`: whether the part was judged audible in the track (see
   `docs/justification/engine.md` for the rule). Use it to collapse or grey out a channel, not
   to hide its file.
@@ -322,6 +339,60 @@ Field notes:
 - `summary`: one short plain-English paragraph generated from the numbers above (no LLM).
   Display it as is.
 - `timings` values are wall-clock seconds. `resources.peak_vram_mb` is `null` on CPU.
+
+## `rework`
+
+Added 2026-12-05 (branch `loop-3`; additive: `process` is unchanged apart from `mix.wav`,
+schema stays 1).
+
+```
+music-encoder-engine rework <run folder> (--redo PART --model M | --split PART --model M |
+                                          --bleed PART --amount S | --undo | --reset)
+                                         [--device auto|cuda|cpu] [--json]
+```
+
+Changes the parts of a finished run in place, without separating the whole track again. The
+run folder is the `--out` of an earlier `process`. Actions:
+
+| action | what it does | what runs |
+|---|---|---|
+| `--redo PART --model M` | PART becomes M's estimate of it, separated from the original | model M on the mix |
+| `--split PART --model M` | M separates PART alone; each part M finds (except its `other`) moves out of PART into the part of the same name, added at the end when the run has none (`--split other --model melband_guitar` finds the guitar left in the rest) | model M on PART |
+| `--bleed PART --amount S` | S from -1 to 1. Below 0, less bleed: in each cell of the spectrogram, PART gives the sound it does not clearly own to the other parts, up to `-S` of it. Above 0, more complete: PART takes, up to `S`, the other parts' sound in the cells it clearly owns. A new amount for the part whose bleed was set last replaces that setting; 0 removes it | arithmetic, a few seconds |
+| `--undo` | back one change | nothing |
+| `--reset` | back to the parts as first separated | nothing |
+
+Rules every action keeps (reasons in `docs/justification/engine.md`, section 15):
+
+- **The parts add up to what they added up to before** (to float precision): whatever one part
+  gains, the others lose, cell by cell, in proportion to their energy in that cell.
+- **Nothing is overwritten.** Changed parts are written to `stems/<name>.e<N>.wav` (`N` = the
+  edit's id); `result.json` is replaced in one step (written to `result.json.tmp`, then
+  renamed), so a rework that is stopped leaves the run as it was. Edit files nothing points to
+  (from a stopped rework, an undo or a replaced bleed setting) are deleted at the next rework.
+- The original is `mix.wav` when the run has one; otherwise the sum of the parts stands in.
+- `--device` as for `process`, with the same out-of-memory fallback and download progress.
+
+Progress: the same `--json` stream as `process` (stages `start`, `decode` while the parts are
+read, `load_model` and `separate` when a model runs, `write`, `describe`, then `done` with
+`result_path`, the run's `result.json`). Errors: `input` (not a finished run, no such part, the
+model has no such part, nothing to undo), `model`, `device`, `separation`, `io`, as for
+`process`. Exit codes as for `process`; a missing `--model` or an `--amount` outside -1..1 is a
+usage error (exit 2).
+
+What it adds to `result.json`: `stems` updated (paths, and every part's activity measured
+again, because energy shares are relative), `description.summary` rewritten from them, and
+`edits`, one entry per change:
+
+```json
+{"id": 2, "action": "split", "part": "other", "model": "melband_guitar", "amount": null,
+ "label": "Guitar found in the rest with melband_guitar", "changed": ["other", "guitar"],
+ "files": ["stems/other.e2.wav", "stems/guitar.e2.wav"], "seconds": 21.4,
+ "previous_stems": [{"name": "drums", "path": "stems/drums.wav", "...": "the stems entries before this change"}]}
+```
+
+`label` is safe to display; `previous_stems` is what `--undo` restores. `model` is `null` and
+`amount` a number for `bleed`.
 
 ## Links
 

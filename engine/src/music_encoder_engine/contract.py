@@ -4,6 +4,7 @@ scripts/e2e.py; returns a list of problems (empty = conforms)."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import soundfile as sf
@@ -92,8 +93,31 @@ def check_result(result_path: Path, check_files: bool = True) -> list[str]:
         problems.append("separator.device must be cuda or cpu")
     sources = need(sep, "sources", list, "separator") or []
     stems = need(r, "stems", list, "") or []
-    if [s.get("name") for s in stems] != sources:
+    edits = r.get("edits") or []
+    if not isinstance(edits, list):
+        problems.append("edits must be a list")
+        edits = []
+    names = [s.get("name") for s in stems]
+    if not edits and names != sources:
         problems.append("stems order/names must equal separator.sources")
+    if edits and names[: len(sources)] != sources and not set(sources) <= set(names):
+        problems.append("after edits, stems must still hold every separator source")
+    for e in edits:
+        for k, kind in (("id", int), ("action", str), ("part", str), ("label", str), ("previous_stems", list)):
+            if not isinstance(e.get(k), kind):
+                problems.append(f"edit {e.get('id')}.{k} missing or wrong type")
+        if e.get("action") not in ("redo", "split", "bleed"):
+            problems.append(f"edit {e.get('id')}: unknown action {e.get('action')}")
+    if "mix" in r:
+        mix = need(r, "mix", dict, "") or {}
+        if need(mix, "path", str, "mix") and check_files:
+            wav = out_dir / mix["path"]
+            if not wav.is_file():
+                problems.append(f"missing mix file {wav}")
+            else:
+                info = sf.info(str(wav))
+                if (info.samplerate, info.channels, info.frames) != (sr, channels, num_samples):
+                    problems.append(f"{wav.name}: {info.samplerate} Hz {info.channels} ch {info.frames} frames")
     share_sum = 0.0
     for s in stems:
         for key, kind in STEM_FIELDS.items():
@@ -106,8 +130,10 @@ def check_result(result_path: Path, check_files: bool = True) -> list[str]:
             if len(rng) != 2 or not rng[0] < rng[1] or rng[0] < prev_end:
                 problems.append(f"stem {s.get('name')} bad or overlapping range {rng}")
             prev_end = rng[1] if len(rng) == 2 else prev_end
-        if s.get("path") != f"stems/{s.get('name')}.wav":
-            problems.append(f"stem {s.get('name')} path should be stems/<name>.wav")
+        allowed = re.compile(rf"^stems/{re.escape(str(s.get('name')))}(\.e\d+)?\.wav$" if edits
+                             else rf"^stems/{re.escape(str(s.get('name')))}\.wav$")
+        if not allowed.match(str(s.get("path"))):
+            problems.append(f"stem {s.get('name')} path should be stems/<name>.wav (stems/<name>.e<N>.wav after an edit)")
         if check_files:
             wav = out_dir / s.get("path", "")
             if not wav.is_file():

@@ -33,13 +33,14 @@ class Reporter:
             self.stream.write(f"[{payload['percent']:5.1f}%] {payload['stage']}: {payload['message']}\n")
         self.stream.flush()
 
-    def update(self, stage: str, fraction: float, message: str) -> None:
-        """`fraction` is progress within `stage`, 0 to 1. Overall percent never decreases."""
+    def update(self, stage: str, fraction: float, message: str, **extra) -> None:
+        """`fraction` is progress within `stage`, 0 to 1. Overall percent never decreases.
+        `extra` adds optional fields the contract allows on that event (`duration_s`)."""
         lo, hi = STAGES[stage]
         pct = lo + (hi - lo) * min(max(fraction, 0.0), 1.0)
         self.percent = round(max(self.percent, pct), 1)
         self.stage = stage
-        self._emit({"event": "progress", "stage": stage, "percent": self.percent, "message": message})
+        self._emit({"event": "progress", "stage": stage, "percent": self.percent, "message": message, **extra})
 
     def done(self, result_path: str, message: str) -> None:
         self.percent = 100.0

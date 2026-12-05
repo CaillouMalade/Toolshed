@@ -1,6 +1,8 @@
 """Command line (see CONTRACT.md):
 
     music-encoder-engine process <file-or-link> --out <dir> [--device ...] [--model ...] [--json]
+    music-encoder-engine rework <run folder> (--redo PART --model M | --split PART --model M |
+                                              --bleed PART --amount S | --undo | --reset) [--json]
     music-encoder-engine models [--json]
     music-encoder-engine resolve <link> [--json] [--no-thumbnails]
     music-encoder-engine search <artist or title> [--json] [--limit N] [--no-thumbnails]
@@ -24,7 +26,7 @@ from .errors import EngineError
 from .progress import Reporter
 
 # The separation package imports PyTorch (about 2 s): only `process` and `models` load it.
-_SEPARATION_COMMANDS = ("process", "models")
+_SEPARATION_COMMANDS = ("process", "models", "rework")
 
 
 def build_parser(with_models: bool = True) -> argparse.ArgumentParser:
@@ -43,6 +45,24 @@ def build_parser(with_models: bool = True) -> argparse.ArgumentParser:
     else:
         p.add_argument("--model", default=None, help="separator (see the models command)")
     p.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
+    w = sub.add_parser("rework", help="change the parts of a finished run: redo one with another model, "
+                                      "split one with a specialist, less bleed or more complete, undo")
+    w.add_argument("run", type=Path, help="the run folder (the --out of process)")
+    action = w.add_mutually_exclusive_group(required=True)
+    action.add_argument("--redo", metavar="PART", help="replace PART with --model's estimate of it, from the mix")
+    action.add_argument("--split", metavar="PART", help="run --model on PART; what it finds moves to the parts of those names")
+    action.add_argument("--bleed", metavar="PART", help="move sound in or out of PART: --amount below 0 less bleed, above 0 more complete")
+    action.add_argument("--undo", action="store_true", help="go back one change")
+    action.add_argument("--reset", action="store_true", help="back to the parts as first separated")
+    if with_models:
+        from .separation import REGISTRY
+
+        w.add_argument("--model", choices=sorted(REGISTRY), default=None)
+    else:
+        w.add_argument("--model", default=None)
+    w.add_argument("--amount", type=float, default=None, help="-1 to 1, for --bleed")
+    w.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
+    w.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
     m = sub.add_parser("models", help="list the separators this engine can run")
     m.add_argument("--json", action="store_true", help="one JSON object on stdout")
     r = sub.add_parser("resolve", help="what a link would fetch (title, artist, duration, matched page), "
@@ -266,6 +286,10 @@ def main(argv: list[str] | None = None) -> int:
         return run_resolve(args.link, args.json, not args.no_thumbnails)
     if args.command == "search":
         return run_resolve("", args.json, not args.no_thumbnails, query=" ".join(args.query), limit=args.limit)
+    if args.command == "rework" and (args.redo or args.split) and not args.model:
+        build_parser().error("--redo and --split need --model")
+    if args.command == "rework" and args.bleed and (args.amount is None or not -1 <= args.amount <= 1):
+        build_parser().error("--bleed needs --amount between -1 and 1")
     if args.device == "cpu":
         # Set before torch is imported: a CPU run then never creates a CUDA context (the
         # vendored attention code would query the GPU), so it also works with a broken driver.
@@ -276,12 +300,20 @@ def main(argv: list[str] | None = None) -> int:
 
     t0 = time.perf_counter()
     try:
-        from .pipeline import process  # inside the try: a broken install still ends with an error event
+        if args.command == "rework":
+            from .rework import rework
 
-        from .links import looks_like_link
+            action, part = next((a, p) for a, p in (("redo", args.redo), ("split", args.split), ("bleed", args.bleed),
+                                                    ("undo", args.undo), ("reset", args.reset)) if p)
+            result_path = rework(args.run, action, reporter, part=part if isinstance(part, str) else None,
+                                 model=args.model, amount=args.amount, requested_device=args.device)
+        else:
+            from .pipeline import process  # inside the try: a broken install still ends with an error event
 
-        source = args.input if looks_like_link(args.input) else Path(args.input)
-        result_path = process(source, args.out, args.device, args.model, reporter)
+            from .links import looks_like_link
+
+            source = args.input if looks_like_link(args.input) else Path(args.input)
+            result_path = process(source, args.out, args.device, args.model, reporter)
     except EngineError as exc:
         reporter.error(exc.stage or reporter.stage, exc.message, exc.error_type, exc.reason)
         print(f"error: {exc.message}", file=sys.stderr)

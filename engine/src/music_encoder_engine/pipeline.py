@@ -1,4 +1,4 @@
-"""[fetch ->] decode -> separate -> write stems -> describe -> result.json.
+"""[fetch ->] decode -> separate -> write stems and mix.wav -> describe -> result.json.
 
 `fetch` only runs when the input is a link (links/fetch.py): the audio is downloaded into a
 temporary folder, decoded, and deleted as soon as it has been decoded, whatever happens next."""
@@ -25,6 +25,7 @@ from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL, Separator, default_mod
 
 log = logging.getLogger(__name__)
 SCHEMA_VERSION = 1
+MIX_FILE = "mix.wav"
 
 
 def resolve_device(requested: str) -> str:
@@ -146,7 +147,7 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
         raise EngineError("the input's audio stream is empty", "decode", "decode")
     duration = mix.shape[1] / sr
     timings["decode_s"] = time.perf_counter() - t
-    reporter.update("decode", 1.0, f"Decoded {duration:.1f} s of audio")
+    reporter.update("decode", 1.0, f"Decoded {duration:.1f} s of audio", duration_s=round(duration, 2))
 
     # 2. load model
     import torch
@@ -194,7 +195,14 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
             write_wav(stems_dir / f"{name}.wav", stems[name], sr)
         except Exception as exc:
             raise EngineError(f"could not write stem {name}: {exc}", "io", "write") from exc
-        reporter.update("write", (i + 1) / len(separator.sources), f"Wrote stems/{name}.wav")
+        reporter.update("write", (i + 1) / (len(separator.sources) + 1), f"Wrote stems/{name}.wav")
+    # The decoded original, kept next to the parts: the app plays it to compare a part with the
+    # track (A/B), and `rework` separates it again without fetching or decoding anything.
+    try:
+        write_wav(out_dir / MIX_FILE, mix, sr)
+    except Exception as exc:
+        raise EngineError(f"could not write {MIX_FILE}: {exc}", "io", "write") from exc
+    reporter.update("write", 1.0, f"Wrote {MIX_FILE}")
     timings["write_s"] = time.perf_counter() - t
 
     # 5. describe
@@ -221,6 +229,7 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
         },
         "audio": {"sample_rate": sr, "channels": int(mix.shape[0]), "sample_format": "float32",
                   "duration_s": round(duration, 2), "num_samples": int(mix.shape[1])},
+        "mix": {"path": MIX_FILE},
         "separator": {"name": separator.name, "device": device, **separator.info(),
                       "sources": separator.sources},
         "stems": [{k: s[k] for k in ("name", "path", "present", "energy_share", "rms_dbfs",
