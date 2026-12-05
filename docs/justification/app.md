@@ -3,6 +3,7 @@
 Why `app/` is built the way it is. Each section gives the decision, the reasoning, the alternatives
 rejected, and the evidence. **Measured** means run on this PC (Windows 11, Node 24, Rust 1.100.1,
 Edge/WebView2 Chromium 158) on 2026-12-04; **unmeasured** means reasoning or documentation only.
+Section 17 (the interface's design) was added and measured on 2026-12-05.
 
 ## 1. Tauri 2 rather than Electron
 
@@ -481,7 +482,8 @@ Up stops at the first row, Space starts and pauses playback, Space on a focused 
 presses that button and does not start playback, and M does nothing while Settings is open.
 
 **Per-stem waveforms** were already in V1 (drawn from the decoded samples, with the playhead and
-click-to-seek); V2 did not change them.
+click-to-seek); V2 did not change them. The redesign redrew them (section 17.6); the playhead
+and click-to-seek work as before.
 
 ## 15. Error states say what happened and what to do
 
@@ -543,7 +545,8 @@ large"). Nothing in the repository depends on the GNU toolchain.
 **Not verified.**
 - The MSVC build, the release build and the NSIS installer (`npm run tauri build`), and
   therefore installer size and the release-only behaviour (no dev engine path, development
-  models hidden, production CSP).
+  models hidden, production CSP). (This was true on 2026-12-04. The Build Tools were installed
+  the next day and the redesign was built and run with them: section 17.9.)
 - The native file, save and folder dialogs and OS drag-and-drop (not automatable; they call the
   same functions the script calls).
 - The app on real music, and macOS. (The engine's separators were scored on real excerpts,
@@ -557,3 +560,328 @@ large"). Nothing in the repository depends on the GNU toolchain.
   the V2 default `bs_roformer_sw` (one run, the engine reports 47.8 s). The rest is loading and
   decoding six 63.5 MB stems in the webview: about 15 s in the first two runs and about 7 s in
   the third. Why it differs was not investigated, and it was not broken down further.
+
+## 17. The interface: one design system, Arthur's "Pastel Hand-Drawn"
+
+Sections 17.1 to 17.9 were measured on 2026-12-05, on the same PC, with the mock engine
+(this checkout has no engine environment). The desktop figures come from a debug build made with
+the Microsoft toolchain (`npm run tauri dev`), in a window of 1180 by 840 at 200 % display
+scaling, over a remote desktop session.
+
+**Decision.** The app has one look, and it is not invented here: it follows a design pack Arthur
+wrote, "Pastel Hand-Drawn" (draft 2). Warm cream paper with a fibre texture, boxes drawn as four
+pencil lines that overshoot their corners, pastel washes coloured in a few pixels off those lines,
+the font Shantell Sans with its "informal" and "bounce" axes set by role, one saturated blue kept
+for the focus ring, and pastel status colours with a darker text of the same hue. There is no
+theme switch and no second theme.
+
+**Why one system and not a choice of themes.** The first plan was three directions behind a
+switch, one to be picked. Arthur replaced it with his own design language before any direction
+was built, so no switch was ever added. A portfolio app that looks like its author's other work
+says more than a neutral one, and one set of tokens is one thing to keep correct.
+
+### 17.1 The pack is mirrored, not copied
+
+**Decision.** `app/src/design/tokens.css` is the only place colours, sizes, fonts, textures and
+durations are defined. Its parts A and B repeat the pack's token block and texture block value
+for value. Part C holds what this app adds. The pack's own file (`preview.html`) lives outside
+the repository and is not copied into it; the header of `tokens.css` names it as the source of
+truth and says to change the pack first.
+
+`styles.css` follows the same order: first the pack's components (pencil box, button, field,
+select, checkbox, alert, dialog, divider, margin note), then the app's own screens built from
+them. The two pencil-wobble SVG filters of the pack are in `index.html`.
+
+**What part C adds, and from what.**
+
+| token | value | why it is needed |
+|---|---|---|
+| `--color-hatch-butter`, `-sky`, `-rose` | `#E8C838`, `#97C2E5`, `#EA9EB7` | The pack has a deeper "hatching pencil" for three pastels only; six parts need six. Derived the way the pack's three relate to their pastel: same hue in OKLCH, lightness minus 0.115, chroma times 1.97 (the mean of the pack's three pairs) |
+| `--stem-<name>`, `--stem-<name>-hatch` | one pastel each (17.5) | one wash per separated part |
+| `--size-row` 60 px, `--size-waveform` 44 px, `--size-control-xs` 30 px | | a mixer row is denser than anything in the pack (17.4) |
+| `--wash-x-sm` 3 px, `--wash-y-sm` 2 px | | the pack's 5 and 4 px offset is too much for a 30 px button or a 44 px waveform |
+| `--color-paper-sunken-hover`, `--color-scrim` | `#EFE7D8`, ink at 35 % | two values the pack writes inline in its components, named here so that no colour is written outside the tokens |
+| `--app-width`, `--space-single`, `--color-scrollbar` | | page width, the top margin of the one-card screens, the scrollbar thumb |
+
+**Alternatives.** Importing the pack file at build time (it is a preview page, not a stylesheet,
+and it is not in the repository). A CSS-in-JS theme object (the pack is plain CSS custom
+properties; a second representation would have to be kept in step).
+
+### 17.2 The font is in the app
+
+**Decision.** Shantell Sans is bundled: `app/src/design/fonts/ShantellSans-Variable.woff2`,
+taken unmodified from the official repository (arrowtype/shantell-sans, commit `e06acf5`), with
+the licence text (`OFL.txt`) and a `README.md` giving its origin and SHA-256 beside it.
+`fonts.css` declares it from the app's own files. Nothing is loaded from Google Fonts or any
+other server; the pack's preview page does load it from Google Fonts, which is the one deliberate
+difference from the pack.
+
+**Why.** The app must work offline, and a desktop app that calls a font server on every start
+tells that server when it is used. The licence, SIL Open Font License 1.1, allows bundling with
+software as long as the copyright notice and the licence travel with the font: they are in the
+repository, in `THIRD_PARTY_NOTICES.md`, and the installer copies the licence text into the app's
+folder (`licenses/ShantellSans-OFL.txt`, through `bundle.resources`).
+
+**Which file.** The upstream repository's web build is a single WOFF2 holding both upright and
+italic through an `ital` axis: 727 kB. The google/fonts copy is two TTF files, 1.28 and 1.53 MB.
+The single file has all five axes (`wght` 300 to 800, `ital`, `INFM`, `BNCE`, `SPAC`).
+
+**The content security policy did not change.** The font is a file of the app (`default-src
+'self'`), the textures are `data:` images (`img-src 'self' data:`), and the wobble filters are
+referenced inside the same document.
+
+**Evidence (measured).** `tokens.test.ts` reads every `url()` in `tokens.css`, `fonts.css`,
+`styles.css` and `index.html` and fails if one is not a `data:` URI, a relative file or a
+reference inside the document; it also checks that the font file and the licence text exist.
+In the release build, under the production policy, `document.fonts` reports both faces loaded
+and no policy violation is raised (17.9); the screenshots of the debug build show the font.
+
+### 17.3 Where the hand shows, and where it does not
+
+**Decision.** The hand-drawn character lives in headings, frames, controls and decoration.
+Anything a musician reads fast (times, tempo, key, decibels, percentages, file names, engine
+messages) is set in the calmest variation of the font, with tabular figures.
+
+| role | variation (`INFM`, `BNCE`) | used for |
+|---|---|---|
+| display | 100, 45 | the app name, card titles ("About this track", "Mixer", dialog titles) |
+| interface | 60, 15 | buttons, field labels, part names in the mixer, the stage list, fact labels, key caps |
+| body | 15, 0 | everything read as data or as a sentence: summary, facts, time, dB, speed, ranges, hints, errors, the file name |
+| note | 100, 80, italic | one line of decoration: the list of formats under the drop zone's title |
+
+Numbers that change while being watched (playback time, dB, speed, percentages, ranges) use
+`font-variant-numeric: tabular-nums`, so a value does not push its neighbours around.
+
+**Why.** The bounce axis moves letters off the baseline. That is charm in a title and noise in
+"0:42 / 3:03" read with half an eye while playing along. The pack itself dials informality by
+role; the app only decides which role each piece of text has.
+
+**Sizes.** The pack is written for pages: 17 px body, 36 px section titles. A mixer with six
+rows and a description beside it in a 1180 px window is denser, so the app sits lower on the
+pack's own scale, without adding sizes: 15 px for the interface, 26 px for card titles, 20 px
+for the sub-title "Parts" and for the fact values, 13 px for captions and hints.
+
+**The wobble filter is on lines, never on text.** It displaces the four lines of a pencil box,
+a button's outline, the icons and the drop zone's drawing. Text, the waveforms and the sliders
+are not filtered: displaced text is harder to read, and a filtered element is rasterised again
+whenever it changes, which a waveform does during playback.
+
+### 17.4 Adapting a page design to a dense tool
+
+- **Rows are not boxes.** A box inside the mixer's box for each of six parts would be six frames
+  competing with the waveforms. A row is separated from the next by the pack's tapered pencil
+  stroke.
+- **The row that M and S act on** (section 14) is shaded with the pack's selection wash (butter),
+  drawn a little off the row like every wash, and a small arrow points at it. The arrow is the
+  cue that does not depend on colour.
+- **Mute and solo** are 30 px round buttons, above the 24 px minimum target of WCAG 2.5.8; the
+  pack's default control is 44 px, used for Play, the fields and the main buttons. Pressed, a
+  button gets a wash (butter for mute, mint for solo) and, as cues that do not depend on colour,
+  a bolder outline and heavier letters; a muted part's name is also struck through.
+- **Sliders** are a pencil line with a blob to hold, in the part's wash for volume. A small tick
+  marks the reference value (0 dB, 1.00x), so "back to normal" can be found without reading.
+- **The description gives way to the mixer.** In a window that is not wide, the description
+  column narrows first (`clamp(280px, 27vw, 380px)`), and under 1040 px the two cards stack.
+  Sample rate and separator are one small line each under the musical facts.
+- **One card for one thing.** Drop zone, progress and error are a single centred card; the error
+  card takes the danger wash and an icon.
+
+**Found while checking, and fixed.** At the default window size the seek slider had collapsed to
+35 px (a later, more general rule cancelled its minimum width) and the waveforms were 130 px
+wide. The seek slider now keeps at least 200 px and the speed control moves to a second line;
+the waveforms are about 235 px wide at 1180 by 840 (read off the screenshot) and the seek slider
+484 px (measured).
+
+### 17.5 One wash per part, the same everywhere
+
+| part | wash | hatching pencil |
+|---|---|---|
+| vocals | rose `#F9D0DC` | `#EA9EB7` |
+| drums | peach `#FFD3BF` | `#F4A584` |
+| bass | sky `#CFE5F7` | `#97C2E5` |
+| guitar | mint `#CDEFD8` | `#8FD3A8` |
+| piano | lavender `#DED5F8` | `#B7A6EE` |
+| other | butter `#FFF0B3` | `#E8C838` |
+
+**Decision.** The mapping is in the tokens (`--stem-vocals` and so on). `describe.ts` hands each
+row the two custom properties `--wash` and `--hatch`, and everything inside the row uses them:
+the swatch and time line in the description, the swatch, slider thumb and waveform in the mixer,
+the swatch in the export list. A part with another name (models differ, section 12) takes one of
+the six pastels by a hash of its name, so it keeps its colour from one run to the next.
+
+**Why six pastels for six parts.** The default model makes exactly six parts and the pack has
+exactly six washes. The pairs follow loose convention where there is one (warm for drums, cool
+for bass) and otherwise spread the hues so that neighbours in the list differ.
+
+**Colour is never the only cue.** The pastels are close in lightness, and two of them are hard
+to tell apart with some colour vision deficiencies. A part's name is always written next to its
+colour; nothing in the interface refers to a part by colour alone.
+
+**Text never sits on a part's wash in a lighter ink.** The muted ink fails 4.5:1 on five of the
+six pastels (17.8), so anything written on a wash is in the full ink.
+
+### 17.6 Waveforms in pencil
+
+**Decision.** Each waveform is a pencil outline with the part's wash coloured in 3 px to the
+right and 2 px down from it, like every other wash in the app. What has already been played is
+hatched in the part's deeper pencil. A part that is not heard (muted, or another part is soloed)
+loses its wash and its outline is dashed.
+
+**How.** `mixer/waveformShape.ts` is pure geometry: it reduces the decoded peaks to one point
+every 3 px (the largest peak near that point, so a short hit stays visible), smooths lightly, and
+adds a wobble of at most 0.7 px that is the same on every redraw, so the line never shimmers.
+`Waveform.tsx` draws two canvases once: the wash and outline, and the hatching. During playback
+nothing is redrawn: the hatched canvas is revealed, and the playhead moved, by CSS transforms
+only. The canvases read the colours from the row's custom properties, so they follow the tokens.
+
+**Why not redraw each frame.** Six canvases redrawn 60 times a second is work that a transform
+avoids, and it would rule out ever filtering them. Why not SVG: the outline has a few hundred
+points per part and is drawn once; a canvas is the cheaper element for that.
+
+**Evidence (measured).** `waveformShape.test.ts`: the outline spans the width, stays inside the
+row, shows a single loud bucket out of 3000 at the right place, draws silence and bad values as
+a calm thin pair of lines, and is identical on every call. Playback cost, with
+`scripts/playback-perf.mjs` in the desktop app (eight rounds of 5 s with the pencil filters on,
+eight with them off, alternating):
+
+| | filters on | filters off |
+|---|---|---|
+| frames per second (mean) | 31.9 | 31.4 |
+| main thread busy | 26 % | 25 % |
+| audio seconds per second | 0.999 | 0.999 |
+
+The frame rate is the remote session's ceiling of about 32, not the app's: it is the same with
+and without the filters. One frame of 250 to 280 ms appeared in 1 of the 8 "on" rounds and in 4
+of the 8 "off" rounds, so it does not come from the filters; its cause was not looked for. A
+separate 20 s of uninterrupted playback recorded no task over 50 ms and no gap over 60 ms
+between frames after the first.
+
+**Unmeasured.** The frame rate on a local 60 Hz or faster display, and playback cost in the
+release build and with a three-minute track (the mock track is 24 s; the waveform cost does not
+depend on length, the audio graph's does and is unchanged).
+
+### 17.7 Dialogs are native `<dialog>` elements
+
+**Decision.** Settings and Export are one `Modal` component on the HTML `<dialog>` element,
+opened with `showModal()`.
+
+**Why.** The browser then does what a hand-made overlay has to imitate: keyboard focus cannot
+leave the dialog, the page behind is inert for the mouse, the keyboard and screen readers, and
+Escape arrives as a `cancel` event. The V2 overlay was a `div` with `role="dialog"` and no focus
+handling: nothing moved focus into it, kept Tab inside it or closed it on Escape (read from its
+code; not tried before it was replaced).
+
+- Focus starts on the dialog's title, not on its first control: a screen reader reads what
+  opened, and a key pressed straight away cannot change a field. (This also keeps the mixer's M
+  shortcut from reaching the model list, which the end-to-end script checks.)
+- Escape and a click on the dimmed page close it, except while an export is being written.
+- Focus returns to the button that opened it.
+- The box itself never scrolls, because its drawn lines and its wash would be cut; its content
+  does, which is what a 620 px high window needs for Settings.
+
+**Evidence (measured).** `design.test.tsx` (markup, the close button's name, disabled while
+busy). In the desktop app, with real key events: Enter on "Settings" opens the dialog with focus
+on its title and the rest of the page inert; Tab visits the seven controls of Settings and the
+twelve of Export and stays inside; Escape closes; focus is back on "Settings" and on "Export…".
+The end-to-end script's "shortcuts are disabled while a dialog is open" passes.
+
+### 17.8 Contrast, focus, keyboard, motion, high contrast
+
+**Contrast, measured from the tokens** (WCAG 2 ratio; `tokens.test.ts` computes these on every
+test run and fails under the thresholds):
+
+| | paper | white card | input | hovered input | peach | hover peach | butter | mint | sky | lavender | rose |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ink (text) | 13.47 | 13.90 | 12.03 | 11.32 | 10.14 | 8.76 | 12.16 | 11.21 | 10.73 | 9.92 | 9.99 |
+| soft ink | 6.88 | 7.10 | 6.15 | 5.78 | 5.18 | 4.48 | 6.21 | 5.73 | 5.48 | 5.07 | 5.10 |
+| muted ink | 5.14 | 5.31 | 4.60 | 4.32 | 3.87 | 3.35 | 4.64 | 4.28 | 4.10 | 3.79 | 3.81 |
+| pencil line | 9.10 | 9.40 | 8.13 | 7.65 | 6.86 | 5.92 | 8.22 | 7.58 | 7.25 | 6.70 | 6.75 |
+| focus blue | 5.55 | 5.72 | 4.95 | 4.66 | 4.18 | 3.61 | 5.01 | 4.62 | 4.42 | 4.08 | 4.11 |
+
+Status text on its own wash: success 6.03, warning 6.77, danger 5.57, info 6.59; on a white
+card 7.48 or more.
+
+What follows from the table, and is how the styles are written:
+- Text on a wash is the full ink. The muted ink is used on paper, on a white card, in a resting
+  input, and on the butter selection wash of the highlighted mixer row (4.64), nowhere else.
+- **Found and fixed:** the pack sets placeholders in the muted ink, which is 4.32:1 on a hovered
+  input. Placeholders are in the soft ink here (5.78).
+- **Found and fixed:** the outline of a part that is not heard was drawn in the faint line colour
+  (2.17:1 on a card), which the pack reserves for dividers and disabled lines. Where a muted
+  part plays is still worth seeing, so its dashed outline is in the muted ink (5.31).
+- The focus ring is 3 px of the one saturated blue, at least 3.61:1 on every background it can
+  cross (3:1 is required for a focus indicator).
+
+**Keyboard and names (measured in the desktop app at 1180 by 840).** Tab reaches 32 controls on
+the results screen, in reading order, each with the 3 px ring; none ends up under the sticky top
+bar. The same audit looked for buttons, fields and links without an accessible name on the empty
+screen, the results screen and in both dialogs, and found none; icon-only buttons have an
+`aria-label`, and drawn icons are hidden from screen readers.
+The smallest targets are the mute and solo buttons (30 by 30 px), the checkbox's drawn box (23 by
+23, inside a larger label that is the real target) and two links inside sentences (21 px high,
+which WCAG 2.5.8 exempts as inline).
+
+**Reduced motion.** All transitions and the dialog's "pop" take their duration from three
+tokens, which the pack sets to 0 ms under `prefers-reduced-motion: reduce`. Measured in the
+desktop app: 20 elements have a running transition time with no preference, none with "reduce",
+dialog open included. Nothing in the app moves on its own; the only continuous movement is the
+playhead, which is the playback position itself.
+
+**Small windows.** No horizontal scrolling at 1180, 880 (the window's minimum), 590 and 400 px
+wide (measured: the page is never wider than the window).
+
+**Windows high-contrast mode.** Forced colours remove backgrounds and shadows, which is what the
+drawn lines and washes are made of. A block at the end of `styles.css` gives plain equivalents:
+outlines for boxes and buttons, borders for fields, a plain line and thumb for sliders, no paper
+or pencil textures (on a dark theme they become noise behind the text), and the pressed, ticked
+and waveform drawings keep their own colours on their own piece of paper. Checked by screenshot
+with Chromium's emulation of forced colours, light and dark.
+
+**Unmeasured.** No screen reader was run (Narrator, NVDA): names, roles and states were read from
+the markup and from the DOM, not listened to. High contrast was emulated, not tried with a
+Windows contrast theme. Zoom was not tried as such; the narrow-window widths stand in for it.
+Whether the six pastels can be told apart with a colour vision deficiency was not simulated,
+which is why colour is never the only cue. The look was reviewed by its implementer and has not
+been used by a musician.
+
+### 17.9 How the redesign was verified
+
+| check | result |
+|---|---|
+| `npm test` (vitest) | 129 tests in 18 files pass (section 16 counted 100 in 15 before the redesign) |
+| `npx tsc --noEmit`, `npm run build` | clean |
+| `cargo test --lib` (Microsoft toolchain) | 47 tests pass |
+| browser preview, mock engine, `scripts/e2e-cdp.mjs` | 64 checks pass |
+| **desktop app (debug build, Microsoft toolchain), mock engine**, `scripts/e2e-cdp.mjs` | 61 checks pass |
+| screenshots at 1440 by 900 (`scripts/design-shots.mjs`), preview and desktop | empty, processing, results with the mixer, mixer in use, solo, focus ring, export, settings, error |
+| **release build and installer** (`npm run tauri build`, Microsoft toolchain) | builds; `music-encoder.exe` 4.4 MB, `Music Encoder_0.1.0_x64-setup.exe` 2.0 MB |
+| the release `music-encoder.exe`, started by hand | the production content security policy is sent and reports no violation; both faces of the font are loaded; paper texture and wobble filter are applied; Settings lists the engine's models without the development-only one |
+
+The release program was started from the build folder, not installed: the installer itself was
+not run. The release build has no test hook, so the processing, mixer and export screens were
+looked at in the debug build only; they are the same files.
+
+The two drag states (the drop zone while a file is held over it, and the "drop to process"
+overlay over a loaded track) cannot be triggered by a script, because the drag comes from the
+operating system. Their styles were checked in the preview by setting their class and markup by
+hand.
+
+New tests: `tokens.test.ts` (contrast, the parts' washes, reduced motion, nothing loaded from
+the network, font and licence present), `waveformShape.test.ts`, `design.test.tsx` (dialog,
+progress, notices, icons, description panel), and the changed cases in `describe.test.ts`. The
+end-to-end script needed one change: the export button "None" is now "Select none".
+
+One false alarm is worth recording. The end-to-end check "playhead advances at 1x" failed twice
+with "0.815 s per 1 s". The app was right: it keeps the listener's speed from one track to the
+next (section 6), and the screenshot script had left the speed at 0.80x. The screenshot script
+now puts it back.
+
+**Not verified.**
+- The redesign with the real engine and on real music: this checkout has no engine environment,
+  so every run used the mock engine's 24 s of generated tones. Long file names, a three-minute
+  track and models with other part names were not seen in the new layout.
+- The installer was built but not run, and the installed app was not started from the Start menu.
+- Native file, save and folder dialogs, and a real drag from Explorer.
+- A screen reader, a Windows contrast theme, a 60 Hz local display, macOS (see 17.6 and 17.8).
+- Whether the pack's author finds the density adaptations of 17.4 faithful to it: they are this
+  implementation's reading of the pack, not rules taken from it.
