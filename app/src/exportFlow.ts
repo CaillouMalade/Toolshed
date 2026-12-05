@@ -38,7 +38,7 @@ export async function exportMix(req: MixExportRequest, io: ExportIo): Promise<Mi
     throw new Error("Every part is muted or at minimum volume: the mix would be silent.");
   }
   req.onStep?.("choosing", 0);
-  const target = await io.begin(mixFileName(req.inputPath, req.settings.speed));
+  const target = await io.begin(mixFileName(req.inputPath, req.settings.speed, req.settings.semitones ?? 0));
   if (!target) return { status: "dismissed" };
   try {
     const channels = await renderMix(req.stems, req.settings, req.sampleRate, {

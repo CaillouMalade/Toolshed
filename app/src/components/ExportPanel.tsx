@@ -13,6 +13,7 @@ import {
 } from "../exportFlow";
 import { formatTime } from "../mixer/clock";
 import { isUnitySpeed } from "../mixer/exportMix";
+import { semitoneWords } from "../mixer/practice";
 import { effectiveGains, formatDb, isAudible } from "../mixer/gains";
 import { WAV_FORMATS, type WavFormat } from "../mixer/wav";
 import type { MixerState } from "../state";
@@ -51,6 +52,8 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
   const leftOut = mixer.channels.filter((c) => !inMix.includes(c));
   const keepPitch = mixer.keepPitch && player.pitchCorrectionAvailable;
   const unity = isUnitySpeed(mixer.speed);
+  // Transpose needs the pitch shifter; without it playback is not transposed either.
+  const semitones = player.pitchCorrectionAvailable ? mixer.transpose : 0;
 
   const [format, setFormat] = useState<WavFormat>("pcm16");
   const [selected, setSelected] = useState<string[]>(() => defaultStemSelection(result.stems, gains));
@@ -70,7 +73,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
       const outcome = await exportMix(
         {
           stems: audio.stems,
-          settings: { gains, speed: mixer.speed, keepPitch },
+          settings: { gains, speed: mixer.speed, keepPitch, semitones },
           sampleRate: audio.sampleRate,
           format,
           inputPath,
@@ -141,6 +144,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
           : `Speed ${mixer.speed.toFixed(2)}x: ${formatTime(player.duration / mixer.speed)} long, ${
               keepPitch ? "pitch kept (same correction as playback)" : "pitch changes with the speed, like a tape"
             }.`}
+        {semitones !== 0 && ` Transposed ${semitones > 0 ? "up" : "down"} ${semitoneWords(semitones)}, as you hear it.`}
       </p>
       <div className="field field-inline">
         <label className="label" htmlFor="export-format">

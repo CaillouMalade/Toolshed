@@ -8,9 +8,11 @@
 // Speed follows what playback does: `AudioBufferSourceNode.playbackRate` reads
 // the buffer faster or slower (tempo and pitch move together, like a tape),
 // then, when "keep pitch" is on, the summed mix goes through the same granular
-// pitch shifter the player uses (ratio = 1 / speed).
+// pitch shifter the player uses (ratio = 1 / speed). Transpose goes through the same
+// shifter, with the same ratio as playback (practice.ts `pitchRatio`).
 
 import { GRAIN_SECONDS, GranularPitchShifter } from "./pitchShifter";
+import { formatSemitones, pitchRatio } from "./practice";
 
 export interface StemAudio {
   name: string;
@@ -25,6 +27,8 @@ export interface MixSettings {
   speed: number;
   /** Correct the pitch after a speed change. Ignored at 1.00x. */
   keepPitch: boolean;
+  /** Transpose in semitones; 0 or absent = none. */
+  semitones?: number;
 }
 
 export interface RenderOptions {
@@ -128,7 +132,8 @@ export async function renderMix(
   if (!(speed > 0)) throw new Error(`Invalid speed: ${settings.speed}`);
   const frames = outputFrames(trackFrames(stems), speed);
   const active = audibleStems(stems, settings.gains);
-  const correctPitch = settings.keepPitch && speed !== 1;
+  const ratio = pitchRatio(speed, settings.keepPitch, settings.semitones ?? 0);
+  const correctPitch = Math.abs(ratio - 1) > 1e-6;
   const block = Math.max(1024, options.blockFrames ?? DEFAULT_BLOCK_FRAMES);
   const mixShare = correctPitch ? 0.6 : 1; // share of the progress bar given to the summing pass
   const report = (f: number) => options.onProgress?.(Math.min(1, Math.max(0, f)));
@@ -165,7 +170,6 @@ export async function renderMix(
   const grain = Math.round(sampleRate * GRAIN_SECONDS);
   const latency = Math.floor(grain / 2);
   const shifter = new GranularPitchShifter(OUTPUT_CHANNELS, grain);
-  const ratio = 1 / speed;
   const corrected = Array.from({ length: OUTPUT_CHANNELS }, () => new Float32Array(frames));
   const total = frames + latency;
   for (let from = 0; from < total; from += block) {
@@ -203,10 +207,12 @@ export function peakOf(channels: readonly Float32Array[]): number {
   return peak;
 }
 
-/** `song.mp4` at 0.75x -> `song-mix-0.75x.wav`; at 1x -> `song-mix.wav`. */
-export function mixFileName(inputPath: string | null, speed: number): string {
+/** `song.mp4` at 0.75x -> `song-mix-0.75x.wav`; at 1x -> `song-mix.wav`; 2 semitones up adds `-+2st`. */
+export function mixFileName(inputPath: string | null, speed: number, semitones = 0): string {
   const base = fileStem(inputPath);
-  return isUnitySpeed(speed) ? `${base}-mix.wav` : `${base}-mix-${speed.toFixed(2)}x.wav`;
+  const speedPart = isUnitySpeed(speed) ? "" : `-${speed.toFixed(2)}x`;
+  const pitchPart = semitones ? `-${formatSemitones(semitones)}st` : "";
+  return `${base}-mix${speedPart}${pitchPart}.wav`;
 }
 
 /** File name of the input without folders or extension, safe to reuse in a file name. */

@@ -159,6 +159,25 @@ describe("renderMix with a speed change", () => {
     expect(a[0]).toEqual(b[0]);
   });
 
+  it("transposes at 1.00x through the same shifter, the length unchanged", async () => {
+    const out = await renderMix([tone], { gains: {}, speed: 1, keepPitch: true, semitones: 12 }, SR, { blockFrames: 5000 });
+    expect(out[0]).toHaveLength(SR * 2);
+    const hz = zeroCrossingHz(out[0].subarray(SR / 4, out[0].length - SR / 4));
+    expect(Math.abs(hz - 880) / 880).toBeLessThan(0.02);
+  });
+
+  it("combines transpose with a kept pitch at another speed", async () => {
+    const out = await renderMix([tone], { gains: {}, speed: 0.5, keepPitch: true, semitones: -12 }, SR, { blockFrames: 5000 });
+    expect(out[0]).toHaveLength(SR * 4);
+    const hz = zeroCrossingHz(out[0].subarray(SR / 4, out[0].length - SR / 4));
+    expect(Math.abs(hz - 220) / 220).toBeLessThan(0.02);
+  });
+
+  it("with no transpose at 1.00x is still the plain sum (no shifter)", async () => {
+    const a = await renderMix([tone], { gains: {}, speed: 1, keepPitch: true, semitones: 0 }, SR);
+    expect(Array.from(a[0].subarray(0, 100))).toEqual(Array.from(tone.channels[0].subarray(0, 100)));
+  });
+
   it("interpolates linearly between source frames", () => {
     const ramp = Float32Array.from([0, 1, 2, 3, 4]);
     const out = new Float32Array(outputFrames(ramp.length, 0.5));
@@ -194,6 +213,8 @@ describe("export file names", () => {
     expect(mixFileName("C:\\Videos\\My Song (live).mp4", 1)).toBe("My Song (live)-mix.wav");
     expect(mixFileName("/home/me/a.b.flac", 0.75)).toBe("a.b-mix-0.75x.wav");
     expect(mixFileName(null, 1.5)).toBe("track-mix-1.50x.wav");
+    expect(mixFileName("a.mp3", 0.75, 2)).toBe("a-mix-0.75x-+2st.wav");
+    expect(mixFileName("a.mp3", 1, -3)).toBe("a-mix--3st.wav");
     expect(fileStem('C:\\x\\we"ird:na|me?.wav')).toBe("we_ird_na_me_");
   });
 });
