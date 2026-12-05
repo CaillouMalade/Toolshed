@@ -14,6 +14,9 @@ music-encoder-engine process <input> --out <dir> [--device auto|cuda|cpu] [--mod
 
 - `<input>`: any file ffmpeg can decode that has at least one audio stream (MP4, MOV, MKV,
   WEBM, MP3, WAV, FLAC, ...). Only the first audio stream is used; video is ignored.
+  **Or a link** (since 2026-12-05): a YouTube, YouTube Music, SoundCloud or Bandcamp page, or
+  any page yt-dlp can read, or a Deezer track. The audio is fetched first (stage `fetch`); see
+  [Links](#links).
 - `--out <dir>`: output directory. Created if missing. Existing `stems/*.wav` and
   `result.json` in it are overwritten; nothing else in it is touched.
 - `--device`: `auto` (default) uses CUDA when available, else CPU. In `auto` mode a CUDA
@@ -172,7 +175,8 @@ Stages, in order, with the `percent` range each covers:
 | stage | percent | what happens |
 |---|---|---|
 | `start` | 0 | arguments accepted |
-| `decode` | 0 to 5 | ffmpeg decodes the input to 44.1 kHz stereo float WAV |
+| `fetch` | 0 to 4 | **links only** (added 2026-12-05): the page is read (a Deezer track is matched on YouTube first) and its best audio stream downloaded into a temporary folder. Messages like `Downloading audio: 2.1 of 3.9 MB` |
+| `decode` | 0 to 5 | ffmpeg decodes the input to 44.1 kHz stereo float WAV. After a `fetch` it moves from 4 to 5, since the percent never decreases |
 | `load_model` | 5 to 10 | separator weights loaded (downloaded on first run, which can take minutes). Since V2 a download sends progress events about once per percent, with messages like `Downloading BS-Rofo-SW-Fixed.ckpt: 120 of 699 MB`; the two Demucs models still stay at 5 while they download |
 | `separate` | 10 to 85 | separation, updated after every chunk |
 | `write` | 85 to 90 | stem WAV files written |
@@ -187,10 +191,17 @@ The last line of a successful run is exactly one `done` event, with one extra fi
 
 `result_path` is absolute. On failure the last line is one `error` event (exit code 1), with
 `stage` set to the stage that failed and an extra `error_type` string (a short machine-usable
-category: `input`, `decode`, `device`, `model`, `separation`, `io`, `internal`):
+category: `input`, `decode`, `device`, `model`, `separation`, `io`, `internal`, and since
+2026-12-05 for links `network` and `source`):
 
 ```json
 {"event": "error", "stage": "decode", "percent": 0, "message": "ffmpeg found no audio stream in input", "error_type": "decode"}
+```
+
+A link that cannot be fetched also carries `reason`, a finer cause (list in [Links](#links)):
+
+```json
+{"event": "error", "stage": "fetch", "percent": 0, "message": "This video is age-restricted: YouTube only plays it to signed-in adults, and the engine does not sign in.", "error_type": "source", "reason": "age_restricted"}
 ```
 
 If the process dies without either line (killed, crash), treat it as an error.
@@ -278,6 +289,14 @@ are **relative to `<out>`** with forward slashes.
 
 Field notes:
 
+- `input.path`: for a link, the link as given (with `https://` added if it was missing).
+  Links also add `input.link` (optional, since 2026-12-05): `url` (as given), `page_url` (the
+  page whose audio was fetched: for a Deezer link, the YouTube match), `site`, `title`,
+  `artist`, `duration_s`, `format` and `audio_codec` (yt-dlp's names for what was fetched),
+  `fetcher` (`{"name": "yt-dlp", "version": ...}`), `fetch_s`, and for a Deezer link
+  `matched_from` (`{"site": "deezer", "deezer": {...track details...}, "confidence": ...}`).
+  `container`, `audio_codec` and the `original_*` fields describe the fetched file.
+  `timings.fetch_s` is added too.
 - `separator`: `name`, `device` (`cuda` or `cpu`, the device actually used, so `cpu` after an
   out-of-memory fallback) and `sources` are always present. The other keys are
   model-specific settings for display/debugging and may be `null` or absent (they are
@@ -303,3 +322,140 @@ Field notes:
 - `summary`: one short plain-English paragraph generated from the numbers above (no LLM).
   Display it as is.
 - `timings` values are wall-clock seconds. `resources.peak_vram_mb` is `null` on CPU.
+
+## Links
+
+Added 2026-12-05 (additive: schema stays 1; files work exactly as before).
+
+**What is supported.** Anything [yt-dlp](https://github.com/yt-dlp/yt-dlp) can read: YouTube,
+YouTube Music, SoundCloud, Bandcamp and many more. Deezer is handled differently: its full
+streams are DRM-protected and its public API only offers 30-second previews, so the engine
+**never downloads from Deezer**. It reads the track's artist, title, duration and ISRC from
+`api.deezer.com` (no key), searches YouTube (`ytsearch5:`) for the same recording and fetches
+the best match (ranking rules: `docs/justification/engine.md`, section 14). Deezer
+`deezer.page.link`, `dzr.page.link` and `link.deezer.com` short links are followed first.
+Spotify, Apple Music, TIDAL and Amazon Music links are refused at once (`drm_site`).
+
+**`process <link>`.** As for a file, with a `fetch` stage first. The audio goes into a
+temporary folder (the best audio-only stream, for YouTube usually Opus in WebM) and is
+**deleted as soon as it has been decoded**, on success or failure. Only the stems, written to
+`--out` as for any run, remain. A link longer than 30 minutes is refused before anything is
+downloaded (`too_long`). An album or playlist link is refused (`collection`): resolve it
+and process one of its tracks.
+
+### `resolve`
+
+```
+music-encoder-engine resolve <link> [--json] [--no-thumbnails]
+```
+
+What a link would fetch, without downloading the audio. With `--json`, stdout carries
+**exactly one line**, a JSON object; exit code 0 when `ok` is true, 1 when false. It does not
+import PyTorch: about 2 s for a Deezer track (API, one search, thumbnails), 4 s for a YouTube
+link (measured once each on the development laptop, home connection).
+
+A track:
+
+```json
+{
+  "schema_version": 1, "ok": true, "kind": "track",
+  "input_url": "https://www.deezer.com/track/3135556",
+  "source": {"site": "deezer", "name": "Deezer"},
+  "title": "Harder, Better, Faster, Stronger", "artist": "Daft Punk", "duration_s": 226.0,
+  "thumbnail_url": "https://cdn-images.dzcdn.net/.../250x250-000000-80-0-0.jpg",
+  "thumbnail_data": "data:image/jpeg;base64,...",
+  "page_url": "https://www.youtube.com/watch?v=yydNF8tuVmU",
+  "deezer": {"id": 3135556, "title": "...", "title_short": "...", "title_version": "", "artist": "Daft Punk",
+             "contributors": ["Daft Punk"], "album": "Discovery", "duration_s": 226.0, "isrc": "GBDUW0000059",
+             "link": "https://www.deezer.com/track/3135556", "cover_url": "..."},
+  "match": {
+    "site": "youtube", "query": "Daft Punk - Harder, Better, Faster, Stronger",
+    "best": {"url": "https://www.youtube.com/watch?v=yydNF8tuVmU",
+             "title": "Daft Punk - Harder, Better, Faster, Stronger (Official Audio)", "channel": "Daft Punk",
+             "duration_s": 225.0, "thumbnail_url": "https://i.ytimg.com/vi/yydNF8tuVmU/mqdefault.jpg",
+             "thumbnail_data": "data:image/jpeg;base64,...", "score": 99.6, "confidence": "high",
+             "duration_diff_s": 1.0, "reasons": ["same title", "same artist", "same length", "official audio", "the artist's channel"],
+             "warnings": []},
+    "alternatives": [{"...": "same fields, best first, at most 4"}]
+  },
+  "fetcher": {"name": "yt-dlp", "version": "2026.11.23"}
+}
+```
+
+- `page_url` is what to pass to `process`: for a Deezer track the best match (an app that lets
+  the user choose an alternative passes that alternative's `url` instead). For any other link
+  it is the page itself, and `match` and `deezer` are absent (an `uploader` string may be
+  present).
+- `source.site`: `deezer`, `youtube`, `youtube_music`, `soundcloud`, `bandcamp` or `other`
+  (then `source.name` is yt-dlp's name for the site). `source.name` is safe to display.
+- `thumbnail_data` (optional, also on each match and on a collection): the thumbnail as a
+  `data:image/...;base64` URI, so that an app can show it without loading anything from the
+  network itself. Absent when the image could not be fetched, or with `--no-thumbnails`.
+- `confidence`: `high` (same title, every word of the artist's name, length within 3 s, no
+  other-version marker), `medium` (most of the title, length within 10 s, no marker) or `low`. Show `low`
+  as "check this".
+- `reasons` and `warnings`: short phrases in plain English, safe to display.
+
+An album or playlist (`kind: "choose_track"`): pick a track and resolve its `url`.
+
+```json
+{"schema_version": 1, "ok": true, "kind": "choose_track", "input_url": "https://www.deezer.com/album/302127",
+ "source": {"site": "deezer", "name": "Deezer"},
+ "collection": {"type": "album", "title": "Discovery", "artist": "Daft Punk", "page_url": "...",
+                "thumbnail_url": "...", "thumbnail_data": "...", "total": 14,
+                "tracks": [{"index": 0, "title": "One More Time", "artist": "Daft Punk", "duration_s": 320.0,
+                            "url": "https://www.deezer.com/track/3135553"}]},
+ "fetcher": {"name": "yt-dlp", "version": "2026.11.23"}}
+```
+
+A failure:
+
+```json
+{"schema_version": 1, "ok": false, "error_type": "source", "reason": "private",
+ "message": "This video is private: only its owner can watch it, so it cannot be fetched.",
+ "fetcher": {"name": "yt-dlp", "version": "2026.11.23"}}
+```
+
+`reason` values (also on `process` error events), with `error_type` `network` for the
+first and `source` for all the others; `message` is always safe to display as is:
+
+| reason | meaning |
+|---|---|
+| `network` | no connection, name lookup failed, timeout |
+| `private` | private video |
+| `unavailable` | removed, or unavailable for another reason |
+| `age_restricted` | the site only plays it to signed-in adults |
+| `geo_blocked` | not available in this country |
+| `login_required` | members only, paid, or the site asked to sign in or to prove it is not a bot |
+| `drm` | this item is DRM-protected |
+| `drm_site` | the whole site is DRM-protected (Spotify, Apple Music, TIDAL, Amazon Music) |
+| `unsupported` | not a link, or no extractor for this site |
+| `live` | a live stream or a premiere that has not finished |
+| `too_long` | longer than 30 minutes |
+| `not_found` | nothing at this link (Deezer "no data", HTTP 404) |
+| `no_match` | a Deezer track with no close enough YouTube video |
+| `collection` | `process` was given an album or playlist |
+| `rate_limited` | the site refuses requests for now (HTTP 429, Deezer quota) |
+| `site_changed` | yt-dlp could not read the page: usually fixed by updating yt-dlp |
+
+Consumers must accept reasons they do not know (treat them as `site_changed`, or show the
+message alone).
+
+### `version`
+
+```
+music-encoder-engine version [--json]
+```
+
+One JSON line, exit 0, nothing heavy imported (about 0.6 s):
+
+```json
+{"schema_version": 1, "engine": {"name": "music-encoder-engine", "version": "0.1.0"}, "python": "3.12.14",
+ "yt_dlp": {"version": "2026.11.23", "ejs_version": "0.8.0", "js_runtimes": ["node"],
+            "update": "cd engine && uv lock --upgrade-package yt-dlp --upgrade-package yt-dlp-ejs && uv sync"}}
+```
+
+`js_runtimes` lists the JavaScript runtimes found on `PATH` (Deno, Node, Bun): yt-dlp needs
+one to read YouTube pages. An empty list means YouTube links will fail (`site_changed`).
+Sites change often, and yt-dlp follows them with frequent releases: `update` is the command
+that brings the engine's copy up to date (see `engine/README.md`).

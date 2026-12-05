@@ -1,12 +1,16 @@
 # Music Encoder engine
 
-Python package and CLI that turns an audio or video file into one WAV per separated part plus
-a description of the track (duration, tempo, key, loudness, which parts play where).
+Python package and CLI that turns an audio or video file, or a link to one, into one WAV per
+separated part plus a description of the track (duration, tempo, key, loudness, which parts
+play where).
 
 ```
 uv sync
 uv run music-encoder-engine process song.mp4 --out out/ --json
+uv run music-encoder-engine process "https://www.youtube.com/watch?v=..." --out out/ --json
+uv run music-encoder-engine resolve "https://www.deezer.com/track/..."   # what a link would fetch
 uv run music-encoder-engine models          # which separators --model accepts
+uv run music-encoder-engine version         # engine and yt-dlp versions
 ```
 
 - Contract with the desktop app (CLI flags, progress events, `result.json`): [CONTRACT.md](CONTRACT.md).
@@ -27,6 +31,35 @@ stored in this repository. The default model with a GPU, `bs_roformer_sw`, is a 
 `~/.cache/music-encoder/models` (or `$MUSIC_ENCODER_CACHE/models`), checked against a pinned
 SHA-256 before it is loaded. The two Demucs models go to the Hugging Face cache
 (`~/.cache/huggingface/hub`, or `$HF_HOME/hub`).
+
+## Links
+
+`process` and `resolve` accept a link wherever a file path goes: YouTube, YouTube Music,
+SoundCloud, Bandcamp and the other sites [yt-dlp](https://github.com/yt-dlp/yt-dlp) reads, and
+Deezer tracks. The best audio stream is downloaded into a temporary folder and deleted once it
+has been decoded; only the stems stay. Deezer streams are DRM-protected, so a Deezer link is
+never downloaded: the engine reads the track's details from Deezer's public API and fetches the
+closest YouTube upload of the same recording (`resolve` shows which one, and the alternatives).
+Details: [CONTRACT.md](CONTRACT.md#links); the matching rules and why:
+[docs/justification/engine.md](../docs/justification/engine.md), section 14.
+
+**Downloading from YouTube and other sites may go against their terms of use.** This is for
+personal use, with music you have the right to use.
+
+YouTube pages need a JavaScript runtime: yt-dlp uses [Deno](https://deno.com) if it is
+installed, and the engine also lets it use Node or Bun. `version` lists the ones it found.
+
+**Keeping yt-dlp up to date.** Sites change often and yt-dlp follows them with frequent
+releases; when links that used to work fail with "yt-dlp could not read this page", update it:
+
+```
+uv lock --upgrade-package yt-dlp --upgrade-package yt-dlp-ejs
+uv sync
+uv run music-encoder-engine version         # shows the new version
+```
+
+The lock file pins the version that was tested; commit the updated `uv.lock` once links work
+again.
 
 ## Models
 
@@ -57,6 +90,13 @@ src/music_encoder_engine/
     vendor/msst/          network definitions from ZFTurbo's MSST (MIT)
     hpss_baseline.py      weightless DSP separator for development and tests
   describe.py       tempo, key, loudness, per-stem activity, summary sentence
+  links/            links instead of files: Deezer API, YouTube matching, yt-dlp fetch
+    urls.py         is it a link, which site
+    deezer.py       Deezer's public API (details only, never audio)
+    ranking.py      rank YouTube results against a Deezer track
+    ytdlp.py        yt-dlp calls and the mapping of its errors
+    resolve.py      `resolve`: what a link would fetch
+    fetch.py        the `fetch` stage of `process <link>`
   contract.py       checks events and result.json against CONTRACT.md
   synth.py          synthetic test signals (no real recordings anywhere)
 tests/              pytest, synthetic audio only
@@ -97,7 +137,9 @@ backing. Each script's docstring says what it measures and what it cannot.
 uv run pytest
 ```
 
-The tests marked `slow` run real inference (`tests/test_separation_smoke.py` for
+The tests never open a network connection (`tests/conftest.py` refuses any): the links
+tests replace yt-dlp and HTTP with fakes answering from invented metadata
+(`tests/link_fakes.py`). The tests marked `slow` run real inference (`tests/test_separation_smoke.py` for
 `htdemucs_6s`, `tests/test_msst_models.py` for the band-split checkpoints) and are skipped for
 every model whose weights are not in the cache yet; the test suite never downloads.
 `--model hpss-baseline` runs the whole pipeline with no download, useful when working on the
