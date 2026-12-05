@@ -542,7 +542,7 @@ if (await isPreview()) {
 // 6. Stems: the chosen parts are copied bit for bit.
 await click('[data-testid="open-export"]');
 await sleep(200);
-await clickButton("None");
+await clickButton("Select none");
 await evaluate(`[...document.querySelectorAll('.export-stems input')].slice(0, 2).forEach(i => i.click())`);
 await sleep(100);
 await click('[data-testid="export-stems"]');

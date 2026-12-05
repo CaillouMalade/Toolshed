@@ -1,11 +1,12 @@
-import { useEffect, useRef, type Dispatch } from "react";
+import { useEffect, useRef, type CSSProperties, type Dispatch } from "react";
 import type { StemInfo } from "../contract";
-import { stemColour, stemLabel } from "../describe";
+import { stemLabel, stemStyle } from "../describe";
 import { formatTime } from "../mixer/clock";
 import { formatDb, isAudible, MAX_DB, MAX_SPEED, MIN_DB, MIN_SPEED } from "../mixer/gains";
 import { SHORTCUT_HELP } from "../mixer/shortcuts";
 import type { Action, MixerState } from "../state";
 import type { Player } from "../usePlayer";
+import { Icon } from "./Icon";
 import { Waveform } from "./Waveform";
 
 interface Props {
@@ -14,6 +15,11 @@ interface Props {
   player: Player;
   dispatch: Dispatch<Action>;
   onExport: () => void;
+}
+
+/** Where a value sits on its slider, 0..1: places the drawn reference tick (0 dB, 1.00x). */
+function sliderMark(value: number, min: number, max: number): CSSProperties {
+  return { "--mark": String((value - min) / (max - min)) } as CSSProperties;
 }
 
 export function Mixer({ stems, mixer, player, dispatch, onExport }: Props) {
@@ -32,22 +38,23 @@ export function Mixer({ stems, mixer, player, dispatch, onExport }: Props) {
   }, [mixer.focused]);
 
   return (
-    <section className="panel mixer" aria-labelledby="mixer-title">
+    <section className="sketch card mixer alt" aria-labelledby="mixer-title">
       <div className="mixer-head">
         <h2 id="mixer-title">Mixer</h2>
         {anySolo && (
-          <button className="btn btn-small" onClick={() => dispatch({ type: "clear_solo" })}>
+          <button type="button" className="btn btn-sm" onClick={() => dispatch({ type: "clear_solo" })}>
             Clear solo
           </button>
         )}
-        <button className="btn btn-small mixer-export" data-testid="open-export" onClick={onExport}>
-          Export...
+        <button type="button" className="btn btn-sm btn-secondary mixer-export" data-testid="open-export" onClick={onExport}>
+          <Icon name="export" size={18} />
+          Export…
         </button>
       </div>
 
       <Transport mixer={mixer} player={player} dispatch={dispatch} />
 
-      <p className="shortcut-help small muted" aria-label="Keyboard shortcuts">
+      <p className="shortcut-help" aria-label="Keyboard shortcuts">
         {SHORTCUT_HELP.map((s) => (
           <span key={s.keys}>
             <kbd>{s.keys}</kbd> {s.action}
@@ -59,36 +66,44 @@ export function Mixer({ stems, mixer, player, dispatch, onExport }: Props) {
         {mixer.channels.map((c) => {
           const stem = info.get(c.name);
           const audible = isAudible(c, anySolo);
-          const colour = stemColour(c.name);
           const focused = mixer.focused === c.name;
+          const label = stemLabel(c.name);
           return (
             <li
               key={c.name}
               className={`channel${audible ? "" : " channel-silent"}${focused ? " channel-focused" : ""}`}
               data-stem={c.name}
+              style={stemStyle(c.name) as CSSProperties}
               tabIndex={0}
               aria-current={focused ? "true" : undefined}
-              aria-label={`${stemLabel(c.name)}${c.muted ? ", muted" : ""}${c.solo ? ", solo" : ""}`}
+              aria-label={`${label}${c.muted ? ", muted" : ""}${c.solo ? ", solo" : ""}`}
               // Focus from the keyboard (Tab) or a click anywhere in the row makes it the row M and S act on.
               onFocus={() => dispatch({ type: "focus_channel", name: c.name })}
               onMouseDown={() => dispatch({ type: "focus_channel", name: c.name })}
             >
+              <Icon name="pointer" className="channel-pointer" size={18} />
               <div className="channel-name">
-                <span className="swatch" style={{ background: colour }} aria-hidden />
-                <span>{stemLabel(c.name)}</span>
-                {stem && !stem.present && <span className="tag">not detected</span>}
+                <span className="swatch" aria-hidden />
+                <span className="channel-label">
+                  <span className={c.muted ? "strike" : undefined}>{label}</span>
+                  {stem && !stem.present && <span className="channel-note">not detected</span>}
+                </span>
               </div>
               <button
-                className={`btn btn-toggle${c.muted ? " on mute" : ""}`}
+                type="button"
+                className={`btn btn-toggle mute${c.muted ? " on" : ""}`}
                 aria-pressed={c.muted}
+                aria-label={`Mute ${label}`}
                 title="Mute (M)"
                 onClick={() => dispatch({ type: "toggle_mute", name: c.name })}
               >
                 M
               </button>
               <button
-                className={`btn btn-toggle${c.solo ? " on solo" : ""}`}
+                type="button"
+                className={`btn btn-toggle solo${c.solo ? " on" : ""}`}
                 aria-pressed={c.solo}
+                aria-label={`Solo ${label}`}
                 title="Solo (S)"
                 onClick={() => dispatch({ type: "toggle_solo", name: c.name })}
               >
@@ -96,12 +111,14 @@ export function Mixer({ stems, mixer, player, dispatch, onExport }: Props) {
               </button>
               <input
                 type="range"
-                className="volume"
+                className="slider volume"
+                style={sliderMark(0, MIN_DB, MAX_DB)}
                 min={MIN_DB}
                 max={MAX_DB}
                 step={0.5}
                 value={c.volumeDb}
-                aria-label={`${stemLabel(c.name)} volume`}
+                aria-label={`${label} volume`}
+                aria-valuetext={formatDb(c.volumeDb)}
                 title="Double-click to reset to 0 dB"
                 onChange={(e) => dispatch({ type: "set_volume", name: c.name, db: Number(e.target.value) })}
                 onDoubleClick={() => dispatch({ type: "set_volume", name: c.name, db: 0 })}
@@ -109,10 +126,9 @@ export function Mixer({ stems, mixer, player, dispatch, onExport }: Props) {
               <span className="db">{formatDb(c.volumeDb)}</span>
               <Waveform
                 peaks={player.peaks[c.name]}
-                colour={colour}
                 progress={progress}
                 dimmed={!audible}
-                label={`${stemLabel(c.name)} waveform`}
+                label={`${label} waveform`}
                 onSeekFraction={(f) => player.seek(f * player.duration)}
               />
             </li>
@@ -124,43 +140,56 @@ export function Mixer({ stems, mixer, player, dispatch, onExport }: Props) {
 }
 
 function Transport({ mixer, player, dispatch }: Pick<Props, "mixer" | "player" | "dispatch">) {
+  const position = Math.min(player.position, player.duration);
   return (
     <div className="transport">
-      <button className="btn btn-play" onClick={player.toggle} aria-label={player.playing ? "Pause" : "Play"} title="Play / pause (Space)">
-        {player.playing ? "❚❚" : "▶"}
+      <button
+        type="button"
+        className="btn btn-icon btn-primary btn-play"
+        onClick={player.toggle}
+        aria-label={player.playing ? "Pause" : "Play"}
+        title="Play / pause (Space)"
+      >
+        <Icon name={player.playing ? "pause" : "play"} />
       </button>
-      <button className="btn btn-small" onClick={player.stop} aria-label="Back to start">
-        ⏮
+      <button type="button" className="btn btn-icon btn-sm" onClick={player.stop} aria-label="Back to start" title="Back to start">
+        <Icon name="toStart" size={18} />
       </button>
       <span className="time">
         {formatTime(player.position)} / {formatTime(player.duration)}
       </span>
       <input
         type="range"
-        className="seek"
+        className="slider seek"
         min={0}
         max={player.duration || 0}
         step={0.01}
-        value={Math.min(player.position, player.duration)}
+        value={position}
         aria-label="Seek"
+        aria-valuetext={`${formatTime(position)} of ${formatTime(player.duration)}`}
         onChange={(e) => player.seek(Number(e.target.value))}
       />
       <div className="speed">
-        <label htmlFor="speed">Speed</label>
+        <label htmlFor="speed" className="label">
+          Speed
+        </label>
         <input
           id="speed"
           type="range"
+          className="slider"
+          style={sliderMark(1, MIN_SPEED, MAX_SPEED)}
           min={MIN_SPEED}
           max={MAX_SPEED}
           step={0.05}
           value={mixer.speed}
+          aria-valuetext={`${mixer.speed.toFixed(2)}x`}
           onChange={(e) => dispatch({ type: "set_speed", speed: Number(e.target.value) })}
           onDoubleClick={() => dispatch({ type: "set_speed", speed: 1 })}
           title="Double-click to reset to 1.00x"
         />
         <span className="speed-value">{mixer.speed.toFixed(2)}x</span>
         <label
-          className="keep-pitch"
+          className="check keep-pitch"
           title={
             player.pitchCorrectionAvailable
               ? "Correct the pitch so slower/faster playback stays in tune (some smearing)"

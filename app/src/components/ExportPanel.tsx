@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { exportAbort, exportBegin, exportStems, writeExport } from "../api";
 import type { EngineResult } from "../contract";
-import { stemLabel } from "../describe";
+import { stemLabel, stemStyle } from "../describe";
 import { errorMessage } from "../errors";
 import {
   attenuationDb,
@@ -17,6 +17,10 @@ import { effectiveGains, formatDb, isAudible } from "../mixer/gains";
 import { WAV_FORMATS, type WavFormat } from "../mixer/wav";
 import type { MixerState } from "../state";
 import type { Player } from "../usePlayer";
+import { Icon } from "./Icon";
+import { Modal } from "./Modal";
+import { Notice } from "./Panels";
+import { ProgressBar } from "./ProgressPanel";
 
 interface Props {
   result: EngineResult;
@@ -33,7 +37,7 @@ type Status =
   | { kind: "error"; message: string };
 
 const STEP_LABELS: Record<ExportStep, string> = {
-  choosing: "Waiting for you to choose where to save...",
+  choosing: "Waiting for you to choose where to save…",
   rendering: "Rendering the mix",
   encoding: "Writing the WAV data",
   writing: "Saving the file",
@@ -95,7 +99,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
   };
 
   const saveStems = async () => {
-    setStatus({ kind: "working", what: "stems", label: "Waiting for you to choose a folder...", fraction: null });
+    setStatus({ kind: "working", what: "stems", label: "Waiting for you to choose a folder…", fraction: null });
     try {
       const done = await exportSelectedStems(result.stems, selected, inputPath, exportStems);
       if (!done) setStatus({ kind: "idle" });
@@ -112,114 +116,120 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
   };
 
   return (
-    <div className="modal-backdrop" onClick={working ? undefined : close}>
-      <section className="panel modal export-panel" role="dialog" aria-labelledby="export-title" onClick={(e) => e.stopPropagation()}>
-        <h2 id="export-title">Export</h2>
+    <Modal titleId="export-title" closeLabel="Close export" className="export-panel" onClose={close} canClose={!working}>
+      <h2 id="export-title">Export</h2>
 
-        <h3>The mix you hear, as one file</h3>
-        {inMix.length > 0 ? (
-          <p className="small" data-testid="mix-summary">
-            <strong>In the mix:</strong> {inMix.map((c) => `${stemLabel(c.name)} (${formatDb(c.volumeDb)})`).join(", ")}.
-            {leftOut.length > 0 && (
-              <>
-                {" "}
-                <span className="muted">Left out: {leftOut.map((c) => stemLabel(c.name)).join(", ")}.</span>
-              </>
-            )}
-          </p>
-        ) : (
-          <p className="warn small" data-testid="mix-summary">
-            Every part is muted or at minimum volume: the mix would be silent. Unmute a part first.
-          </p>
-        )}
-        <p className="small muted">
-          {unity
-            ? `Original speed, ${formatTime(player.duration)} long.`
-            : `Speed ${mixer.speed.toFixed(2)}x: ${formatTime(player.duration / mixer.speed)} long, ${
-                keepPitch ? "pitch kept (same correction as playback)" : "pitch changes with the speed, like a tape"
-              }.`}
-        </p>
-        <label className="field field-inline">
-          <span>Format</span>
-          <select value={format} disabled={working} onChange={(e) => setFormat(e.target.value as WavFormat)}>
-            {WAV_FORMATS.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.label} ({f.hint})
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="actions">
-          <button className="btn btn-primary" data-testid="export-mix" disabled={working || inMix.length === 0} onClick={saveMix}>
-            Save mix as WAV...
-          </button>
-        </div>
-
-        <h3>Separate parts, one file each</h3>
-        <p className="small muted">Copies of the separated files as the engine wrote them (32-bit float WAV), without the mixer's volume or speed.</p>
-        <ul className="export-stems">
-          {result.stems.map((s) => (
-            <li key={s.name}>
-              <label>
-                <input type="checkbox" checked={selected.includes(s.name)} disabled={working} onChange={() => toggle(s.name)} />
-                {stemLabel(s.name)}
-                {!s.present && <span className="tag">not detected</span>}
-              </label>
-            </li>
-          ))}
-        </ul>
-        <div className="actions">
-          <button className="btn btn-primary" data-testid="export-stems" disabled={working || selected.length === 0} onClick={saveStems}>
-            {selected.length === 0 ? "Tick a part to export" : `Save ${selected.length} part${selected.length === 1 ? "" : "s"} to a folder...`}
-          </button>
-          <button className="btn btn-small" disabled={working} onClick={() => setSelected(result.stems.map((s) => s.name))}>
-            All
-          </button>
-          <button className="btn btn-small" disabled={working} onClick={() => setSelected([])}>
-            None
-          </button>
-        </div>
-
-        <div className="export-status" aria-live="polite" data-testid="export-status" data-state={status.kind}>
-          {status.kind === "working" && (
+      <h3>The mix you hear, as one file</h3>
+      {inMix.length > 0 ? (
+        <p data-testid="mix-summary">
+          <strong>In the mix:</strong> {inMix.map((c) => `${stemLabel(c.name)} (${formatDb(c.volumeDb)})`).join(", ")}.
+          {leftOut.length > 0 && (
             <>
-              <p className="small">
-                {status.label}
-                {status.fraction !== null ? ` ${Math.round(status.fraction * 100)}%` : ""}
-              </p>
-              {status.fraction !== null && (
-                <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(status.fraction * 100)}>
-                  <div className="progress-fill" style={{ width: `${status.fraction * 100}%` }} />
-                </div>
-              )}
+              {" "}
+              <span className="soft">Left out: {leftOut.map((c) => stemLabel(c.name)).join(", ")}.</span>
             </>
           )}
-          {status.kind === "done" && (
-            <div className="ok small">
+        </p>
+      ) : (
+        <Notice tone="warning" testId="mix-summary">
+          Every part is muted or at minimum volume: the mix would be silent. Unmute a part first.
+        </Notice>
+      )}
+      <p className="hint">
+        {unity
+          ? `Original speed, ${formatTime(player.duration)} long.`
+          : `Speed ${mixer.speed.toFixed(2)}x: ${formatTime(player.duration / mixer.speed)} long, ${
+              keepPitch ? "pitch kept (same correction as playback)" : "pitch changes with the speed, like a tape"
+            }.`}
+      </p>
+      <div className="field field-inline">
+        <label className="label" htmlFor="export-format">
+          Format
+        </label>
+        <select id="export-format" className="select" value={format} disabled={working} onChange={(e) => setFormat(e.target.value as WavFormat)}>
+          {WAV_FORMATS.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.label} ({f.hint})
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="actions">
+        <button type="button" className="btn btn-primary" data-testid="export-mix" disabled={working || inMix.length === 0} onClick={saveMix}>
+          <Icon name="export" size={18} />
+          Save mix as WAV…
+        </button>
+      </div>
+
+      <hr className="divider" />
+
+      <h3>Separate parts, one file each</h3>
+      <p className="hint">Copies of the separated files as the engine wrote them (32-bit float WAV), without the mixer's volume or speed.</p>
+      <ul className="export-stems">
+        {result.stems.map((s) => (
+          <li key={s.name} style={stemStyle(s.name) as CSSProperties}>
+            <label className="check">
+              <input type="checkbox" checked={selected.includes(s.name)} disabled={working} onChange={() => toggle(s.name)} />
+              <span className="swatch" aria-hidden />
+              <span>
+                {stemLabel(s.name)}
+                {!s.present && <span className="channel-note">not detected</span>}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="actions">
+        <button type="button" className="btn btn-secondary" data-testid="export-stems" disabled={working || selected.length === 0} onClick={saveStems}>
+          <Icon name="folder" size={18} />
+          {selected.length === 0 ? "Tick a part to export" : `Save ${selected.length} part${selected.length === 1 ? "" : "s"} to a folder…`}
+        </button>
+        <button type="button" className="btn btn-sm btn-ghost" disabled={working} onClick={() => setSelected(result.stems.map((s) => s.name))}>
+          Select all
+        </button>
+        <button type="button" className="btn btn-sm btn-ghost" disabled={working} onClick={() => setSelected([])}>
+          Select none
+        </button>
+      </div>
+
+      <div className="export-status" aria-live="polite" data-testid="export-status" data-state={status.kind}>
+        {status.kind === "working" && (
+          <>
+            <p>
+              {status.label}
+              {status.fraction !== null ? ` ${Math.round(status.fraction * 100)}%` : ""}
+            </p>
+            {status.fraction !== null && <ProgressBar fraction={status.fraction} label="Export progress" />}
+          </>
+        )}
+        {status.kind === "done" && (
+          <div className="export-done">
+            <Icon name="tick" size={20} />
+            <div>
               {status.lines.map((line, i) => (
                 <p key={i}>{line}</p>
               ))}
             </div>
-          )}
-          {status.kind === "error" && (
-            <p className="warn small" role="alert">
-              {status.message}
-            </p>
-          )}
-        </div>
+          </div>
+        )}
+        {status.kind === "error" && (
+          <Notice tone="danger" role="alert">
+            {status.message}
+          </Notice>
+        )}
+      </div>
 
-        <div className="actions">
-          {working && status.what === "mix" && (
-            <button className="btn" onClick={() => (cancelRef.current = true)}>
-              Cancel export
-            </button>
-          )}
-          <button className="btn" onClick={close} disabled={working}>
-            Close
+      <div className="dialog-actions">
+        {working && status.what === "mix" && (
+          <button type="button" className="btn" onClick={() => (cancelRef.current = true)}>
+            Cancel export
           </button>
-        </div>
-      </section>
-    </div>
+        )}
+        <button type="button" className="btn" onClick={close} disabled={working}>
+          Close
+        </button>
+      </div>
+    </Modal>
   );
 }
 

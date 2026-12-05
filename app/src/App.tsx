@@ -12,7 +12,8 @@ import { usePlayer } from "./usePlayer";
 import { DescriptionPanel } from "./components/DescriptionPanel";
 import { ExportPanel } from "./components/ExportPanel";
 import { Mixer } from "./components/Mixer";
-import { ProgressPanel } from "./components/ProgressPanel";
+import { Icon } from "./components/Icon";
+import { LoadingPanel, ProgressPanel } from "./components/ProgressPanel";
 import { ACCEPTED_EXTENSIONS, DropZone, ErrorPanel, SettingsPanel, type ModelsState } from "./components/Panels";
 
 export function App() {
@@ -180,30 +181,42 @@ export function App() {
   return (
     <div className={`app${dragging ? " app-dragging" : ""}`}>
       <header className="topbar">
-        <h1>Music Encoder</h1>
-        {state.inputPath && <span className="current-file" title={state.inputPath}>{baseName(state.inputPath)}</span>}
-        <div className="topbar-actions">
-          {(state.phase === "ready" || state.phase === "error") && (
-            <button className="btn" onClick={newFile}>
-              Open another file
+        <div className="topbar-inner">
+          <h1 className="brand">
+            <span className="brand-dot" aria-hidden />
+            Music Encoder
+          </h1>
+          {state.inputPath && <span className="current-file" title={state.inputPath}>{baseName(state.inputPath)}</span>}
+          <div className="topbar-actions">
+            {(state.phase === "ready" || state.phase === "error") && (
+              <button type="button" className="btn btn-sm" onClick={newFile}>
+                <Icon name="folder" size={18} />
+                Open another file
+              </button>
+            )}
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => { refreshStatus(); setSettingsOpen(true); }} disabled={!tauri}>
+              <Icon name="settings" size={18} />
+              Settings
             </button>
-          )}
-          <button className="btn" onClick={() => { refreshStatus(); setSettingsOpen(true); }} disabled={!tauri}>
-            Settings
-          </button>
+          </div>
         </div>
+        <hr className="divider" />
       </header>
 
       <main>
         {!tauri && (
-          <p className="warn panel">
-            Running in a plain browser: file processing needs the desktop app (<code>npm run tauri dev</code>).
-          </p>
+          <div className="sketch alert alert-warning">
+            <Icon name="warning" />
+            <p>
+              Running in a plain browser: file processing needs the desktop app (<code>npm run tauri dev</code>).
+            </p>
+          </div>
         )}
         {state.warnings.map((w) => (
-          <p key={w} className="warn panel">
-            {w}
-          </p>
+          <div key={w} className="sketch alert alert-warning" role="status">
+            <Icon name="warning" />
+            <p>{w}</p>
+          </div>
         ))}
 
         {state.phase === "idle" && (
@@ -220,14 +233,7 @@ export function App() {
           />
         )}
 
-        {state.phase === "loading_audio" && state.result && (
-          <section className="panel progress-panel" aria-live="polite">
-            <h2>Loading the parts into the mixer</h2>
-            <p className="muted">
-              Decoded {player.loaded} of {state.result.stems.length} stems...
-            </p>
-          </section>
-        )}
+        {state.phase === "loading_audio" && state.result && <LoadingPanel loaded={player.loaded} total={state.result.stems.length} />}
 
         {state.phase === "ready" && state.result && (
           <div className="results">
@@ -248,7 +254,7 @@ export function App() {
 
       {dragging && state.phase !== "idle" && (
         <div className="drop-overlay" aria-hidden>
-          Drop to process this file
+          <span className="drop-overlay-text">Drop to process this file</span>
         </div>
       )}
 

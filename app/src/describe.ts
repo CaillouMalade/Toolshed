@@ -4,22 +4,35 @@ import type { EngineResult, StemInfo } from "./contract";
 import { STAGES } from "./contract";
 import { formatTime } from "./mixer/clock";
 
-/** Stable colour per common stem name; unknown names get a hashed colour. */
-const STEM_COLOURS: Record<string, string> = {
-  vocals: "#e0607e",
-  drums: "#e0a040",
-  bass: "#5f8de0",
-  guitar: "#62b86a",
-  piano: "#b07ee0",
-  other: "#8a96a8",
-};
+/** The six pastel washes of the design tokens (src/design/tokens.css). */
+export const PASTELS = ["rose", "peach", "sky", "mint", "lavender", "butter"] as const;
+export type Pastel = (typeof PASTELS)[number];
 
-export function stemColour(name: string): string {
-  const known = STEM_COLOURS[name.toLowerCase()];
-  if (known) return known;
+/** Stems that have their own `--stem-<name>` token: the six parts of the default model. */
+const TOKEN_STEMS = new Set(["vocals", "drums", "bass", "guitar", "piano", "other"]);
+
+/** A part with another name (other models) always takes the same pastel, chosen from its name. */
+function pastelFor(name: string): Pastel {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return `hsl(${h % 360} 55% 60%)`;
+  return PASTELS[h % PASTELS.length];
+}
+
+/** The wash of a part, as a CSS value: the same pastel wherever that part appears. */
+export function stemColour(name: string): string {
+  const key = name.toLowerCase();
+  return TOKEN_STEMS.has(key) ? `var(--stem-${key})` : `var(--color-${pastelFor(key)})`;
+}
+
+/** The deeper pencil of the same pastel, for hatching over the wash. */
+export function stemHatch(name: string): string {
+  const key = name.toLowerCase();
+  return TOKEN_STEMS.has(key) ? `var(--stem-${key}-hatch)` : `var(--color-hatch-${pastelFor(key)})`;
+}
+
+/** Inline custom properties that give an element (a row, a swatch) its part's colours. */
+export function stemStyle(name: string): Record<"--wash" | "--hatch", string> {
+  return { "--wash": stemColour(name), "--hatch": stemHatch(name) };
 }
 
 export function stemLabel(name: string): string {
@@ -42,7 +55,8 @@ export function stageChecklist(currentStage: string): { id: string; label: strin
 
 export function formatRanges(ranges: readonly [number, number][], max = 3): string {
   if (ranges.length === 0) return "never";
-  const shown = ranges.slice(0, max).map(([a, b]) => `${formatTime(a)}-${formatTime(b)}`);
+  // An en dash between the two times, as ranges are written.
+  const shown = ranges.slice(0, max).map(([a, b]) => `${formatTime(a)}\u2013${formatTime(b)}`);
   const more = ranges.length - shown.length;
   return more > 0 ? `${shown.join(", ")} +${more} more` : shown.join(", ");
 }
@@ -56,6 +70,8 @@ export interface Fact {
   label: string;
   value: string;
   hint?: string;
+  /** A technical detail, shown smaller under the numbers a musician looks for first. */
+  minor?: boolean;
 }
 
 /** The numbers row of the description panel. Missing values are shown as "-", never invented. */
@@ -82,8 +98,8 @@ export function describeFacts(result: EngineResult): Fact[] {
       value: d.loudness_lufs == null ? "-" : `${d.loudness_lufs.toFixed(1)} LUFS`,
       hint: `peak ${d.peak_dbfs.toFixed(1)} dBFS`,
     },
-    { label: "Sample rate", value: `${(d.sample_rate / 1000).toFixed(1)} kHz` },
-    { label: "Separator", value: result.separator.name, hint: `on ${result.separator.device}` },
+    { label: "Sample rate", value: `${(d.sample_rate / 1000).toFixed(1)} kHz`, minor: true },
+    { label: "Separator", value: result.separator.name, hint: `on ${result.separator.device}`, minor: true },
   ];
   return facts;
 }

@@ -1,8 +1,23 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { AppError, EngineModel, EngineStatus, ModelList } from "../contract";
 import { stemLabel } from "../describe";
 import { effectiveDefault, optionValue } from "../engineArgs";
 import { errorMessage, explainError } from "../errors";
+import { FileToPartsDoodle, Icon, type IconName } from "./Icon";
+import { Modal } from "./Modal";
+
+type Tone = "warning" | "success" | "danger" | "info";
+const TONE_ICONS: Record<Tone, IconName> = { warning: "warning", success: "tick", danger: "danger", info: "info" };
+
+/** A line of feedback: a drawn icon and same-hue dark text, so the tone never rides on colour alone. */
+export function Notice({ tone, children, role, testId }: { tone: Tone; children: ReactNode; role?: "alert" | "status"; testId?: string }) {
+  return (
+    <p className={`notice notice-${tone}`} role={role} data-testid={testId}>
+      <Icon name={TONE_ICONS[tone]} size={18} />
+      <span>{children}</span>
+    </p>
+  );
+}
 
 /** What the app knows about the engine's separators. */
 export type ModelsState =
@@ -25,14 +40,14 @@ export function DropZone({
   onOpenSettings: () => void;
 }) {
   return (
-    <section className={`panel dropzone${dragging ? " dragging" : ""}`}>
-      <div className="drop-icon" aria-hidden>
-        ♫
-      </div>
-      <h2>Drop a video or audio file here</h2>
-      <p className="muted">MP4, MOV, MKV, MP3, WAV, FLAC... The app separates it into parts and describes the track.</p>
-      <button className="btn btn-primary" onClick={onChoose}>
-        Choose a file...
+    <section className={`sketch card dropzone${dragging ? " dragging" : ""}`} aria-labelledby="drop-title">
+      <FileToPartsDoodle />
+      <h2 id="drop-title">Drop a video or audio file here</h2>
+      <p className="note">MP4, MOV, MKV, MP3, WAV, FLAC…</p>
+      <p className="lead">The app separates it into parts and describes the track.</p>
+      <button type="button" className="btn btn-primary btn-lg" onClick={onChoose}>
+        <Icon name="folder" />
+        Choose a file…
       </button>
       <EngineLine status={status} onOpenSettings={onOpenSettings} />
     </section>
@@ -42,13 +57,16 @@ export function DropZone({
 function EngineLine({ status, onOpenSettings }: { status: EngineStatus | null; onOpenSettings: () => void }) {
   if (!status) return null;
   return (
-    <p className={`engine-line ${status.found ? "ok" : "warn"}`}>
-      {status.found ? "Engine ready: " : "Engine not found: "}
-      <code>{status.command.join(" ")}</code>
-      {status.found && <span data-testid="engine-model"> · model: {status.model ?? "engine default"}</span>}{" "}
-      <button className="link" onClick={onOpenSettings}>
-        {status.found ? "change" : "configure"}
-      </button>
+    <p className={`engine-line notice ${status.found ? "notice-success" : "notice-warning"}`}>
+      <Icon name={status.found ? "tick" : "warning"} size={18} />
+      <span>
+        {status.found ? "Engine ready: " : "Engine not found: "}
+        <code>{status.command.join(" ")}</code>
+        {status.found && <span data-testid="engine-model"> · model: {status.model ?? "engine default"}</span>}{" "}
+        <button type="button" className="link" onClick={onOpenSettings}>
+          {status.found ? "change engine settings" : "configure the engine"}
+        </button>
+      </span>
     </p>
   );
 }
@@ -67,21 +85,31 @@ export function ErrorPanel({
   const view = explainError(error);
   const retry = view.canRetry ? onRetry : null;
   return (
-    <section className="panel error-panel" role="alert" data-kind={error.kind} data-engine-error={error.engine_error_type ?? undefined}>
-      <h2>{view.title}</h2>
+    <section
+      className="sketch card alert-danger error-panel"
+      role="alert"
+      aria-labelledby="error-title"
+      data-kind={error.kind}
+      data-engine-error={error.engine_error_type ?? undefined}
+    >
+      <div className="error-head">
+        <Icon name="danger" size={28} />
+        <h2 id="error-title">{view.title}</h2>
+      </div>
       <p className="error-message">{error.message}</p>
-      {view.hint && <p className="muted">{view.hint}</p>}
+      {view.hint && <p className="error-hint">{view.hint}</p>}
       <div className="actions">
         {retry && (
-          <button className="btn btn-primary" onClick={retry}>
+          <button type="button" className="btn btn-primary" onClick={retry}>
+            <Icon name="retry" size={18} />
             Try again
           </button>
         )}
-        <button className={retry ? "btn" : "btn btn-primary"} onClick={onNewFile}>
+        <button type="button" className={retry ? "btn" : "btn btn-primary"} onClick={onNewFile}>
           Choose another file
         </button>
         {view.showSettings && (
-          <button className="btn" onClick={onOpenSettings}>
+          <button type="button" className="btn" onClick={onOpenSettings}>
             Settings
           </button>
         )}
@@ -155,21 +183,21 @@ function ModelField({
 
   return (
     <div className="field" data-testid="model-field" data-state={models.status}>
-      <label htmlFor="model-select">
-        <span>Separation model</span>
+      <label htmlFor="model-select" className="label">
+        Separation model
       </label>
-      {models.status === "loading" && <p className="muted small">Asking the engine which models it has (a few seconds)...</p>}
+      {models.status === "loading" && <p className="hint">Asking the engine which models it has (a few seconds)…</p>}
       {models.status === "error" && (
-        <p className="warn small">
+        <Notice tone="warning">
           {models.message}{" "}
-          <button className="link" onClick={onReload}>
-            Try again
+          <button type="button" className="link" onClick={onReload}>
+            Ask the engine again
           </button>
-        </p>
+        </Notice>
       )}
       {list && (
         <>
-          <select id="model-select" value={current ?? ""} disabled={saving} onChange={(e) => void choose(e.target.value)}>
+          <select id="model-select" className="select" value={current ?? ""} disabled={saving} onChange={(e) => void choose(e.target.value)}>
             <option value="">Engine default{engineDefault ? ` (${engineDefault})` : ""}</option>
             {!known && current && <option value={current}>{current} (not offered by this engine)</option>}
             {offered.map((m) => (
@@ -179,30 +207,30 @@ function ModelField({
             ))}
           </select>
           {list.note && (
-            <p className="muted small" data-testid="model-list-note">
+            <p className="hint" data-testid="model-list-note">
               {list.note}
             </p>
           )}
           {forcedOntoCpu && (
-            <p className="muted small" data-testid="model-cpu-note">
+            <p className="hint" data-testid="model-cpu-note">
               The extra engine options below force the processor (--device cpu), where the engine's default is {engineDefault}{" "}
               instead of {list.default}.
             </p>
           )}
-          {chosen?.description && <p className="muted small">{chosen.description}</p>}
+          {chosen?.description && <p className="hint">{chosen.description}</p>}
           {chosen && (modelDownloadNote(chosen) || chosen.licence) && (
-            <p className="muted small" data-testid="model-notes">
+            <p className="hint" data-testid="model-notes">
               {[modelDownloadNote(chosen), chosen.licence ? `Licence: ${chosen.licence}` : null].filter(Boolean).join(" ")}
             </p>
           )}
-          {chosen?.problem && <p className="warn small">The engine could not load this model's details: {chosen.problem}</p>}
+          {chosen?.problem && <Notice tone="warning">The engine could not load this model's details: {chosen.problem}</Notice>}
           {!known && (
-            <p className="warn small">
+            <Notice tone="warning">
               The saved model "{current}" is not in this engine's list. Processing will fail until you pick another one.
-            </p>
+            </Notice>
           )}
-          <p className="muted small">
-            <button className="link" data-testid="model-reload" disabled={saving} onClick={onReload}>
+          <p className="hint">
+            <button type="button" className="link" data-testid="model-reload" disabled={saving} onClick={onReload}>
               Ask the engine again
             </button>{" "}
             (after installing or updating it)
@@ -210,15 +238,15 @@ function ModelField({
         </>
       )}
       {!list && current && models.status !== "loading" && (
-        <p className="small">
+        <p className="hint">
           Saved choice: <code>{current}</code>{" "}
-          <button className="link" disabled={saving} onClick={() => void choose("")}>
+          <button type="button" className="link" disabled={saving} onClick={() => void choose("")}>
             use the engine default
           </button>
         </p>
       )}
-      {overridden && <p className="warn small">The extra engine options below also contain --model, which takes priority over this choice.</p>}
-      {error && <p className="warn small">{error}</p>}
+      {overridden && <Notice tone="warning">The extra engine options below also contain --model, which takes priority over this choice.</Notice>}
+      {error && <Notice tone="danger" role="alert">{error}</Notice>}
     </div>
   );
 }
@@ -266,65 +294,78 @@ export function SettingsPanel({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <section className="panel modal" role="dialog" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
-        <h2 id="settings-title">Settings</h2>
-        <ModelField status={status} models={models} onChoose={onChooseModel} onReload={onReloadModels} />
-        <label className="field">
-          <span>Engine command</span>
-          <input
-            type="text"
-            value={value}
-            placeholder="music-encoder-engine"
-            spellCheck={false}
-            onChange={(e) => setValue(e.target.value)}
-          />
+    <Modal titleId="settings-title" closeLabel="Close settings" className="settings-panel" onClose={onClose}>
+      <h2 id="settings-title">Settings</h2>
+      <ModelField status={status} models={models} onChoose={onChooseModel} onReload={onReloadModels} />
+      <hr className="divider" />
+      <div className="field">
+        <label className="label" htmlFor="engine-command">
+          Engine command
         </label>
-        <label className="field">
-          <span>Extra engine options</span>
-          <input
-            type="text"
-            value={extra}
-            placeholder="for example --device cpu"
-            spellCheck={false}
-            onChange={(e) => setExtra(e.target.value)}
-          />
+        <input
+          id="engine-command"
+          className="input"
+          type="text"
+          value={value}
+          placeholder="music-encoder-engine"
+          spellCheck={false}
+          autoComplete="off"
+          aria-describedby="engine-command-hint"
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label className="label" htmlFor="engine-options">
+          Extra engine options
         </label>
-        <p className="muted small">
-          The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json [--model &lt;model&gt;] &lt;extra options&gt;</code>. Use quotes around paths with
-          spaces. Example for the mock engine: <code>node "C:\path\to\app\mock-engine\mock-engine.mjs"</code>
-        </p>
-        {status && (
-          <dl className="status-list small">
-            <dt>In use</dt>
-            <dd>
-              <code>{[...status.command, "...", ...status.extra_args].join(" ")}</code> (from{" "}
-              {SOURCE_LABELS[status.source]})
-            </dd>
-            <dt>Program</dt>
-            <dd>{status.found ? <code>{status.resolved_program}</code> : <span className="warn">not found</span>}</dd>
-            <dt>Runs folder</dt>
-            <dd>
-              <code>{status.runs_dir}</code>
-            </dd>
-          </dl>
-        )}
-        {status?.source === "env" && (
-          <p className="warn small">MUSIC_ENCODER_ENGINE is set, so it overrides the command saved here.</p>
-        )}
-        {error && <p className="warn small">{error}</p>}
-        <div className="actions">
-          <button className="btn btn-primary" disabled={saving} onClick={() => save(value.trim() || null, extra.trim() || null)}>
-            Save
-          </button>
-          <button className="btn" disabled={saving} onClick={() => save(null, null).then(() => { setValue(""); setExtra(""); })}>
-            Use default
-          </button>
-          <button className="btn" onClick={onClose}>
-            Close
-          </button>
-        </div>
-      </section>
-    </div>
+        <input
+          id="engine-options"
+          className="input"
+          type="text"
+          value={extra}
+          placeholder="for example --device cpu"
+          spellCheck={false}
+          autoComplete="off"
+          aria-describedby="engine-command-hint"
+          onChange={(e) => setExtra(e.target.value)}
+        />
+      </div>
+      <p className="hint" id="engine-command-hint">
+        The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json [--model &lt;model&gt;] &lt;extra options&gt;</code>. Use quotes around paths with
+        spaces. Example for the mock engine: <code>node "C:\path\to\app\mock-engine\mock-engine.mjs"</code>
+      </p>
+      {status && (
+        <dl className="status-list">
+          <dt>In use</dt>
+          <dd>
+            <code>{[...status.command, "...", ...status.extra_args].join(" ")}</code> (from{" "}
+            {SOURCE_LABELS[status.source]})
+          </dd>
+          <dt>Program</dt>
+          <dd>{!status.found ? <span className="status-missing">not found</span> : status.resolved_program ? <code>{status.resolved_program}</code> : "-"}</dd>
+          <dt>Runs folder</dt>
+          <dd>
+            <code>{status.runs_dir}</code>
+          </dd>
+        </dl>
+      )}
+      {status?.source === "env" && <Notice tone="warning">MUSIC_ENCODER_ENGINE is set, so it overrides the command saved here.</Notice>}
+      {error && (
+        <Notice tone="danger" role="alert">
+          {error}
+        </Notice>
+      )}
+      <div className="dialog-actions">
+        <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => save(null, null).then(() => { setValue(""); setExtra(""); })}>
+          Use default
+        </button>
+        <button type="button" className="btn" onClick={onClose}>
+          Close
+        </button>
+        <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(value.trim() || null, extra.trim() || null)}>
+          Save
+        </button>
+      </div>
+    </Modal>
   );
 }

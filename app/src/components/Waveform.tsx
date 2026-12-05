@@ -1,61 +1,131 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { traceWaveform, waveformShape } from "../mixer/waveformShape";
 
 interface Props {
   peaks: Float32Array | undefined;
-  colour: string;
   /** 0..1 playhead position. */
   progress: number;
+  /** The part is not heard right now (muted, or another part is soloed). */
   dimmed?: boolean;
   onSeekFraction?: (fraction: number) => void;
   label: string;
 }
 
-/** Mini waveform drawn on a canvas: played part in colour, rest in grey, plus a playhead. */
-export function Waveform({ peaks, colour, progress, dimmed, onSeekFraction, label }: Props) {
-  const ref = useRef<HTMLCanvasElement>(null);
+/** How far the wash sits off the pencil outline, in CSS pixels (--wash-x-sm, --wash-y-sm). */
+const WASH_DX = 3;
+const WASH_DY = 2;
+
+/**
+ * Mini waveform in pencil: a drawn outline, the part's wash coloured in slightly off the
+ * lines, and hatching over what has already been played. The colours come from the CSS
+ * custom properties --wash and --hatch of the row (tokens.css), so the canvas follows the
+ * design tokens. Both canvases are drawn once per size or state; the playhead and the
+ * hatching reveal only move with transforms, so a frame of playback redraws nothing.
+ */
+export function Waveform({ peaks, progress, dimmed, onSeekFraction, label }: Props) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const lineRef = useRef<HTMLCanvasElement>(null);
+  const shadeRef = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+
+  // Follow the element's size (window resizes, the layout switching to one column).
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const measure = () => {
+      const width = wrap.clientWidth;
+      const height = wrap.clientHeight;
+      setSize((s) => (s.width === width && s.height === height ? s : { width, height }));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
+    const line = lineRef.current;
+    const shade = shadeRef.current;
+    const { width, height } = size;
+    if (!line || !shade || width <= 0 || height <= 0) return;
     const dpr = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
-    const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, w, h);
-    const mid = h / 2;
-    const n = peaks?.length ?? 0;
-    const playedX = progress * w;
-    if (n > 0 && peaks) {
-      const barW = w / n;
-      for (let i = 0; i < n; i++) {
-        const x = i * barW;
-        const amp = Math.max(dpr * 0.5, peaks[i] * (mid - dpr));
-        ctx.fillStyle = x < playedX ? colour : "rgba(150,160,175,0.35)";
-        ctx.globalAlpha = dimmed ? 0.45 : 1;
-        ctx.fillRect(x, mid - amp, Math.max(1, barW - dpr * 0.3), amp * 2);
+    const styles = getComputedStyle(line);
+    const token = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback;
+    const shape = waveformShape(peaks, width - WASH_DX, height);
+    const mid = height / 2 - WASH_DY / 2;
+
+    const prepare = (canvas: HTMLCanvasElement) => {
+      canvas.width = Math.max(1, Math.round(width * dpr));
+      canvas.height = Math.max(1, Math.round(height * dpr));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      return ctx;
+    };
+
+    // Canvas 1: the wash, then the pencil outline over it.
+    const ctx = prepare(line);
+    if (ctx) {
+      if (!dimmed) {
+        ctx.beginPath();
+        traceWaveform(ctx, shape, mid, WASH_DX, WASH_DY);
+        ctx.fillStyle = token("--wash", "#FFF0B3");
+        ctx.fill();
       }
+      ctx.beginPath();
+      traceWaveform(ctx, shape, mid);
+      ctx.lineWidth = 1.5;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      // A part that is not heard is drawn like a disabled control: a faint dashed line, no colour.
+      ctx.strokeStyle = dimmed ? token("--color-line-faint", "#B4ADC2") : token("--color-line", "#4A4358");
+      ctx.setLineDash(dimmed ? [5, 4] : []);
+      ctx.stroke();
     }
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = "rgba(255,255,255,0.85)";
-    ctx.fillRect(Math.min(w - dpr, playedX), 0, dpr * 1.5, h);
-  }, [peaks, colour, progress, dimmed]);
+
+    // Canvas 2: hatching over the whole wash; only the played part of it is shown.
+    const shadeCtx = prepare(shade);
+    if (shadeCtx && !dimmed) {
+      shadeCtx.beginPath();
+      traceWaveform(shadeCtx, shape, mid, WASH_DX, WASH_DY);
+      shadeCtx.clip();
+      shadeCtx.beginPath();
+      // Strokes leaning like the pack's hatching (-55deg), 7px apart.
+      const lean = height / Math.tan((55 * Math.PI) / 180);
+      for (let x = -lean; x < width + lean; x += 7) {
+        shadeCtx.moveTo(x, height);
+        shadeCtx.lineTo(x + lean, 0);
+      }
+      shadeCtx.lineWidth = 1.6;
+      shadeCtx.lineCap = "round";
+      shadeCtx.strokeStyle = token("--hatch", "#E8C838");
+      shadeCtx.stroke();
+    }
+  }, [peaks, dimmed, size]);
+
+  const played = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
+  const hidden = (1 - played) * 100;
 
   return (
-    <canvas
-      ref={ref}
-      className="waveform"
+    <div
+      ref={wrapRef}
+      className={dimmed ? "waveform-wrap waveform-dimmed" : "waveform-wrap"}
       role="img"
       aria-label={label}
       onClick={(e) => {
         if (!onSeekFraction) return;
         const rect = e.currentTarget.getBoundingClientRect();
-        onSeekFraction((e.clientX - rect.left) / rect.width);
+        onSeekFraction(Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)));
       }}
-    />
+    >
+      <canvas ref={lineRef} className="waveform" />
+      {/* Two opposite shifts: the outer box slides in from the left, the canvas inside stays put. */}
+      <div className="waveform-played" style={{ transform: `translateX(-${hidden}%)` }}>
+        <canvas ref={shadeRef} className="waveform-shade" style={{ transform: `translateX(${hidden}%)` }} />
+      </div>
+      <div className="playhead" style={{ transform: `translateX(${played * 100}%)` }} />
+    </div>
   );
 }

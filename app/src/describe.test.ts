@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseName, describeFacts, formatRanges, orderedStems, stageChecklist, stageLabel, stemColour, stemLabel } from "./describe";
+import { baseName, describeFacts, formatRanges, orderedStems, PASTELS, stageChecklist, stageLabel, stemColour, stemHatch, stemLabel, stemStyle } from "./describe";
 import { sampleResult } from "./test/fixtures";
 
 describe("description helpers", () => {
@@ -14,12 +14,14 @@ describe("description helpers", () => {
     r.description.loudness_lufs = null;
     const missing = Object.fromEntries(describeFacts(r).map((f) => [f.label, f.value]));
     expect(missing).toMatchObject({ Tempo: "-", Key: "-", Loudness: "-" });
+    // The technical details are marked, so the panel can set them smaller than the musical ones.
+    expect(facts.filter((f) => f.minor).map((f) => f.label)).toEqual(["Sample rate", "Separator"]);
   });
 
   it("formats active ranges, truncating long lists", () => {
     expect(formatRanges([])).toBe("never");
-    expect(formatRanges([[0, 95.2], [101, 183.42]])).toBe("0:00-1:35, 1:41-3:03");
-    expect(formatRanges([[0, 1], [2, 3], [4, 5], [6, 7]], 2)).toBe("0:00-0:01, 0:02-0:03 +2 more");
+    expect(formatRanges([[0, 95.2], [101, 183.42]])).toBe("0:00–1:35, 1:41–3:03");
+    expect(formatRanges([[0, 1], [2, 3], [4, 5], [6, 7]], 2)).toBe("0:00–0:01, 0:02–0:03 +2 more");
   });
 
   it("orders present stems by energy, absent ones last", () => {
@@ -30,8 +32,19 @@ describe("description helpers", () => {
     expect(stemLabel("lead_guitar")).toBe("Lead guitar");
     expect(stageLabel("separate")).toBe("Separating parts");
     expect(stageLabel("refine")).toBe("Refine");
-    expect(stemColour("drums")).toBe("#e0a040");
-    expect(stemColour("theremin")).toMatch(/^hsl\(/);
+  });
+
+  it("gives every part one pastel wash of the design tokens, the same everywhere", () => {
+    // The six stems of the default model have their own token; the mapping lives in tokens.css.
+    const six = ["vocals", "drums", "bass", "guitar", "piano", "other"];
+    expect(six.map(stemColour)).toEqual(six.map((n) => `var(--stem-${n})`));
+    expect(stemHatch("Drums")).toBe("var(--stem-drums-hatch)");
+    // Any other name always takes the same pastel, wash and deeper pencil together.
+    const wash = stemColour("theremin");
+    expect(PASTELS.map((p) => `var(--color-${p})`)).toContain(wash);
+    expect(stemColour("theremin")).toBe(wash);
+    expect(stemHatch("theremin")).toBe(wash.replace("--color-", "--color-hatch-"));
+    expect(stemStyle("bass")).toEqual({ "--wash": "var(--stem-bass)", "--hatch": "var(--stem-bass-hatch)" });
   });
 
   it("marks stages done / active / todo", () => {
