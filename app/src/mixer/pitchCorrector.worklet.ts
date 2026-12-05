@@ -1,7 +1,7 @@
-// AudioWorklet wrapper around GranularPitchShifter. Loaded with
+// AudioWorklet wrapper around PhaseVocoderShifter. Loaded with
 // `audioContext.audioWorklet.addModule(url)`; Vite bundles it (and its import)
 // as a separate file via the `?worker&url` import in audioEngine.ts.
-import { GRAIN_SECONDS, GranularPitchShifter } from "./pitchShifter";
+import { MAX_RATIO, MIN_RATIO, PhaseVocoderShifter } from "./phaseVocoder";
 
 // Minimal declarations for the AudioWorkletGlobalScope (not in lib.dom).
 declare const sampleRate: number;
@@ -12,10 +12,10 @@ declare class AudioWorkletProcessor {
 
 class PitchCorrectorProcessor extends AudioWorkletProcessor {
   static get parameterDescriptors() {
-    return [{ name: "ratio", defaultValue: 1, minValue: 0.25, maxValue: 4, automationRate: "k-rate" }];
+    return [{ name: "ratio", defaultValue: 1, minValue: MIN_RATIO, maxValue: MAX_RATIO, automationRate: "k-rate" }];
   }
 
-  private shifter: GranularPitchShifter | null = null;
+  private shifter: PhaseVocoderShifter | null = null;
 
   process(
     inputs: Float32Array[][],
@@ -25,7 +25,7 @@ class PitchCorrectorProcessor extends AudioWorkletProcessor {
     const output = outputs[0];
     if (!output || output.length === 0) return true;
     if (!this.shifter || this.shifter.channelCount !== output.length) {
-      this.shifter = new GranularPitchShifter(output.length, Math.round(sampleRate * GRAIN_SECONDS));
+      this.shifter = new PhaseVocoderShifter(output.length, sampleRate);
     }
     this.shifter.process(inputs[0] ?? [], output, parameters.ratio[0]);
     return true;

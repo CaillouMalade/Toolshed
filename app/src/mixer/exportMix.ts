@@ -7,11 +7,11 @@
 //
 // Speed follows what playback does: `AudioBufferSourceNode.playbackRate` reads
 // the buffer faster or slower (tempo and pitch move together, like a tape),
-// then, when "keep pitch" is on, the summed mix goes through the same granular
+// then, when "keep pitch" is on, the summed mix goes through the same phase-vocoder
 // pitch shifter the player uses (ratio = 1 / speed). Transpose goes through the same
 // shifter, with the same ratio as playback (practice.ts `pitchRatio`).
 
-import { GRAIN_SECONDS, GranularPitchShifter } from "./pitchShifter";
+import { PhaseVocoderShifter } from "./phaseVocoder";
 import { formatSemitones, pitchRatio } from "./practice";
 
 export interface StemAudio {
@@ -164,12 +164,11 @@ export async function renderMix(
   }
 
   // Pitch correction on the summed mix, exactly as in playback. The shifter
-  // delays the signal by half a grain on average; feed it that much extra
-  // silence and drop the same amount at the start, so the export stays lined
-  // up with the track.
-  const grain = Math.round(sampleRate * GRAIN_SECONDS);
-  const latency = Math.floor(grain / 2);
-  const shifter = new GranularPitchShifter(OUTPUT_CHANNELS, grain);
+  // delays the signal by a known amount (about 50 ms at 0.5x); feed it that
+  // much extra silence and drop the same amount at the start, so the export
+  // stays lined up with the track.
+  const shifter = new PhaseVocoderShifter(OUTPUT_CHANNELS, sampleRate);
+  const latency = shifter.latencyFrames(ratio);
   const corrected = Array.from({ length: OUTPUT_CHANNELS }, () => new Float32Array(frames));
   const total = frames + latency;
   for (let from = 0; from < total; from += block) {
