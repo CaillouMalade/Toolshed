@@ -35,7 +35,7 @@ class FakeContext {
   clicks: { frequency: number; at: number }[] = [];
   /** Resolve functions of the resume() calls still waiting. */
   resumes: (() => void)[] = [];
-  audioWorklet = { addModule: () => Promise.reject(new Error("no worklet in this test")) };
+  audioWorklet: { addModule: () => Promise<unknown> } = { addModule: () => Promise.reject(new Error("no worklet in this test")) };
 
   createGain() {
     return {
@@ -294,5 +294,66 @@ describe("AudioEngine: the original next to the parts, and changed parts", () =>
     expect(restarted.map((s) => s.startedWith?.offset)).toEqual([at, at]);
     // The bass keeps its volume; a new part plays at full volume until the mixer says otherwise.
     expect(gains(engine)).toEqual({ bass: 0.5, guitar: 1, original: null });
+  });
+});
+
+describe("AudioEngine.heardPosition: the playhead follows what is heard", () => {
+  /** A context whose worklet loads, so the engine has a pitch corrector. */
+  class ContextWithWorklet extends FakeContext {
+    audioWorklet = { addModule: () => Promise.resolve() };
+  }
+  class FakeWorkletNode {
+    parameters = new Map([["ratio", { value: 1, setValueAtTime(v: number) { this.value = v; } }]]);
+    connect() {}
+    disconnect() {}
+  }
+  beforeEach(() => {
+    vi.stubGlobal("AudioContext", ContextWithWorklet);
+    vi.stubGlobal("AudioWorkletNode", FakeWorkletNode);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("is the sources' position at 1.00x, and behind it by the corrector's delay at other speeds", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    ctx.state = "running";
+    expect(engine.pitchCorrectionAvailable).toBe(true);
+    await engine.play();
+    ctx.currentTime = 1;
+    expect(engine.correctorDelay()).toBe(0);
+    expect(engine.heardPosition).toBe(engine.position);
+
+    engine.setRate(0.5); // pitch kept: the corrector moves the mix up an octave, 50 ms later
+    ctx.currentTime = 2;
+    const delay = engine.correctorDelay();
+    expect(delay).toBeGreaterThan(0.045);
+    expect(delay).toBeLessThan(0.051);
+    expect(engine.position - engine.heardPosition).toBeCloseTo(delay * 0.5, 6);
+
+    engine.setKeepPitch(false); // a tape: the corrector passes the sound through
+    expect(engine.correctorDelay()).toBe(0);
+    engine.setSemitones(2); // at 1.00x a transpose alone delays it too
+    engine.setRate(1);
+    expect(engine.correctorDelay()).toBeGreaterThan(0.03);
+    engine.pause();
+    expect(engine.correctorDelay()).toBe(0);
+    expect(engine.heardPosition).toBe(engine.position);
+  });
+
+  it("also subtracts the output's latency, when the browser reports a sensible one", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    ctx.state = "running";
+    await engine.play();
+    ctx.currentTime = 3;
+    const at = engine.position;
+    (ctx as unknown as { outputLatency: number }).outputLatency = 0.064;
+    expect(engine.soundDelay()).toBeCloseTo(0.064, 9);
+    expect(at - engine.heardPosition).toBeCloseTo(0.064, 6);
+    (ctx as unknown as { outputLatency: number }).outputLatency = 3; // nonsense: ignored
+    expect(engine.soundDelay()).toBe(0);
+    (ctx as unknown as { outputLatency: number }).outputLatency = Number.NaN;
+    expect(engine.soundDelay()).toBe(0);
   });
 });

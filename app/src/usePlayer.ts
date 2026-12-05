@@ -200,7 +200,8 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
       const engine = engineRef.current;
       if (!engine) return;
       if (engine.tick()) setPlaying(false);
-      setPosition(engine.position);
+      // What is being heard, behind the sources by the pitch corrector's delay when not at 1.00x.
+      setPosition(engine.playing ? engine.heardPosition : engine.position);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);

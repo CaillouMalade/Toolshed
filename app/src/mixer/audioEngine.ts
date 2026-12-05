@@ -20,6 +20,7 @@
 
 import { ClockAnchor, positionAt, stoppedAt, withRate, clamp } from "./clock";
 import type { StemAudio } from "./exportMix";
+import { shifterLatencyFrames } from "./phaseVocoder";
 import { buildLoopChannels, countInSchedule, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
 import workletUrl from "./pitchCorrector.worklet.ts?worker&url";
 
@@ -208,9 +209,34 @@ export class AudioEngine {
     return this.ctx.sampleRate;
   }
 
-  /** Current playhead in seconds. */
+  /** Current playhead in seconds: where the sources are (seeks, loops and the end use it). */
   get position(): number {
     return positionAt(this.anchor, this.ctx.currentTime, this.duration);
+  }
+
+  /**
+   * The position being heard: `position` less the time the sound takes to reach the speakers,
+   * which is the output's latency (as the browser reports it: 64 ms in WebView2 on the test
+   * laptop) plus the pitch corrector's delay (0 at 1.00x with no transpose, up to 50 ms at other
+   * speeds, 83 ms at 0.5x and +12). The playhead, the play-along lines and the A and B points
+   * follow this one, so they match the sound.
+   */
+  get heardPosition(): number {
+    return positionAt(this.anchor, this.ctx.currentTime - this.soundDelay(), this.duration);
+  }
+
+  /** Seconds between the sources and the speakers: the output's latency and the corrector's delay. */
+  soundDelay(): number {
+    if (!this.anchor.playing) return 0;
+    const out = this.ctx.outputLatency;
+    return (Number.isFinite(out) && out > 0 && out < 0.5 ? out : 0) + this.correctorDelay();
+  }
+
+  /** Seconds the pitch corrector delays the sound at the current speed and transpose. */
+  correctorDelay(): number {
+    if (!this.corrector || !this.anchor.playing) return 0;
+    const ratio = pitchRatio(this.anchor.rate, this.keepPitch, this.semitones);
+    return shifterLatencyFrames(this.ctx.sampleRate, ratio) / this.ctx.sampleRate;
   }
 
   /**
@@ -427,6 +453,9 @@ export class AudioEngine {
       sampleRate: this.ctx.sampleRate,
       currentTime: this.ctx.currentTime,
       position: this.position,
+      heardPosition: this.heardPosition,
+      correctorDelay: this.correctorDelay(),
+      soundDelay: this.soundDelay(),
       duration: this.duration,
       playing: this.playing,
       rate: this.rate,
