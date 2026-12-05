@@ -395,7 +395,8 @@ if (exportDir) {
   await waitFor(`['done','error'].includes(document.querySelector('[data-testid="export-status"]')?.dataset.state)`, 120000, "the export");
   const lines = await evaluate(`[...document.querySelectorAll('[data-testid="export-status"] p')].map(p => p.textContent)`);
   const path = lines[0]?.replace(/^Saved /, "");
-  check(/-\+12st\.wav$/.test(path ?? ""), "the file name carries the transpose", path);
+  // When the folder already has that name, the app adds " (2)", " (3)"... before ".wav".
+  check(/-\+12st( \(\d+\))?\.wav$/.test(path ?? ""), "the file name carries the transpose", path);
   if (path) {
     const wav = decodeWav(readFileSync(path));
     const stem = decodeWav(readFileSync((await state()).result.stems.find((x) => x.name === loudest).path));
