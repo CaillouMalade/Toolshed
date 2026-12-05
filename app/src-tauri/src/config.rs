@@ -3,7 +3,9 @@
 //! Precedence: `MUSIC_ENCODER_ENGINE` env var > `engine_command` in
 //! settings.json (app config dir, editable from the UI) > in development
 //! builds, the engine's virtualenv in this source checkout (`engine/.venv`) >
-//! the default `music-encoder-engine` on PATH. Extra engine options that must
+//! the engine installed for the app (`<app local data>/engine`, put there by
+//! `engine/scripts/install-for-app.ps1` or `.sh`) > the default
+//! `music-encoder-engine` on PATH. Extra engine options that must
 //! come after `process ...` (e.g. `--device cpu`) come from
 //! `MUSIC_ENCODER_ENGINE_ARGS` > `engine_extra_args` in settings. The
 //! separation model chosen in the UI is `engine_model` in settings.
@@ -32,6 +34,8 @@ pub enum CommandSource {
     Settings,
     /// The engine virtualenv of this source checkout (development builds only).
     DevVenv,
+    /// The engine installed for the app in its local data folder (`install-for-app`).
+    Installed,
     Default,
 }
 
@@ -128,23 +132,28 @@ pub struct CommandInputs<'a> {
     pub model: Option<&'a str>,
     /// Engine program found in this checkout's `engine/.venv` (see `dev_engine_program`).
     pub dev_program: Option<&'a Path>,
+    /// Engine program installed for the app (see `installed_engine_in`).
+    pub installed_program: Option<&'a Path>,
 }
 
 /// Pick the command (and extra options) from env / settings / dev checkout / default.
 pub fn resolve_command(inputs: CommandInputs<'_>) -> Result<EngineCommand, AppError> {
-    let CommandInputs { env, settings, extra_env, extra_settings, model, dev_program } = inputs;
-    let (line, source) = match (env.map(str::trim), settings.map(str::trim)) {
-        (Some(e), _) if !e.is_empty() => (Some(e.to_string()), CommandSource::Env),
-        (_, Some(s)) if !s.is_empty() => (Some(s.to_string()), CommandSource::Settings),
-        _ if dev_program.is_some() => (None, CommandSource::DevVenv),
+    let CommandInputs { env, settings, extra_env, extra_settings, model, dev_program, installed_program } = inputs;
+    // A found program, used as a path (it may contain spaces and must not be split).
+    let found = dev_program
+        .map(|p| (p, CommandSource::DevVenv))
+        .or(installed_program.map(|p| (p, CommandSource::Installed)));
+    let (line, source) = match (env.map(str::trim), settings.map(str::trim), found) {
+        (Some(e), _, _) if !e.is_empty() => (Some(e.to_string()), CommandSource::Env),
+        (_, Some(s), _) if !s.is_empty() => (Some(s.to_string()), CommandSource::Settings),
+        (_, _, Some((_, source))) => (None, source),
         _ => (Some(DEFAULT_PROGRAM.to_string()), CommandSource::Default),
     };
-    let mut words = match (&line, dev_program) {
+    let mut words = match (&line, found) {
         (Some(line), _) => split_command_line(line)
             .map_err(|e| AppError::new(ErrorKind::EngineNotFound, format!("engine command {line:?}: {e}")))?,
-        // A path is used as is: it may contain spaces and must not be split.
-        (None, Some(program)) => vec![program.to_string_lossy().into_owned()],
-        (None, None) => unreachable!("a missing command line implies a dev program"),
+        (None, Some((program, _))) => vec![program.to_string_lossy().into_owned()],
+        (None, None) => unreachable!("a missing command line implies a found program"),
     };
     if words.is_empty() {
         return Err(AppError::new(ErrorKind::EngineNotFound, "engine command is empty"));
@@ -167,6 +176,24 @@ pub fn resolve_command(inputs: CommandInputs<'_>) -> Result<EngineCommand, AppEr
 const VENV_ENGINE: &[&str] = &[".venv", "Scripts", "music-encoder-engine.exe"];
 #[cfg(not(windows))]
 const VENV_ENGINE: &[&str] = &[".venv", "bin", "music-encoder-engine"];
+
+/// Folder, inside the app's local data folder, where `install-for-app` puts the engine's
+/// environment (`%LOCALAPPDATA%\dev.musicencoder.app\engine` on Windows).
+pub const INSTALLED_ENGINE_DIR: &str = "engine";
+
+/// Where the installed engine's program would be, whether or not it exists.
+pub fn installed_engine_path(app_local_data_dir: &Path) -> PathBuf {
+    let mut path = app_local_data_dir.join(INSTALLED_ENGINE_DIR);
+    path.extend(&VENV_ENGINE[1..]);
+    path
+}
+
+/// The engine installed for the app, if `install-for-app` has been run. Release builds
+/// rely on this: an installed app finds its engine with nothing to configure.
+pub fn installed_engine_in(app_local_data_dir: &Path) -> Option<PathBuf> {
+    let path = installed_engine_path(app_local_data_dir);
+    path.is_file().then(|| dunce::canonicalize(&path).unwrap_or(path))
+}
 
 /// The engine console script in `<repo>/engine/.venv`, if it has been created.
 /// `app_manifest_dir` is `<repo>/app/src-tauri`.
@@ -333,6 +360,38 @@ mod tests {
         assert_eq!((c.program.as_str(), c.args.len(), c.source), (venv.to_str().unwrap(), 0, CommandSource::DevVenv));
         assert_eq!(resolve_command(dev(venv, None, Some("engine.exe"))).unwrap().source, CommandSource::Settings);
         assert_eq!(resolve_command(dev(venv, Some("node m.mjs"), Some("engine.exe"))).unwrap().source, CommandSource::Env);
+    }
+
+    #[test]
+    fn the_installed_engine_comes_after_the_checkout_and_before_path() {
+        let venv = Path::new(r"C:\repo\engine\.venv\Scripts\music-encoder-engine.exe");
+        let installed = Path::new(r"C:\Users\Me\AppData\Local\dev.musicencoder.app\engine\Scripts\music-encoder-engine.exe");
+        let with = |env: Option<&'static str>, settings: Option<&'static str>, dev: Option<&Path>| {
+            resolve_command(CommandInputs { env, settings, dev_program: dev, installed_program: Some(installed), ..Default::default() }).unwrap()
+        };
+        // A release build (no checkout): the installed engine, used as one word despite spaces.
+        let c = with(None, None, None);
+        assert_eq!((c.program.as_str(), c.args.len(), c.source), (installed.to_str().unwrap(), 0, CommandSource::Installed));
+        // A development build: its own checkout first.
+        assert_eq!(with(None, None, Some(venv)).source, CommandSource::DevVenv);
+        // What the user set always wins.
+        assert_eq!(with(None, Some("engine.exe"), None).source, CommandSource::Settings);
+        assert_eq!(with(Some("node m.mjs"), None, None).source, CommandSource::Env);
+        // Nothing installed: PATH, as before.
+        let c = resolve_command(CommandInputs::default()).unwrap();
+        assert_eq!((c.program.as_str(), c.source), (DEFAULT_PROGRAM, CommandSource::Default));
+    }
+
+    #[test]
+    fn finds_the_engine_installed_for_the_app() {
+        let data = tempfile::tempdir().unwrap();
+        assert_eq!(installed_engine_in(data.path()), None);
+        let program = installed_engine_path(data.path());
+        assert!(program.starts_with(data.path().join("engine")));
+        assert!(program.ends_with(Path::new(VENV_ENGINE[1]).join(VENV_ENGINE[2])));
+        std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+        std::fs::write(&program, b"").unwrap();
+        assert_eq!(installed_engine_in(data.path()), Some(dunce::canonicalize(&program).unwrap()));
     }
 
     #[test]

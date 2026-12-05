@@ -283,6 +283,7 @@ const SOURCE_LABELS: Record<EngineStatus["source"], string> = {
   env: "MUSIC_ENCODER_ENGINE",
   settings: "these settings",
   dev_venv: "engine/.venv of this source checkout",
+  installed: "the engine installed for this app",
   default: "the default: PATH",
 };
 
@@ -378,6 +379,13 @@ export function SettingsPanel({
         </dl>
       )}
       {status?.source === "env" && <Notice tone="warning">MUSIC_ENCODER_ENGINE is set, so it overrides the command saved here.</Notice>}
+      {status && !status.found && (
+        <Notice tone="info" testId="install-engine">
+          To install the engine for this app, run <code>engine/scripts/install-for-app.ps1</code> (Windows) or{" "}
+          <code>install-for-app.sh</code> from the project. It goes to{" "}
+          {status.installed_engine ? <code>{status.installed_engine}</code> : "the app's data folder"}, where the app finds it by itself.
+        </Notice>
+      )}
       {error && (
         <Notice tone="danger" role="alert">
           {error}

@@ -70,6 +70,8 @@ struct EngineStatus {
     resolved_program: Option<String>,
     found: bool,
     runs_dir: String,
+    /// Where `install-for-app` puts the engine; the app finds it there by itself.
+    installed_engine: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -99,6 +101,7 @@ fn current_command(app: &AppHandle) -> Result<config::EngineCommand, AppError> {
     let env = std::env::var(config::ENV_VAR).ok();
     let env_args = std::env::var(config::ENV_VAR_ARGS).ok();
     let dev_program = config::dev_engine_program();
+    let installed_program = app.path().app_local_data_dir().ok().and_then(|d| config::installed_engine_in(&d));
     config::resolve_command(CommandInputs {
         env: env.as_deref(),
         settings: settings.engine_command.as_deref(),
@@ -106,6 +109,7 @@ fn current_command(app: &AppHandle) -> Result<config::EngineCommand, AppError> {
         extra_settings: settings.engine_extra_args.as_deref(),
         model: settings.engine_model.as_deref(),
         dev_program: dev_program.as_deref(),
+        installed_program: installed_program.as_deref(),
     })
 }
 
@@ -123,6 +127,11 @@ fn status(app: &AppHandle) -> Result<EngineStatus, AppError> {
         found: resolved.is_some(),
         resolved_program: resolved.map(|p| p.to_string_lossy().into_owned()),
         runs_dir: runs_root(app)?.to_string_lossy().into_owned(),
+        installed_engine: app
+            .path()
+            .app_local_data_dir()
+            .map(|d| config::installed_engine_path(&d).to_string_lossy().into_owned())
+            .unwrap_or_default(),
     })
 }
 
@@ -229,7 +238,7 @@ async fn start_run(
         return Err(AppError::new(
             ErrorKind::EngineNotFound,
             format!(
-                "Engine not found: '{}'. Install the engine, or set the engine command in Settings or the {} environment variable.",
+                "Engine not found: '{}'. Install it for the app with engine/scripts/install-for-app.ps1 (or .sh), or set the engine command in Settings or the {} environment variable.",
                 cmd.program,
                 config::ENV_VAR
             ),

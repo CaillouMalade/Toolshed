@@ -138,8 +138,11 @@ export interface EngineStatus {
   extra_args: string[];
   /** Separation model chosen in Settings; null = the engine's default. */
   model: string | null;
-  /** Where the command came from ("dev_venv": engine/.venv of this checkout, development builds only). */
-  source: "env" | "settings" | "dev_venv" | "default";
+  /**
+   * Where the command came from: "dev_venv" is engine/.venv of this checkout (development builds
+   * only), "installed" the engine installed for the app by engine/scripts/install-for-app.
+   */
+  source: "env" | "settings" | "dev_venv" | "installed" | "default";
   /** The command line and extra options exactly as saved in Settings (null = not set). */
   saved_command: string | null;
   saved_extra_args: string | null;
@@ -147,6 +150,8 @@ export interface EngineStatus {
   resolved_program: string | null;
   found: boolean;
   runs_dir: string;
+  /** Where install-for-app puts the engine's program; the app looks there by itself. */
+  installed_engine?: string;
 }
 
 /** One separator offered by the engine (`music-encoder-engine models --json`). */

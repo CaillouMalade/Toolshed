@@ -59,7 +59,7 @@ export function explainError(error: AppError): ErrorView {
       return {
         ...base,
         title: "The engine was not found",
-        hint: "Set the engine command in Settings (see app/README.md), or the MUSIC_ENCODER_ENGINE environment variable.",
+        hint: "Install the engine for this app with engine/scripts/install-for-app.ps1 (Settings shows where it goes), or set the engine command in Settings.",
         showSettings: true,
       };
     case "spawn_failed":
