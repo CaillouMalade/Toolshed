@@ -2975,3 +2975,29 @@ Tests: `runAnnounce.test.ts`, `shortcuts.test.ts`, `linkPanel.test.tsx`, `settin
 
 **Not verified:** a real screen reader (NVDA, Narrator) and when it reads the regions; a real
 Windows contrast theme (only Chromium's emulation was used by the review); real zoom at 400 %.
+
+**Confirming reviews, round 2** (two new agents, same skills, read-only, after the fixes above).
+Interface: 0 high, 2 medium, 7 low; 15 of the 17 earlier findings confirmed fixed, #7 half fixed,
+#16 open. Accessibility: 0 high, 1 medium, 6 low; every earlier finding confirmed fixed, M2 only
+"mostly". Fixed after it:
+
+- **The Play along header broke at 400 px** (the new speed and loop buttons squeezed the heading
+  to "Pl / ay"): the header now wraps, the transport going under the heading.
+- **The Loop button in Play along could not be used** until A and B were set in the mixer, and the
+  reason was only in a tooltip on a disabled button: Set A and Set B are now in the card too, and
+  while no loop is set a line in view says "Set A, then B, to loop a passage."; the Loop buttons
+  (card and mixer) stay focusable and point to that line, or to the two loop times.
+- **Buttons that disable or remove themselves still dropped the focus**: the export now returns
+  the focus to the button that started it when it ends (cancelled, closed without saving, done or
+  failed); Clear loop, transpose at plus or minus 12, Slower and Faster at their ends and the
+  setup screen's Cancel use `aria-disabled`; Select none gives the focus to the mixer's title.
+- Lows: `aria-disabled` buttons no longer lift on hover and press; the Play along speed is a plain
+  span (an `<output>` also spoke at every step of the mixer's slider), its buttons say the new
+  speed once; when the error's or the progress panel's heading takes the focus, the status region
+  does not repeat it; the loading panel no longer reads every decoded part; the scrolling lyric
+  and chord lists leave room for the focus ring.
+- Left for cycle 7 (low): "Show in folder" after an export (#16); the single-instrument searches
+  offered on every part; the export's "In the mix" listing parts that were not detected, and its
+  format option cut off; the key line's words ("likely" and "probably" hard to rank); the library
+  as a scroll box inside the page; run warnings that are status regions mounted with their text;
+  the export status focused while the parts are saved (it is the live region too).

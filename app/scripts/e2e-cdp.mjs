@@ -413,10 +413,10 @@ check((await state()).mixer.channels.every((x) => !x.muted), "shortcuts are disa
 const otherModel = modelUi.options.find((o) => o.value !== "" && !/\[development\]/.test(o.text) && !/Engine default/.test(o.text) && o.value !== modelUi.options[1]?.value) ?? modelUi.options.find((o) => o.value !== "");
 if (otherModel) {
   await chooseOption("#model-select", otherModel.value);
-  await waitFor(`document.querySelector('#model-select').value === ${JSON.stringify(otherModel.value)} && !document.querySelector('#model-select').disabled`, 10000, "model choice saved");
+  await waitFor(`document.querySelector('#model-select').value === ${JSON.stringify(otherModel.value)} && !document.querySelector('#model-select').hasAttribute('aria-disabled')`, 10000, "model choice saved");
   await screenshot("07-settings-model.png");
   await chooseOption("#model-select", "");
-  await waitFor(`document.querySelector('#model-select').value === '' && !document.querySelector('#model-select').disabled`, 10000, "model reset to default");
+  await waitFor(`document.querySelector('#model-select').value === '' && !document.querySelector('#model-select').hasAttribute('aria-disabled')`, 10000, "model reset to default");
   check(true, "a model can be chosen and reset to the engine default", otherModel.text);
 }
 if (await isPreview()) {
@@ -599,7 +599,7 @@ if (pickModel && !(await isPreview())) {
   await clickButton("Settings");
   await waitFor(`document.querySelector('[data-testid="model-field"]')?.dataset.state === 'ready'`, 90000, "model list");
   await chooseOption("#model-select", pickModel);
-  await waitFor(`document.querySelector('#model-select').value === ${JSON.stringify(pickModel)} && !document.querySelector('#model-select').disabled`, 10000, "model saved");
+  await waitFor(`document.querySelector('#model-select').value === ${JSON.stringify(pickModel)} && !document.querySelector('#model-select').hasAttribute('aria-disabled')`, 10000, "model saved");
   await clickButton("Close");
   await dispatch({ type: "reset" });
   await sleep(200);
@@ -611,7 +611,7 @@ if (pickModel && !(await isPreview())) {
   await clickButton("Settings");
   await waitFor(`!!document.querySelector('#model-select')`, 90000, "model list");
   await chooseOption("#model-select", "");
-  await waitFor(`document.querySelector('#model-select').value === '' && !document.querySelector('#model-select').disabled`, 10000, "model reset");
+  await waitFor(`document.querySelector('#model-select').value === '' && !document.querySelector('#model-select').hasAttribute('aria-disabled')`, 10000, "model reset");
   await clickButton("Close");
 }
 

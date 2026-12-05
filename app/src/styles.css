@@ -259,7 +259,7 @@ code {
     background-color var(--duration-fast);
 }
 
-.btn:not(:disabled):active::after {
+.btn:not(:disabled):not([aria-disabled="true"]):active::after {
   transform: scale(0.96);
 }
 
@@ -338,23 +338,23 @@ code {
 /* Hover only where there is a pointer that hovers: on touch it would stick after a tap. */
 @media (hover: hover) {
   /* the colour snaps back inside the lines */
-  .btn:not(:disabled):hover::after {
+  .btn:not(:disabled):not([aria-disabled="true"]):hover::after {
     transform: none;
   }
 
-  .btn:not(:disabled):active::after {
+  .btn:not(:disabled):not([aria-disabled="true"]):active::after {
     transform: scale(0.96);
   }
 
-  .btn-primary:not(:disabled):hover {
+  .btn-primary:not(:disabled):not([aria-disabled="true"]):hover {
     --wash: var(--color-primary-hover);
   }
 
-  .btn-ghost:not(:disabled):hover {
+  .btn-ghost:not(:disabled):not([aria-disabled="true"]):hover {
     --wash: var(--color-butter);
   }
 
-  .btn-ghost:not(:disabled):hover::after {
+  .btn-ghost:not(:disabled):not([aria-disabled="true"]):hover::after {
     background-image: var(--tex-tooth);
   }
 
@@ -363,7 +363,7 @@ code {
     background-color: var(--color-paper-sunken-hover);
   }
 
-  .check input:not(:disabled):hover {
+  .check input:not(:disabled):not([aria-disabled="true"]):hover {
     background-color: var(--color-butter);
   }
 

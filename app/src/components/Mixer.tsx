@@ -385,9 +385,10 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
           className="btn btn-icon btn-sm btn-step"
           aria-label="Down a semitone"
           title="Down a semitone"
-          disabled={!shifter || mixer.transpose <= MIN_SEMITONES}
+          disabled={!shifter}
+          aria-disabled={mixer.transpose <= MIN_SEMITONES || undefined}
           aria-describedby={shifter ? undefined : "shifter-why"}
-          onClick={() => dispatch({ type: "set_transpose", semitones: mixer.transpose - 1 })}
+          onClick={mixer.transpose <= MIN_SEMITONES ? undefined : () => dispatch({ type: "set_transpose", semitones: mixer.transpose - 1 })}
         >
           <Icon name="minus" size={18} />
         </button>
@@ -408,9 +409,10 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
           className="btn btn-icon btn-sm btn-step"
           aria-label="Up a semitone"
           title="Up a semitone"
-          disabled={!shifter || mixer.transpose >= MAX_SEMITONES}
+          disabled={!shifter}
+          aria-disabled={mixer.transpose >= MAX_SEMITONES || undefined}
           aria-describedby={shifter ? undefined : "shifter-why"}
-          onClick={() => dispatch({ type: "set_transpose", semitones: mixer.transpose + 1 })}
+          onClick={mixer.transpose >= MAX_SEMITONES ? undefined : () => dispatch({ type: "set_transpose", semitones: mixer.transpose + 1 })}
         >
           <Icon name="plus" size={18} />
         </button>
@@ -451,14 +453,15 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
           type="button"
           className={`btn btn-sm btn-toggle-text${on ? " on" : ""}`}
           aria-pressed={on}
-          disabled={a === null || b === null}
+          aria-disabled={a === null || b === null || undefined}
+          aria-describedby={a === null || b === null ? "loop-a-time loop-b-time" : undefined}
           title="Loop on or off (L)"
-          onClick={() => dispatch({ type: "toggle_loop" })}
+          onClick={a === null || b === null ? undefined : () => dispatch({ type: "toggle_loop" })}
         >
           <Icon name="loop" size={18} />
           Loop
         </button>
-        <button type="button" className="btn btn-sm btn-ghost" disabled={a === null} onClick={() => dispatch({ type: "clear_loop" })}>
+        <button type="button" className="btn btn-sm btn-ghost" aria-disabled={a === null || undefined} onClick={a === null ? undefined : () => dispatch({ type: "clear_loop" })}>
           Clear loop
         </button>
       </div>
@@ -530,7 +533,15 @@ function Backing({ mixer, dispatch }: Pick<Props, "mixer" | "dispatch">) {
             : `${partsWords(count)} selected.`}
         </span>
         {count > 0 && (
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: "select_none" })}>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            onClick={() => {
+              // The button goes away with the selection: the focus goes to the mixer's title.
+              dispatch({ type: "select_none" });
+              requestAnimationFrame(() => document.getElementById("mixer-title")?.focus());
+            }}
+          >
             Select none
           </button>
         )}

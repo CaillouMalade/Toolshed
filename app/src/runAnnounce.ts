@@ -11,6 +11,8 @@ export interface PhaseChange {
   say: string;
   /** Id of the heading to focus when the focus was lost. */
   focus: string;
+  /** What the region says instead when that heading does take the focus (it is read with it). */
+  sayWithFocus?: string;
 }
 
 export function phaseChange(
@@ -20,12 +22,12 @@ export function phaseChange(
 ): PhaseChange | null {
   if (prev === next) return null;
   const working = prev === "running" || prev === "loading_audio";
-  if (next === "running") return { say: `Separating ${ctx.name ?? "the track"}.`, focus: "progress-title" };
+  if (next === "running") return { say: `Separating ${ctx.name ?? "the track"}.`, focus: "progress-title", sayWithFocus: "" };
   // A track opened from the library has its own notice, which takes the focus (App.tsx).
   if (next === "ready" && working && !ctx.fromLibrary) {
     return { say: `Ready: ${ctx.parts} ${ctx.parts === 1 ? "part" : "parts"} in the mixer.`, focus: "mixer-title" };
   }
   if (next === "idle" && working) return { say: "Stopped.", focus: "drop-title" };
-  if (next === "error" && ctx.error) return { say: `${ctx.error.title}. ${ctx.error.message}`, focus: "error-title" };
+  if (next === "error" && ctx.error) return { say: `${ctx.error.title}. ${ctx.error.message}`, focus: "error-title", sayWithFocus: ctx.error.message };
   return null;
 }

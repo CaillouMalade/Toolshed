@@ -61,18 +61,25 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
   const cancelRef = useRef(false);
   const working = status.kind === "working";
   // The buttons that start an export are disabled while it runs, which drops the keyboard focus
-  // to the page: it goes to Cancel export, or to the status, and to the status when it is done.
+  // to the page. While it runs the focus goes to Cancel export (the parts have none: to the
+  // status); when it ends, cancelled, closed without saving, done or failed, back to the button
+  // that started it, and the status region says how it ended.
   const statusRef = useRef<HTMLDivElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const mixButtonRef = useRef<HTMLButtonElement>(null);
+  const stemsButtonRef = useRef<HTMLButtonElement>(null);
+  const starterRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     const active = document.activeElement as HTMLElement | null;
-    const lost = !active || active === document.body || (active as HTMLButtonElement).disabled === true;
+    const lost =
+      !active || active === document.body || active === statusRef.current || active.tagName === "DIALOG" || (active as HTMLButtonElement).disabled === true;
     if (!lost) return;
-    if (status.kind === "working" && status.what === "mix") cancelButtonRef.current?.focus();
-    else if (status.kind !== "idle") statusRef.current?.focus();
+    if (status.kind === "working") (status.what === "mix" ? cancelButtonRef.current : statusRef.current)?.focus();
+    else starterRef.current?.focus();
   }, [status.kind, status.kind === "working" ? status.what : null]);
 
   const saveMix = async () => {
+    starterRef.current = mixButtonRef.current;
     const audio = player.audioForExport();
     if (!audio) {
       setStatus({ kind: "error", message: "The parts are not loaded yet." });
@@ -113,6 +120,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
   };
 
   const saveStems = async () => {
+    starterRef.current = stemsButtonRef.current;
     setStatus({ kind: "working", what: "stems", label: "Waiting for you to choose a folder…", fraction: null });
     try {
       const done = await exportSelectedStems(result.stems, selected, inputPath, exportStems);
@@ -170,7 +178,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
         </select>
       </div>
       <div className="actions">
-        <button type="button" className="btn btn-primary" data-testid="export-mix" disabled={working || inMix.length === 0} onClick={saveMix}>
+        <button ref={mixButtonRef} type="button" className="btn btn-primary" data-testid="export-mix" disabled={working || inMix.length === 0} onClick={saveMix}>
           <Icon name="export" size={18} />
           Save mix as WAV…
         </button>
@@ -195,7 +203,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
         ))}
       </ul>
       <div className="actions">
-        <button type="button" className="btn btn-secondary" data-testid="export-stems" disabled={working || selected.length === 0} onClick={saveStems}>
+        <button ref={stemsButtonRef} type="button" className="btn btn-secondary" data-testid="export-stems" disabled={working || selected.length === 0} onClick={saveStems}>
           <Icon name="folder" size={18} />
           {selected.length === 0 ? "Tick a part to export" : `Save ${selected.length} part${selected.length === 1 ? "" : "s"} to a folder…`}
         </button>

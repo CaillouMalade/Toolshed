@@ -173,9 +173,10 @@ export function App() {
       error,
     });
     if (!change) return;
-    setRunAnnounce(change.say);
     const active = document.activeElement;
-    if (!active || active === document.body) document.getElementById(change.focus)?.focus();
+    const heading = !active || active === document.body ? document.getElementById(change.focus) : null;
+    heading?.focus();
+    setRunAnnounce(heading && change.sayWithFocus !== undefined ? change.sayWithFocus : change.say);
   }, [state.phase, state.error, state.inputLabel, state.inputPath, state.result, state.fromLibrary]);
 
   // A change to the parts runs the engine too: one engine run at a time.
@@ -882,6 +883,8 @@ export function App() {
                   loopReady: state.mixer.loop.a !== null && state.mixer.loop.b !== null,
                   onSpeed: (speed) => dispatch({ type: "set_speed", speed }),
                   onToggleLoop: () => dispatch({ type: "toggle_loop" }),
+                  onSetPoint: (which) =>
+                    dispatch({ type: "set_loop_point", which, time: playerRef.current.position, duration: playerRef.current.duration }),
                 }}
               />}
           </div>

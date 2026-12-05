@@ -164,8 +164,9 @@ export function EngineSetup({
               <button
                 type="button"
                 className="btn"
-                disabled={cancelling}
+                aria-disabled={cancelling || undefined}
                 onClick={() => {
+                  if (cancelling) return;
                   setCancelling(true);
                   setupCancel().catch(() => setCancelling(false));
                 }}

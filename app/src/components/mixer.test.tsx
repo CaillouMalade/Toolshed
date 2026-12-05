@@ -105,7 +105,8 @@ describe("mixer: practice", () => {
 
   it("cannot turn a loop on before both points are set", () => {
     const html = render(ready([{ type: "set_loop_point", which: "a", time: 10, duration: 183.42 }]));
-    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*disabled=""[^>]*>.*Loop<\/button>/);
+    // Focusable, and described by the two times (one says "not set").
+    expect(html).toMatch(/<button[^>]*aria-pressed="false" aria-disabled="true" aria-describedby="loop-a-time loop-b-time"[^>]*>.*Loop<\/button>/);
     expect(html).toContain('data-testid="loop-b"><span aria-hidden="true">–</span><span class="visually-hidden">not set</span><');
   });
 

@@ -6,20 +6,23 @@
   min-width: 0;
 }
 
+/* The heading keeps its width; the transport goes under it when the card is narrow. */
 .pa-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   column-gap: var(--space-4);
   row-gap: var(--space-2);
 }
 
 .pa-head h2 {
+  flex: 0 0 auto;
   margin: 0;
 }
 
 .pa-intro {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
   max-width: var(--content-width);
   font-size: var(--text-sm);
 }
@@ -34,6 +37,7 @@
 /* Speed and loop, repeated from the mixer (PracticeBar). */
 .pa-practice {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
@@ -357,6 +361,12 @@
 
 .seek-list button[aria-current="true"] {
   background-color: var(--color-selection);
+}
+
+/* The scrolling lists leave room for the focus ring at their sides. */
+.lyric-list,
+.chord-list {
+  padding-inline: 4px;
 }
 
 .seek-list button:focus-visible {

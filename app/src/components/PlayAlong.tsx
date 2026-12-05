@@ -47,6 +47,8 @@ export interface PracticeControls {
   loopReady: boolean;
   onSpeed: (speed: number) => void;
   onToggleLoop: () => void;
+  /** Loop start or end at the playhead, as the mixer's Set A and Set B. */
+  onSetPoint: (which: "a" | "b") => void;
 }
 
 const SPEED_STEP = 0.05;
@@ -608,30 +610,55 @@ function LyricsSection({
  * scrolling a screen up to the mixer and losing your place (cycle 6 review). The same state as
  * the mixer's controls; the loop points are set there (or with [ and ]).
  */
-function PracticeBar({ speed, loopOn, loopReady, onSpeed, onToggleLoop }: PracticeControls) {
-  const step = (delta: number) => onSpeed(Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round((speed + delta) / SPEED_STEP) * SPEED_STEP)));
+function PracticeBar({ speed, loopOn, loopReady, onSpeed, onToggleLoop, onSetPoint }: PracticeControls) {
+  // Said once per press: the speed shown is a plain span, since an <output> would also speak at
+  // every step of the mixer's own speed slider, which says it already.
+  const [said, setSaid] = useState("");
+  const slowest = speed <= MIN_SPEED + 1e-9;
+  const fastest = speed >= MAX_SPEED - 1e-9;
+  const step = (delta: number) => {
+    const next = Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round((speed + delta) / SPEED_STEP) * SPEED_STEP));
+    onSpeed(next);
+    setSaid(`${next.toFixed(2)}x`);
+  };
+  // At the limits the buttons stay focusable (aria-disabled): a disabled button drops the focus.
   return (
     <div className="pa-practice" role="group" aria-label="Speed and loop">
-      <button type="button" className="btn btn-icon btn-sm btn-step" aria-label="Slower" title="Slower" disabled={speed <= MIN_SPEED + 1e-9} onClick={() => step(-SPEED_STEP)}>
+      <button type="button" className="btn btn-icon btn-sm btn-step" aria-label="Slower" title="Slower" aria-disabled={slowest || undefined} onClick={slowest ? undefined : () => step(-SPEED_STEP)}>
         <Icon name="minus" size={18} />
       </button>
-      <output className="pa-speed" aria-label="Speed">
+      <span className="pa-speed" data-testid="pa-speed">
         {speed.toFixed(2)}x
-      </output>
-      <button type="button" className="btn btn-icon btn-sm btn-step" aria-label="Faster" title="Faster" disabled={speed >= MAX_SPEED - 1e-9} onClick={() => step(SPEED_STEP)}>
+      </span>
+      <button type="button" className="btn btn-icon btn-sm btn-step" aria-label="Faster" title="Faster" aria-disabled={fastest || undefined} onClick={fastest ? undefined : () => step(SPEED_STEP)}>
         <Icon name="plus" size={18} />
+      </button>
+      <span className="visually-hidden" role="status">
+        {said}
+      </span>
+      <button type="button" className="btn btn-sm loop-point" title="Loop start at the playhead ([)" onClick={() => onSetPoint("a")}>
+        Set A
+      </button>
+      <button type="button" className="btn btn-sm loop-point" title="Loop end at the playhead (]): the loop starts" onClick={() => onSetPoint("b")}>
+        Set B
       </button>
       <button
         type="button"
         className={`btn btn-sm btn-toggle-text${loopOn ? " on" : ""}`}
         aria-pressed={loopOn}
-        disabled={!loopReady}
-        title={loopReady ? "Loop on or off (L)" : "Set A and B in the mixer first ([ and ])"}
-        onClick={onToggleLoop}
+        aria-disabled={!loopReady || undefined}
+        aria-describedby={loopReady ? undefined : "pa-loop-hint"}
+        title="Loop on or off (L)"
+        onClick={loopReady ? onToggleLoop : undefined}
       >
         <Icon name="loop" size={18} />
         Loop
       </button>
+      {!loopReady && (
+        <span id="pa-loop-hint" className="soft hint-inline">
+          Set A, then B, to loop a passage.
+        </span>
+      )}
     </div>
   );
 }

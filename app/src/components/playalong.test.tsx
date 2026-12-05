@@ -197,6 +197,7 @@ describe("play along: speed and loop next to the tab", () => {
     loopReady: false,
     onSpeed: () => {},
     onToggleLoop: () => {},
+    onSetPoint: () => {},
     ...over,
   });
   const withPractice = (p: PracticeControls) =>
@@ -205,16 +206,23 @@ describe("play along: speed and loop next to the tab", () => {
   it("shows the mixer's speed with slower and faster, and the loop", () => {
     const html = withPractice(practice());
     expect(html).toContain('role="group" aria-label="Speed and loop"');
-    expect(html).toContain('<output class="pa-speed" aria-label="Speed">0.75x</output>');
+    // A plain span: an <output> would speak at every step of the mixer's own speed slider too.
+    expect(html).toContain('<span class="pa-speed" data-testid="pa-speed">0.75x</span>');
     expect(html).toMatch(/aria-label="Slower"/);
     expect(html).toMatch(/aria-label="Faster"/);
-    // No loop points yet: the loop waits for A and B and says where to set them.
-    expect(html).toMatch(/aria-pressed="false" disabled="" title="Set A and B in the mixer first/);
+    // The loop points can be set here, next to the tab.
+    expect(html).toMatch(/title="Loop start at the playhead \(\[\)">Set A<\/button>/);
+    expect(html).toMatch(/>Set B<\/button>/);
+    // No loop points yet: the loop waits for A and B, stays focusable, and says so in view.
+    expect(html).toMatch(/aria-pressed="false" aria-disabled="true" aria-describedby="pa-loop-hint"/);
+    expect(html).toContain('<span id="pa-loop-hint" class="soft hint-inline">Set A, then B, to loop a passage.</span>');
   });
 
   it("stops at the speed range's ends, and shows the loop pressed when it is on", () => {
-    expect(withPractice(practice({ speed: 0.5 }))).toMatch(/aria-label="Slower" title="Slower" disabled=""/);
-    expect(withPractice(practice({ speed: 1.5 }))).toMatch(/aria-label="Faster" title="Faster" disabled=""/);
+    // aria-disabled, not disabled: pressing Slower down to 0.50x must not drop the focus.
+    expect(withPractice(practice({ speed: 0.5 }))).toMatch(/aria-label="Slower" title="Slower" aria-disabled="true"/);
+    expect(withPractice(practice({ speed: 1.5 }))).toMatch(/aria-label="Faster" title="Faster" aria-disabled="true"/);
+    expect(withPractice(practice({ speed: 0.5 }))).not.toMatch(/disabled=""/);
     expect(withPractice(practice({ loopOn: true, loopReady: true }))).toMatch(/btn-toggle-text on" aria-pressed="true" title="Loop on or off \(L\)"/);
   });
 

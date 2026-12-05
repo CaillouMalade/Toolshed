@@ -144,7 +144,7 @@ export function LoadingPanel({ loaded, total }: { loaded: number; total: number 
           {loaded} / {total}
         </span>
       </div>
-      <p className="progress-message muted" role="status">
+      <p className="progress-message muted">
         Decoded {loaded} of {total} parts…
       </p>
     </section>
