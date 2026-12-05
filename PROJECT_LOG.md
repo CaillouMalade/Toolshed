@@ -341,3 +341,81 @@ node scripts/design-shots.mjs package.json --port 9222 --out screenshots/design-
 node scripts/playback-perf.mjs package.json --port 9222 --seconds 5 --rounds 8
 npm run tauri build
 ```
+
+## 2026-12-05: links instead of files (branch `v2-links`, from `v2-design`)
+
+Local only: nothing pushed, tagged or published.
+
+**Contract change (additive).** `engine/CONTRACT.md` now allows a link wherever `process` took a
+file, adds the `fetch` stage before `decode` (0 to 4 %), the error types `network` and `source`
+with an optional `reason`, `input.link` and `timings.fetch_s` in `result.json`, and two commands:
+`resolve <url> --json` (what a link would fetch, nothing downloaded) and `version --json`
+(engine, yt-dlp and JavaScript runtimes). Older apps ignore the new fields; the app shows the
+fetch step only for link runs.
+
+**What was built.**
+- Engine: `links/` (Deezer API client, YouTube search ranking, yt-dlp wrapper, error mapping,
+  `resolve`, `fetch`). Downloads the best audio-only stream into a temporary folder that is
+  deleted once decoding ends. yt-dlp 2026.11.23 and yt-dlp-ejs 0.8.0 added with uv; how to update
+  them is in `engine/README.md`. Deezer audio is never downloaded: its details come from the
+  public API and the recording is found on YouTube (best match plus up to four alternatives).
+- App: a link field next to "Choose a file…", Ctrl+V anywhere, dropped `.url`/`.webloc`
+  shortcuts, a card (picture, title, artist, length, source; Deezer's YouTube match with reasons
+  and alternatives; album and playlist track lists), the fetch step in progress, link errors by
+  reason, a link dialog over the mixer, the terms note under the field. Rust commands
+  `resolve_link`, `link_from_shortcut`, `start_run` with a link. Mock engine answers links.
+- Docs: engine.md section 14, app.md section 18, READMEs, THIRD_PARTY_NOTICES (yt-dlp, the sites).
+
+**Live check** (this PC; details in engine.md 14.5).
+- `resolve https://www.deezer.com/track/3135556` (Daft Punk, "Harder, Better, Faster, Stronger",
+  3:46): 2.2 s. Best match the band's own "(Official Audio)", 1 s shorter, score 99.6, high; then
+  the official video (87.7), a lyrics upload (78.2), "Daft Hands" (72.6, medium) and a medley
+  marked live (31.5, low).
+- `resolve` of that YouTube video: 3.8 s. A Deezer album in the app: 0.8 to 0.9 s.
+- Full pipeline on a CC BY SoundCloud track (Naan Moons, "Rainy Day", 2:21) with
+  `bs_roformer_sw` on CUDA: 45.8 s from the command line (fetch 3.9 s, separation 32.2 s), 48.3
+  and 48.6 s in the desktop app from "Separate this track" to the mixer.
+- The fetched files were gone after each run; the run folders with stems were deleted by hand.
+  Nothing downloaded is in the repository.
+- The desktop check found a real bug that the command line missed (the analysis libraries'
+  background import swapped `sys.stdout` while yt-dlp started up). Fixed, with a test.
+
+**Verified state.**
+- Engine `uv run pytest`: 169 pass (66 of them for links, yt-dlp and HTTP faked, network blocked).
+- App `npm test`: 160 tests in 21 files pass. `npx tsc --noEmit` clean. `cargo test`: 53 pass.
+- `scripts/e2e-cdp.mjs` (file flow, desktop debug build, mock engine): 61 checks pass, as before.
+- `scripts/link-shots.mjs` against the desktop debug build, mock engine and real engine.
+- `npm run tauri build`: release program (4.4 MB) and NSIS installer (2.0 MiB) build. The release
+  program, started with `MUSIC_ENCODER_ENGINE` pointing at this checkout's engine, looked up the
+  Deezer link in 2.1 s; its 7 thumbnails showed as `data:` images and the console had no errors
+  (production content security policy).
+- Screenshots at 1440 by 900 in the git-ignored `app/screenshots/links-mock`, `links-real` and
+  `links-release`.
+
+**Not verified.** Age-restricted, private, geo-blocked and members-only videos live (mapping
+tested on known messages only); Bandcamp, YouTube Music, a Deezer short link and a Deezer
+playlist live; match quality beyond one real track (no labelled set); a real Ctrl+V from the
+system clipboard and a real drag from a browser or Explorer (the checks send the page's own paste
+event); a screen reader on the card; the installer itself.
+
+**Note.** The app keeps its 5 newest run folders. The test runs of this session pushed out an
+older one, `20261204-213328-band`, from the day before.
+
+**Commands.**
+```sh
+cd engine
+uv sync --group dev
+uv run pytest --basetemp <temp folder>      # the default temp folder was not writable in this session
+uv run music-encoder-engine version --json
+uv run music-encoder-engine resolve https://www.deezer.com/track/3135556 --json
+uv run music-encoder-engine process <CC-licensed link> --out <temp folder> --json
+cd ../app
+npm test && npx tsc --noEmit
+cd src-tauri && cargo test && cd ..
+npx vite --port 1437 --strictPort           # 1420 was taken by another checkout
+npx tauri dev --config port.json            # with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222
+node scripts/link-shots.mjs --port 9222 --out screenshots/links-mock          # MUSIC_ENCODER_ENGINE = mock engine
+node scripts/link-shots.mjs --port 9222 --out screenshots/links-real --real   # real engine
+node scripts/e2e-cdp.mjs package.json --port 9222 --out screenshots/e2e-desktop-links --export-dir <empty temp folder>
+npm run tauri build
+```
