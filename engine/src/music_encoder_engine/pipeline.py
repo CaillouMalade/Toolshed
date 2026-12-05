@@ -109,11 +109,6 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
         raise EngineError(f"cannot create output directory: {exc}", "io", "start") from exc
     reporter.update("start", 0.0, f"Processing {link_url if is_link else input_path.name}")
 
-    # Load the analysis libraries in the background while decoding and separation run, so the
-    # describe stage does not pay their start-up cost (see describe.warm_up).
-    warm = threading.Thread(target=warm_up, name="describe-warm-up", daemon=True)
-    warm.start()
-
     defaulted = model is None
     if defaulted:
         model = default_model(requested_device)
@@ -134,6 +129,12 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
             input_path, link = fetcher(link_url, Path(fetch_dir),
                                        lambda fraction, message: reporter.update("fetch", fraction, message))
             timings["fetch_s"] = time.perf_counter() - t
+        # Load the analysis libraries in the background while decoding and separation run, so the
+        # describe stage does not pay their start-up cost (see describe.warm_up). Only after the
+        # fetch: importing them (numba) calls colorama.init(), which swaps sys.stdout and
+        # sys.stderr, and yt-dlp fails with a KeyError if that happens while it starts up.
+        warm = threading.Thread(target=warm_up, name="describe-warm-up", daemon=True)
+        warm.start()
         t = time.perf_counter()
         reporter.update("decode", 0.0, "Reading input with ffmpeg")
         info = probe(input_path)

@@ -65,6 +65,23 @@ def test_a_youtube_link_is_fetched_then_separated_and_the_fetched_file_deleted(t
 
 
 @needs_ffmpeg
+def test_the_describe_warm_up_starts_only_after_the_fetch(tmp_path, monkeypatch):
+    # Found in the live check from the desktop app: the warm-up imports numba, which calls
+    # colorama.init() and swaps sys.stdout; yt-dlp starting up at that moment raised a KeyError.
+    started = []
+    monkeypatch.setattr(pipeline, "warm_up", lambda: started.append(True))
+
+    class WatchingYtDlp(FakeYtDlp):
+        def download(self, *args, **kwargs):
+            assert started == [], "the warm-up thread started before the download"
+            return super().download(*args, **kwargs)
+
+    result_path, events, _ = run("https://www.youtube.com/watch?v=abcdefghijk", tmp_path, WatchingYtDlp(seconds=2.0))
+    assert result_path is not None, events[-1]
+    assert started == [True]
+
+
+@needs_ffmpeg
 def test_a_deezer_link_fetches_the_best_youtube_match(tmp_path):
     yt = FakeYtDlp(searches={"Sea Glass": SEA_GLASS_RESULTS})
     result_path, events, lines = run("https://www.deezer.com/track/1001", tmp_path, yt,
