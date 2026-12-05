@@ -7,8 +7,17 @@
 // copyrighted is ever produced. Output files are WAV, 44.1 kHz, stereo,
 // 32-bit float, like the real engine.
 //
-// Usage: node mock-engine.mjs process <input> --out <dir> [--device d] [--model m] [--json]
+// Usage: node mock-engine.mjs process <input-or-link> --out <dir> [--device d] [--model m] [--json]
 //        node mock-engine.mjs models [--json]
+//        node mock-engine.mjs resolve <link> [--json] [--no-thumbnails]
+//        node mock-engine.mjs version [--json]
+//
+// Links (engine/CONTRACT.md, "Links"): nothing is fetched and no network is used. `resolve`
+// answers from invented metadata: a Deezer track link gets a "Matched on YouTube" answer with
+// alternatives, a Deezer album or playlist a track list, any other http(s) link a plain track.
+// Thumbnails are generated drawings. A link containing `mock-error=<reason>` (for example
+// `https://www.youtube.com/watch?v=x&mock-error=private`) fails with that reason, in `resolve`
+// and in `process`; Spotify and Apple Music links fail with `drm_site` as in the real engine.
 //
 // Models: `bs_roformer_sw` (the default, six stems) and `htdemucs_6s` (six stems; the
 // default when the run is on the CPU, as in the real engine), `mock-duo` (two stems, to
@@ -23,7 +32,9 @@
 //   MOCK_ENGINE_DOWNLOAD_MB  pretend the model's weights (that many MB) are downloaded first
 //   MOCK_ENGINE_DURATION  track length in seconds (default 24)
 //   MOCK_ENGINE_STEP_MS   delay between progress events (default 150)
-//   MOCK_ENGINE_FAIL      stage name at which to fail with exit code 1 (e.g. "separate")
+//   MOCK_ENGINE_FAIL      stage name at which to fail with exit code 1 (e.g. "separate", or "fetch" for links)
+//   MOCK_ENGINE_RESOLVE_MS   how long `resolve` takes (default 500)
+//   MOCK_ENGINE_NO_RESOLVE   set to 1: behave like an engine older than `resolve` (exit 2)
 //   MOCK_ENGINE_CRASH     stage name at which to exit 3 without an error event
 
 import { mkdirSync, writeFileSync, existsSync, statSync } from "node:fs";
@@ -70,8 +81,112 @@ function listModels(argv) {
   process.exit(0);
 }
 
+// ---------- links (no network: invented answers) ----------
+
+const LINK_ERRORS = {
+  network: ["network", "No connection to www.youtube.com (the name could not be looked up). Check the internet connection."],
+  private: ["source", "This video is private: only its owner can watch it, so it cannot be fetched."],
+  unavailable: ["source", "This video or track is not available (it may have been removed)."],
+  age_restricted: ["source", "This video is age-restricted: YouTube only plays it to signed-in adults, and the engine does not sign in."],
+  geo_blocked: ["source", "This video is not available in your country."],
+  login_required: ["source", "This site asked to sign in before it plays this, and the engine does not sign in."],
+  drm_site: ["source", "Spotify streams are protected against copying (DRM), so they cannot be fetched. Paste a Deezer, YouTube, YouTube Music, SoundCloud or Bandcamp link instead."],
+  unsupported: ["source", "This site is not supported: no audio was found at this link."],
+  no_match: ["source", "No YouTube video matched Paper Lanterns - Sea Glass closely enough."],
+  too_long: ["source", "This is 62 minutes long; links are limited to 30 minutes."],
+  site_changed: ["source", "yt-dlp could not read this page. Sites change often: updating yt-dlp usually fixes this (in engine/: uv lock --upgrade-package yt-dlp --upgrade-package yt-dlp-ejs, then uv sync)."],
+};
+const FETCHER = { name: "yt-dlp", version: "0000.00.00 (mock)" };
+
+const isLink = (t) => /^https?:\/\/\S+$/i.test(t.trim());
+
+/** The reason a link should fail with, or null. */
+function linkError(url) {
+  const forced = /[?&#]mock-error=([a-z_]+)/.exec(url)?.[1];
+  if (forced) return forced;
+  if (/open\.spotify\.com|music\.apple\.com|tidal\.com/i.test(url)) return "drm_site";
+  if (!isLink(url)) return "unsupported";
+  return null;
+}
+
+/** A small drawing as a data: URI, so the app shows a thumbnail without any network. */
+function thumb(seed, w = 320, h = 180) {
+  const washes = ["#F9D0DC", "#FFD3BF", "#CFE5F7", "#CDEFD8", "#DED5F8", "#FFF0B3"];
+  let x = 0;
+  for (const ch of seed) x = (x * 31 + ch.charCodeAt(0)) >>> 0;
+  const wash = washes[x % washes.length];
+  const pts = Array.from({ length: 9 }, (_, i) => `${(i * w) / 8},${h / 2 + Math.sin(i + (x % 7)) * h * 0.22}`).join(" ");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${wash}"/><polyline points="${pts}" fill="none" stroke="#4A4358" stroke-width="3" stroke-linecap="round"/><circle cx="${w * 0.78}" cy="${h * 0.3}" r="${h * 0.12}" fill="none" stroke="#4A4358" stroke-width="2.5"/></svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+}
+
+function candidate(id, title, channel, duration, score, confidence, reasons, warnings, diff) {
+  return { url: `https://www.youtube.com/watch?v=${id}`, title, channel, duration_s: duration, thumbnail_url: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
+    thumbnail_data: thumb(id), score, confidence, duration_diff_s: diff, reasons, warnings };
+}
+
+function resolveAnswer(url) {
+  const deezer = /deezer\.(com|page\.link)/i.test(url) || /link\.deezer\.com/i.test(url);
+  const collection = /deezer\.com\/(?:[a-z-]+\/)?(album|playlist)\/\d+/i.exec(url);
+  if (collection) {
+    const type = collection[1].toLowerCase();
+    const titles = ["Harbour Lights", "Sea Glass", "Paper Boats", "Low Tide", "Lantern Song", "Night Ferry"];
+    return { kind: "choose_track", source: { site: "deezer", name: "Deezer" },
+      collection: { type, title: type === "album" ? "Harbour Lights" : "Evening walks", artist: "Paper Lanterns", page_url: url,
+        thumbnail_url: "https://cdn-images.dzcdn.net/mock.jpg", thumbnail_data: thumb("album", 250, 250), total: titles.length,
+        tracks: titles.map((t, i) => ({ index: i, title: t, artist: "Paper Lanterns", duration_s: 180 + 17 * i, url: `https://www.deezer.com/track/9000${i}` })) } };
+  }
+  if (deezer) {
+    const best = candidate("mockTopic01", "Sea Glass", "Paper Lanterns - Topic", 214, 96.5, "high",
+      ["same title", "same artist", "same length", "YouTube's official audio copy (Topic channel)"], [], 0);
+    return { kind: "track", source: { site: "deezer", name: "Deezer" }, title: "Sea Glass", artist: "Paper Lanterns", duration_s: 214,
+      thumbnail_url: "https://cdn-images.dzcdn.net/mock.jpg", thumbnail_data: thumb("cover", 250, 250), page_url: best.url,
+      deezer: { id: 90001, title: "Sea Glass", title_short: "Sea Glass", title_version: "", artist: "Paper Lanterns", contributors: ["Paper Lanterns"],
+        album: "Harbour Lights", duration_s: 214, isrc: "QZMOCK2600001", link: "https://www.deezer.com/track/90001", cover_url: "https://cdn-images.dzcdn.net/mock.jpg" },
+      match: { site: "youtube", query: "Paper Lanterns - Sea Glass", best, alternatives: [
+        candidate("mockVideo01", "Paper Lanterns - Sea Glass (Official Video)", "PaperLanternsVEVO", 231, 71.2, "low", ["same title", "same artist", "official video"], ["17 s longer"], 17),
+        candidate("mockLyrics1", "Paper Lanterns - Sea Glass (Lyrics)", "Lyric Hub", 213, 77.4, "high", ["same title", "same artist", "same length"], [], 1),
+        candidate("mockLive001", "Paper Lanterns - Sea Glass (Live at the Harbour Hall)", "Paper Lanterns", 262, 23.9, "low", ["same title", "same artist"], ["length differs by 48 s", "live version"], 48),
+        candidate("mockCover01", "Sea Glass - Paper Lanterns (cover by Mia)", "Mia Sings", 205, 31.0, "low", ["same title", "same artist"], ["9 s shorter", "cover"], 9),
+      ] } };
+  }
+  const site = /music\.youtube\.com/i.test(url) ? ["youtube_music", "YouTube Music"] : /youtu\.?be/i.test(url) ? ["youtube", "YouTube"]
+    : /soundcloud\.com/i.test(url) ? ["soundcloud", "SoundCloud"] : /bandcamp\.com/i.test(url) ? ["bandcamp", "Bandcamp"] : ["other", "Generic"];
+  return { kind: "track", source: { site: site[0], name: site[1] }, title: "Night Drive (Official Audio)", artist: "Kite Harbour", duration_s: 187,
+    thumbnail_url: "https://i.ytimg.com/vi/mock/mqdefault.jpg", thumbnail_data: thumb(url), page_url: url, uploader: "Kite Harbour" };
+}
+
+async function resolveCommand(argv) {
+  if (process.env.MOCK_ENGINE_NO_RESOLVE === "1") usage("argument command: invalid choice: 'resolve' (choose from 'process', 'models')");
+  const link = argv.find((a) => !a.startsWith("--"));
+  if (!link) usage("missing <link>");
+  const json = argv.includes("--json");
+  await new Promise((r) => setTimeout(r, Math.max(0, Number(process.env.MOCK_ENGINE_RESOLVE_MS ?? 500))));
+  const reason = linkError(link);
+  let out;
+  if (reason) {
+    const [error_type, message] = LINK_ERRORS[reason] ?? LINK_ERRORS.site_changed;
+    out = { schema_version: 1, ok: false, error_type, reason, message, fetcher: FETCHER };
+  } else {
+    out = { schema_version: 1, ok: true, input_url: link.trim(), ...resolveAnswer(link.trim()), fetcher: FETCHER };
+    if (argv.includes("--no-thumbnails")) {
+      const strip = (o) => { if (o && typeof o === "object") { delete o.thumbnail_data; Object.values(o).forEach(strip); } };
+      strip(out);
+    }
+  }
+  if (json) console.log(JSON.stringify(out));
+  else console.log(out.ok ? `${out.artist ?? ""} - ${out.title ?? out.collection?.title} (mock)` : `error (${out.reason}): ${out.message}`);
+  process.exit(out.ok ? 0 : 1);
+}
+
 function parseArgs(argv) {
   if (argv[0] === "models") listModels(argv.slice(1));
+  if (argv[0] === "version") {
+    console.log(JSON.stringify({ schema_version: 1, engine: { name: "music-encoder-engine-mock", version: "0.0.0" }, python: null,
+      yt_dlp: { version: FETCHER.version, ejs_version: null, js_runtimes: [], update: "(mock engine: nothing to update)" } }));
+    process.exit(0);
+  }
+  if (argv[0] === "resolve") return { resolve: argv.slice(1) };
   if (argv[0] !== "process") usage("expected the 'process' or 'models' command");
   const opts = { input: null, out: null, device: "auto", model: null, json: false };
   for (let i = 1; i < argv.length; i++) {
@@ -96,6 +211,7 @@ function parseArgs(argv) {
 }
 
 const opts = parseArgs(process.argv.slice(2));
+if (opts.resolve) await resolveCommand(opts.resolve);
 // The device a real engine would report: the graphics card unless told otherwise or absent.
 const usesAccelerator = MODELS.find((m) => m.name === opts.model).uses_accelerator;
 const runDevice = usesAccelerator && (opts.device === "cuda" || (opts.device === "auto" && !NO_CUDA)) ? "cuda" : "cpu";
@@ -317,7 +433,8 @@ function wavFloat32([L, R]) {
 // ---------- run ----------
 
 async function main() {
-  const input = resolve(opts.input);
+  const link = isLink(opts.input) ? opts.input.trim() : null;
+  const input = link ?? resolve(opts.input);
   const out = resolve(opts.out);
   emit("progress", "start", 0, "Arguments accepted (mock engine)");
   if (!opts.modelGiven && opts.model !== DEFAULT_MODEL) {
@@ -325,15 +442,39 @@ async function main() {
   }
   checkpoint("start", 0);
 
-  if (!existsSync(input) || !statSync(input).isFile()) {
+  const timings = {};
+  let linkInfo = null;
+  if (link) {
+    // The fetch stage of a link (0 to 4 %); nothing is downloaded, the tones are generated as for a file.
+    const t = Date.now();
+    const answer = linkError(link) ? null : resolveAnswer(link);
+    emit("progress", "fetch", 0, /deezer/i.test(link) ? "Reading the track's details from Deezer" : "Reading the page (mock)");
+    await sleep(stepMs);
+    const reason = linkError(link) ?? (failAt === "fetch" ? "private" : answer?.kind === "choose_track" ? "collection" : null);
+    if (reason) {
+      const [error_type, message] = reason === "collection" ? ["source", "This Deezer link is an album: choose one track first."] : (LINK_ERRORS[reason] ?? LINK_ERRORS.site_changed);
+      process.stderr.write(`mock-engine: simulated fetch failure (${reason})\n`);
+      emit("error", "fetch", lastPercent, message, { error_type, reason });
+      process.exit(1);
+    }
+    if (answer.match) emit("progress", "fetch", 0.2, `Matched on YouTube: ${answer.match.best.title} (${answer.match.best.channel})`);
+    for (let step = 1; step <= 4; step++) {
+      await sleep(stepMs);
+      emit("progress", "fetch", 0.2 + 0.95 * step, `Downloading audio: ${(0.98 * step).toFixed(1)} of 3.9 MB`);
+    }
+    emit("progress", "fetch", 4, "Fetched 3.9 MB of audio (mock: nothing was downloaded)");
+    timings.fetch_s = (Date.now() - t) / 1000;
+    linkInfo = { url: link, page_url: answer.page_url, site: answer.match ? "youtube" : answer.source.site, title: answer.match?.best.title ?? answer.title,
+      artist: answer.match?.best.channel ?? answer.artist, duration_s: duration, format: "251", audio_codec: "opus", fetcher: FETCHER, fetch_s: timings.fetch_s,
+      ...(answer.deezer ? { matched_from: { site: "deezer", deezer: answer.deezer, confidence: answer.match.best.confidence } } : {}) };
+  } else if (!existsSync(input) || !statSync(input).isFile()) {
     process.stderr.write(`mock-engine: input not found: ${input}\n`);
     emit("error", "decode", 0, `Input file not found: ${input}`, { error_type: "input" });
     process.exit(1);
   }
 
-  const timings = {};
   let t = Date.now();
-  emit("progress", "decode", 1, "Decoding input (mock: content ignored)");
+  emit("progress", "decode", Math.max(lastPercent, 1), "Decoding input (mock: content ignored)");
   await sleep(stepMs);
   checkpoint("decode", 3);
   emit("progress", "decode", 5, `Decoded ${duration.toFixed(1)} s of audio`);
@@ -419,7 +560,7 @@ async function main() {
   const result = {
     schema_version: 1,
     engine: { name: "music-encoder-engine-mock", version: "0.0.0" },
-    input: { path: input, container: "mock", audio_codec: "mock", original_sample_rate: SR, original_channels: 2 },
+    input: { path: input, container: "mock", audio_codec: "mock", original_sample_rate: SR, original_channels: 2, ...(linkInfo ? { link: linkInfo } : {}) },
     audio: { sample_rate: SR, channels: 2, sample_format: "float32", duration_s: round(n / SR, 3), num_samples: n },
     separator: {
       name: opts.model,
