@@ -274,9 +274,10 @@ export function App() {
     };
   }, [processFile, loadModels, openLink, startLink]);
 
-  const linkField = (
+  const linkField = (label?: string) => (
     <LinkField
       link={link}
+      label={label}
       disabled={!tauri}
       onText={(text) => linkDispatch({ type: "text", text })}
       onSubmit={(text) => lookUp(text)}
@@ -357,7 +358,7 @@ export function App() {
             dragging={dragging}
             status={status}
             onOpenSettings={() => setSettingsOpen(true)}
-            linkField={linkField}
+            linkField={linkField()}
             linkCard={linkCard(!linkDialogOpen)}
           />
         )}
@@ -408,7 +409,7 @@ export function App() {
         <Modal titleId="link-dialog-title" closeLabel="Close" className="link-dialog" onClose={() => setLinkDialogOpen(false)}>
           <h2 id="link-dialog-title">Open a link</h2>
           <p className="hint">The track in the mixer stays until the new one starts.</p>
-          {linkField}
+          {linkField("Link")}
           {linkCard(true)}
         </Modal>
       )}

@@ -1611,7 +1611,14 @@ kbd {
 }
 
 .link-error {
+  display: grid;
+  gap: var(--space-1);
   padding: var(--space-3) 0;
+}
+
+.link-error-detail {
+  padding-inline-start: calc(var(--size-icon) + var(--space-2));
+  overflow-wrap: anywhere;
 }
 
 .link-card-main {
@@ -1834,10 +1841,17 @@ kbd {
 }
 
 .link-dialog .link-form,
-.link-dialog .link-result,
-.link-dialog .link-card,
 .link-dialog .link-error {
   margin-top: var(--space-4);
+}
+
+/* Room inside the scroller for the card's pencil lines, which run past its corners. */
+.link-dialog .dialog-scroll {
+  overflow-x: hidden;
+}
+
+.link-dialog .link-card {
+  margin: var(--space-5) var(--space-3) var(--space-3);
 }
 
 /* ---------- Windows high-contrast mode: the drawn lines are backgrounds, which it removes ---------- */

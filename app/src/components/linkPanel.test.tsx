@@ -31,6 +31,7 @@ describe("LinkField", () => {
     expect(html).toContain('aria-describedby="link-error link-hint"');
     expect(card(failed)).toMatch(/role="alert"[^>]*data-reason="unsupported"/);
     expect(card(failed)).toContain("This link is not supported");
+    expect(card(failed)).toContain('<p class="hint link-error-detail">Not supported.</p>');
   });
 });
 

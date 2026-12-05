@@ -14,6 +14,8 @@ export const TERMS_NOTE =
 
 interface FieldProps {
   link: LinkState;
+  /** "Or paste a link" next to the file button; just "Link" in the dialog that is already about links. */
+  label?: string;
   disabled: boolean;
   onText: (text: string) => void;
   onSubmit: (text: string) => void;
@@ -21,7 +23,7 @@ interface FieldProps {
 }
 
 /** The field and its button. Enter looks the link up; Escape empties the field. */
-export function LinkField({ link, disabled, onText, onSubmit, onClear }: FieldProps) {
+export function LinkField({ link, label = "Or paste a link", disabled, onText, onSubmit, onClear }: FieldProps) {
   const busy = link.lookup.status === "resolving";
   const failed = link.lookup.status === "error";
   const submit = (e: FormEvent) => {
@@ -31,7 +33,7 @@ export function LinkField({ link, disabled, onText, onSubmit, onClear }: FieldPr
   return (
     <form className="link-form" onSubmit={submit} role="search" aria-label="Look up a link">
       <label className="label" htmlFor="link-input">
-        Or paste a link
+        {label}
       </label>
       <div className="link-row">
         <input
@@ -40,7 +42,7 @@ export function LinkField({ link, disabled, onText, onSubmit, onClear }: FieldPr
           type="text"
           inputMode="url"
           value={link.text}
-          placeholder="Deezer, YouTube, SoundCloud or Bandcamp link"
+          placeholder="https://…"
           spellCheck={false}
           autoComplete="off"
           disabled={disabled}
@@ -105,9 +107,10 @@ export function LinkCard(props: CardProps) {
     return (
       <div className="link-error" id="link-error" role="alert" data-testid="link-card" data-state="error" data-reason={l.error.reason ?? undefined}>
         <Notice tone="danger">
-          <strong>{view?.title ?? "This link could not be read"}.</strong> {l.error.message}
-          {view?.hint ? ` ${view.hint}` : ""}
+          <strong>{view?.title ?? "This link could not be read"}.</strong> {view?.hint ?? ""}
         </Notice>
+        {/* The engine's own words, for the details (and for a bug report). */}
+        <p className="hint link-error-detail">{l.error.message}</p>
       </div>
     );
   }
