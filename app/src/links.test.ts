@@ -52,6 +52,7 @@ describe("link card words", () => {
   it("names a run Artist - Title", () => {
     expect(trackLabel({ title: "Sea Glass", artist: "Paper Lanterns" })).toBe("Paper Lanterns - Sea Glass");
     expect(trackLabel({ title: "Untitled", artist: null })).toBe("Untitled");
+    expect(trackLabel({ title: "Paper Lanterns - Sea Glass (Official Audio)", artist: "Paper Lanterns" })).toBe("Paper Lanterns - Sea Glass (Official Audio)");
   });
 });
 

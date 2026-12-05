@@ -3,6 +3,7 @@
 // Each lookup carries a number, so an answer that arrives after a newer paste is ignored.
 
 import type { AppError, Resolved, ResolvedCollection, ResolvedTrack } from "./contract";
+import { trackLabel } from "./links";
 
 export type LinkLookup =
   | { status: "empty" }
@@ -77,5 +78,5 @@ export function linkReducer(state: LinkState, action: LinkAction): LinkState {
 export function chosenUpload(state: LinkState): { url: string; title: string } | null {
   if (state.lookup.status !== "track") return null;
   const r = state.lookup.resolved;
-  return { url: state.lookup.chosen, title: r.artist ? `${r.artist} - ${r.title}` : r.title };
+  return { url: state.lookup.chosen, title: trackLabel(r) };
 }

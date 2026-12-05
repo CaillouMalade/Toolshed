@@ -40,9 +40,12 @@ export function candidateSummary(c: MatchCandidate): string {
   return [...c.reasons, ...c.warnings].join(" · ");
 }
 
-/** The card's title line and the run's name: "Artist - Title". */
+/** The run's name: "Artist - Title", without naming the artist twice when the upload's title
+ * already starts with it ("Daft Punk - Harder, Better..." uploaded by Daft Punk). */
 export function trackLabel(r: Pick<ResolvedTrack, "title" | "artist">): string {
-  return r.artist ? `${r.artist} - ${r.title}` : r.title;
+  if (!r.artist) return r.title;
+  if (r.title.toLowerCase().startsWith(`${r.artist.toLowerCase()} - `)) return r.title;
+  return `${r.artist} - ${r.title}`;
 }
 
 /** What the error panel says for a link failure: a title and one hint. `retry` when trying again can help. */
