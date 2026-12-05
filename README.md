@@ -35,6 +35,11 @@ uses other people's pretrained models (see [Licences](#licences-and-what-you-may
 9. Every separated track is kept in a library on your computer, with its size. A file or a link
    you separated before opens from there at once instead of being separated again. Nothing is
    deleted unless you delete it.
+10. When a part did not come out right: switch to the original with O to hear what is missing,
+    then press Fix on its row to take out what bled in (or put back what is missing), redo it
+    with another model, or let the guitar model look inside "Other". Each change takes seconds
+    to a minute, the rest of the parts stay as they are, and it can be undone. The app says how
+    long a separation or a change will take before it starts.
 
 Two programs do this. The **engine** ([engine/](engine/README.md), Python and PyTorch) does the
 audio work from the command line. The **desktop app** ([app/](app/README.md), Tauri: Rust and

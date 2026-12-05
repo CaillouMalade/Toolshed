@@ -1488,3 +1488,185 @@ of tracks (the scan reads every folder's `result.json` and sizes every folder ea
 is shown); two copies of the app at once (one could delete a run the other has open); a file
 whose modification time changes without its content (it would be separated again); forced
 colours and 200 % zoom rendered; touch input; the NSIS installer installed; macOS.
+
+## 26. Hearing a part next to the original (the A/B)
+
+`IMPROVEMENT_LOOP.md` item 5 starts with "hear what is wrong next to the original". The engine
+now keeps the decoded original as `mix.wav` (engine.md 15.1).
+
+**Decision.** An "Original" toggle in the transport, also on the key O, switches between the
+original track and the parts as mixed, at the same point, while it plays. The original is one
+more source in the audio graph, decoded with the parts and started on the same clock tick at
+the same offset (section 5), its gain at 0 until the toggle; the switch only moves gains, with
+the same 15 ms smoothing as mute and solo, so it never clicks and never restarts anything.
+Speed, transpose and the A-B loop apply to it like to the parts. In each part's Fix panel,
+"Hear it alone" solos that part only (and leaves the original), so the musician goes from the
+part alone to the original with one key. A run made before the original was kept has no
+`mix.wav`: "Original" then plays every part at full volume, and both the transport and the
+panel say so.
+
+**Why.** Comparing means switching fast at one spot; any delay or restart makes the ear lose
+the detail. Keeping the original in the same graph costs one more decoded buffer (the size of
+one part) and nothing else.
+
+**Alternatives.** A second player for the original (it drifts from the parts, and every seek,
+loop and speed change would have to be done twice); a cross-fade slider between the two
+(slower to use than a toggle when the question is "is it there or not").
+
+**Evidence (measured).** `audioEngine.test.ts`: the original starts with the parts at the same
+offset, the toggle gives it gain 1 and the parts 0 and back (the mixer's later changes wait
+until the parts are heard again), and without a kept original every part plays at full volume.
+In the running app (section 28) the audio graph's gains read back 1 for the original and 0 for
+the six parts after O, and back after O again, while playing.
+
+## 27. Fixing a part, or the whole track, without starting over
+
+**Decision.** Each mixer row has a **Fix** button (`aria-expanded`) that opens a panel under the
+row, one at a time. It offers, from quickest to slowest:
+
+- **Compare**: "Hear it alone" and "Original" (section 26).
+- **Bleed**: a slider from "Less bleed" to "More complete" in steps of 25 %, the setting in
+  force shown in words ("As separated", "Less bleed, 50%"), and **Apply**. Not live: each
+  setting is an engine run of a few seconds (engine.md 15.2), so it applies when asked.
+- **Another model**: the models that can redo this part, and "Redo the bass". Offered: every
+  usable model that outputs the part, except the one that made it (it would give the same
+  part back); for `other`, only a model with exactly the run's parts, since a 4-part model's
+  `other` also holds the guitar and piano a 6-part run already has; a specialist only for its
+  own instrument. Test helpers never.
+- **Look inside**: each specialist ("Find the guitar in Other"); what it finds becomes its own
+  part, or is added to it. The panel says "There is no piano model yet" (engine.md 15.3).
+- **Changes**: every change so far, in words; "Undo the last change"; "Back to the first
+  separation…", which asks first (two buttons, the safe one focused), because it removes
+  every change at once.
+
+A change runs while the mixer keeps playing. Only the changed parts are read again; they are
+decoded first and then swapped in at the playhead, with every part aligned and the loop
+copies rebuilt; each remaining part keeps its volume, mute and solo, and a new part comes in
+at 0 dB. One engine run at a time: while a change runs, its buttons are disabled, the focus
+moves to Stop, and starting another track waits. Stop ends the engine; the engine writes the
+new result only at the end, so a stopped change leaves the parts as they were. A finished
+change is said in words ("Applied to the bass: less bleed, 50%."), and the description
+(which part plays when) is updated.
+
+**The whole track with another model.** "Try another model…" in the mixer's header opens a
+dialog with the other whole-track models (no specialist), each with its parts, the time it
+takes here and its first download. "Separate again" separates the kept original (nothing is
+fetched again) into a new library track; the first separation stays in the library, so the
+two can be compared and either deleted.
+
+**When it fails, the next step.** A change that fails says what failed, what to do next, and
+that the parts are as they were; the engine's own words are in a disclosure ("What the engine
+said"), not in the sentence. A run that fails in the model or the graphics card (engine error
+`model`, `separation` or `device`) gets a second button beside "Try again": "Try the lighter
+model", which separates the same input with HT Demucs (6 stems, fast), with a line that says
+what it costs (a little less clean). Screen readers hear a change start, end or fail from one
+status region that is always there.
+
+**How long it will take, said before it starts.** `estimate.ts`: seconds of separation per
+second of music for each model and device, as the median of this machine's past runs (every
+`result.json` keeps its timings, read through the library), else the speeds measured on this
+laptop (engine.md 11.4); plus the rest of a run (decode, load, write, describe) from past runs,
+else 8 s. Shown on a link's card before it starts ("Separating it takes about 40 s after the
+download"), as the time left while a run goes (counted from the moment the engine says how
+long the track is), next to each change in the panel, and next to each model in the dialog.
+Rounded ("a few seconds", "about 45 s", "about 2.5 min") because it is an estimate. A file's
+length is not known before the engine decodes it, so for a file the estimate appears one or
+two seconds into the run.
+
+**Letter keys can be turned off.** O joins M, S, L, [ and ] as single-key shortcuts. Settings
+now has "Letter keys as mixer shortcuts" (on by default; kept in the webview's storage),
+because speech input types letters and WCAG 2.1.4 asks for a way to turn such keys off. Space,
+the arrows and Enter keep working.
+
+**Alternatives.** A live bleed slider (each move an engine run: queued runs, or a stale result
+while dragging); offering every model for every part (a 4-part model's `other` would remove the
+guitar and piano parts' sound into one part); estimating from the measured speeds only (a
+slower or faster machine would be wrong from the first run; the library learns).
+
+## 28. How fixing parts was verified
+
+**Tests.** Engine: 17 new (`tests/test_rework.py`, engine.md 15.4); 189 pass. Rust: 2 new
+(`rework` arguments, and a rework of a mock run read back through the contract); 66 pass. App:
+new `fixes.test.ts` (what is offered, the words), `estimate.test.ts`, `components/fixPanel.test.tsx`
+(the panel, its states, the mixer's Fix buttons and Original toggle, the dialog's models, the
+error panel's extra action), and new cases in `state.test.ts` (the A/B, hear alone, a change
+running, done, failed, stopped), `audioEngine.test.ts` (section 26, and parts swapped in while
+playing, added and removed), `shortcuts.test.ts` (O, letters off) and `settings.test.tsx`; 282
+pass, `tsc` clean. The mock engine has a `rework` command and keeps a `mix.wav`.
+
+**In the running app** (`scripts/fix-check.mjs`, debug desktop build, the real engine on CUDA,
+real clicks and keys through the WebView2 DevTools protocol, 1440 by 900, final code): 39 of 39
+checks on a generated 40 s WAV (final code), and 39 of 39 on the Creative Commons track "Rainy
+Day" by Naan Moons (CC BY, SoundCloud, 2:21), run before the review fixes of 28.1, so without
+their three focus checks. Measured:
+
+| what | 40 s generated | 2:21 CC track |
+|---|---|---|
+| to the mixer (the link: download included) | 24.7 s | 57.0 s |
+| O: original alone, then the parts again, while playing | gains 1 / 0, then 0 / as mixed | same |
+| bleed -50 % on the bass (estimate shown) | 7.2 s ("a few seconds") | 11.0 s ("about 10 s") |
+| redo the bass with `bs_roformer_4stems_ft` | 20.9 s ("about 15 s") | 48.2 s ("about 45 s") |
+| guitar specialist inside Other | 13.8 s ("about 10 s") | 26.6 s ("about 25 s") |
+| playback during a change | went on (3.6 s to 10.7 s during the bleed) | same |
+| new files | only the changed parts (`*.e1.wav`) | same |
+| a refused change (a model without the part) | what next, "The parts are as they were" | same |
+| Stop during a redo | 0.56 s, `result.json` unchanged | 0.50 s |
+| undo, then back to the first separation | only the first files remain | same |
+| focus | Enter opens, Escape closes and returns to Fix; the reset confirmation focuses "Keep them"; after the reset, the panel's title | first two checked |
+| 400 px wide, panel open | no sideways scrolling (0 px) | same |
+| separate the whole track again (estimate shown) | 39.2 s ("about 20 s") | 98.5 s ("about 40 s") |
+
+The two whole-track runs took twice the estimate or more, and the cause is not established.
+Another session was working with the same app on this machine all along: during the first, one
+of its runs appeared in the shared runs folder, so the graphics card was shared; during the
+second, none appeared. The same model's redo of one part, which is the same model run on the
+same mix, came within 7 to 40 % of its estimate. Not verified on an idle machine. Short tracks run longer than estimated
+because loading a model is a fixed cost the estimate puts at 6 s.
+
+`scripts/e2e-cdp.mjs` (the earlier end-to-end checks: playback, sync, speed, export, cancel) on
+the real engine with the generated 40 s WAV: all checks pass, the export at unity within
+1.39e-7 of the stems' sum, cancel in 540 ms.
+
+**Release build.** `npm run tauri build` passes (NSIS installer 2.08 MiB). The engine installed
+for the app (`%LOCALAPPDATA%\dev.musicencoder.app`) belonged to another session's work this
+time, so it was neither replaced nor removed; the release program ran with
+`MUSIC_ENCODER_ENGINE` set to this branch's engine instead. With clicks and keys only (a scratch
+script, not committed): no test hook; the card for the CC link said "Separating it takes about
+60 s after the download"; the time left showed while it ran; 53.3 s to the mixer; O switched to
+the original; a bleed change on the bass took 9.1 s. 6 of 6 checks.
+
+### 28.1 Interface review, and what it changed
+
+A separate reviewer read the change and the screenshots against the `interface-review`,
+`better-accessibility`, `better-writing`, `better-layout` and `better-motion` skills: 1 high,
+3 medium, 4 low. Fixed:
+
+- High: a refused change showed the engine's raw words ("melband_guitar has no drums part
+  (stage: separate)") and no next step. Now: "Pick another model or another part, then try
+  again. The parts are as they were.", and the engine's words in a disclosure.
+- Medium: the focus fell to the page when the reset confirmation opened or closed, when a
+  change started (its button disabled) and when it ended; now it goes to "Keep them", back to
+  the button, to Stop, and to the panel's title. One part had two names ("Other" on the row,
+  "the rest" in the panel; "hear the rest" also means "everything else" in the presets): now
+  Other everywhere. Single-key shortcuts could not be turned off (WCAG 2.1.4): now a setting.
+- Low: the bleed's middle said "Off" (now "As separated"); the lighter model had two names (now
+  the engine's label); the link card's estimate was glued to another sentence (now its own);
+  the model dialog's close button said only "Close" (now "Close model choice"). Also from the
+  "not verified" list: pressed toggles now keep their wash in forced colours.
+
+Found by the check itself: at 400 px the mixer's header did not wrap (110 px of sideways
+scrolling once "Try another model…" was added); it wraps now. A specialist's label ("Guitar
+only (guitar / everything else)") read badly inside a sentence; specialists are now "the
+guitar model".
+
+No fresh review was run after these fixes; the checks above ran on the fixed code.
+
+**Not verified.** A screen reader (names, states and the status region are checked in the
+markup and through the DevTools protocol only); the estimates on an idle machine for whole
+runs, on CPU only and on another machine; forced colours, 200 % zoom and 320 px rendered;
+a model's first download during a change (the estimate does not include it, and the dialog's
+"Downloads about … the first time" note shows even when the weights are already there);
+touch input; macOS.
+
+Screenshots (git-ignored): `app/screenshots/fix-real/`, `app/screenshots/fix-link/`,
+`app/screenshots/e2e-real/`, `app/screenshots/release-fix/`.

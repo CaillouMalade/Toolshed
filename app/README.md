@@ -43,6 +43,16 @@ What it does:
   library" with "Open from your library" and "Separate again". Tracks are deleted only by the
   user, one at a time, after a confirmation; the run in progress and the track in the mixer
   cannot be. Runs that did not finish are listed apart, with a button to remove them.
+- **When a part did not come out right:** "Original" in the transport (or O) plays the original
+  track instead of the parts, at the same point. Each row's **Fix** button opens a panel: hear
+  the part alone, less bleed / more complete, redo the part with another model, let the guitar
+  specialist look inside it, and the list of changes with undo. Changes run while the mixer
+  plays and only the changed parts are read again. "Try another model…" separates the whole
+  track again from its kept original into a new library track. A failed run in the model or
+  the graphics card offers the lighter model in one click.
+- **Time estimates:** from this machine's own past runs (else the speeds measured on the
+  development laptop), on a link's card before it starts, as the time left while a run goes,
+  next to each fix and each model. Settings can turn the letter-key shortcuts off.
 
 ## Design
 
@@ -198,6 +208,17 @@ interface (it never touches the run folders that were there before):
 ```sh
 node scripts/library-check.mjs <file> --search "sea glass" --link https://soundcloud.com/mock/night-drive --port 9222 --out screenshots/library-mock
 node scripts/library-check.mjs <file> --search "<artist and title>" --link <CC-licensed link> --port 9222 --out screenshots/library-real
+```
+
+Fixing parts has its own script (real engine recommended). It separates the file or the link,
+checks the A/B with O through the audio graph's gains, opens a Fix panel from the keyboard,
+applies less bleed, redoes a part with another model and runs the guitar specialist on Other
+while playing, checks a refused change and Stop, undo and back to the first separation, the
+focus, 400 px wide, and "Try another model…"; it deletes only the run folders it started:
+
+```sh
+node scripts/fix-check.mjs <file> --port 9222 --out screenshots/fix-real
+node scripts/fix-check.mjs --link <CC-licensed link> --port 9222 --out screenshots/fix-link
 ```
 
 The link flow has its own script. It checks the card's states, the window's paste handler, the

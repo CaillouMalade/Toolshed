@@ -7,8 +7,8 @@ considered and why it lost, and what evidence there is.
 
 | document | covers |
 |---|---|
-| [engine.md](engine.md) | the Python program that does the audio work: decoding, separation, the description (tempo, key, loudness, which parts play when), its speed, the list of models, links and the search by artist or title (section 14) |
-| [app.md](app.md) | the desktop program: how it runs the engine, progress and errors, synchronised playback, speed and pitch, export, the model picker, keyboard shortcuts, the backing track and the practice tools (sections 19 to 21), how a release build finds its engine (section 22), the library of separated tracks and the search by artist or title (sections 23 to 25) |
+| [engine.md](engine.md) | the Python program that does the audio work: decoding, separation, the description (tempo, key, loudness, which parts play when), its speed, the list of models, links and the search by artist or title (section 14), the kept original and changing a run's parts afterwards (`rework`, section 15) |
+| [app.md](app.md) | the desktop program: how it runs the engine, progress and errors, synchronised playback, speed and pitch, export, the model picker, keyboard shortcuts, the backing track and the practice tools (sections 19 to 21), how a release build finds its engine (section 22), the library of separated tracks and the search by artist or title (sections 23 to 25), the A/B with the original, fixing a part or the whole track, and time estimates (sections 26 to 28) |
 | [../../engine/CONTRACT.md](../../engine/CONTRACT.md) | the agreement between the two: command line, progress lines, `result.json` |
 
 ## The whole thing in one picture
@@ -88,6 +88,7 @@ with known answers and is the main open item.
 | Stems started together: residual when one is inverted | 0 (silent) | app.md section 5 |
 | A-B loop seam on the stems of a real CC BY track, the one row not on generated audio (91 seams): jumps larger than the music's own 99th-percentile step | 46 of 91 plain, 1 of 91 crossfaded | app.md section 21.2 |
 | Release build with no engine variable, engine installed by `install-for-app.ps1`: a CC BY link from paste to mixer | 56.8 s, `bs_roformer_sw` on CUDA | app.md section 22 |
+| Fixing a part of the 2:21 CC BY track in the running app (real engine, CUDA): less bleed / redo with another model / the guitar specialist on Other | 11.0 s / 48.2 s / 26.6 s, the parts always adding up to what they did | app.md section 28, engine.md section 15 |
 | Time to save a 3-minute mix | 1.7 to 1.8 s (3.4 to 3.6 s with pitch kept at 0.8x) | app.md section 9 |
 | Automated checks | engine 103 tests, app 100 tests (TypeScript) and 47 (Rust); 62 end-to-end checks on the desktop app with the real engine, passed once with `htdemucs_6s` before the two V2 branches were merged and once with the default `bs_roformer_sw` after | app.md section 16 |
 

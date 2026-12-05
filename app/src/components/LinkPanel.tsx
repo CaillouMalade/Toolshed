@@ -282,7 +282,7 @@ function TrackCard({ resolved: r, chosen, link, onChoose, onStart, onOpenHit, on
         </button>
       </div>
       <p className="hint link-page">
-        Will fetch <span className="link-url">{chosen}</span>
+        Will fetch <span className="link-url">{chosen}</span>.
         {takes !== null && !hit ? <span className="link-takes"> Separating it takes {formatEstimate(takes)} after the download.</span> : null}
       </p>
     </section>

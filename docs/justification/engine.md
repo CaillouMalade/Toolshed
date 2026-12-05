@@ -1405,6 +1405,132 @@ a site that changes); Spotify's search (needs an application key).
 **Not verified.** Searches in other languages and scripts beyond the accent-folding the app
 does for its own library filter; Deezer's search results from another country.
 
+## 15. Fixing parts after the separation (2026-12-05, branch `loop-3`)
+
+`IMPROVEMENT_LOOP.md` item 5 asks that, when a part did not come out right, the musician can
+hear it next to the original, redo it (or the whole track) with another model, try a guitar or
+piano specialist on "other", nudge a "less bleed / more complete" setting, and get the changes
+back without separating everything again. This section is the engine's half: the kept
+original, and the `rework` command (engine/CONTRACT.md, "rework"). The app's half is app.md
+sections 26 to 28.
+
+### 15.1 The original is kept next to the parts
+
+**Decision.** `process` writes the decoded input as `mix.wav` (float32, the run's sample rate)
+next to `stems/`, and `result.json` says so (`"mix": {"path": "mix.wav"}`). The decode stage's
+last progress line carries `duration_s`, so the app knows the track's length a second or two
+into a run.
+
+**Why.** Three things need the real original, not the sum of the parts: the A/B in the app
+(the sum of the parts is exactly what is suspect), a redo (a model must see the whole mix,
+not what the first model left), and separating the whole track again without fetching a link
+again. Decoding the input again each time was rejected: a link's download is deleted after
+the run, and a file may have moved.
+
+**Cost.** One more stereo float32 file the size of one part: about 17 % more disk for a 6-part
+run (a 2:21 track: 141.4 s x 44 100 Hz x 2 channels x 4 bytes = 49.9 MB, computed). `test_process_keeps_the_decoded_mix_next_to_the_parts`
+checks the file, its length and, for the weightless separator whose parts add up to the input,
+that it equals the sum of the parts within 1e-4. The parts themselves are unchanged, so the
+SDR of the default output (section 11.4) is unchanged and was not measured again.
+
+### 15.2 `rework`: three changes, all keeping the sum
+
+```
+music-encoder-engine rework <run folder> --bleed PART --amount S     (S in -1..1)
+music-encoder-engine rework <run folder> --redo PART  --model M
+music-encoder-engine rework <run folder> --split PART --model M
+music-encoder-engine rework <run folder> --undo | --reset
+```
+
+**The rule.** Whatever a change gives one part, it takes from the others, and the other way
+round, so the parts always add up to what they added up to before. Muting a part for a backing
+track then never changes the loudness of the rest, and no sound is lost or invented by a
+change. Where the sound goes is decided cell by cell of a spectrogram (STFT, 4096 points, hop
+1024, Hann window: 10.8 Hz bins at 44.1 kHz, so a bass note and its neighbour stay apart):
+the others share a change in proportion to their energy in that cell. Long tracks are done in
+blocks of 2^20 samples with a margin of two windows, so memory stays flat; a test checks that
+the blocks add up to one pass over the whole track.
+
+- **Bleed** (`S < 0`, less bleed). In each cell, the part gives away up to `-S` of the sound it
+  does not clearly own. "Clearly owns" is a smooth gate on its share `r` of the cell's energy,
+  `g(r) = r^2 / (r^2 + (1 - r)^2)`: 0.5 at an even share, 0.16 at 30 %, 0.84 at 70 %. The part
+  gives away `(-S)(1 - g)` of itself, so a cell it dominates is barely touched and a cell where
+  it is a faint leak is emptied at `S = -1`. **More complete** (`S > 0`) is the mirror: the part
+  takes `S g` of each other part's sound in the cells it clearly owns. A smooth gate, not a
+  threshold, so a small move of the setting never switches sound on or off abruptly. A new
+  amount on the same part replaces the last one (the setting is a position, not a stack), and
+  0 removes it.
+- **Redo** with model M. M separates the kept original; its estimate of the part replaces the
+  part exactly, and the difference is shared by the other parts by the rule above. Only one
+  model runs, on the mix; nothing else of the run is redone.
+- **Split** with a specialist M (two outputs, one of them `other`). M runs on the part alone;
+  what it finds (for `melband_guitar`, the guitar) moves out of the part into the part of that
+  name, added to the run when it has none. Its `other` stays where it was. The sum is kept by
+  construction.
+- **Undo / reset.** Each edit is stored in `result.json` (`edits`, oldest first) with the stem
+  list as it was before; a change writes new files (`stems/<part>.e<N>.wav`) and never
+  overwrites the first separation. Undo and reset restore the stored list exactly and remove
+  the files no longer referenced. `result.json` is written to a temporary file and renamed, so
+  a stopped change leaves the run as it was; files it left behind are removed by the next
+  change. A part whose samples moved by less than 1e-6 (-120 dBFS) keeps its file. The
+  description's per-part activity and summary are computed again after each change.
+
+**Why this design.** Separating the whole track again for every nudge costs a model run each
+time (40 s for a 3-minute song with the default model on this laptop, section 11.4) and
+throws away what was good. Working on the parts that exist makes the bleed setting a few
+seconds of arithmetic and keeps every other part as it was. Keeping the sum is what makes a
+change safe to try: the worst it can do is put sound in the wrong part, which undo reverses.
+
+**Alternatives considered.** Wiener-style re-masking of all parts from their spectrograms
+(the classic post-filter): it changes every part at once and does not keep the user's other
+parts as they were. A hard threshold on the share instead of the gate: audible switching
+artefacts as the setting moves. Re-running the whole separation with different overlap or
+shift settings: a full model run per try, for gains that were not measured here and are not
+the kind of fix a musician is asking for (sound in the wrong part). Running a model
+on the part for a redo (instead of on the mix): the part is exactly what is wrong, so the
+model would only see what the first model left.
+
+### 15.3 Which models are offered
+
+The engine runs any model of its registry; what is offered is the app's choice (app.md 26.3).
+Two things the measurements of section 11 say about it:
+
+- **Redo is a per-song tool, not an average improvement.** On the MUSDB clips, no other single
+  model beats `bs_roformer_sw` on a part (11.4): the closest are `melband_vocals_kj` on vocals
+  (12.01 against 12.13 dB) and `scnet_xl_ihf` on drums (10.64 against 11.28). A redo is useful
+  when one song's part came out badly; it is not claimed to be better on average.
+- **The guitar specialist** (`melband_guitar`, 10.52 dB on the GuitarSet remix test against
+  14.83 dB for `bs_roformer_sw`'s own guitar, 11.5) is mainly useful on a run whose model has
+  no guitar part (a 4-part model's `other`), or to pull guitar out of a 6-part run's `other`
+  where it was missed. **No piano specialist** was found that can be downloaded: the survey of
+  section 11.2 listed none, and a web search on 2026-12-05 found no separately published
+  piano-only weights either; the piano parts available come from the 6-part models
+  (`htdemucs_6s`, `bs_roformer_sw`). The app says so ("There is no piano model yet").
+
+### 15.4 Evidence (measured)
+
+- Tests (`tests/test_rework.py`, 17, on a run made by the weightless `hpss-baseline` separator
+  and small fake models, so no weights are needed): the blocks add up to one pass; the gate's
+  values; the kept mix; bleed at -1, -0.5, 0.5 and 1 moves energy the right way and keeps the
+  sum within 1e-4 while the first files stay untouched; a new amount replaces the last and 0
+  removes it; bleed on two parts stacks; a redo makes the part exactly the model's estimate
+  (1e-6) and keeps the sum; a split adds a new part or adds to an existing one; undo and reset
+  restore the exact stem lists and the description and remove the files; nothing to undo, an
+  unknown part and a model without the part are input errors; without a kept mix the sum of the
+  parts stands in; files left by a stopped change are removed, never the first parts; the
+  command line follows the contract (events, exit codes 0, 1, 2).
+- `uv run pytest -q`: 189 pass (169 s).
+- In the app, real engine, CUDA (app.md 28): on a generated 40 s band and on the CC BY track
+  "Rainy Day" by Naan Moons (2:21), a bleed change took 7.2 s and 11.0 s, a redo of the bass with
+  `bs_roformer_4stems_ft` 20.9 s and 48.2 s, a split of `other` with `melband_guitar` 13.8 s and
+  26.6 s, from the click to the changed parts playing; Stop ended a redo in 0.56 s and 0.50 s with
+  `result.json` unchanged on disk.
+
+**Not verified (unmeasured).** Whether "less bleed" raises the SDR of a part on MUSDB, and by
+how much at each setting (the references were not on this machine this cycle; it changes no
+default output, so it was not required); listening tests on real music; a run on CPU only;
+very long tracks (the block size keeps memory flat in theory, only a 2:21 track was run).
+
 ## Reproducing the numbers
 
 From `engine/`:

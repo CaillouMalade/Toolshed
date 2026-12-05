@@ -10,6 +10,7 @@ uv run music-encoder-engine process song.mp4 --out out/ --json
 uv run music-encoder-engine process "https://www.youtube.com/watch?v=..." --out out/ --json
 uv run music-encoder-engine resolve "https://www.deezer.com/track/..."   # what a link would fetch
 uv run music-encoder-engine search -- daft punk harder better            # songs on Deezer, by artist or title
+uv run music-encoder-engine rework out/ --bleed bass --amount -0.5 --json   # change a finished run's parts
 uv run music-encoder-engine models          # which separators --model accepts
 uv run music-encoder-engine version         # engine and yt-dlp versions
 ```
@@ -63,6 +64,16 @@ Details: [CONTRACT.md](CONTRACT.md#links); the matching rules and why:
 (10 by default, `--limit` up to 25), with their Deezer links and covers, without downloading
 anything or contacting YouTube. To use one, `resolve` or `process` its link:
 [CONTRACT.md](CONTRACT.md#search), engine.md section 14.9.
+
+## Changing the parts afterwards
+
+`process` keeps the decoded original as `mix.wav` next to the parts. `rework <run folder>`
+then changes the parts without separating everything again: `--bleed PART --amount S` (-1 less
+bleed to 1 more complete), `--redo PART --model M` (M's estimate of the part from the
+original), `--split PART --model M` (a specialist such as `melband_guitar` takes its
+instrument out of the part), `--undo`, `--reset`. The parts always add up to what they did,
+and the first separation's files are never overwritten: [CONTRACT.md](CONTRACT.md#rework),
+engine.md section 15.
 
 **Downloading from YouTube and other sites may go against their terms of use.** This is for
 personal use, with music you have the right to use.

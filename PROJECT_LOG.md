@@ -648,3 +648,129 @@ everything is met.**
 7. Export the A-B section and save named mixes; a metre for the count-in; long-loop memory.
 8. A listening pass, a screen-reader pass, 320 px and 200 % zoom, and a fresh interface review.
 9. macOS (ask Arthur first).
+
+## 2026-12-05: improvement loop cycle 3 (branch `loop-3`, from `loop-2`)
+
+Local only: nothing pushed, tagged or published. Target: `IMPROVEMENT_LOOP.md`. This cycle took
+cycle 2's first open item, item 5 ("when it didn't work properly"), and the time a run will
+take shown before it starts (item 2's open half). Item 7 (play along) was not started.
+
+**Baseline before any change.** Engine `uv run pytest`: 172 pass (157 s). App `npm test`: 247
+tests in 26 files pass; `tsc` clean. `cargo test`: 64 pass.
+
+**What was built.**
+- Engine: `process` keeps the decoded original as `mix.wav` (`result.json` `mix`), and the
+  decode stage reports the track's length. New `rework` command: less bleed / more complete on
+  one part, redo one part with another model (from the original), let a specialist take its
+  instrument out of a part, undo, back to the first separation. Every change keeps the parts'
+  sum, cell by cell of a spectrogram; changed parts get new files, the first separation is
+  never overwritten, `result.json` is replaced atomically (engine.md 15, CONTRACT.md `rework`).
+- App: "Original" in the transport (and the key O) plays the kept original instead of the
+  parts, at the same point, while playing. A **Fix** button on each mixer row opens a panel:
+  hear the part alone, the bleed setting, redo with another model, the guitar specialist
+  ("Find the guitar in Other"), and the list of changes with undo and a confirmed "back to the
+  first separation". Changes run while the mixer plays; only changed parts are read again and
+  swapped in at the playhead, volumes kept. "Try another model…" separates the whole track
+  again from its kept original into a new library track (the first stays). A failed change
+  says what to do next and that the parts are unchanged; a failed run in the model or the
+  graphics card offers "Try the lighter model". Time estimates (this machine's past runs, else
+  the laptop's measured speeds): on a link's card before it starts, as time left during a run,
+  next to each fix and each model. Settings can turn the letter-key shortcuts off (WCAG 2.1.4).
+- Rust: `rework_track` and `separate_again` commands, `start_run` takes a model, the library
+  lists each run's device, timings and number of changes. The mock engine does `rework` too.
+- `app/scripts/fix-check.mjs` drives all of it in the running app, for a file or a link.
+- An interface review of the change (separate reviewer; interface-review, better-accessibility,
+  better-writing, better-layout, better-motion): 1 high, 3 medium, 4 low; all fixed (app.md
+  28.1). No fresh review after the fixes.
+- Docs: engine.md section 15; app.md sections 26 to 28; CONTRACT.md (`mix`, `rework`, `edits`,
+  `duration_s`); the READMEs and the justification index.
+
+**Verified state (final code unless said).**
+- Engine `uv run pytest -q`: 189 pass (169 s). The default output (the parts `process` writes)
+  is unchanged, so SDR was not measured again; the bleed setting changes no default output and
+  was not scored.
+- App `npm test`: 282 tests in 29 files pass; `npx tsc --noEmit` clean. `cargo test`: 66 pass.
+- `npm run tauri build`: passes on the final code (copy fix included); NSIS installer 2.08 MiB.
+- `scripts/fix-check.mjs`, debug desktop build, real engine on CUDA, real clicks and keys:
+  39 of 39 on a generated 40 s WAV (final code) and 39 of 39 on the CC BY track "Rainy Day" by
+  Naan Moons (SoundCloud, 2:21; run before the review fixes, without their three focus checks).
+  On the CC track: less bleed on the bass 11.0 s (shown "about 10 s"), redo of the bass with
+  `bs_roformer_4stems_ft` 48.2 s ("about 45 s"), the guitar specialist on Other 26.6 s ("about
+  25 s"), playback going on through each change, only the changed parts rewritten, Stop in
+  0.50 s with `result.json` unchanged, undo and reset back to exactly the first files, no
+  sideways scrolling at 400 px. Separating the whole track again took 98.5 s against "about
+  40 s" shown (39.2 s against "about 20 s" for the 40 s file); not explained (app.md 28).
+- `scripts/e2e-cdp.mjs`, real engine, the generated 40 s WAV: all checks pass; export at unity
+  within 1.39e-7 of the stems' sum; cancel in 540 ms.
+- Release program (built before the last one-character copy fix, a full stop after the link on
+  the card): with `MUSIC_ENCODER_ENGINE` set to this branch's engine, clicks and keys only:
+  no test hook, the card said "Separating it takes about 60 s after the download", the time
+  left showed, the CC link separated in 53.3 s, O switched to the original, a bleed change took
+  9.1 s. 6 of 6. `install-for-app.ps1` was not run: an engine installed by another session's
+  work was already in `%LOCALAPPDATA%\dev.musicencoder.app`, and was neither replaced nor
+  removed.
+- Screenshots at 1440 by 900 in the git-ignored `app/screenshots/`: `fix-real`, `fix-link`,
+  `e2e-real`, `release-fix`.
+
+**Not verified.** A screen reader; whether less bleed raises SDR on MUSDB, and listening on real
+music; the estimates on an idle machine for whole runs, on CPU, on another machine, and with a
+model's first download; forced colours, 200 % zoom and 320 px rendered; the NSIS installer
+installed; touch input; macOS.
+
+**Clean-up, and one mistake.** The generated WAV, the exports and every run folder the checks
+started were deleted. But the first version of `fix-check.mjs` deleted every run folder that
+appeared while it ran, and another session using the same app on this machine had made one
+during that run (`20261205-153937-package`): it was deleted. The script now deletes only the
+folders of runs it started, and says which others it left. The dev app's runs folder is
+shared by every checkout and build on the machine (open item 6).
+
+**Commands.**
+```sh
+cd engine
+uv run pytest -q --basetemp <temp folder>
+uv run music-encoder-engine rework <run folder> --bleed bass --amount -0.5 --json
+cd ../app
+npm test && npx tsc --noEmit
+cd src-tauri && cargo test && cd ..
+npx vite --port 1441 --strictPort           # 1420 was taken by another checkout
+npx tauri dev --config port.json            # devUrl 1441, beforeDevCommand ""; WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222
+node scripts/fix-check.mjs <generated.wav> --out screenshots/fix-real
+node scripts/fix-check.mjs --link <CC-licensed link> --out screenshots/fix-link
+node scripts/e2e-cdp.mjs <generated.wav> --port 9222 --out screenshots/e2e-real --export-dir <empty folder>   # app started with MUSIC_ENCODER_EXPORT_DIR=<that folder>
+npm run tauri build
+```
+
+**Against `IMPROVEMENT_LOOP.md`: not everything is met.**
+
+| item | state after cycle 3 |
+|---|---|
+| 1. One field: search, link or file | met (cycle 2) |
+| 2. Progress, time up front, local library | met: the time is shown before a link's run, during every run, and before each fix; for a file it appears once the engine has read its length (a second or two in). Whole-run estimates missed by 2x under load (not explained) |
+| 3. Backing track | met (cycle 1) |
+| 4. Practise | as before: "good quality at 0.5x" not met (granular shifter) |
+| 5. When it didn't work properly | met except a piano specialist, which does not exist to download (engine.md 15.3): A/B with the original, redo a part or the whole track with another model, the guitar specialist on Other, less bleed / more complete, changes without reprocessing, failures that say what to do next |
+| 6. Export | met |
+| 7. Play along: tab, chords, lyrics | not started |
+| 8. macOS | not started; needs Arthur before code goes to the Mac |
+| Quality bars | tests, release build, justification: met. SDR unchanged (default output unchanged, not re-measured). Interface review: 1 high, 3 medium, 4 low, all fixed, no fresh re-review |
+
+**Open items for the next cycle, ranked by impact.**
+1. Play along (item 7): chords synced to playback with the key, then synced lyrics (LRCLIB,
+   else Whisper on the vocal stem), then a draft tab for guitar or bass (Basic Pitch plus a
+   playability rule). Licences checked first; nothing of real songs committed.
+2. Practise at 0.5x (item 4): a better time-stretch than the granular shifter (e.g. a phase
+   vocoder or a WSOLA worklet), measured against the current one.
+3. Estimates: learn a change's fixed cost from past changes (`edits[].seconds`), find out why
+   whole-track runs took 2x the estimate (measure on an idle machine), and add a model's first
+   download; the engine should say which weights are already downloaded, so the model dialog
+   stops saying "Downloads about … the first time" for weights that are there.
+4. Score the bleed setting on the MUSDB clips (which amounts raise which part's SDR), and listen
+   on real music; if a setting helps on average, consider it as a default and score it.
+5. A piano for 4-part runs: let a 6-part model look inside Other (its piano and guitar moved
+   out), since no piano-only model exists.
+6. The runs folder is shared by every dev checkout and build on the machine: give development
+   builds their own data folder (or a lock and an owner per run), so one copy never deletes or
+   opens another's runs.
+7. A screen-reader pass (NVDA) over the mixer, the Fix panel and the dialogs, and a fresh
+   interface review of cycles 2 and 3 together.
+8. macOS (item 8): needs Arthur before the code goes to the Mac.
