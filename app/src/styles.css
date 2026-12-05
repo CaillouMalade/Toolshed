@@ -688,6 +688,7 @@ main {
 .dropzone,
 .progress-panel,
 .error-panel,
+.setup-card,
 main > .alert {
   width: 100%;
   max-width: 860px;
@@ -2323,9 +2324,17 @@ kbd {
 
 /* ---------- First-launch engine setup (components/EngineSetup.tsx) ---------- */
 .setup-card {
-  width: 100%;
-  max-width: 860px;
-  margin-inline: auto;
+  margin-top: var(--space-single);
+}
+
+/* "The engine is ready" belongs to the drop zone under it: it takes the drop zone's place at
+   the top, and the drop zone follows at the usual gap. */
+main > .setup-done {
+  margin-top: var(--space-single);
+}
+
+.setup-done + .dropzone {
+  margin-top: 0;
 }
 
 .setup-card h2 {
@@ -2385,7 +2394,7 @@ kbd {
   height: 22px;
   margin: 3px 0 0;
   border: var(--line) solid var(--color-line);
-  border-radius: 48% 52% 50% 46% / 52% 46% 54% 48%;
+  border-radius: var(--radius-blob);
   background: var(--color-paper-raised);
   display: grid;
   place-content: center;
@@ -2396,7 +2405,7 @@ kbd {
   content: "";
   width: 10px;
   height: 10px;
-  border-radius: 50% 44% 52% 46%;
+  border-radius: var(--radius-blob);
   background: var(--color-line);
   transform: scale(0);
 }
@@ -2438,7 +2447,7 @@ kbd {
   font-weight: var(--weight-semibold);
   padding: 1px var(--space-2);
   border: var(--line-thin) solid var(--color-success-fg);
-  border-radius: 10px 6px 12px 7px / 7px 12px 6px 10px;
+  border-radius: var(--radius-pill);
   background: var(--color-success-bg);
   color: var(--color-success-fg);
 }
@@ -2452,10 +2461,10 @@ kbd {
   margin-top: var(--space-4);
 }
 
-.setup-path {
+.fact dd.setup-path {
   font-family: var(--font-mono);
-  font-size: var(--text-sm) !important;
-  font-weight: var(--weight-regular) !important;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
 }
 
 .setup-card > .notice {
@@ -2504,5 +2513,12 @@ kbd {
 @media (max-width: 560px) {
   .setup-facts {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* "Use an engine installed another way" is wider than a phone: let button labels wrap. */
+  .setup-card .btn {
+    white-space: normal;
+    line-height: var(--leading-snug);
+    padding-block: var(--space-2);
+    text-align: center;
   }
 }

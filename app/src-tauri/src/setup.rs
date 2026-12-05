@@ -79,9 +79,19 @@ const FFMPEG_WINDOWS: Pinned = Pinned {
     inner: "ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1",
 };
 
-/// What uv downloads for its own Python 3.12 (python-build-standalone, install_only_stripped):
-/// measured on Windows; used only to show the size up front.
-const PYTHON_DOWNLOAD_BYTES: u64 = 22_000_000;
+/// What uv downloads for its own Python 3.12 (python-build-standalone 3.12.16+20261110,
+/// install_only_stripped), from the server's Content-Length; only used to show sizes up front.
+const PYTHON_DOWNLOAD_WINDOWS: u64 = 22_365_213;
+const PYTHON_DOWNLOAD_MACOS: u64 = 25_237_581;
+
+/// Room taken by what does not depend on the PyTorch build, measured after the setup on
+/// Windows on 2026-12-05 (app.md section 26): uv's three programs, FFmpeg's folder, Python.
+/// On macOS: uv's archive unpacked (28.6 MB, measured here) and Windows' figure for Python, not
+/// measured on a Mac.
+const UV_UNPACKED_WINDOWS: u64 = 33_259_408;
+const FFMPEG_UNPACKED_WINDOWS: u64 = 202_026_044;
+const PYTHON_UNPACKED: u64 = 65_781_086;
+const UV_UNPACKED_MACOS: u64 = 28_643_568;
 
 /// The oldest NVIDIA driver the CUDA 12.6 build of PyTorch runs on (CUDA 12 minor-version
 /// compatibility: 528.33 on Windows, 525.60.13 on Linux).
@@ -117,6 +127,10 @@ pub struct Platform {
     /// The builds offered, best first when the hardware allows it.
     pub builds: &'static [TorchBuild],
     pub windows: bool,
+    /// Bytes uv downloads for Python here.
+    pub python_download: u64,
+    /// Bytes on disk for uv, FFmpeg and Python once installed.
+    pub fixed_disk: u64,
 }
 
 /// The setup for an operating system and processor (`std::env::consts::OS` / `ARCH`).
@@ -128,6 +142,8 @@ pub fn platform(os: &str, arch: &str) -> Result<Platform, String> {
             ffmpeg: Some(FFMPEG_WINDOWS),
             builds: &[TorchBuild::Cuda, TorchBuild::Cpu],
             windows: true,
+            python_download: PYTHON_DOWNLOAD_WINDOWS,
+            fixed_disk: UV_UNPACKED_WINDOWS + FFMPEG_UNPACKED_WINDOWS + PYTHON_UNPACKED,
         }),
         ("macos", "aarch64") => Ok(Platform {
             key: "macos-aarch64",
@@ -136,6 +152,8 @@ pub fn platform(os: &str, arch: &str) -> Result<Platform, String> {
             // One PyTorch for Macs: processor and Apple GPU (the `cpu` group).
             builds: &[TorchBuild::Cpu],
             windows: false,
+            python_download: PYTHON_DOWNLOAD_MACOS,
+            fixed_disk: UV_UNPACKED_MACOS + PYTHON_UNPACKED,
         }),
         ("macos", _) => Err("This app needs a Mac with Apple Silicon (M1 or later): PyTorch no longer \
                              supports Intel Macs."
@@ -365,7 +383,7 @@ pub struct SetupChoice {
     pub torch: TorchBuild,
     /// Everything the setup downloads for this choice (uv, FFmpeg, Python, libraries).
     pub download_bytes: u64,
-    /// Room the install takes, measured (see `DISK_PER_DOWNLOADED_BYTE`).
+    /// Room the install takes once done (see `libraries_unpacked`).
     pub disk_bytes: u64,
     pub packages: u32,
     /// What each step downloads, so the UI can weigh the steps in one progress bar.
@@ -378,9 +396,20 @@ pub struct StepBytes {
     pub bytes: u64,
 }
 
-/// Disk used per byte downloaded, measured on Windows after a full setup (the libraries are
-/// compressed in their downloads). Only used to check free space up front, with a margin.
-const DISK_PER_DOWNLOADED_BYTE: f64 = 2.0;
+/// Bytes the libraries take once installed, from the bytes their wheels download. Measured on
+/// Windows on 2026-12-05: the CUDA environment took 4,715 MB for 2,774 MB of wheels (1.70), the
+/// CPU one 1,005 MB for 295 MB (3.41: PyTorch's CPU wheel is compressed harder). The CPU ratio
+/// stands in for macOS, not measured there.
+pub fn libraries_unpacked(torch: TorchBuild, download_bytes: u64) -> u64 {
+    let ratio = match torch {
+        TorchBuild::Cuda => 1.70,
+        TorchBuild::Cpu => 3.41,
+    };
+    (download_bytes as f64 * ratio) as u64
+}
+
+/// Free space asked for before starting: the measured size plus 10 %.
+const SPACE_MARGIN: f64 = 1.10;
 
 pub fn choices(platform: &Platform, manifest: &Manifest) -> Vec<SetupChoice> {
     let Some(target) = manifest.targets.get(platform.key) else { return vec![] };
@@ -390,16 +419,16 @@ pub fn choices(platform: &Platform, manifest: &Manifest) -> Vec<SetupChoice> {
         .filter_map(|&torch| {
             let size = target.get(torch.group())?;
             let download_bytes =
-                size.download_bytes + platform.uv.size + platform.ffmpeg.map_or(0, |f| f.size) + PYTHON_DOWNLOAD_BYTES;
+                size.download_bytes + platform.uv.size + platform.ffmpeg.map_or(0, |f| f.size) + platform.python_download;
             let mut parts = vec![StepBytes { step: Step::Tools, bytes: platform.uv.size }];
             if let Some(f) = platform.ffmpeg {
                 parts.push(StepBytes { step: Step::Ffmpeg, bytes: f.size });
             }
-            parts.push(StepBytes { step: Step::Libraries, bytes: size.download_bytes + PYTHON_DOWNLOAD_BYTES });
+            parts.push(StepBytes { step: Step::Libraries, bytes: size.download_bytes + platform.python_download });
             Some(SetupChoice {
                 torch,
                 download_bytes,
-                disk_bytes: (download_bytes as f64 * DISK_PER_DOWNLOADED_BYTE) as u64,
+                disk_bytes: platform.fixed_disk + libraries_unpacked(torch, size.download_bytes),
                 packages: size.packages,
                 parts,
             })
@@ -577,7 +606,7 @@ pub async fn run_setup(plan: &SetupPlan, cancel: &SetupCancel, emit: Emit<'_>) -
 
     if let Some(size) = choices(platform, &plan.manifest).iter().find(|c| c.torch == plan.torch) {
         if let Some(free) = free_space(&layout.root) {
-            let needed = size.disk_bytes;
+            let needed = (size.disk_bytes as f64 * SPACE_MARGIN) as u64;
             if free < needed {
                 return Err(failure(
                     "disk",
@@ -642,7 +671,7 @@ pub async fn run_setup(plan: &SetupPlan, cancel: &SetupCancel, emit: Emit<'_>) -
         .and_then(|t| t.get(plan.torch.group()))
         .copied()
         .unwrap_or(BuildSize { packages: 0, download_bytes: 0 });
-    emit(SetupEvent::StepStarted { step: Step::Libraries, total_bytes: Some(size.download_bytes + PYTHON_DOWNLOAD_BYTES) });
+    emit(SetupEvent::StepStarted { step: Step::Libraries, total_bytes: Some(size.download_bytes + platform.python_download) });
     copy_project(&plan.bundle, &layout.project()).map_err(|e| explain(Step::Libraries, &e.to_string()))?;
     let mut sync = uv_command(&uv, layout);
     sync.current_dir(layout.project()).args([
@@ -655,7 +684,9 @@ pub async fn run_setup(plan: &SetupPlan, cancel: &SetupCancel, emit: Emit<'_>) -
         "--python",
         "3.12",
     ]);
-    let expected = (size.download_bytes + PYTHON_DOWNLOAD_BYTES) as f64 * UNPACKED_PER_DOWNLOADED_BYTE;
+    // uv unpacks each wheel into its cache as it arrives: what the cache and Python's folder
+    // hold, against what they will hold, is how far the step has come.
+    let expected = (libraries_unpacked(plan.torch, size.download_bytes) + PYTHON_UNPACKED) as f64;
     let watched = [layout.cache(), layout.python()];
     run_logged(sync, Step::Libraries, cancel, emit, Some((&watched, expected))).await?;
     emit(SetupEvent::StepDone { step: Step::Libraries });
@@ -715,10 +746,6 @@ pub async fn run_setup(plan: &SetupPlan, cancel: &SetupCancel, emit: Emit<'_>) -
     Ok(record)
 }
 
-/// Bytes on disk, in uv's cache and Python folder, per byte downloaded: the libraries are
-/// unpacked as they arrive. Measured on Windows (see app.md 26); only drives the progress bar,
-/// which is capped below 100 % until uv says it is done.
-const UNPACKED_PER_DOWNLOADED_BYTE: f64 = 1.9;
 
 fn uv_command(uv: &Path, layout: &Layout) -> Command {
     let mut cmd = Command::new(uv);
@@ -1226,14 +1253,17 @@ mod tests {
         let w = platform("windows", "x86_64").unwrap();
         let c = choices(&w, &manifest());
         assert_eq!(c.iter().map(|c| c.torch).collect::<Vec<_>>(), [TorchBuild::Cuda, TorchBuild::Cpu]);
-        assert_eq!(c[1].download_bytes, 295_000_000 + UV_WINDOWS.size + FFMPEG_WINDOWS.size + PYTHON_DOWNLOAD_BYTES);
-        assert!(c[1].disk_bytes > c[1].download_bytes);
+        assert_eq!(c[1].download_bytes, 295_000_000 + UV_WINDOWS.size + FFMPEG_WINDOWS.size + PYTHON_DOWNLOAD_WINDOWS);
+        // What was measured after the setups on Windows: about 5.0 GB with CUDA (2,774 MB of
+        // wheels), about 1.3 GB on the processor (295 MB).
+        assert_eq!(c[1].disk_bytes, 33_259_408 + 202_026_044 + 65_781_086 + 1_005_950_000);
+        assert_eq!(c[0].disk_bytes / 1_000_000, 5_016);
         assert_eq!(c[1].parts.iter().map(|p| p.bytes).sum::<u64>(), c[1].download_bytes);
         assert_eq!(c[1].parts.iter().map(|p| p.step).collect::<Vec<_>>(), [Step::Tools, Step::Ffmpeg, Step::Libraries]);
         let m = platform("macos", "aarch64").unwrap();
         let c = choices(&m, &manifest());
         assert_eq!(c.len(), 1);
-        assert_eq!(c[0].download_bytes, 284_000_000 + UV_MACOS_ARM.size + PYTHON_DOWNLOAD_BYTES, "no FFmpeg download on a Mac");
+        assert_eq!(c[0].download_bytes, 284_000_000 + UV_MACOS_ARM.size + PYTHON_DOWNLOAD_MACOS, "no FFmpeg download on a Mac");
     }
 
     #[test]

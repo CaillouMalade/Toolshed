@@ -120,6 +120,8 @@ describe("setup choices", () => {
   it("knows when the disk is too small", () => {
     expect(lacksSpace(cuda, windowsStatus({ free_bytes: 1_000_000_000 }))).toBe(true);
     expect(lacksSpace(cpu, windowsStatus({ free_bytes: 1_000_000_000 }))).toBe(false);
+    // 10 % above the measured size, as the Rust side asks.
+    expect(lacksSpace(cpu, windowsStatus({ free_bytes: 900_000_000 }))).toBe(true);
     expect(lacksSpace(cuda, windowsStatus({ free_bytes: null }))).toBe(false);
   });
 

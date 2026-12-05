@@ -3,6 +3,7 @@ import { setupCancel, setupStart } from "../api";
 import type { AppError, SetupRecord, SetupStatus, TorchBuild } from "../contract";
 import { toAppError } from "../contract";
 import {
+  SPACE_MARGIN,
   STEP_LABELS,
   choiceText,
   defaultChoice,
@@ -24,11 +25,18 @@ interface Props {
   onDone: (record: SetupRecord) => void;
   /** Open Settings, to point the app at an engine installed some other way. */
   onOpenSettings: () => void;
-  /** Leave the update for later (update mode only). */
-  onLater?: () => void;
+  /** Leave without setting up: the update for later, or back to the start screen when the
+   *  engine works and the setup was opened from Settings. Absent when there is no engine. */
+  onLater?: (() => void) | null;
+  /** The words on that button ("Update later", "Back to the start screen"). */
+  laterLabel?: string;
+  /** Opened on purpose (from Settings): take the focus to the heading at once. */
+  focusOnMount?: boolean;
   /** Replaces the Tauri call in tests. */
   start?: typeof setupStart;
 }
+
+const CANCELLED = "Setup cancelled. What was already downloaded is kept, so starting again is quicker.";
 
 const STEP_ICONS: Record<"done" | "active" | "todo", IconName> = { done: "tick", active: "dot", todo: "ring" };
 const STEP_WORDS: Record<"done" | "active" | "todo", string> = { done: "done", active: "in progress", todo: "not started" };
@@ -46,10 +54,20 @@ const FAILURE_TITLES: Record<string, string> = {
  * First launch of an installed app: download and install the engine, with clear progress and
  * errors that say what to do next. See src-tauri/src/setup.rs.
  */
-export function EngineSetup({ status, mode, onDone, onOpenSettings, onLater, start = setupStart }: Props) {
+export function EngineSetup({
+  status,
+  mode,
+  onDone,
+  onOpenSettings,
+  onLater = null,
+  laterLabel = "Update later",
+  focusOnMount = false,
+  start = setupStart,
+}: Props) {
   const [view, dispatch] = useReducer(setupReducer, initialSetup);
   const [picked, setPicked] = useState<TorchBuild | null>(() => defaultChoice(status, status.installed?.torch ?? null)?.torch ?? null);
   const [now, setNow] = useState(() => Date.now());
+  const [cancelling, setCancelling] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const choice = status.choices.find((c) => c.torch === picked) ?? defaultChoice(status, null);
 
@@ -60,8 +78,13 @@ export function EngineSetup({ status, mode, onDone, onOpenSettings, onLater, sta
     return () => window.clearInterval(id);
   }, [view.phase]);
 
-  // A new phase gets a new heading: move the focus there so a screen reader hears it.
+  // A new phase gets a new heading: move the focus there so a screen reader hears it. Not when
+  // the app opens on this screen (nothing has happened yet), unless it was opened on purpose.
+  const shownPhase = useRef<typeof view.phase | null>(focusOnMount ? null : view.phase);
   useEffect(() => {
+    if (view.phase !== "running") setCancelling(false);
+    if (shownPhase.current === view.phase) return;
+    shownPhase.current = view.phase;
     headingRef.current?.focus();
   }, [view.phase]);
 
@@ -87,11 +110,26 @@ export function EngineSetup({ status, mode, onDone, onOpenSettings, onLater, sta
           ? "The engine is ready"
           : mode === "update" ? "Update the engine" : "Set up the engine";
 
+  // Screen readers hear each step as it starts and the end, not every line uv prints. The
+  // region is always there, empty at first, so its first change is announced.
+  const active = view.steps.find((s) => s.state === "active");
+  const announce =
+    view.phase === "running" && active
+      ? `${STEP_LABELS[active.step]}.`
+      : view.phase === "done"
+        ? "The engine is ready."
+        : view.phase === "choose" && view.cancelled
+          ? CANCELLED
+          : "";
+
   return (
     <section className="sketch card setup-card" aria-labelledby="setup-title" data-testid="engine-setup">
       <h2 id="setup-title" ref={headingRef} tabIndex={-1}>
         {title}
       </h2>
+      <p className="visually-hidden" role="status" data-testid="setup-announce">
+        {announce}
+      </p>
 
       {view.phase === "choose" && (
         <ChooseStep
@@ -103,6 +141,7 @@ export function EngineSetup({ status, mode, onDone, onOpenSettings, onLater, sta
           onStart={begin}
           onOpenSettings={onOpenSettings}
           onLater={onLater}
+          laterLabel={laterLabel}
         />
       )}
 
@@ -112,7 +151,7 @@ export function EngineSetup({ status, mode, onDone, onOpenSettings, onLater, sta
             <ProgressBar fraction={overallFraction(view)} label="Setup progress" />
             <span className="progress-pct">{Math.round(overallFraction(view) * 100)}%</span>
           </div>
-          <p className="progress-message" role="status">
+          <p className="progress-message">
             {view.message}
             {view.doneBytes !== null && view.totalBytes ? ` (${formatBytes(view.doneBytes)} of ${formatBytes(view.totalBytes)})` : ""}
           </p>
@@ -122,8 +161,16 @@ export function EngineSetup({ status, mode, onDone, onOpenSettings, onLater, sta
           <StepList view={view} />
           {view.phase === "running" && (
             <div className="actions">
-              <button type="button" className="btn" onClick={() => void setupCancel()}>
-                Cancel the setup
+              <button
+                type="button"
+                className="btn"
+                disabled={cancelling}
+                onClick={() => {
+                  setCancelling(true);
+                  setupCancel().catch(() => setCancelling(false));
+                }}
+              >
+                {cancelling ? "Cancelling…" : "Cancel the setup"}
               </button>
             </div>
           )}
@@ -131,7 +178,14 @@ export function EngineSetup({ status, mode, onDone, onOpenSettings, onLater, sta
       )}
 
       {view.phase === "failed" && view.error && (
-        <Failure error={view.error} onRetry={begin} onBack={() => dispatch({ type: "back" })} onOpenSettings={onOpenSettings} />
+        <Failure
+          error={view.error}
+          onRetry={begin}
+          onBack={() => dispatch({ type: "back" })}
+          onOpenSettings={onOpenSettings}
+          onLater={onLater}
+          laterLabel={laterLabel}
+        />
       )}
 
       {view.phase !== "choose" && view.steps.length > 0 && view.phase === "failed" && <StepList view={view} />}
@@ -155,6 +209,7 @@ function ChooseStep({
   onStart,
   onOpenSettings,
   onLater,
+  laterLabel,
 }: {
   status: SetupStatus;
   mode: "setup" | "update";
@@ -163,7 +218,8 @@ function ChooseStep({
   cancelled: boolean;
   onStart: () => void;
   onOpenSettings: () => void;
-  onLater?: () => void;
+  onLater: (() => void) | null;
+  laterLabel: string;
 }) {
   const choice = status.choices.find((c) => c.torch === picked) ?? null;
   const tooSmall = choice !== null && lacksSpace(choice, status);
@@ -179,11 +235,7 @@ function ChooseStep({
           offline; links and search still need the internet.
         </p>
       )}
-      {cancelled && (
-        <Notice tone="info" role="status">
-          Setup cancelled. What was already downloaded is kept, so starting again is quicker.
-        </Notice>
-      )}
+      {cancelled && <Notice tone="info">{CANCELLED}</Notice>}
 
       {status.choices.length > 1 ? (
         <fieldset className="setup-choices">
@@ -200,16 +252,13 @@ function ChooseStep({
                   value={c.torch}
                   checked={picked === c.torch}
                   onChange={() => onPick(c.torch)}
-                  aria-describedby={`${id}-detail`}
                 />
                 <span className="setup-choice-text">
                   <span className="setup-choice-title">
                     {text.title}
                     {status.recommended === c.torch && <span className="setup-badge">Recommended</span>}
                   </span>
-                  <span className="setup-choice-detail" id={`${id}-detail`}>
-                    {text.detail}
-                  </span>
+                  <span className="setup-choice-detail">{text.detail}</span>
                 </span>
               </label>
             );
@@ -236,7 +285,7 @@ function ChooseStep({
       </dl>
       {tooSmall && choice && (
         <Notice tone="danger" role="alert">
-          {`This needs about ${formatBytes(choice.disk_bytes)} of free space. Free some space on that disk, then set up.`}
+          {`This needs about ${formatBytes(choice.disk_bytes * SPACE_MARGIN)} of free space. Free some space on that disk, then set up.`}
         </Notice>
       )}
 
@@ -245,11 +294,12 @@ function ChooseStep({
           <Icon name="export" size={18} />
           {mode === "update" ? "Download and update" : "Download and set up"}
         </button>
-        {mode === "update" && onLater ? (
-          <button type="button" className="btn btn-ghost" onClick={onLater}>
-            Later
+        {onLater && (
+          <button type="button" className="btn" onClick={onLater}>
+            {laterLabel}
           </button>
-        ) : (
+        )}
+        {mode === "setup" && (
           <button type="button" className="btn btn-ghost" onClick={onOpenSettings}>
             <Icon name="settings" size={18} />
             Use an engine installed another way
@@ -284,11 +334,15 @@ function Failure({
   onRetry,
   onBack,
   onOpenSettings,
+  onLater,
+  laterLabel,
 }: {
   error: AppError;
   onRetry: () => void;
   onBack: () => void;
   onOpenSettings: () => void;
+  onLater: (() => void) | null;
+  laterLabel: string;
 }) {
   const [copied, setCopied] = useState(false);
   const details = [error.message, error.details].filter(Boolean).join("\n\n");
@@ -308,6 +362,11 @@ function Failure({
         <button type="button" className="btn" onClick={onBack}>
           Choose another version
         </button>
+        {onLater && (
+          <button type="button" className="btn" onClick={onLater}>
+            {laterLabel}
+          </button>
+        )}
         <button type="button" className="btn btn-ghost" onClick={onOpenSettings}>
           <Icon name="settings" size={18} />
           Use an engine installed another way

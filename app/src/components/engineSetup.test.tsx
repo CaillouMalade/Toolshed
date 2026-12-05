@@ -29,8 +29,10 @@ const status = (over: Partial<SetupStatus> = {}): SetupStatus => ({
 });
 
 const nothing = () => {};
-const render = (s: SetupStatus, mode: "setup" | "update" = "setup") =>
-  renderToStaticMarkup(<EngineSetup status={s} mode={mode} onDone={nothing} onOpenSettings={nothing} onLater={nothing} />);
+const render = (s: SetupStatus, mode: "setup" | "update" = "setup", later: string | null = null) =>
+  renderToStaticMarkup(
+    <EngineSetup status={s} mode={mode} onDone={nothing} onOpenSettings={nothing} onLater={later ? nothing : null} laterLabel={later ?? undefined} />,
+  );
 
 describe("engine setup screen", () => {
   it("offers both PyTorch builds on Windows with an NVIDIA card, the card's one picked and marked", () => {
@@ -46,6 +48,8 @@ describe("engine setup screen", () => {
     expect(html).toContain("Use an engine installed another way");
     expect(html).toContain("C:\Users\Me\AppData\Local\dev.musicencoder.app");
     expect(html).toContain("checked against a checksum");
+    // The status region is there from the start, empty, so its first change is announced.
+    expect(html).toContain('<p class="visually-hidden" role="status" data-testid="setup-announce"></p>');
   });
 
   it("without an NVIDIA card, picks the processor build and says why", () => {
@@ -69,15 +73,28 @@ describe("engine setup screen", () => {
   it("warns before a download that cannot fit", () => {
     const html = render(status({ free_bytes: 1_000_000_000 }));
     expect(html).toContain('role="alert"');
-    expect(html).toContain("This needs about 5.8 GB of free space");
+    expect(html).toContain("This needs about 6.4 GB of free space");
   });
 
   it("an update can wait", () => {
-    const html = render(status({ update_available: true }), "update");
+    const html = render(status({ update_available: true }), "update", "Update later");
     expect(html).toContain("Update the engine");
     expect(html).toContain("Download and update");
-    expect(html).toContain(">Later</button>");
+    expect(html).toContain(">Update later</button>");
     expect(html).not.toContain("Use an engine installed another way");
+  });
+
+  it("without an engine there is no way back, only another engine; opened from Settings over a working one, there is", () => {
+    const first = render(status());
+    expect(first).not.toContain("Back to the start screen");
+    expect(first).toContain("Use an engine installed another way");
+    const again = render(status({ installed: null }), "setup", "Back to the start screen");
+    expect(again).toContain(">Back to the start screen</button>");
+    expect(again).toContain("Use an engine installed another way");
+  });
+
+  it("the detail of each choice is read once, as part of its label", () => {
+    expect(render(status())).not.toContain("aria-describedby");
   });
 });
 

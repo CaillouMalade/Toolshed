@@ -180,9 +180,12 @@ export function choiceText(choice: SetupChoice, status: SetupStatus): { title: s
   };
 }
 
+/** The setup asks for the measured size plus 10 % (SPACE_MARGIN in setup.rs). */
+export const SPACE_MARGIN = 1.1;
+
 /** True when the free space is known to be too small for this choice. */
 export function lacksSpace(choice: SetupChoice, status: SetupStatus): boolean {
-  return status.free_bytes !== null && status.free_bytes < choice.disk_bytes;
+  return status.free_bytes !== null && status.free_bytes < choice.disk_bytes * SPACE_MARGIN;
 }
 
 /**

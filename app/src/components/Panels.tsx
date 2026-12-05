@@ -386,7 +386,7 @@ export function SettingsPanel({
         <div className="setup-from-settings" data-testid="set-up-engine">
           <p className="hint">
             {status.found
-              ? "Setting the engine up again downloads and installs it again: to repair it, or to switch between the graphics-card and processor versions."
+              ? "Setting the engine up again downloads and installs it again, to repair it or to choose another version."
               : "The engine is not set up yet. The app can download and install it for you."}
           </p>
           <button type="button" className="btn" onClick={onSetUpEngine}>

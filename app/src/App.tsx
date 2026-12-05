@@ -49,6 +49,9 @@ export function App() {
   const [setupAsked, setSetupAsked] = useState(false);
   const [updateLater, setUpdateLater] = useState(false);
   const [setupJustDone, setSetupJustDone] = useState(false);
+  // Where the focus goes once the setup screen gives way to the start screen.
+  const [focusAfterSetup, setFocusAfterSetup] = useState<"done" | "start" | null>(null);
+  const setupDoneRef = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [models, setModels] = useState<ModelsState>({ status: "idle" });
@@ -509,6 +512,14 @@ export function App() {
       })
     : null;
 
+  // The setup screen unmounts with the focus in it: put the focus on what replaces it.
+  useEffect(() => {
+    if (setupScreen || !focusAfterSetup) return;
+    if (focusAfterSetup === "done") setupDoneRef.current?.focus();
+    else document.querySelector<HTMLButtonElement>(".dropzone .btn-primary")?.focus();
+    setFocusAfterSetup(null);
+  }, [setupScreen, focusAfterSetup]);
+
   return (
     <div className={`app${dragging ? " app-dragging" : ""}`}>
       <header className="topbar">
@@ -577,6 +588,7 @@ export function App() {
             onDone={() => {
               setSetupAsked(false);
               setSetupJustDone(true);
+              setFocusAfterSetup("done");
               refreshStatus();
               refreshSetup();
             }}
@@ -584,11 +596,27 @@ export function App() {
               refreshStatus();
               setSettingsOpen(true);
             }}
-            onLater={() => setUpdateLater(true)}
+            // Opened from Settings over a working engine: going back keeps it. An update can wait.
+            onLater={
+              setupScreen === "update"
+                ? () => {
+                    setUpdateLater(true);
+                    setFocusAfterSetup("start");
+                  }
+                : setupAsked && status?.found
+                  ? () => {
+                      setSetupAsked(false);
+                      setFocusAfterSetup("start");
+                      refreshStatus();
+                    }
+                  : null
+            }
+            laterLabel={setupScreen === "update" ? "Update later" : "Back to the start screen"}
+            focusOnMount={setupAsked}
           />
         ) : null}
         {state.phase === "idle" && !setupScreen && setupJustDone && (
-          <div className="sketch alert alert-success" role="status" data-testid="setup-done">
+          <div className="sketch alert alert-success setup-done" role="status" data-testid="setup-done" tabIndex={-1} ref={setupDoneRef}>
             <Icon name="tick" />
             <p>The engine is ready. Drop a file, paste a link or search for a song to separate it.</p>
           </div>
