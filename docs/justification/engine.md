@@ -990,8 +990,8 @@ documented), `htdemucs_ft`, `scnet_xl_ihf`, `bs_roformer_4stems_ft`, `melband_gu
 
 **The code can be public.** The engine's own code, the vendored network definitions (MIT,
 with the notices of the three projects they come from in `vendor/msst/LICENSE`) and Demucs
-(MIT) carry no restriction that matters here. The project's own code has no licence yet:
-that choice is Arthur's. Every library and model, with its licence and where it is
+(MIT) carry no restriction that matters here. The project's own code is MIT-licensed
+(Arthur's choice, 2026-12-05). Every library and model, with its licence and where it is
 downloaded from, is listed in `THIRD_PARTY_NOTICES.md` at the top of the repository.
 
 **The weights are the problem, and none of them is cleared for commercial use** (table in

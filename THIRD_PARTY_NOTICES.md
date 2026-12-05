@@ -4,10 +4,8 @@ What this project uses that it did not write, and on what terms. Written 2026-12
 licence fields of the installed packages and from the model pages; it is a careful reading,
 not legal advice.
 
-**The project's own code has no licence yet.** That choice is Arthur's and has not been made.
-Until a `LICENSE` file is added, the code is public to read but nobody is granted the right to
-reuse it. Every licence below is permissive enough to allow MIT or Apache-2.0 for the
-project's own code.
+**The project's own code is under the MIT licence** (see `LICENSE`), chosen by Arthur on 2026-12-05.
+It covers this repository's own code only; everything below keeps its own licence.
 
 ## 1. Code copied into this repository
 

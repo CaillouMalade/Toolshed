@@ -278,3 +278,9 @@ node scripts/e2e-cdp.mjs <generated.mp4> --port 9222 --out <dir> --export-dir <t
 ```
 
 Repository checks: `git status --short`, `git diff --check`, and `git ls-files | grep -iE '\.(wav|mp3|mp4|mov|mkv|webm|flac|th|pt|pth|safetensors|ckpt|onnx)$'` (no output).
+
+## 2026-12-05: licence and default model decided
+
+- Arthur chose the **MIT licence** for the project's own code: `LICENSE` added, README, THIRD_PARTY_NOTICES.md and docs/justification/engine.md updated.
+- Arthur confirmed **`bs_roformer_sw` stays the default separator** on CUDA, knowing its weights have no licence (personal, non-commercial use only, as documented). `htdemucs_6s` stays the CPU default.
+- The VS Build Tools install was declined or cancelled at the Windows admin prompt on 2026-12-05 11:24 (installer log, error 0x80070642); relaunched the same day. The release installer build waits on it.

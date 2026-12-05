@@ -84,8 +84,8 @@ Then investigate whether learned fingering preferences improve on search alone. 
 
 The full list is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The short version:
 
-- **This project's own code has no licence yet.** Arthur has not chosen one. Until a `LICENSE`
-  file is added you can read the code, but nothing grants you the right to reuse it.
+- **This project's own code is MIT-licensed** (see [LICENSE](LICENSE)). That covers the code
+  in this repository only, not the model weights, libraries or audio described below.
 - **Model weights are never in this repository and never shipped.** The engine downloads them
   to your machine at first use from the pages of the people who published them.
 - **None of those weights is cleared for commercial use.** The default model, `bs_roformer_sw`,
