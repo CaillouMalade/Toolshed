@@ -76,11 +76,14 @@ function focusKind(target: KeyPress["target"]): Focus {
   return "other";
 }
 
-export function shortcutFor(press: KeyPress, opts: { letters?: boolean } = {}): Shortcut | null {
+export function shortcutFor(press: KeyPress, opts: { letters?: boolean; outsideMixer?: boolean } = {}): Shortcut | null {
   const letters = opts.letters ?? true;
   const focus = focusKind(press.target);
   if (focus === "text") return null;
   const key = press.key.length === 1 ? press.key.toLowerCase() : press.key;
+  // The row keys (arrows, Enter, Escape) move and pick the mixer's rows: with the focus somewhere
+  // else on the page (the Play along list, a heading), they are left to it.
+  if (opts.outsideMixer && ["ArrowUp", "ArrowDown", "Enter", "Escape"].includes(key)) return null;
   if ((press.ctrlKey || press.metaKey) && !press.altKey && key === "a" && focus !== "select") return "select_all";
   if (press.ctrlKey || press.altKey || press.metaKey) return null;
 

@@ -27,6 +27,19 @@ interface FieldProps {
 }
 
 /** The field and its button. Enter searches (or looks a link up); Escape empties the field. */
+/** What the search field's status region says: "Searching for “x”…", "12 songs found", or nothing. */
+export function lookupWords(l: LinkState["lookup"]): string {
+  if (l.status === "searching") return `Searching for “${l.query}”…`;
+  if (l.status === "resolving") return "Looking up the link…";
+  if (l.status === "results") {
+    const n = l.found.results.length;
+    return n === 0 ? `Nothing found for “${l.found.query}”` : `${n} ${n === 1 ? "song" : "songs"} found for “${l.found.query}”`;
+  }
+  if (l.status === "collection") return `${l.resolved.collection.title}: ${l.resolved.collection.total} tracks`;
+  if (l.status === "track") return `Found: ${l.resolved.title}`;
+  return "";
+}
+
 export function LinkField({ link, label = "Search for a song, or paste a link", disabled, onText, onSubmit, onClear }: FieldProps) {
   const busy = link.lookup.status === "resolving" || link.lookup.status === "searching";
   const failed = link.lookup.status === "error";
@@ -34,7 +47,7 @@ export function LinkField({ link, label = "Search for a song, or paste a link", 
   const isLink = looksLikeLink(link.text);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (link.text.trim()) onSubmit(link.text);
+    if (link.text.trim() && !busy) onSubmit(link.text);
   };
   return (
     <form className="link-form" onSubmit={submit} role="search" aria-label="Find a track">
@@ -61,7 +74,8 @@ export function LinkField({ link, label = "Search for a song, or paste a link", 
             }
           }}
         />
-        <button type="submit" className="btn btn-secondary" disabled={disabled || busy || !link.text.trim()}>
+        {/* aria-disabled while it runs, not disabled: a disabled button drops the keyboard focus. */}
+        <button type="submit" className="btn btn-secondary" disabled={disabled || (!busy && !link.text.trim())} aria-disabled={busy || undefined}>
           <Icon name={isLink ? "link" : "search"} size={18} />
           {busy ? (link.lookup.status === "searching" ? "Searching…" : "Looking up…") : isLink ? "Look up" : "Search"}
         </button>
@@ -71,6 +85,11 @@ export function LinkField({ link, label = "Search for a song, or paste a link", 
       </p>
       <p className="hint link-terms" data-testid="link-terms">
         {TERMS_NOTE}
+      </p>
+      {/* One region, always there, says what the search is doing and what it found: the cards
+          come and go, and a region that appears with its text is often not read. */}
+      <p className="visually-hidden" role="status" data-testid="link-announce">
+        {lookupWords(link.lookup)}
       </p>
     </form>
   );
@@ -100,14 +119,25 @@ interface CardProps {
 }
 
 /** What the lookup found, or that it is under way, or why it failed. Nothing when the field is empty. */
-export function LinkCard(props: CardProps) {
+export function LinkCard(outer: CardProps) {
+  // Clear and "Back to the album" take away the button that was pressed: the focus goes to the
+  // search field, or to the album's title, instead of dropping to the page.
+  const focusAfter = (fn: () => void, selector: string) => () => {
+    fn();
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
+  };
+  const props: CardProps = {
+    ...outer,
+    onClear: focusAfter(outer.onClear, "#link-input"),
+    onBackToCollection: focusAfter(outer.onBackToCollection, "#link-card-title"),
+  };
   const { link } = props;
   const l = link.lookup;
   if (l.status === "empty") return null;
   if (l.status === "searching") {
     return (
       <div className="sketch card link-card link-card-busy" data-testid="link-card" data-state="searching">
-        <Notice tone="info" role="status">
+        <Notice tone="info">
           Searching Deezer for “{l.query}”…
         </Notice>
       </div>
@@ -118,7 +148,7 @@ export function LinkCard(props: CardProps) {
     if (link.hit) return <HitCard hit={link.hit} {...props} />;
     return (
       <div className="sketch card link-card link-card-busy" data-testid="link-card" data-state="resolving">
-        <Notice tone="info" role="status">
+        <Notice tone="info">
           Looking up the link… (a few seconds)
         </Notice>
       </div>
@@ -372,7 +402,7 @@ function CollectionCard({ resolved: r, onPickTrack, onClear }: CardProps & { res
               {kind === "album" ? "Album" : "Playlist"} from {r.source.name}
             </span>
           </p>
-          <h3 id="link-card-title" className="link-title">
+          <h3 id="link-card-title" className="link-title" tabIndex={-1}>
             {c.title}
           </h3>
           <p className="link-facts">{[c.artist, `${c.total} tracks`].filter(Boolean).join(" · ")}</p>

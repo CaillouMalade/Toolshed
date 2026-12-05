@@ -2,7 +2,7 @@
 // the engine on request (engine/CONTRACT.md, "Play along"), kept in the track's run folder so
 // they reopen at once, and drawn in step with the player. One job runs at a time.
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent, type ReactElement } from "react";
 import type { AppError, EngineResult } from "../contract";
 import { stemLabel } from "../describe";
 import { cancelPlayAlong, loadPlayAlong, runPlayAlong } from "../playalong/api";
@@ -554,16 +554,24 @@ function LyricsSection({
               current={current}
               label="Lyrics: choose a line to play from there"
               onSeek={onSeek}
+              itemLabel={(line, i) => lyricLineName(clock(line.start), placed[i], withChords)}
               render={(line, i) => (
                 <>
                   {i === current && <Icon name="pointer" size={18} className="lyric-pointer" />}
                   <span className="seek-time">{clock(line.start)}</span>
                   <span className="lyric-words">
                     {placed[i].map((w, j) => (
-                      <span key={j} className={i === current && w.start > t ? "lyric-word lyric-word-ahead" : "lyric-word"}>
-                        {withChords && <span className="lyric-chord">{w.chord ?? " "}</span>}
-                        <span>{w.text}</span>
-                      </span>
+                      <Fragment key={j}>
+                        {j > 0 && " "}
+                        <span className={i === current && w.start > t ? "lyric-word lyric-word-ahead" : "lyric-word"}>
+                          {withChords && (
+                            <span className="lyric-chord" aria-hidden="true">
+                              {w.chord ?? " "}
+                            </span>
+                          )}
+                          <span>{w.text}</span>
+                        </span>
+                      </Fragment>
                     ))}
                   </span>
                 </>
@@ -626,4 +634,15 @@ function PracticeBar({ speed, loopOn, loopReady, onSpeed, onToggleLoop }: Practi
       </button>
     </div>
   );
+}
+
+/**
+ * A lyric line's spoken name: its time and its words with spaces, then the chords that change on
+ * it. Read from the drawn words, the words ran together ("WhenIfind") and the chords mixed in
+ * among them (an "A" chord read as the word "a").
+ */
+export function lyricLineName(time: string, words: readonly { text: string; chord?: string | null }[], withChords: boolean): string {
+  const text = words.map((w) => w.text).join(" ");
+  const chords = withChords ? words.map((w) => w.chord).filter((c): c is string => !!c && c.trim() !== "") : [];
+  return `${time}, ${text}${chords.length > 0 ? `; chords ${chords.join(", ")}` : ""}`;
 }

@@ -143,8 +143,13 @@ describe("play along: results follow the player", () => {
     const current = html.slice(html.indexOf('aria-current="true"'));
     expect(current).toContain("0:04");
     // F changes at 4.0 s, over the first "da" (4.1 s); the line before starts on Am.
-    expect(html).toMatch(/<span class="lyric-chord">F<\/span><span>da<\/span>/);
-    expect(html).toMatch(/<span class="lyric-chord">Am<\/span><span>la<\/span>/);
+    expect(html).toMatch(/<span class="lyric-chord" aria-hidden="true">F<\/span><span>da<\/span>/);
+    expect(html).toMatch(/<span class="lyric-chord" aria-hidden="true">Am<\/span><span>la<\/span>/);
+    // Read aloud: the time, the words with spaces, then the chords; never "AmlaLa".
+    expect(html).toContain('aria-label="0:04, da da da; chords F"');
+    expect(html).toContain('aria-label="0:01, la la; chords Am"');
+    // The words are separated by a space in the text too (copying a line, a screen reader's word navigation).
+    expect(html).toMatch(/<span>la<\/span><\/span> <span class="lyric-word/);
     // One tab stop for the list: the current line.
     const list = html.slice(html.indexOf('class="seek-list lyric-list'));
     expect(list.match(/data-index="\d+" tabindex="0"/g)).toHaveLength(1);

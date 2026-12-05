@@ -103,6 +103,9 @@ export interface WordWithChord {
  * force when the line starts goes on its first word. Lines without word times (synced
  * lyrics from lrclib.net) spread the line's time over its words by their length.
  */
+/** A chord changing this close before the next line goes with that line. */
+const NEXT_LINE_S = 0.5;
+
 export function chordsOverLine(line: LyricLine, lineEnd: number, chords: readonly ChordSegment[], name: (c: ChordSegment) => string): WordWithChord[] {
   const words = line.words && line.words.length > 0 ? line.words : spreadWords(line, lineEnd);
   const out: WordWithChord[] = words.map((w) => ({ text: w.text, chord: null, start: w.start }));
@@ -112,6 +115,11 @@ export function chordsOverLine(line: LyricLine, lineEnd: number, chords: readonl
   for (let i = indexAt(chords, line.start) + 1; i < chords.length && chords[i].start < lineEnd; i++) {
     const c = chords[i];
     if (c.label === "N") continue;
+    // A change after the line's last word and just before the next line belongs to that line's
+    // first word, where it is already shown as the chord in force: drawn here too, it sat over a
+    // word sung seconds before it.
+    const lastWord = words[words.length - 1];
+    if (c.start > lastWord.start && lineEnd - c.start <= NEXT_LINE_S) continue;
     // The word sung nearest the change (a chord sheet puts it over that syllable).
     let w = Math.max(0, indexAt(words, c.start));
     if (w + 1 < words.length && Math.abs(words[w + 1].start - c.start) < Math.abs(c.start - words[w].start)) w += 1;

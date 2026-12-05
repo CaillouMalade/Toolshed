@@ -93,7 +93,7 @@ export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCance
   const name = inputLabel ?? (inputPath ? baseName(inputPath) : null);
   return (
     <section className="sketch card progress-panel" aria-labelledby="progress-title">
-      <h2 id="progress-title">Processing {name ? <span className="filename">{name}</span> : null}</h2>
+      <h2 id="progress-title" tabIndex={-1}>Processing {name ? <span className="filename">{name}</span> : null}</h2>
       <div className="progress-row">
         <ProgressBar fraction={progress.percent / 100} label="Processing progress" />
         <span className="progress-pct">{pct}%</span>
@@ -118,7 +118,8 @@ export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCance
         ))}
       </ol>
       <div className="actions">
-        <button type="button" className="btn" onClick={onCancel} disabled={cancelling}>
+        {/* aria-disabled, not disabled: a disabled button drops the keyboard focus to the page. */}
+        <button type="button" className="btn" onClick={cancelling ? undefined : onCancel} aria-disabled={cancelling || undefined}>
           {cancelling ? "Cancelling…" : "Cancel"}
         </button>
       </div>

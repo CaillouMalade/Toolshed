@@ -182,11 +182,11 @@ export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, head
             </Notice>
           )}
           <div className="dialog-actions">
-            <button type="button" className="btn btn-danger" onClick={() => void confirm()} disabled={deleting} data-testid="confirm-delete">
+            <button type="button" className="btn btn-danger" onClick={deleting ? undefined : () => void confirm()} aria-disabled={deleting || undefined} data-testid="confirm-delete">
               <Icon name="trash" size={18} />
               {deleting ? "Deleting…" : pending.kind === "entry" ? "Delete track" : "Remove runs"}
             </button>
-            <button type="button" className="btn" onClick={cancel} disabled={deleting}>
+            <button type="button" className="btn" onClick={deleting ? undefined : cancel} aria-disabled={deleting || undefined}>
               Cancel
             </button>
           </div>

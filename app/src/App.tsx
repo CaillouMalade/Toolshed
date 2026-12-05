@@ -25,7 +25,8 @@ import { EngineSetup } from "./components/EngineSetup";
 import { setupMode as chooseSetupMode } from "./setupState";
 import { toAppError } from "./contract";
 import { baseName } from "./describe";
-import { errorMessage } from "./errors";
+import { errorMessage, explainError } from "./errors";
+import { phaseChange } from "./runAnnounce";
 import { ENGINE_START_S, estimateChange, estimateRun, likelyDevice } from "./estimate";
 import { modelName, type ReworkChange } from "./fixes";
 import { entryLabel, entryMeta, formatCreated } from "./library";
@@ -156,6 +157,26 @@ export function App() {
     const active = document.activeElement;
     if (!active || active === document.body) fromLibraryRef.current?.focus();
   }, [state.phase, state.fromLibrary]);
+
+  // A separation that starts, ends, stops or fails: say so, and put the focus on the new
+  // heading if the control that was used went away with the old screen (runAnnounce.ts).
+  const [runAnnounce, setRunAnnounce] = useState("");
+  const prevPhase = useRef(state.phase);
+  useEffect(() => {
+    const prev = prevPhase.current;
+    prevPhase.current = state.phase;
+    const error = state.phase === "error" && state.error ? { title: explainError(state.error).title, message: state.error.message } : null;
+    const change = phaseChange(prev, state.phase, {
+      name: state.inputLabel ?? (state.inputPath ? baseName(state.inputPath) : null),
+      parts: state.result?.stems.length ?? 0,
+      fromLibrary: !!state.fromLibrary,
+      error,
+    });
+    if (!change) return;
+    setRunAnnounce(change.say);
+    const active = document.activeElement;
+    if (!active || active === document.body) document.getElementById(change.focus)?.focus();
+  }, [state.phase, state.error, state.inputLabel, state.inputPath, state.result, state.fromLibrary]);
 
   // A change to the parts runs the engine too: one engine run at a time.
   const busy = state.phase === "running" || state.phase === "loading_audio" || state.rework.status === "running";
@@ -474,7 +495,10 @@ export function App() {
         repeat: e.repeat,
         shiftKey: e.shiftKey,
         target: e.target instanceof HTMLElement ? e.target : null,
-      }, { letters: letterShortcuts });
+      }, {
+        letters: letterShortcuts,
+        outsideMixer: e.target instanceof HTMLElement && e.target !== document.body && !e.target.closest(".mixer"),
+      });
       if (!shortcut) return;
       e.preventDefault();
       switch (shortcut) {
@@ -722,6 +746,10 @@ export function App() {
       </header>
 
       <main>
+        {/* Always on the page, so the words are read whatever screen mounts next. */}
+        <p className="visually-hidden" role="status" data-testid="run-announce">
+          {runAnnounce}
+        </p>
         {!tauri && (
           <div className="sketch alert alert-warning">
             <Icon name="warning" />

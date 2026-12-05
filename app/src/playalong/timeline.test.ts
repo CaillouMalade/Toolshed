@@ -81,6 +81,15 @@ describe("chords over lyric lines", () => {
     expect(out[2].chord).toBe("F"); // F at 4.0, the middle of the line
   });
 
+  it("leaves a change just before the next line to that line, not over a word sung seconds earlier", () => {
+    const line: LyricLine = { start: 1, end: 3, text: "la la", words: [{ start: 1, end: 1.5, text: "la" }, { start: 2, end: 2.5, text: "la" }] };
+    // F changes at 4.0 and the next line starts at 4.1: F belongs to the next line's first word.
+    expect(chordsOverLine(line, 4.1, chords, name).map((w) => w.chord)).toEqual([null, "Am"]);
+    // A change during the line's last word still goes on it.
+    const longer: LyricLine = { ...line, words: [{ start: 1, end: 1.5, text: "la" }, { start: 3.8, end: 4.3, text: "la" }] };
+    expect(chordsOverLine(longer, 6, chords, name).map((w) => w.chord)).toEqual(["Am", "F"]);
+  });
+
   it("works with no chords and ends lines at the next one", () => {
     const lines: LyricLine[] = [{ start: 0, end: 1, text: "a", words: null }, { start: 3, end: 4, text: "b", words: null }];
     expect(chordsOverLine(lines[0], 3, [], name)).toEqual([{ text: "a", chord: null, start: 0 }]);

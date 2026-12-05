@@ -317,17 +317,20 @@ code {
   border-radius: var(--radius-blob);
 }
 
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled="true"] {
   cursor: not-allowed;
   color: var(--color-ink-muted);
 }
 
-.btn:disabled::before {
+.btn:disabled::before,
+.btn[aria-disabled="true"]::before {
   border-color: var(--color-line-faint);
   border-style: dashed;
 }
 
-.btn:disabled::after {
+.btn:disabled::after,
+.btn[aria-disabled="true"]::after {
   background-color: transparent;
   background-image: none;
 }
@@ -383,7 +386,8 @@ code {
   text-underline-offset: 4px;
 }
 
-.link:disabled {
+.link:disabled,
+.link[aria-disabled="true"] {
   color: var(--color-ink-muted);
   text-decoration-color: var(--color-line-faint);
   cursor: not-allowed;
@@ -454,7 +458,8 @@ code {
   background-image: var(--tex-writeline-focus), var(--tex-chevron);
 }
 
-.select:disabled {
+.select:disabled,
+.select[aria-disabled="true"] {
   color: var(--color-ink-muted);
   cursor: not-allowed;
 }
@@ -1528,6 +1533,17 @@ kbd {
   transform: none;
 }
 
+/* Pressed toggles are also underlined in pencil: the pastel wash alone is under 3:1 against
+   the paper, and the bolder line is only 1 px wider (cycle 6 accessibility review). */
+.btn-toggle.on,
+.btn-toggle-text.on,
+.fix-toggle.on {
+  text-decoration: underline;
+  text-decoration-color: var(--color-line);
+  text-decoration-thickness: var(--line);
+  text-underline-offset: 3px;
+}
+
 .btn-toggle.mute.on {
   --wash: var(--color-warning-bg);
 }
@@ -2403,6 +2419,42 @@ kbd {
 
   .channel:last-child {
     border-bottom: 0;
+  }
+
+  /* The focus ring is drawn in the theme's own highlight colour, never left to a painted one. */
+  .btn:focus-visible,
+  .channel:focus-visible,
+  .seek-list button:focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 3px;
+  }
+
+  /* Where the song is now: the colour wash goes, so a frame says it. */
+  .seek-list button[aria-current="true"],
+  .chord-box-now {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* A short window (a laptop with the zoom up, a phone on its side): the top bar scrolls away
+   instead of covering half the page, and dialogs keep a usable height, scrolling as a whole. */
+@media (max-height: 500px) {
+  .topbar {
+    position: static;
+  }
+
+  html {
+    scroll-padding-block-start: var(--space-4);
+  }
+
+  .dialog-scroll {
+    max-height: max(60dvh, calc(100dvh - 150px));
+  }
+
+  .dialog[open] {
+    max-height: 100dvh;
+    overflow-y: auto;
   }
 }
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Resolved } from "../contract";
 import { initialLinkState, linkReducer, type LinkState } from "../linkState";
 import { deezerAlbum, deezerTrack, libraryEntry, searchResults, youtubeTrack } from "../test/linkFixtures";
-import { LinkCard, LinkField, TERMS_NOTE } from "./LinkPanel";
+import { LinkCard, LinkField, lookupWords, TERMS_NOTE } from "./LinkPanel";
 
 const noop = () => {};
 const card = (link: LinkState) =>
@@ -46,10 +46,14 @@ describe("LinkCard", () => {
     expect(card(failed)).toContain("The engine was not found");
   });
 
-  it("shows nothing for an empty field and a status line while looking up", () => {
+  it("shows nothing for an empty field and a status line while looking up, announced by the field", () => {
     expect(card(initialLinkState)).toBe("");
     const busy = linkReducer(initialLinkState, { type: "lookup_started", url: "https://youtu.be/a", seq: 1 });
-    expect(card(busy)).toContain('role="status"');
+    expect(card(busy)).toContain("Looking up the link");
+    // The card's line is not a live region of its own: the field's one region says it.
+    expect(card(busy)).not.toContain('role="status"');
+    const field = renderToStaticMarkup(<LinkField link={busy} disabled={false} onText={noop} onSubmit={noop} onClear={noop} />);
+    expect(field).toMatch(/role="status" data-testid="link-announce">Looking up the link…</);
   });
 
   it("shows a Deezer track with its YouTube match and the other uploads to choose from", () => {
@@ -193,5 +197,17 @@ describe("LinkCard: how long it takes", () => {
     expect(html(null)).toContain("Separating it takes about 40 s after the download.");
     expect(html(null)).not.toContain("model downloads first");
     expect(html(699)).toContain("The separation model downloads first, once (699 MB).");
+  });
+});
+
+describe("the search field's status region", () => {
+  it("says what the search does and what it found, in one region", () => {
+    const results = (n: number) =>
+      ({ status: "results", found: { query: "rainy day", source: { name: "Deezer" }, results: Array.from({ length: n }, () => ({})) } }) as unknown as LinkState["lookup"];
+    expect(lookupWords({ status: "searching", query: "rainy day" } as LinkState["lookup"])).toBe("Searching for “rainy day”…");
+    expect(lookupWords(results(0))).toBe("Nothing found for “rainy day”");
+    expect(lookupWords(results(1))).toBe("1 song found for “rainy day”");
+    expect(lookupWords(results(12))).toBe("12 songs found for “rainy day”");
+    expect(lookupWords({ status: "empty" } as LinkState["lookup"])).toBe("");
   });
 });

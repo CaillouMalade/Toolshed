@@ -71,3 +71,13 @@ describe("shortcutFor", () => {
     expect(shortcutFor(press("ArrowDown", { repeat: true }))).toBe("row_down"); // holding the arrow walks the rows
   });
 });
+
+describe("the row keys outside the mixer", () => {
+  it("leave arrows, Enter and Escape to the rest of the page, but keep play and the letters", () => {
+    const press = (key: string) => ({ key, code: key === " " ? "Space" : key, ctrlKey: false, altKey: false, metaKey: false, repeat: false, shiftKey: false, target: null });
+    for (const key of ["ArrowUp", "ArrowDown", "Enter", "Escape"]) expect(shortcutFor(press(key), { outsideMixer: true })).toBeNull();
+    expect(shortcutFor(press("ArrowDown"))).toBe("row_down");
+    expect(shortcutFor(press(" "), { outsideMixer: true })).toBe("toggle_play");
+    expect(shortcutFor(press("m"), { outsideMixer: true })).toBe("mute");
+  });
+});

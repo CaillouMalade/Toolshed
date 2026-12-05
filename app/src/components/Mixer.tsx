@@ -79,7 +79,7 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix,
   return (
     <section className="sketch card mixer alt" aria-labelledby="mixer-title">
       <div className="mixer-head">
-        <h2 id="mixer-title">Mixer</h2>
+        <h2 id="mixer-title" tabIndex={-1}>Mixer</h2>
         {anySolo && (
           <button type="button" className="btn btn-sm" onClick={() => dispatch({ type: "clear_solo" })}>
             Clear solo
@@ -349,24 +349,26 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
           title="Double-click to reset to 1.00x"
         />
         <span className="speed-value">{mixer.speed.toFixed(2)}x</span>
-        <label className="check keep-pitch">
-          <input
-            type="checkbox"
-            checked={mixer.keepPitch && shifter}
-            disabled={!shifter}
-            aria-describedby={shifter ? "keep-pitch-why" : "shifter-why"}
-            onChange={(e) => dispatch({ type: "set_keep_pitch", keepPitch: e.target.checked })}
-          />
-          <span className="check-text">
+        {/* The line saying what the box does sits outside its label: inside, it was read twice,
+            once in the box's name and once as its description. */}
+        <span className="check-text">
+          <label className="check keep-pitch">
+            <input
+              type="checkbox"
+              checked={mixer.keepPitch && shifter}
+              disabled={!shifter}
+              aria-describedby={shifter ? "keep-pitch-why" : "shifter-why"}
+              onChange={(e) => dispatch({ type: "set_keep_pitch", keepPitch: e.target.checked })}
+            />
             Keep pitch
-            {/* What the box does, in view: it was only in a tooltip, which a keyboard or touch user never sees. */}
-            {shifter && (
-              <span id="keep-pitch-why" className="check-sub soft">
-                {mixer.keepPitch ? "same key at any speed" : "pitch follows the speed"}
-              </span>
-            )}
-          </span>
-        </label>
+          </label>
+          {/* What the box does, in view: it was only in a tooltip, which a keyboard or touch user never sees. */}
+          {shifter && (
+            <span id="keep-pitch-why" className="check-sub soft">
+              {mixer.keepPitch ? "same key at any speed" : "pitch follows the speed"}
+            </span>
+          )}
+        </span>
         {!shifter && (
           <span id="shifter-why" className="soft hint-inline">
             pitch correction could not start, so speed changes the pitch and transpose is off

@@ -55,7 +55,7 @@ export function DropZone({
   return (
     <section className={`sketch card dropzone${dragging ? " dragging" : ""}${returning ? " dropzone-returning" : ""}`} aria-labelledby="drop-title">
       {!returning && <FileToPartsDoodle />}
-      <h2 id="drop-title">Find a song, paste a link or drop a file</h2>
+      <h2 id="drop-title" tabIndex={-1}>Find a song, paste a link or drop a file</h2>
       {!returning && (
         <>
           <p className="note">A song's name, a YouTube or Deezer link, an MP3 or a video…</p>
@@ -103,7 +103,7 @@ function EngineLine({ status, models, onOpenSettings }: { status: EngineStatus |
         ) : (
           "The engine was not found."
         )}{" "}
-        <button type="button" className="link" onClick={onOpenSettings} aria-label={status.found ? "Change the engine settings" : "Set up the engine in Settings"}>
+        <button type="button" className="link" onClick={onOpenSettings} aria-label={status.found ? "Change: the engine settings" : "Set it up: the engine, in Settings"}>
           {status.found ? "Change" : "Set it up"}
         </button>
       </span>
@@ -133,14 +133,13 @@ export function ErrorPanel({
   return (
     <section
       className="sketch card alert-danger error-panel"
-      role="alert"
       aria-labelledby="error-title"
       data-kind={error.kind}
       data-engine-error={error.engine_error_type ?? undefined}
     >
       <div className="error-head">
         <Icon name="danger" size={28} />
-        <h2 id="error-title">{view.title}</h2>
+        <h2 id="error-title" tabIndex={-1}>{view.title}</h2>
       </div>
       <p className="error-message">{error.message}</p>
       {view.hint && <p className="error-hint">{view.hint}</p>}
@@ -265,7 +264,7 @@ function ModelField({
       )}
       {list && (
         <>
-          <select id="model-select" className="select" value={current ?? ""} disabled={saving} onChange={(e) => void choose(e.target.value)}>
+          <select id="model-select" className="select" value={current ?? ""} aria-disabled={saving || undefined} onChange={(e) => { if (!saving) void choose(e.target.value); }}>
             <option value="">Engine default{engineDefault ? `: ${modelName(list, engineDefault)}` : ""}</option>
             {!known && current && <option value={current}>{current} (not offered by this engine)</option>}
             {offered.map((m) => (
@@ -298,7 +297,7 @@ function ModelField({
             </Notice>
           )}
           <p className="hint">
-            <button type="button" className="link" data-testid="model-reload" disabled={saving} onClick={onReload}>
+            <button type="button" className="link" data-testid="model-reload" aria-disabled={saving || undefined} onClick={saving ? undefined : onReload}>
               Refresh the model list
             </button>
           </p>
@@ -307,7 +306,7 @@ function ModelField({
       {!list && current && models.status !== "loading" && (
         <p className="hint">
           Saved choice: <code>{current}</code>{" "}
-          <button type="button" className="link" disabled={saving} onClick={() => void choose("")}>
+          <button type="button" className="link" aria-disabled={saving || undefined} onClick={saving ? undefined : () => void choose("")}>
             use the engine default
           </button>
         </p>
@@ -474,10 +473,10 @@ export function SettingsPanel({
           </Notice>
         )}
         <div className="settings-advanced-actions">
-          <button type="button" className="btn btn-sm btn-ghost" disabled={saving} onClick={() => save(null, null).then(() => { setValue(""); setExtra(""); })}>
+          <button type="button" className="btn btn-sm btn-ghost" aria-disabled={saving || undefined} onClick={saving ? undefined : () => save(null, null).then(() => { setValue(""); setExtra(""); })}>
             Use default
           </button>
-          <button type="button" className="btn btn-sm" disabled={saving} onClick={() => save(value.trim() || null, extra.trim() || null)}>
+          <button type="button" className="btn btn-sm" aria-disabled={saving || undefined} onClick={saving ? undefined : () => save(value.trim() || null, extra.trim() || null)}>
             Save the command
           </button>
         </div>

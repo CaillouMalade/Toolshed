@@ -177,10 +177,10 @@ describe("the engine line on the start screen", () => {
   });
 
   it("says Ready alone until the models are listed, and offers the setup when no engine is found", () => {
-    expect(line(status(null), null)).toMatch(/Ready\. <button[^>]*aria-label="Change the engine settings"[^>]*>Change<\/button>/);
+    expect(line(status(null), null)).toMatch(/Ready\. <button[^>]*aria-label="Change: the engine settings"[^>]*>Change<\/button>/);
     const missing = line(status(null, { found: false }), null);
     expect(missing).toContain("The engine was not found.");
-    expect(missing).toMatch(/aria-label="Set up the engine in Settings"[^>]*>Set it up</);
+    expect(missing).toMatch(/aria-label="Set it up: the engine, in Settings"[^>]*>Set it up</);
   });
 });
 

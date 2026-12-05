@@ -283,7 +283,7 @@ export function FixPanel({ part, id, mixer, dispatch, fix, onClose }: Props) {
         )}
       </div>
 
-      <ReworkStatus rework={rework} models={list} onCancel={fix.onCancel} onDismiss={fix.onDismiss} />
+      <ReworkStatus rework={rework} models={list} onCancel={fix.onCancel} onDismiss={() => { fix.onDismiss(); requestAnimationFrame(() => headingRef.current?.focus()); }} />
 
       <div className="fix-changes">
         <h4 className="label">Changes</h4>
@@ -347,7 +347,7 @@ export function ReworkStatus({
         </p>
         <div className="progress-row">
           <ProgressBar fraction={rework.percent / 100} label={changeWords(rework.change, models)} />
-          <button type="button" className="btn btn-sm" data-stop onClick={onCancel} disabled={rework.cancelling}>
+          <button type="button" className="btn btn-sm" data-stop onClick={rework.cancelling ? undefined : onCancel} aria-disabled={rework.cancelling || undefined}>
             {rework.cancelling ? "Stopping…" : "Stop"}
           </button>
         </div>

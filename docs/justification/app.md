@@ -2824,3 +2824,154 @@ installs nothing): `a11y-check.mjs --setup-only` passes. 5 named controls, 4 Tab
 the selected choice of the radio group, "Download and set up", "Use an engine installed another
 way"; the arrow keys move between the choices, as in any radio group), every stop visibly focused,
 no trap, the choices a group with the legend "Which version to install".
+
+## 46. Four small things left by earlier cycles (cycle 6)
+
+- **The progress line announced every piece.** It was itself the live region, so a screen reader
+  heard "Separating parts - 2 of 10 pieces", "3 of 10 pieces" and so on, many times a minute
+  (section 45 left it). The visible line keeps its detail; a hidden status next to it carries the
+  stage alone ("Separating parts"), so the announcement comes when the stage changes and the
+  percentage stays in the progress bar's value. Test: `design.test.tsx` (one status in the panel,
+  holding the stage only).
+- **Keep pitch was explained only in a tooltip,** which a keyboard or touch user never sees. A
+  short line under the box now says what it does in its current state, "same key at any speed" or
+  "pitch follows the speed", and the box points to it with `aria-describedby` (when the corrector
+  cannot start, the box points to the reason instead, as before). Test: `mixer.test.tsx`.
+- **The playhead jumped forward on pause.** While playing it follows what is heard (section 41);
+  on pause it took the sources' position, 64 ms ahead at 1.00x on this laptop and up to 130 ms at
+  0.5x, so it moved forward by that much the moment the sound stopped, and play then resumed after
+  sound the user had never heard. `AudioEngine.pause` now stops at `heardPosition`: the playhead
+  stays where it was and play starts again from the last thing heard (the 64 to 130 ms that were
+  still on their way are played again). Test: `audioEngine.test.ts` (paused at the heard
+  position with a 64 ms output latency). Not measured by ear or on screen.
+- **Tauri's own installer and uninstaller strings** ("{{product_name}} is running! Click OK to
+  kill it", "Select the operation you want to perform", "Downloading WebView2 bootstrapper") are
+  now in plain words in `windows/English.nsh`, whose keys are unchanged: for example "Music
+  Encoder is open. Click OK to close it (a separation in progress stops), or Cancel to leave it
+  open.", "Choose what to do, then click Next.", "Remove the installed version first". The
+  OK/Cancel meaning was read from Tauri's template (`MessageBox MB_OKCANCEL ... IDOK kill IDCANCEL
+  cancel`). `nsisStrings.test.mjs` checks every line is one whole string (a real line break would
+  cut one) and that no "kill" is left. Not verified: the dialogs on screen (the installer is
+  built, section 49, but these dialogs need the app open or an older version installed).
+
+`playalong-check.mjs` assumed every track has a guitar and singing; on the generated track (the
+guitar silent, no vocals) the card rightly starts on the bass and says there is no singing to
+transcribe. The script now follows the part the card picks and skips the lyrics when no voice was
+heard.
+
+## 47. "More complete" dropped from the bleed setting (cycle 6)
+
+**Question (cycle 5, section 44).** On MUSDB "more complete" never made a part closer to its true
+stem, with either model. It was kept on the theory that it helps a weak separation that left a
+part thin. Does it?
+
+**Method.** `engine/eval/eval_bleed.py` now also keeps every clip's scores (`per_clip` in
+`bleed.json`) and scores three groups per part: all 50 clips, the bottom quartile of that part's
+SDR as separated, and the **thin** clips, where the separated part has less than 0.7 of its true
+stem's energy over the clip (-1.5 dB, more than a just-noticeable change of level; the same
+conclusion at 0.5 and 0.85). Both runs reproduced section 44's numbers exactly. Run by a separate
+agent; the MUSDB sample and the separated parts were deleted afterwards.
+
+**Results** (thin parts: median SDR change of the edited part, and clips gaining more than 0.5 dB):
+
+| model, part | thin clips | less bleed 50% | more complete 50% | more complete 100% |
+|---|---|---|---|---|
+| BS-RoFormer SW, vocals | 4 | -0.22 (0) | +0.00 (0) | +0.00 (0) |
+| BS-RoFormer SW, drums | 1 | -0.14 (0) | -0.09 (0) | -0.58 (0) |
+| BS-RoFormer SW, bass | 7 | -0.00 (0) | +0.00 (0) | -0.00 (0) |
+| BS-RoFormer SW, other | 10 | -0.06 (0) | -0.00 (0) | -0.00 (0) |
+| HT Demucs 6s, vocals | 7 | -0.14 (0) | -0.04 (0) | -0.23 (0) |
+| HT Demucs 6s, drums | 5 | -0.31 (0) | -0.03 (0) | -0.28 (0) |
+| HT Demucs 6s, bass | 11 | -0.22 (0) | -0.00 (1) | -0.01 (2) |
+| HT Demucs 6s, other | 26 | -0.02 (0) | +0.00 (0) | +0.00 (0) |
+
+Over the 71 thin parts, "more complete" at 50% gains more than 0.5 dB on 1; on the 104 bottom-
+quartile parts, on 1; over all 400 part-clips, on 4 (none with the default model, three of them
+full parts). 100% is worse than 50% in every group. It cannot do better by design: in each
+time-frequency cell it takes sound back only where the part already holds most of it
+(`rework.bleed_deltas`), and a thin part is thin because its sound went to cells the other parts
+hold. Where the model left a part empty (the default model's bass on 4 clips, its vocals on 1,
+each 7 to 12 dB below the mix and clearly audible), it changes nothing at all.
+
+**What does help a thin part: another model.** A redo makes the part the other model's part, so
+its score can be read from the two runs: on the 35 thin vocals, drums and bass parts, the other
+model gains more than 0.5 dB on 22 and loses more than 0.5 dB on 11 (the redo's effect on the
+other parts was not scored). "Less bleed" keeps doing what its name says on thin parts (HT Demucs
+6s: 1.1 to 2.1 dB less bleed).
+
+**Decision.** The slider now runs one way, from "As separated" to "Less bleed" (0 to 100 %, the
+mark at 50 %), and the hint says where to go for a thin part: "Takes out sound that belongs to the
+other parts. The more you take, the thinner the part can sound: try 50%, the mark, first. If the
+part sounds thin or has gaps, redo it with another model below." This also answers the cycle 6
+review's finding that the old hint was a paragraph to decode. The engine still accepts positive
+amounts (its tests and the arithmetic of section 27 are unchanged), so a change made with one in
+an earlier version still applies, undoes and is named in the list of changes. This narrows item 5
+of `IMPROVEMENT_LOOP.md` ("a less bleed / more complete setting") on evidence; it is reported to
+Arthur in the cycle log.
+
+**Not verified.** A listening test of either end; songs longer than 7 s; the AAC round trip.
+
+## 48. Third interface review and an accessibility review (cycle 6)
+
+Two fresh agents that had not written the code reviewed the whole app read-only: one with the
+interface-review skill (layout, writing, interaction, motion, from the cycle 6 screenshots and the
+code), one with the better-accessibility skill (WCAG 2.2 AA, from the code, the screenshots and a
+headless Edge probe of the app's real CSS and markup, with forced colours emulated). Neither had a
+running app or a screen reader.
+
+**Interface review: 1 high, 8 medium, 8 low.** All fixed but one low:
+
+| # | finding | fix |
+|---|---|---|
+| H | Silent parts got full-size waveforms: each part was scaled to its own loudest moment, so 3 % noise looked like a full part | every part is scaled against one shared maximum (`peaks.ts normalizeTogether`), also after a change to the parts |
+| M | The butter "selection" wash sat on the keyboard row, not on the ticked parts | the wash goes to `.channel-selected`; the keyboard row gets a pencil outline |
+| M | The start screen showed the engine's path and "engine default" | "Ready: separating with BS-RoFormer SW (6 parts, best quality). Change"; the path stays in Settings |
+| M | Key confidence showed a raw number ("confidence 0.16") | a word from the engine's own thresholds, and the next best key, without the number |
+| M | Settings showed the engine command fields to everyone | folded into "Engine command (advanced)", open only when they are needed (no engine found, an environment override, a saved command); the mock-engine example only in development builds |
+| M | The bleed hint was a paragraph to decode | three short sentences, with section 47's decision |
+| M | Speed and loop were a screen away from Play along | Slower, Faster, the speed and a Loop toggle in the Play along card, on the mixer's own state |
+| M | The library started below the fold for a returning user | the start card drops its drawing and lead line when the library has tracks |
+| M | Export ticked silent parts | parts marked not present are left out of the default selection |
+| L | Search hint explained the plumbing; "Engine log (1 lines)"; "Playing the parts" while paused; a bare loop "Clear" that looked enabled; "MUSDB only" in a model name; a whole temp path in an error; dialogs bouncing in from 0.96 | reworded or fixed (the missing-file error names the file and keeps the path under Details) |
+| L | Saved exports cannot be opened from the app | **open**: needs the opener plugin and a capability, cycle 7 |
+
+**Accessibility review: 1 high, 5 medium, 6 low.** All fixed:
+
+- **H1. Lyric lines read as one string** ("0:12WhenIfind", chord names mixed into the words). The
+  words now have spaces between them, the chords above them are hidden from the accessibility tree,
+  and each line button is named "0:12, When I find; chords A, Em". Writing that test found a bug:
+  a chord that changes in the last half second of a line, after its last word, was drawn over that
+  word instead of on the next line (`timeline.ts chordsOverLine`). Test: `playalong.test.tsx`,
+  `timeline.test.ts`.
+- **M1. Focus dropped to the page, silently, at every stage of a separation.** One status region,
+  always on the page (`runAnnounce.ts`), says "Separating x.", "Ready: 6 parts in the mixer.",
+  "Stopped." or the error's title and message, and the new screen's heading takes the focus when
+  the focus was lost (never when the user put it somewhere). The error panel is no longer one big
+  alert. Cancel stays focusable while cancelling (`aria-disabled`). Checked in the running app:
+  after a separation of the generated file the region said "Ready: 6 parts in the mixer." and the
+  focus was on the mixer's heading; for a missing file, the error's words and the error heading.
+- **M2. Other buttons that were disabled or removed lost the focus.** While the work runs, Search,
+  the Settings model list and buttons, Delete track, the Fix panel's Stop and Cancel use
+  `aria-disabled` and stay focusable; the export moves the focus to Cancel export or its status;
+  Clear returns to the search field, "Back to the album" to the album's title, Dismiss to the Fix
+  panel's title.
+- **M3. In high contrast the focus ring shrank to a 1 px line** (a more specific forced-colours
+  rule beat `:focus-visible`). A 3 px `Highlight` ring is restated last in that block.
+- **M4. The export announced every percent.** Only the step is in the live region; the percent is
+  shown and is in the progress bar.
+- **M5. Short windows** (zoomed in, a phone on its side): under 500 px of height the top bar
+  scrolls away, the scroll padding follows, and dialogs keep at least 60 % of the height and scroll
+  as a whole.
+- **Lows:** one always-present status for the search ("12 songs found for “x”", "Nothing found for
+  “x”"); Keep pitch's line moved out of its label (it was read twice and changed the box's name);
+  "Set it up" and "Change" have names that start with the visible words; the arrows, Enter and
+  Escape act on the mixer only when the focus is in it or on the page; the current chord and the
+  current line of the lists keep a frame in high contrast; pressed toggles (presets, Loop,
+  Original, M, S) are also underlined in pencil, since the pastel wash alone is under 3:1.
+
+Tests: `runAnnounce.test.ts`, `shortcuts.test.ts`, `linkPanel.test.tsx`, `settings.test.tsx`,
+`playalong.test.tsx`, `timeline.test.ts`, `peaks.test.ts`, `describe.test.ts`,
+`exportFlow.test.ts`, `fixPanel.test.tsx`, and a Rust test for the missing-file message.
+
+**Not verified:** a real screen reader (NVDA, Narrator) and when it reads the regions; a real
+Windows contrast theme (only Chromium's emulation was used by the review); real zoom at 400 %.

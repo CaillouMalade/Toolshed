@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { exportAbort, exportBegin, exportStems, writeExport } from "../api";
 import type { EngineResult } from "../contract";
 import { stemLabel, stemStyle } from "../describe";
@@ -60,6 +60,17 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const cancelRef = useRef(false);
   const working = status.kind === "working";
+  // The buttons that start an export are disabled while it runs, which drops the keyboard focus
+  // to the page: it goes to Cancel export, or to the status, and to the status when it is done.
+  const statusRef = useRef<HTMLDivElement>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const active = document.activeElement as HTMLElement | null;
+    const lost = !active || active === document.body || (active as HTMLButtonElement).disabled === true;
+    if (!lost) return;
+    if (status.kind === "working" && status.what === "mix") cancelButtonRef.current?.focus();
+    else if (status.kind !== "idle") statusRef.current?.focus();
+  }, [status.kind, status.kind === "working" ? status.what : null]);
 
   const saveMix = async () => {
     const audio = player.audioForExport();
@@ -196,12 +207,13 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
         </button>
       </div>
 
-      <div className="export-status" aria-live="polite" data-testid="export-status" data-state={status.kind}>
+      <div ref={statusRef} tabIndex={-1} className="export-status" aria-live="polite" data-testid="export-status" data-state={status.kind}>
         {status.kind === "working" && (
           <>
             <p>
               {status.label}
-              {status.fraction !== null ? ` ${Math.round(status.fraction * 100)}%` : ""}
+              {/* The step is announced, not each percent (one per block of about 6 s of audio). */}
+              {status.fraction !== null ? <span aria-hidden="true">{` ${Math.round(status.fraction * 100)}%`}</span> : ""}
             </p>
             {status.fraction !== null && <ProgressBar fraction={status.fraction} label="Export progress" />}
           </>
@@ -225,7 +237,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
 
       <div className="dialog-actions">
         {working && status.what === "mix" && (
-          <button type="button" className="btn" onClick={() => (cancelRef.current = true)}>
+          <button ref={cancelButtonRef} type="button" className="btn" onClick={() => (cancelRef.current = true)}>
             Cancel export
           </button>
         )}

@@ -143,11 +143,14 @@ export function SeekList<T extends { start: number }>({
   onSeek,
   className,
   listRef,
+  itemLabel,
 }: {
   items: readonly T[];
   current: number;
   label: string;
   render: (item: T, index: number) => ReactNode;
+  /** Each button's spoken name, when what it shows does not read well as text (lyrics with chords over the words). */
+  itemLabel?: (item: T, index: number) => string;
   onSeek: (t: number) => void;
   className?: string;
   listRef?: RefObject<HTMLOListElement | null>;
@@ -200,6 +203,7 @@ export function SeekList<T extends { start: number }>({
             data-index={i}
             tabIndex={i === tabbable ? 0 : -1}
             aria-current={i === current ? "true" : undefined}
+            aria-label={itemLabel?.(item, i)}
             onFocus={() => setFocused(i)}
             onClick={() => onSeek(item.start)}
           >
