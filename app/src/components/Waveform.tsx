@@ -9,6 +9,8 @@ interface Props {
   dimmed?: boolean;
   onSeekFraction?: (fraction: number) => void;
   label: string;
+  /** The A-B loop as fractions of the track (b null = only A set), drawn as a band. */
+  loop?: { a: number; b: number | null; on: boolean } | null;
 }
 
 /** How far the wash sits off the pencil outline, in CSS pixels (--wash-x-sm, --wash-y-sm). */
@@ -22,7 +24,7 @@ const WASH_DY = 2;
  * design tokens. Both canvases are drawn once per size or state; the playhead and the
  * hatching reveal only move with transforms, so a frame of playback redraws nothing.
  */
-export function Waveform({ peaks, progress, dimmed, onSeekFraction, label }: Props) {
+export function Waveform({ peaks, progress, dimmed, onSeekFraction, label, loop }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const lineRef = useRef<HTMLCanvasElement>(null);
   const shadeRef = useRef<HTMLCanvasElement>(null);
@@ -126,6 +128,12 @@ export function Waveform({ peaks, progress, dimmed, onSeekFraction, label }: Pro
       <div className="waveform-played" style={{ transform: `translateX(-${hidden}%)` }}>
         <canvas ref={shadeRef} className="waveform-shade" style={{ transform: `translateX(${hidden}%)` }} />
       </div>
+      {loop && (
+        <div
+          className={`loop-band${loop.b === null ? " loop-band-start" : ""}${loop.on ? "" : " loop-band-off"}`}
+          style={{ left: `${loop.a * 100}%`, width: loop.b === null ? 0 : `${Math.max(0, loop.b - loop.a) * 100}%` }}
+        />
+      )}
       <div className="playhead" style={{ transform: `translateX(${played * 100}%)` }} />
     </div>
   );

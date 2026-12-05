@@ -35,6 +35,8 @@ export function App() {
   const [focusCard, setFocusCard] = useState(false);
   const lookupSeq = useRef(0);
   const player = usePlayer(state, dispatch);
+  const playerRef = useRef(player);
+  playerRef.current = player;
   const tauri = inTauri();
 
   const refreshStatus = useCallback(() => {
@@ -235,13 +237,40 @@ export function App() {
         altKey: e.altKey,
         metaKey: e.metaKey,
         repeat: e.repeat,
+        shiftKey: e.shiftKey,
         target: e.target instanceof HTMLElement ? e.target : null,
       });
       if (!shortcut) return;
       e.preventDefault();
-      if (shortcut === "toggle_play") player.toggle();
-      else if (shortcut === "mute" || shortcut === "solo") dispatch({ type: "toggle_focused", what: shortcut });
-      else dispatch({ type: "focus_step", delta: shortcut === "row_up" ? -1 : 1 });
+      switch (shortcut) {
+        case "toggle_play":
+          return player.toggle();
+        case "mute":
+        case "solo":
+          return dispatch({ type: "toggle_focused", what: shortcut });
+        case "row_up":
+        case "row_down":
+          return dispatch({ type: "focus_step", delta: shortcut === "row_up" ? -1 : 1 });
+        case "extend_up":
+        case "extend_down":
+          return dispatch({ type: "focus_step", delta: shortcut === "extend_up" ? -1 : 1, extend: true });
+        case "select":
+          return dispatch({ type: "select_focused" });
+        case "select_all":
+          return dispatch({ type: "select_all" });
+        case "select_none":
+          return dispatch({ type: "select_none" });
+        case "loop_a":
+        case "loop_b":
+          return dispatch({
+            type: "set_loop_point",
+            which: shortcut === "loop_a" ? "a" : "b",
+            time: playerRef.current.position,
+            duration: playerRef.current.duration,
+          });
+        case "toggle_loop":
+          return dispatch({ type: "toggle_loop" });
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -254,8 +283,6 @@ export function App() {
 
   // Test hook for automated end-to-end checks in development builds only:
   // lets a script start a run on a known file and read the UI state.
-  const playerRef = useRef(player);
-  playerRef.current = player;
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     (window as unknown as Record<string, unknown>).__musicEncoderTest = {
@@ -380,7 +407,14 @@ export function App() {
         {state.phase === "ready" && state.result && (
           <div className="results">
             <DescriptionPanel result={state.result} />
-            <Mixer stems={state.result.stems} mixer={state.mixer} player={player} dispatch={dispatch} onExport={() => setExportOpen(true)} />
+            <Mixer
+              stems={state.result.stems}
+              mixer={state.mixer}
+              player={player}
+              dispatch={dispatch}
+              onExport={() => setExportOpen(true)}
+              tempoBpm={state.result.description.tempo_bpm}
+            />
           </div>
         )}
 

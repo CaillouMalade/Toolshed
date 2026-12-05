@@ -1127,15 +1127,119 @@ main > .alert {
   min-width: 200px;
 }
 
-.speed {
+/* The A-B loop on the seek line: the stretch between A and B coloured in with the selection
+   wash (the thumb is 20px, so the line runs from 10px to 100% - 10px). Dashed edges when off. */
+.slider.seek-looped {
+  --loop-x: calc(10px + (100% - 20px) * var(--loop-a));
+  --loop-w: calc((100% - 20px) * (var(--loop-b) - var(--loop-a)));
+  background:
+    linear-gradient(var(--color-line), var(--color-line)) no-repeat var(--loop-x) 50% / var(--line) 22px,
+    linear-gradient(var(--color-line), var(--color-line)) no-repeat calc(var(--loop-x) + var(--loop-w)) 50% / var(--line) 22px,
+    linear-gradient(var(--color-selection), var(--color-selection)) no-repeat var(--loop-x) 50% / var(--loop-w) 18px;
+}
+
+.slider.seek-loop-off {
+  background:
+    linear-gradient(var(--color-line-faint), var(--color-line-faint)) no-repeat var(--loop-x) 50% / var(--line) 22px,
+    linear-gradient(var(--color-line-faint), var(--color-line-faint)) no-repeat calc(var(--loop-x) + var(--loop-w)) 50% / var(--line) 22px;
+}
+
+/* ---------- Practice: speed, transpose, loop, count-in ----------
+   One line of small groups. Inside a group the controls sit 8px apart; between groups there is
+   24px and a faint drawn tick, so each label clearly belongs to the controls after it. */
+.practice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  margin-top: var(--space-4);
+}
+
+.practice-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.practice-group .label,
+.backing-row > .label {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.speed .slider {
+  width: 130px;
+}
+
+.transpose-value {
+  min-width: 3ch;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  cursor: default;
+}
+
+.unit {
+  font-size: var(--text-xs);
+}
+
+.loop-time {
+  min-width: 6ch;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-soft);
+}
+
+.loop .link {
+  margin-inline-start: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.hint-inline {
+  font-size: var(--text-xs);
+}
+
+/* A text button that stays pressed (a preset in force, the loop on): coloured in inside a
+   bolder line, like mute and solo. The aria-pressed state says it to screen readers. */
+.btn-toggle-text.on {
+  --wash: var(--color-selection);
+  font-weight: var(--weight-bold);
+}
+
+.btn-toggle-text.on::before {
+  border-width: var(--line-bold);
+}
+
+.btn-toggle-text.on::after {
+  transform: none;
+}
+
+/* ---------- Backing track: presets, then what to do with the selected parts ---------- */
+.backing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  background: var(--tex-stroke) no-repeat top / 100% 6px;
+}
+
+.backing-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
 }
 
-.speed .slider {
-  width: 130px;
+/* The labels line up, so the two rows read as a small form: "Presets ...", "Play ...". */
+.backing-row > .label {
+  min-width: 4.5em;
+}
+
+.selection-status {
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
 }
 
 .speed-value {
@@ -1199,15 +1303,27 @@ main > .alert {
   cursor: not-allowed;
 }
 
+/* The shortcuts, folded under a summary line; the stroke under it closes the controls above the rows. */
+.shortcuts {
+  margin: var(--space-3) 0 var(--space-2);
+  padding-bottom: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+  background: var(--tex-stroke) no-repeat bottom / 100% 6px;
+}
+
+.shortcuts > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-variation-settings: var(--vary-ui);
+  color: var(--color-ink-soft);
+}
+
 .shortcut-help {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
-  margin: var(--space-3) 0 var(--space-2);
-  padding-bottom: var(--space-3);
-  font-size: var(--text-xs);
-  color: var(--color-ink-muted);
-  background: var(--tex-stroke) no-repeat bottom / 100% 6px;
+  margin: var(--space-2) 0 0;
 }
 
 kbd {
@@ -1240,7 +1356,7 @@ kbd {
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: minmax(96px, 130px) var(--size-control-xs) var(--size-control-xs) minmax(88px, 120px) 7ch minmax(0, 1fr);
+  grid-template-columns: minmax(128px, 160px) var(--size-control-xs) var(--size-control-xs) minmax(88px, 120px) 7ch minmax(0, 1fr);
   gap: var(--space-3);
   align-items: center;
   min-height: var(--size-row);
@@ -1284,6 +1400,19 @@ kbd {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* The row's selection box: the drawn checkbox, its label being the box alone (the part's name
+   is next to it and part of its accessible name). The 30px label is the hit area. */
+.channel-check {
+  min-height: var(--size-control-xs);
+  gap: 0;
+}
+
+.channel-check input {
+  margin: 0;
 }
 
 .channel-label {
@@ -1389,6 +1518,27 @@ kbd {
 
 .waveform-dimmed .playhead {
   border-inline-start-color: var(--color-ink-muted);
+}
+
+/* The A-B loop over each waveform: pencil brackets at A and B, a light wash between them. */
+.loop-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-inline: var(--line) solid var(--color-line);
+  background: color-mix(in srgb, var(--color-selection) 45%, transparent);
+  pointer-events: none;
+}
+
+.loop-band-start {
+  border-inline-end: 0;
+  background: none;
+}
+
+.loop-band-off {
+  border-color: var(--color-line-faint);
+  border-style: dashed;
+  background: none;
 }
 
 /* Narrow window: the waveform takes its own line under the controls. */
@@ -1936,6 +2086,19 @@ kbd {
   .channel-focused {
     outline: 1px dashed CanvasText;
     outline-offset: -4px;
+  }
+
+  .btn-toggle-text.on {
+    forced-color-adjust: none;
+  }
+
+  .loop-band {
+    border-color: Highlight;
+    background: none;
+  }
+
+  .slider.seek-looped {
+    background-image: linear-gradient(Highlight, Highlight), linear-gradient(Highlight, Highlight), none;
   }
 
   /* A waveform is a pencil drawing on a canvas, which no theme recolours: it keeps its own

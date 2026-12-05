@@ -9,6 +9,7 @@ import { AudioEngine } from "./mixer/audioEngine";
 import type { StemAudio } from "./mixer/exportMix";
 import { effectiveGains } from "./mixer/gains";
 import { computePeaks, normalizePeaks } from "./mixer/peaks";
+import { countInBeatSeconds, loopRegion } from "./mixer/practice";
 import type { Action, AppState } from "./state";
 
 const WAVEFORM_BUCKETS = 600;
@@ -96,7 +97,8 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
   }, [hasMixer, state.phase]);
 
   // Mixer state -> audio graph.
-  const { channels, speed, keepPitch } = state.mixer;
+  const { channels, speed, keepPitch, transpose, loop, countIn } = state.mixer;
+  const tempo = result?.description.tempo_bpm ?? null;
   useEffect(() => {
     engineRef.current?.setGains(effectiveGains(channels));
   }, [channels, hasMixer]);
@@ -106,6 +108,23 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
   useEffect(() => {
     engineRef.current?.setKeepPitch(keepPitch);
   }, [keepPitch, hasMixer]);
+  useEffect(() => {
+    engineRef.current?.setSemitones(transpose);
+  }, [transpose, hasMixer]);
+  useEffect(() => {
+    // The beat at 1.00x: the engine divides by the speed in force when play is pressed.
+    engineRef.current?.setCountIn(countIn ? countInBeatSeconds(tempo, 1) : null);
+  }, [countIn, tempo, hasMixer]);
+  const region = loopRegion(loop);
+  const loopStart = region?.start ?? null;
+  const loopEnd = region?.end ?? null;
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    engine.setLoop(loopStart !== null && loopEnd !== null ? { start: loopStart, end: loopEnd } : null);
+    // A loop set or changed while paused moves the playhead into it, where play will start.
+    setPosition(engine.position);
+  }, [loopStart, loopEnd, hasMixer]);
 
   // Playhead: one update per animation frame while playing.
   useEffect(() => {
@@ -130,24 +149,36 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
       setPlaying(false);
       setPosition(engine.position);
     } else {
-      void engine.play().then(() => setPlaying(engine.playing));
+      void engine.play({ countIn: true }).then(() => setPlaying(engine.playing));
     }
   }, []);
 
-  const seek = useCallback((seconds: number) => {
-    const engine = engineRef.current;
-    if (!engine) return;
-    void engine.seek(seconds).then(() => setPosition(engine.position));
-    setPosition(seconds);
-  }, []);
+  const seek = useCallback(
+    (seconds: number) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      // Going somewhere outside the loop means "play from there": the loop turns off (its
+      // points stay, so L brings it back).
+      const looped = engine.loopRegion;
+      if (looped && (seconds < looped.start || seconds >= looped.end)) {
+        engine.setLoop(null);
+        dispatch({ type: "loop_off" });
+      }
+      void engine.seek(seconds).then(() => setPosition(engine.position));
+      setPosition(seconds);
+    },
+    [dispatch],
+  );
 
   const stop = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
+    // With a loop on, "back to the start" is the start of the loop.
+    const start = engine.loopRegion?.start ?? 0;
     engine.pause();
-    void engine.seek(0);
+    void engine.seek(start);
     setPlaying(false);
-    setPosition(0);
+    setPosition(start);
   }, []);
 
   const audioForExport = useCallback(() => {
