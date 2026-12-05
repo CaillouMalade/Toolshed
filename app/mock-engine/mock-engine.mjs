@@ -10,6 +10,7 @@
 // Usage: node mock-engine.mjs process <input-or-link> --out <dir> [--device d] [--model m] [--json]
 //        node mock-engine.mjs models [--json]
 //        node mock-engine.mjs resolve <link> [--json] [--no-thumbnails]
+//        node mock-engine.mjs search [--json] [--limit n] [--no-thumbnails] [--] <words...>
 //        node mock-engine.mjs version [--json]
 //
 // Links (engine/CONTRACT.md, "Links"): nothing is fetched and no network is used. `resolve`
@@ -18,6 +19,8 @@
 // Thumbnails are generated drawings. A link containing `mock-error=<reason>` (for example
 // `https://www.youtube.com/watch?v=x&mock-error=private`) fails with that reason, in `resolve`
 // and in `process`; Spotify and Apple Music links fail with `drm_site` as in the real engine.
+// `search` answers with invented Deezer tracks (their links resolve like any Deezer track); a
+// query containing "nothing" finds nothing, and one containing `mock-error=<reason>` fails.
 //
 // Models: `bs_roformer_sw` (the default, six stems) and `htdemucs_6s` (six stems; the
 // default when the run is on the CPU, as in the real engine), `mock-duo` (two stems, to
@@ -35,6 +38,7 @@
 //   MOCK_ENGINE_FAIL      stage name at which to fail with exit code 1 (e.g. "separate", or "fetch" for links)
 //   MOCK_ENGINE_RESOLVE_MS   how long `resolve` takes (default 500)
 //   MOCK_ENGINE_NO_RESOLVE   set to 1: behave like an engine older than `resolve` (exit 2)
+//   MOCK_ENGINE_NO_SEARCH    set to 1: behave like an engine older than `search` (exit 2)
 //   MOCK_ENGINE_CRASH     stage name at which to exit 3 without an error event
 
 import { mkdirSync, writeFileSync, existsSync, statSync } from "node:fs";
@@ -179,6 +183,45 @@ async function resolveCommand(argv) {
   process.exit(out.ok ? 0 : 1);
 }
 
+const SEARCH_TRACKS = [
+  ["Sea Glass", "Paper Lanterns", "Harbour Lights", 214],
+  ["Sea Glass (Live)", "Paper Lanterns", "Live at the Harbour Hall", 262],
+  ["Paper Boats", "Paper Lanterns", "Harbour Lights", 197],
+  ["Sea Glass", "Mia Sings", "Covers, Vol. 2", 205],
+  ["Low Tide", "Kite Harbour", "Night Drive", 231],
+  ["Lantern Song", "The Quiet Pines", "Lantern Song", 178],
+];
+
+async function searchCommand(argv) {
+  if (process.env.MOCK_ENGINE_NO_SEARCH === "1") usage("argument command: invalid choice: 'search' (choose from 'process', 'models', 'resolve', 'version')");
+  const words = [];
+  let limit = 10;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--") { words.push(...argv.slice(i + 1)); break; }
+    if (a === "--limit") limit = Number(argv[++i]);
+    else if (!a.startsWith("--")) words.push(a);
+  }
+  const query = words.join(" ").split(/\s+/).filter(Boolean).join(" ");
+  await new Promise((r) => setTimeout(r, Math.max(0, Number(process.env.MOCK_ENGINE_RESOLVE_MS ?? 500))));
+  const forced = /mock-error=([a-z_]+)/.exec(query)?.[1];
+  let out;
+  if (!query) out = { schema_version: 1, ok: false, error_type: "source", reason: "unsupported", message: "Type an artist or a song title to search.", fetcher: FETCHER };
+  else if (forced) {
+    const [error_type, message] = LINK_ERRORS[forced] ?? LINK_ERRORS.site_changed;
+    out = { schema_version: 1, ok: false, error_type, reason: forced, message, fetcher: FETCHER };
+  } else {
+    const found = /nothing/i.test(query) ? [] : SEARCH_TRACKS.slice(0, Math.max(1, Math.min(25, limit)));
+    out = { schema_version: 1, ok: true, kind: "search", query, source: { site: "deezer", name: "Deezer" }, total: found.length,
+      results: found.map(([title, artist, album, duration], i) => ({ index: i, title, artist, album, duration_s: duration,
+        url: `https://www.deezer.com/track/9100${i}`, thumbnail_url: "https://cdn-images.dzcdn.net/mock.jpg",
+        ...(argv.includes("--no-thumbnails") ? {} : { thumbnail_data: thumb(album, 120, 120) }) })) };
+  }
+  if (argv.includes("--json")) console.log(JSON.stringify(out));
+  else console.log(out.ok ? out.results.map((r) => `${r.artist} - ${r.title}`).join("\n") : `error (${out.reason}): ${out.message}`);
+  process.exit(out.ok ? 0 : 1);
+}
+
 function parseArgs(argv) {
   if (argv[0] === "models") listModels(argv.slice(1));
   if (argv[0] === "version") {
@@ -187,6 +230,7 @@ function parseArgs(argv) {
     process.exit(0);
   }
   if (argv[0] === "resolve") return { resolve: argv.slice(1) };
+  if (argv[0] === "search") return { search: argv.slice(1) };
   if (argv[0] !== "process") usage("expected the 'process' or 'models' command");
   const opts = { input: null, out: null, device: "auto", model: null, json: false };
   for (let i = 1; i < argv.length; i++) {
@@ -212,6 +256,7 @@ function parseArgs(argv) {
 
 const opts = parseArgs(process.argv.slice(2));
 if (opts.resolve) await resolveCommand(opts.resolve);
+if (opts.search) await searchCommand(opts.search);
 // The device a real engine would report: the graphics card unless told otherwise or absent.
 const usesAccelerator = MODELS.find((m) => m.name === opts.model).uses_accelerator;
 const runDevice = usesAccelerator && (opts.device === "cuda" || (opts.device === "auto" && !NO_CUDA)) ? "cuda" : "cpu";

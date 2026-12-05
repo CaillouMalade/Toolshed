@@ -6,6 +6,9 @@
 //! - `start_run`: run the engine on one file or link, streaming progress over a Channel;
 //!   resolves with the parsed result.json once the engine exits.
 //! - `resolve_link`: what a link would fetch (`<engine> resolve <link> --json`).
+//! - `search_tracks`: songs by artist or title (`<engine> search --json -- <words>`).
+//! - `library_list` / `library_find` / `library_open` / `library_delete`: the tracks already
+//!   separated (library.rs). Nothing is ever deleted unless the user asks.
 //! - `link_from_shortcut`: the link inside a dropped `.url` / `.webloc` shortcut.
 //! - `cancel_run`: kill the running engine.
 //! - `read_stem`: hand a stem WAV's bytes to the webview (only from the runs folder).
@@ -17,6 +20,7 @@ pub mod config;
 pub mod contract;
 pub mod error;
 pub mod export;
+pub mod library;
 pub mod links;
 pub mod runner;
 
@@ -38,6 +42,14 @@ use runner::{CancelToken, RunMessage, RunSpec};
 #[derive(Default)]
 struct RunState {
     active: Mutex<Option<Arc<CancelToken>>>,
+    /// The folder the run in progress writes to: not listed in the library, never deleted.
+    active_dir: Mutex<Option<PathBuf>>,
+}
+
+impl RunState {
+    fn active_dir(&self) -> Option<PathBuf> {
+        self.active_dir.lock().unwrap().clone()
+    }
 }
 
 /// Clears the "run in progress" slot however `start_run` exits.
@@ -46,6 +58,7 @@ struct ActiveGuard<'a>(&'a RunState);
 impl Drop for ActiveGuard<'_> {
     fn drop(&mut self) {
         *self.0.active.lock().unwrap() = None;
+        *self.0.active_dir.lock().unwrap() = None;
     }
 }
 
@@ -197,6 +210,53 @@ async fn resolve_link(app: AppHandle, url: String) -> Result<serde_json::Value, 
     runner::resolve_link(&cmd, &url, &[], runner::RESOLVE_TIMEOUT).await
 }
 
+/// Songs matching an artist or a title, from the engine (src/contract.ts `SearchResults`).
+#[tauri::command]
+async fn search_tracks(app: AppHandle, query: String) -> Result<serde_json::Value, AppError> {
+    let query = query.split_whitespace().collect::<Vec<_>>().join(" ");
+    if query.is_empty() {
+        return Err(AppError::new(ErrorKind::InvalidInput, "Type an artist or a song title to search."));
+    }
+    if query.chars().count() > 200 || query.chars().any(|c| c.is_control()) {
+        return Err(AppError::new(ErrorKind::InvalidInput, "That search is too long: use a few words of the artist or the title."));
+    }
+    let cmd = current_command(&app)?;
+    if config::find_program(&cmd.program).is_none() {
+        return Err(AppError::new(ErrorKind::EngineNotFound, format!("Engine not found: '{}'.", cmd.program)));
+    }
+    runner::search_tracks(&cmd, &query, &[], runner::RESOLVE_TIMEOUT).await
+}
+
+// ---------- the library ----------
+
+/// Every track already separated, newest first, and the folders of runs that never finished.
+#[tauri::command(async)]
+fn library_list(app: AppHandle, state: State<'_, RunState>) -> Result<library::Library, AppError> {
+    Ok(library::scan(&runs_root(&app)?, state.active_dir().as_deref()))
+}
+
+/// The newest finished run of a file or a link (any of `inputs`), if there is one.
+#[tauri::command(async)]
+fn library_find(app: AppHandle, inputs: Vec<String>) -> Result<Option<library::LibraryEntry>, AppError> {
+    Ok(library::find(&runs_root(&app)?, &inputs))
+}
+
+/// Open a finished run: the same answer as `start_run`, read from disk.
+#[tauri::command(async)]
+fn library_open(app: AppHandle, id: String) -> Result<RunOutcome, AppError> {
+    let (dir, result) = library::open(&runs_root(&app)?, &id)?;
+    Ok(RunOutcome { run_dir: dir.to_string_lossy().into_owned(), result })
+}
+
+/// Delete a run folder because the user asked to; returns the library as it is now.
+#[tauri::command(async)]
+fn library_delete(app: AppHandle, state: State<'_, RunState>, id: String) -> Result<library::Library, AppError> {
+    let root = runs_root(&app)?;
+    let active = state.active_dir();
+    library::delete(&root, &id, active.as_deref())?;
+    Ok(library::scan(&root, active.as_deref()))
+}
+
 /// The http(s) link inside an Internet shortcut dropped on the window (`.url`, `.webloc`).
 /// `None` for any other file, so the caller treats it as a normal file.
 #[tauri::command]
@@ -214,13 +274,15 @@ fn link_from_shortcut(path: String) -> Option<String> {
     links::url_from_shortcut(&String::from_utf8_lossy(&bytes))
 }
 
-/// `input` is a file path or an http(s) link. `title` names the run folder of a link.
+/// `input` is a file path or an http(s) link. `title` names the run folder of a link; `meta`
+/// is what the app knows about a link (title, artist, picture), kept in the run's `track.json`.
 #[tauri::command]
 async fn start_run(
     app: AppHandle,
     state: State<'_, RunState>,
     input: String,
     title: Option<String>,
+    meta: Option<library::RunMeta>,
     on_event: Channel<RunMessage>,
 ) -> Result<RunOutcome, AppError> {
     let is_link = links::is_link(&input);
@@ -257,13 +319,19 @@ async fn start_run(
 
     let root = runs_root(&app)?;
     std::fs::create_dir_all(&root).map_err(|e| AppError::io("creating the runs folder", e))?;
-    config::prune_runs(&root, config::KEEP_RUNS.saturating_sub(1));
+    // Earlier runs are the library: they stay until the user deletes them (library.rs).
     let run_dir = if is_link {
         config::new_run_dir_named(&root, title.as_deref().filter(|t| !t.trim().is_empty()).unwrap_or("link"), SystemTime::now())
     } else {
         config::new_run_dir(&root, Path::new(&input), SystemTime::now())
     };
     std::fs::create_dir_all(&run_dir).map_err(|e| AppError::io("creating the run folder", e))?;
+    *state.active_dir.lock().unwrap() = Some(run_dir.clone());
+    // Where the track came from, so the library can name it and find it again. A failure to
+    // write it costs only that, not the run.
+    if let Err(e) = library::write_track_info(&run_dir, &library::track_info_for(&input, is_link, meta)) {
+        eprintln!("warning: {}", e.message);
+    }
 
     let mut argv = cmd.argv();
     argv.extend(runner::engine_args(&input, &run_dir, cmd.model.as_deref(), &cmd.extra_args));
@@ -498,6 +566,11 @@ pub fn run() {
             set_engine_model,
             engine_models,
             resolve_link,
+            search_tracks,
+            library_list,
+            library_find,
+            library_open,
+            library_delete,
             link_from_shortcut,
             start_run,
             cancel_run,

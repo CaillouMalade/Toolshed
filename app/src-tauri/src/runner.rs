@@ -116,9 +116,45 @@ pub async fn resolve_link(
     extra_env: &[(String, String)],
     timeout: std::time::Duration,
 ) -> Result<serde_json::Value, AppError> {
+    ask_about_links(
+        command,
+        &["resolve", link, "--json"],
+        extra_env,
+        timeout,
+        "This engine cannot read links (it predates the `resolve` command): update the engine, or choose a file.",
+    )
+    .await
+}
+
+/// Find songs by artist or title: `<engine> search --json -- <words>` (Deezer; src/contract.ts
+/// `SearchResults`). The words come after `--`, so an artist called "-M-" is not an option.
+pub async fn search_tracks(
+    command: &EngineCommand,
+    query: &str,
+    extra_env: &[(String, String)],
+    timeout: std::time::Duration,
+) -> Result<serde_json::Value, AppError> {
+    ask_about_links(
+        command,
+        &["search", "--json", "--", query],
+        extra_env,
+        timeout,
+        "This engine cannot search for songs (it predates the `search` command): update the engine, or paste a link.",
+    )
+    .await
+}
+
+/// Run one of the engine's link commands (`resolve`, `search`), which print one JSON object.
+async fn ask_about_links(
+    command: &EngineCommand,
+    args: &[&str],
+    extra_env: &[(String, String)],
+    timeout: std::time::Duration,
+    too_old: &str,
+) -> Result<serde_json::Value, AppError> {
     let mut cmd = Command::new(&command.program);
     cmd.args(&command.args)
-        .args(["resolve", link, "--json"])
+        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -132,11 +168,11 @@ pub async fn resolve_link(
     cmd.creation_flags(CREATE_NO_WINDOW);
     let child = cmd.spawn().map_err(|e| spawn_error(&command.program, e))?;
     let output = match tokio::time::timeout(timeout, child.wait_with_output()).await {
-        Ok(out) => out.map_err(|e| AppError::io("waiting for the engine's answer about the link", e))?,
+        Ok(out) => out.map_err(|e| AppError::io("waiting for the engine's answer", e))?,
         Err(_) => {
             return Err(AppError::new(
                 ErrorKind::EngineFailed,
-                format!("The engine did not answer about this link within {} s. Check the internet connection.", timeout.as_secs()),
+                format!("The engine did not answer within {} s. Check the internet connection.", timeout.as_secs()),
             )
             .with_reason(Some("network".into())))
         }
@@ -145,11 +181,7 @@ pub async fn resolve_link(
     let tail: Vec<&str> = stderr.lines().rev().take(STDERR_TAIL).collect();
     let details = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
     if output.status.code() == Some(2) {
-        return Err(AppError::new(
-            ErrorKind::EngineFailed,
-            "This engine cannot read links (it predates the `resolve` command): update the engine, or choose a file.",
-        )
-        .with_details(details));
+        return Err(AppError::new(ErrorKind::EngineFailed, too_old).with_details(details));
     }
     parse_resolve(&String::from_utf8_lossy(&output.stdout)).map_err(|e| e.with_details(details))
 }
@@ -851,6 +883,26 @@ mod tests {
         let slow = env(&[("MOCK_ENGINE_RESOLVE_MS", "5000")]);
         let err = resolve_link(&cmd, "https://youtu.be/x", &slow, Duration::from_millis(500)).await.unwrap_err();
         assert_eq!(err.reason.as_deref(), Some("network"));
+    }
+
+    #[tokio::test]
+    async fn searches_through_the_engine_with_the_words_after_a_double_dash() {
+        let Some(cmd) = mock_command() else { return };
+        let quick = env(&[("MOCK_ENGINE_RESOLVE_MS", "0")]);
+        let found = search_tracks(&cmd, "-M- sea glass", &quick, RESOLVE_TIMEOUT).await.expect("mock searches");
+        assert_eq!((found["kind"].as_str(), found["query"].as_str()), (Some("search"), Some("-M- sea glass")));
+        assert!(found["results"].as_array().is_some_and(|r| !r.is_empty()));
+        assert!(found["results"][0]["url"].as_str().unwrap_or("").starts_with("https://www.deezer.com/track/"));
+
+        let none = search_tracks(&cmd, "nothing at all", &quick, RESOLVE_TIMEOUT).await.unwrap();
+        assert_eq!(none["results"].as_array().map(|r| r.len()), Some(0));
+
+        let err = search_tracks(&cmd, "x mock-error=network", &quick, RESOLVE_TIMEOUT).await.unwrap_err();
+        assert_eq!(err.reason.as_deref(), Some("network"));
+
+        let old = env(&[("MOCK_ENGINE_NO_SEARCH", "1")]);
+        let err = search_tracks(&cmd, "sea glass", &old, RESOLVE_TIMEOUT).await.unwrap_err();
+        assert!(err.message.contains("cannot search"), "{}", err.message);
     }
 
     #[tokio::test]

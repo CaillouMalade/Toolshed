@@ -24,8 +24,6 @@ use crate::error::{AppError, ErrorKind};
 pub const ENV_VAR: &str = "MUSIC_ENCODER_ENGINE";
 pub const ENV_VAR_ARGS: &str = "MUSIC_ENCODER_ENGINE_ARGS";
 pub const DEFAULT_PROGRAM: &str = "music-encoder-engine";
-/// Older runs are deleted when a new run starts (V1 has no saved sessions).
-pub const KEEP_RUNS: usize = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -282,28 +280,8 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     (y, m, d)
 }
 
-/// Delete all but the newest `keep` run folders created by this app
-/// (names starting with a `YYYYMMDD-HHMMSS-` stamp). Returns what was removed.
-pub fn prune_runs(runs_root: &Path, keep: usize) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(runs_root) else { return vec![] };
-    let mut runs: Vec<PathBuf> = entries
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
-        .filter(|e| e.file_name().to_str().map(is_run_dir_name).unwrap_or(false))
-        .map(|e| e.path())
-        .collect();
-    runs.sort();
-    let excess = runs.len().saturating_sub(keep);
-    let mut removed = Vec::new();
-    for dir in runs.into_iter().take(excess) {
-        if std::fs::remove_dir_all(&dir).is_ok() {
-            removed.push(dir);
-        }
-    }
-    removed
-}
-
-fn is_run_dir_name(name: &str) -> bool {
+/// `YYYYMMDD-HHMMSS-<name>`: a run folder made by this app (library.rs lists only these).
+pub fn is_run_dir_name(name: &str) -> bool {
     let b = name.as_bytes();
     b.len() > 16
         && b[..8].iter().all(u8::is_ascii_digit)
@@ -447,20 +425,11 @@ mod tests {
     }
 
     #[test]
-    fn prunes_only_old_run_folders() {
-        let root = tempfile::tempdir().unwrap();
-        for name in ["20260101-000000-a", "20260102-000000-b", "20260103-000000-c", "keep-me", "20260104-000000-d"] {
-            std::fs::create_dir_all(root.path().join(name)).unwrap();
+    fn recognises_run_folder_names() {
+        assert!(is_run_dir_name("20261204-155930-My_Song"));
+        for name in ["keep-me", "20261204-155930-", "2026120-155930-x", "20261204_155930-x", "notes"] {
+            assert!(!is_run_dir_name(name), "{name}");
         }
-        std::fs::write(root.path().join("20250101-000000-file"), b"x").unwrap();
-        let removed = prune_runs(root.path(), 2);
-        assert_eq!(removed.len(), 2);
-        let mut left: Vec<String> = std::fs::read_dir(root.path())
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
-        left.sort();
-        assert_eq!(left, vec!["20250101-000000-file", "20260103-000000-c", "20260104-000000-d", "keep-me"]);
     }
 
     #[test]
