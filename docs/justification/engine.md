@@ -1187,6 +1187,179 @@ only place that knows what it can run.
   1, and an engine without the command exits with code 2, which the app reports as "this
   engine cannot list its models" and carries on with the default.
 
+## 14. Links instead of files (2026-12-05)
+
+`process` takes a link wherever it took a file path, and a new command, `resolve <url> --json`,
+says what a link would fetch without downloading anything. The contract is in
+`engine/CONTRACT.md` ("Links"); the code is in `engine/src/music_encoder_engine/links/`.
+
+### 14.1 What happens to a link
+
+1. `resolve` reads the page's details: title, artist, length, source site, thumbnail, and the
+   page whose audio would be fetched. For a Deezer link it also returns the YouTube upload
+   chosen for it and up to four others (14.3). Nothing is downloaded; the thumbnails are
+   fetched (400 kB at most each) and returned as `data:` URIs, so the app never loads an image
+   from the network itself.
+2. `process <link>` adds a `fetch` stage before `decode` (0 to 4 % of the progress bar). It
+   downloads the best audio-only stream into a temporary folder of its own, decodes it like a
+   file, and deletes that folder as soon as decoding is over, on success or failure. The stems
+   and `result.json` stay in the run folder as for a file; `result.json` records the link
+   (`input.link`: page, site, title, format, yt-dlp version) and `timings.fetch_s`.
+3. Links are limited to 30 minutes, live streams are refused, and an album or a playlist is
+   never fetched whole: `resolve` lists its tracks (`kind: "choose_track"`) and the user picks one.
+
+The app always sends `process` the page the user saw on the card (the chosen YouTube upload,
+not the Deezer link), so what is fetched is what was shown. `process <deezer link>` from the
+command line resolves again and takes the best match of that moment, which can differ: YouTube
+search results are not fixed (14.5).
+
+### 14.2 Why yt-dlp
+
+The fetching is done by [yt-dlp](https://github.com/yt-dlp/yt-dlp) (version 2026.11.23 here),
+used as a Python library in the engine's own process.
+
+- It reads YouTube, YouTube Music, SoundCloud and Bandcamp, the four sites the task names,
+  and many more, through one interface. A small library per site (pytube for YouTube, the
+  SoundCloud API, scraping Bandcamp pages) would be four things to keep working instead of one.
+- It is maintained actively, and that matters more than anything else here: sites change how
+  they serve audio, and a downloader that is not updated stops working. When that happens the
+  engine reports `reason: "site_changed"` and the app says to update yt-dlp; how is in
+  `engine/README.md` ("Keeping yt-dlp up to date"). `version --json` and `result.json` show the
+  version in use. How often it will need updating is not measured.
+- It picks the best audio-only stream itself (`bestaudio`), so no video is downloaded: the
+  YouTube test file came as Opus at about 135 kbit/s (14.5). The engine's own ffmpeg decoding
+  takes it from there, so no yt-dlp post-processing (and no second ffmpeg pass) is needed.
+- Its licence is the Unlicense (public domain), as is `yt-dlp-ejs`'s own code (with MIT and
+  ISC parts); both are listed in `THIRD_PARTY_NOTICES.md`.
+- Since late 2025 YouTube needs a JavaScript runtime to give out its audio links, which yt-dlp
+  runs through the `yt-dlp-ejs` scripts. yt-dlp looks for Deno by default; the engine also
+  allows Node and Bun when they are on the `PATH` (this PC has Node 24 and no Deno). Without
+  any of them YouTube fails with `site_changed` and the README explains why.
+
+The alternative of driving a real browser was not considered further: it would be far heavier
+for the same pages, and no site in scope needs it.
+
+### 14.3 Deezer: its details, then the same song on YouTube
+
+Deezer's audio is never downloaded. Its full tracks are encrypted (DRM), and its public API
+only gives 30-second previews. Getting around that would mean breaking copy protection, which
+this project does not do. Spotify, Apple Music and Tidal links are refused for the same reason
+(`reason: "drm_site"`), and so is any page yt-dlp itself reports as DRM-protected (`drm`).
+
+What Deezer does give, without a key, is the track's details through its public API
+(`api.deezer.com/track/<id>`): title, artist, other artists, length, album, ISRC and a
+version note such as "(Live at Wembley)". Short share links (`deezer.page.link/...`,
+`link.deezer.com/...`) are followed to the track first; album and playlist links list their
+tracks. With those details the engine searches YouTube (`ytsearch5:"<artist> - <title>"`),
+ranks the results against the track (14.4), and returns the best one with up to four
+alternatives. When nothing is found, or only low-confidence results, it searches once more
+with `"<artist> <title> audio"` and ranks both lists together; below a score of 20 it gives up
+with `reason: "no_match"` rather than fetching some other song.
+
+Why YouTube: most commercial music is uploaded there, often by the labels themselves through
+the auto-generated "Artist - Topic" channels ("Provided to YouTube by ..."), which carry the
+studio recording with nothing added (a common observation, not measured here). The ISRC is
+returned but not used to search: YouTube search is not known to index it, and that was not
+tried.
+
+### 14.4 How the YouTube results are ranked
+
+`links/ranking.py` gives each result a score. The weights are judgement, set by reasoning
+about what tells a re-upload or another version from the studio recording; they were not
+fitted to data, since there is no labelled set of Deezer tracks and their right uploads.
+
+| sign | points | why |
+|---|---|---|
+| words of the title found in the result's title | up to 35 | the clearest sign it is the right song; "(feat. X)" is ignored |
+| words of the artist found in the title or channel | up to 20 | a cover often has the title right and the artist wrong |
+| length within 2 s / 5 s / 10 s / 20 s, or more | +25 / +18 / +8 / 0 / -25 | the strongest single sign of the same recording; a radio edit, a live take or a video with an intro differs by several seconds |
+| "Artist - Topic" channel | +10 (+5 more if it is the same artist) | YouTube's copy of the label's audio |
+| "Provided to YouTube by" in the description | +10 | the same, when the channel is not a Topic channel |
+| "official audio" / "official video" / "audio" in the title | +8 / +3 / +3 | a music video often has extra sound (intro, outro, dialogue) |
+| the artist's own channel, VEVO, a verified channel | +6, +4, +3 | official uploads |
+| views | up to +3 | breaks ties between near-identical uploads; kept small so a popular cover cannot win |
+| live, cover, remix, karaoke or instrumental, sped up or slowed, acoustic, lesson or reaction, loop or "1 hour" | -35 for the first, -10 for each more | other versions |
+| such a marker that the Deezer title itself has ("Live", "Remix") | +5 if the result has it, -8 if not | then it is the version wanted |
+| a live stream | dropped | cannot be fetched |
+
+A result is called **high** confidence only when the whole title and the whole artist are found,
+the length is within 3 s and there is no version marker; **medium** with most of the title, at
+least half the artist and the length within 10 s; **low** otherwise. The app shows the level in
+plain words, opens the list of alternatives by itself when the best is low, and always lets the
+user pick another upload.
+
+Evidence:
+
+- The live check of 14.5: for Daft Punk's "Harder, Better, Faster, Stronger" (Deezer 3:46) the
+  best result was the band's own "(Official Audio)", 1 s shorter, score 99.6, high. The official
+  video (3 s shorter, 87.7) came second, a lyrics re-upload third (78.2), and a medley of two
+  songs last (31.5, low: 19 s shorter and marked "live version").
+- One case changed the rules: "Daft Hands - Harder, Better, Faster, Stronger", a well-known
+  video by another channel, has the same title and the same length as the track. With the
+  first rules it was high confidence. High now needs the whole artist name in the title or
+  channel; it is medium (72.6), fourth.
+- The unit tests rank invented search results for invented tracks (Topic upload against a
+  live take, a cover, a sped-up edit, a karaoke version, a lyrics video, a one-hour loop; a
+  Deezer title that is itself live or a remix; featured artists; accents and "&"). The three
+  link test files hold 66 tests, with yt-dlp and HTTP faked; the network is blocked for the
+  whole suite.
+
+**Not measured:** how often the best match is the right recording over many tracks. One real
+track was checked; the fixtures only show that the rules do what they say. A small labelled
+set (50 Deezer tracks and the upload a person picks) would give that number.
+
+### 14.5 Live check (2026-12-05, this PC)
+
+| what | result |
+|---|---|
+| `resolve https://www.deezer.com/track/3135556` | 2.2 s with six thumbnails (1.7 s without, on a first try). Daft Punk, "Harder, Better, Faster, Stronger", 3:46, album Discovery, ISRC GBDUW0000059; match and alternatives as in 14.4 |
+| `resolve https://www.youtube.com/watch?v=yydNF8tuVmU` (the match above) | 3.8 s; title, channel, 3:45, thumbnail |
+| `resolve` of a SoundCloud track under CC BY (Naan Moons, "Rainy Day", 2:21) | 1.6 s |
+| `process` of that SoundCloud track, command line, `bs_roformer_sw` on CUDA | 45.8 s wall clock. Engine timings: fetch 3.9 s (HLS AAC 160 kbit/s, 2.7 MB), decode 0.3 s, model load 2.5 s, separation 32.2 s, writing 0.5 s, description 1.1 s |
+| the same from the desktop app (paste, card, start, until the mixer shows) | 48.3 s and 48.6 s on two runs |
+| a YouTube download alone (Kevin MacLeod, "Monkeys Spinning Monkeys", 2:07, earlier probe) | 8.9 s; Opus (format 251) at about 135 kbit/s, 2.1 MB |
+
+After each run the fetched file was gone (no `music-encoder-fetch-*` folder left in the
+temporary folder) and the stems of the test runs were deleted by hand. During development the
+five search results for the Daft Punk track were not always the same from one run to the next;
+the best one was the same each time it was looked at.
+
+The desktop check found a bug the command line had missed: the engine loads its analysis
+libraries in a background thread during the run, and one of them (numba) calls
+`colorama.init()`, which replaces `sys.stdout` and `sys.stderr`. When that happened while
+yt-dlp was starting up, yt-dlp (which looks the two streams up by identity) failed with a
+`KeyError`. The background loading now starts after the fetch, and a test checks the order.
+
+### 14.6 Errors
+
+yt-dlp reports failures as text. `links/ytdlp.py` maps them, in order, to a short `reason`
+and a plain message: `private`, `age_restricted`, `geo_blocked`, `drm`, `login_required`
+(including YouTube's "confirm you're not a bot"), `live`, `unsupported`, `network`,
+`rate_limited`, `site_changed`, then `unavailable`. The order matters: "Requested format is not
+available" contains "not available" but means the site changed, so `site_changed` is tested
+before `unavailable`. Deezer's API errors and HTTP statuses are mapped the same way (404:
+`not_found`, 429: `rate_limited`). The app turns each reason into a title and one hint, and
+offers "Try again" only where it can help (network, rate limit, sign-in, site changed).
+
+### 14.7 The terms of the sites
+
+Downloading from YouTube and most other sites goes against their terms of use, whatever the
+licence of the music. Arthur accepted this trade-off for a personal tool. The app says it in one
+plain sentence under the link field, and the README says the same. What the project does not do:
+break copy protection (Deezer is matched, not downloaded; DRM sites are refused), sign in to
+any site, keep the downloaded audio after decoding, or fetch more than one track at a time.
+
+### 14.8 Not verified
+
+- Age-restricted, private, geo-blocked and members-only videos were not tried live; their
+  mapping is tested on the messages yt-dlp is known to print.
+- Bandcamp and YouTube Music links were not tried live (the code paths are the same as
+  SoundCloud and YouTube).
+- A Deezer short link (`deezer.page.link`) and a Deezer playlist were not tried live; an album
+  was (it listed its tracks in under a second).
+- Match quality beyond one real track (14.4).
+- Behaviour behind a proxy or a firewall that blocks YouTube.
+
 ## Reproducing the numbers
 
 From `engine/`:
@@ -1208,6 +1381,11 @@ V2 additions:
 ```
 uv run python scripts/bench_describe.py --seconds 180 --out <file outside the repo>
 uv run music-encoder-engine models --json
+
+# 14: links (needs the network; delete the run folder afterwards)
+uv run music-encoder-engine version --json
+uv run music-encoder-engine resolve https://www.deezer.com/track/3135556 --json
+uv run music-encoder-engine process https://soundcloud.com/naanmoons/rainy-day-free-download-creative-commons-attribution-copyleft --out <dir outside the repo> --json
 ```
 
 `bench_describe.py` prints the per-part timings of section 12 and, with `--out`, the values

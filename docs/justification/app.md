@@ -885,3 +885,117 @@ now puts it back.
 - A screen reader, a Windows contrast theme, a 60 Hz local display, macOS (see 17.6 and 17.8).
 - Whether the pack's author finds the density adaptations of 17.4 faithful to it: they are this
   implementation's reading of the pack, not rules taken from it.
+
+# Links (2026-12-05, branch `v2-links`)
+
+## 18. A link instead of a file
+
+The user can paste a Deezer, YouTube, YouTube Music, SoundCloud or Bandcamp link instead of
+choosing a file. The engine does the work (`resolve` and `process <link>`, engine.md section 14);
+the app asks, shows what was found, and starts the run.
+
+### 18.1 Where the link goes in
+
+- **A field next to "Choose a file…"** on the drop zone, with "or" between them. Both ways in are
+  visible at once; neither is hidden behind a menu. The field has a visible label ("Or paste a
+  link") and a hint under it.
+- **Ctrl+V anywhere in the window.** People copy a link and come back to the app; asking them to
+  click a field first is a step they do not need. The window's `paste` handler takes the first
+  link in the clipboard text (share sheets add words around it: "Listen to … on Deezer:
+  https://…"), puts it in the field and looks it up. It ignores pastes into other fields
+  (Settings) and text without a link, and it does nothing while a run is going.
+- **Over the mixer**, a paste or the "Open a link" button opens the same field and card in a
+  dialog. The track in the mixer stays until the new run starts, so a stray Ctrl+V never throws
+  away the user's work.
+- **A dropped Internet shortcut** (`.url` from a Windows browser, `.webloc` on macOS) is read by
+  the Rust side (`link_from_shortcut`, files of 64 kB at most) and handled as a link. A link
+  dragged from a browser as text works in the browser preview; whether WebView2 delivers such a
+  drag to the page in the desktop app was not checked.
+- `youtu.be/abc` without `https://` is accepted for the known sites; anything else must start with
+  `http(s)://`. The Rust command checks the link again before it reaches the engine (http or
+  https only, a site name, no spaces or quotes, 2 kB at most).
+
+### 18.2 The card: what will be fetched, before anything is
+
+After a lookup the card shows the thumbnail, title, artist, length and source ("From Deezer").
+For a Deezer track it adds **"Matched on YouTube"**: the upload that will really be fetched, its
+channel and length, the reasons for the choice in plain words ("same title · same length ·
+YouTube's official audio copy"), and how sure the match is in one sentence. "Not the right
+recording? Choose another upload" opens a radio group of the alternatives with the same facts;
+it opens by itself when the best match is only a guess (low confidence). Picking another one
+changes the heading to "Your choice on YouTube". The card ends with "Will fetch <url>": the user
+can see exactly which page the audio comes from. An album or a playlist shows its tracks as a
+list of buttons; picking one looks that track up, and "Back to the album" returns to the list.
+
+The reasons for showing this much: a Deezer link is not fetched from Deezer, and a match can be
+wrong (a live version, a cover). Showing the match before the 40 s run, with a way to change it,
+costs one glance; finding out from the stems that it was the wrong recording costs a whole run.
+
+### 18.3 Thumbnails without loading anything from the network
+
+The engine downloads each thumbnail (400 kB at most) and returns it as a `data:` URI; the card
+shows only `data:image/…` sources and draws an empty pencil frame otherwise. The window's
+content security policy stays as it was (`img-src 'self' data:`): the webview still loads
+nothing from the network, so a page or a search result can never make the app contact a server
+by itself.
+
+### 18.4 Lookups that overlap
+
+Each lookup carries a number; an answer that arrives after a newer paste is dropped
+(`linkState.ts`, tested). The lookup has a 90 s limit on the Rust side and is reported as a
+network problem when it runs out.
+
+### 18.5 Progress and errors
+
+A link run's checklist starts with "Fetching the audio", with the download size in the progress
+line; file runs do not show that step. The run is named after the track ("Artist - Title"), in
+the progress title and the top bar (cut short there when long), and its folder is named after
+it too.
+
+A failed lookup shows under the field (the field gets the error line and `aria-invalid`), with a
+title and one hint chosen by the engine's `reason`: "This video is private. Only its owner can
+watch it. Try another upload of the same song." The engine's own sentence follows in smaller
+type. A run that fails at the fetch stage gets the same titles on the error panel, which offers
+"Back to the link" (to pick another upload) and "Choose a file instead"; "Try again" appears
+only where trying again can help (network, rate limit, sign-in, site changed).
+
+### 18.6 Keyboard
+
+Enter in the field looks the link up, Escape empties it. When a lookup started from a paste or
+the field ends, focus moves to "Separate this track", so Enter again starts the run. The
+alternatives are a native radio group (arrow keys), the album's tracks native buttons. Tab order
+after the field, for a direct YouTube link: Look up, Separate this track, Clear, then the rest
+of the page (checked in the desktop app).
+
+### 18.7 The note about the sites' terms
+
+Under the field, in the same small type as the other hints: "Downloading from YouTube and other
+sites may go against their terms of use. This is for personal use, with music you have the right
+to use." It is shown every time, with no checkbox to tick: a fact to know, said once, without a
+warning colour.
+
+### 18.8 How it was verified, and what was not
+
+- `npm test`: 159 tests in 21 files, of them 30 new for links (recognising links in text, the
+  lookup state, the card's markup, error titles, the checklist, run names, the error panel).
+  `npx tsc --noEmit` clean. `cargo test`: 53 pass (link checks, `.url`/`.webloc` reading,
+  `resolve` through a fake engine, a link run that streams the fetch stage and a failed fetch
+  that keeps its reason).
+- `scripts/link-shots.mjs` against the desktop app in development mode, with the mock engine
+  (invented links, no network) and with the real engine (`--real`). It pastes a Deezer link on
+  the page, checks the card and the focus, opens and changes the alternatives, looks up an
+  album, an error (mock only), starts a link run, watches the fetch stage, waits for the mixer,
+  then pastes again over the mixer and checks the dialog opens and the mixer stays. Screenshots
+  at 1440 by 900 in the git-ignored `app/screenshots/links-mock` and `app/screenshots/links-real`.
+- Real engine, from the app: Deezer track card in 2.0 to 2.1 s, Deezer album in 0.8 to 0.9 s,
+  SoundCloud track in 1.4 to 1.5 s; the SoundCloud track (CC BY, 2:21) from "Separate this
+  track" to the mixer in 48.3 and 48.6 s. That check found the engine bug described in
+  engine.md 14.5, fixed before these numbers.
+- Found and fixed by looking at the screenshots: the error repeated itself (title, engine
+  message and hint said the same thing), the dialog cut off the card's pencil lines, and a long
+  SoundCloud title pushed the top bar's buttons onto a second line.
+
+**Not verified.** A real Ctrl+V from the system clipboard (the check sends the browser's own
+paste event with the text in it), a real drag of a shortcut or a link from a browser, a screen
+reader on the card, the "Back to the link" button in the running app (it is covered by a render
+test only), and the installed app (the release build was made, 18.9 in the project log).
