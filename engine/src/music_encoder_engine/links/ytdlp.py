@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import re
 import shutil
+import warnings
 from pathlib import Path
 from typing import Callable
 
@@ -154,8 +155,11 @@ class YtDlp:
             raise LinkError("yt-dlp is not installed in the engine's environment (run uv sync in engine/).",
                             "unsupported") from None
         try:
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                return fn(ydl)
+            # yt-dlp's own deprecation notices (about its extractors' fields) say nothing to the user.
+            with warnings.catch_warnings():
+                warnings.filterwarnings("ignore", category=DeprecationWarning, module=r"yt_dlp(\.|$)")
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    return fn(ydl)
         except LinkError:
             raise
         except yt_dlp.utils.YoutubeDLError as exc:
@@ -188,11 +192,12 @@ class YtDlp:
             fraction = done / total if total else 0.0
             if fraction - state["last"] >= 0.02 or (fraction >= 1.0 > state["last"]):
                 state["last"] = fraction
-                size = f"{done / 1e6:.1f} of {total / 1e6:.1f} MB" if total else f"{done / 1e6:.1f} MB"
+                # A stream in pieces (HLS) starts with a size estimate of a few bytes: not worth showing.
+                size = f"{done / 1e6:.1f} of {total / 1e6:.1f} MB" if total >= 100_000 else f"{done / 1e6:.1f} MB"
                 on_progress(fraction, size)
 
         opts = self._opts(skip_download=False, format="bestaudio/best", progress_hooks=[hook],
-                          outtmpl={"default": str(dest_dir / "fetched.%(ext)s")}, paths={"home": str(dest_dir)},
+                          outtmpl={"default": str(dest_dir / "fetched.%(ext)s")},
                           overwrites=True, nopart=False, writethumbnail=False, postprocessors=[],
                           concurrent_fragment_downloads=4)
 
