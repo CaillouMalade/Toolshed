@@ -15,9 +15,12 @@ import {
   searchTracks,
   setEngineCommand,
   setEngineModel,
+  setupStatus,
   startRun,
 } from "./api";
-import type { EngineStatus, Library, LibraryEntry, RunMessage, RunMeta } from "./contract";
+import type { EngineStatus, Library, LibraryEntry, RunMessage, RunMeta, SetupStatus } from "./contract";
+import { EngineSetup } from "./components/EngineSetup";
+import { setupMode as chooseSetupMode } from "./setupState";
 import { toAppError } from "./contract";
 import { baseName } from "./describe";
 import { errorMessage } from "./errors";
@@ -40,6 +43,12 @@ import { Modal } from "./components/Modal";
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [status, setStatus] = useState<EngineStatus | null>(null);
+  // The first-launch engine setup (components/EngineSetup.tsx): what it would do, whether the
+  // user asked for it from Settings, put an update off, or just finished it.
+  const [setup, setSetup] = useState<SetupStatus | null>(null);
+  const [setupAsked, setSetupAsked] = useState(false);
+  const [updateLater, setUpdateLater] = useState(false);
+  const [setupJustDone, setSetupJustDone] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [models, setModels] = useState<ModelsState>({ status: "idle" });
@@ -65,6 +74,16 @@ export function App() {
     engineStatus().then(setStatus, (e) => console.error("engine_status failed", e));
   }, [tauri]);
   useEffect(refreshStatus, [refreshStatus]);
+
+  const refreshSetup = useCallback(() => {
+    if (!tauri) return;
+    setupStatus().then(setSetup, (e) => console.error("setup_status failed", e));
+  }, [tauri]);
+  useEffect(refreshSetup, [refreshSetup]);
+  // The "engine is ready" note is for the start screen right after the setup only.
+  useEffect(() => {
+    if (state.phase !== "idle") setSetupJustDone(false);
+  }, [state.phase]);
 
   const showLibrary = useCallback((l: Library) => setLibrary({ status: "ready", library: l }), []);
   const refreshLibrary = useCallback(() => {
@@ -479,6 +498,17 @@ export function App() {
     />
   );
 
+  const setupScreen = tauri
+    ? chooseSetupMode({
+        setup,
+        engineFound: status ? status.found : null,
+        engineSource: status?.source ?? null,
+        idle: state.phase === "idle",
+        asked: setupAsked,
+        updateLater,
+      })
+    : null;
+
   return (
     <div className={`app${dragging ? " app-dragging" : ""}`}>
       <header className="topbar">
@@ -539,7 +569,31 @@ export function App() {
           </div>
         ))}
 
-        {state.phase === "idle" && (
+        {state.phase === "idle" && setupScreen ? (
+          <EngineSetup
+            key={setupScreen}
+            status={setup!}
+            mode={setupScreen}
+            onDone={() => {
+              setSetupAsked(false);
+              setSetupJustDone(true);
+              refreshStatus();
+              refreshSetup();
+            }}
+            onOpenSettings={() => {
+              refreshStatus();
+              setSettingsOpen(true);
+            }}
+            onLater={() => setUpdateLater(true)}
+          />
+        ) : null}
+        {state.phase === "idle" && !setupScreen && setupJustDone && (
+          <div className="sketch alert alert-success" role="status" data-testid="setup-done">
+            <Icon name="tick" />
+            <p>The engine is ready. Drop a file, paste a link or search for a song to separate it.</p>
+          </div>
+        )}
+        {state.phase === "idle" && !setupScreen && (
           <>
             <DropZone
               onChoose={choose}
@@ -654,6 +708,14 @@ export function App() {
             setStatus(await setEngineModel(model));
           }}
           onReloadModels={() => loadModels(true)}
+          onSetUpEngine={
+            setup?.available && state.phase === "idle"
+              ? () => {
+                  setSettingsOpen(false);
+                  setSetupAsked(true);
+                }
+              : null
+          }
         />
       )}
     </div>

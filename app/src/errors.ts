@@ -59,7 +59,7 @@ export function explainError(error: AppError): ErrorView {
       return {
         ...base,
         title: "The engine was not found",
-        hint: "Install the engine for this app with engine/scripts/install-for-app.ps1 (Windows) or engine/scripts/install-for-app.sh (macOS, Linux); Settings shows where it goes. Or set the engine command in Settings.",
+        hint: "Open Settings and choose Set up the engine: the app downloads and installs it. From a copy of the project you can also run engine/scripts/install-for-app.ps1 (Windows) or engine/scripts/install-for-app.sh (macOS, Linux), or set the engine command in Settings.",
         showSettings: true,
       };
     case "spawn_failed":
