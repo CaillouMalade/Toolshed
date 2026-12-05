@@ -528,3 +528,123 @@ npm run tauri build
    long-loop memory.
 8. A listening pass and a screen-reader pass on the new controls; narrow widths.
 9. macOS (ask Arthur first).
+
+## 2026-12-05: improvement loop cycle 2 (branch `loop-2`, from `loop-1`)
+
+Local only: nothing pushed, tagged or published. Target: `IMPROVEMENT_LOOP.md`. This cycle took
+cycle 1's first two open items: a local library of separated tracks (and the end of the silent
+"5 newest" pruning), and search by artist or title in the one field.
+
+**Baseline before any change.** Engine `uv run pytest`: 169 pass. App `npm test`: 218 pass;
+`tsc` clean. `cargo test`: passes.
+
+**What was built.**
+- Library: every finished run folder is a track (a new `track.json` says what it was; older runs
+  are read from `result.json`). "Your library" on the start screen and in a new "Open a track"
+  dialog over the mixer (which replaces "Open another file" and "Open a link"): picture, title,
+  artist, length, tempo, key, date, size, the total on disk; the words in the field narrow it.
+  A file separated before (same name, size and date, wherever it now is) opens at once, unless
+  Settings names another model; a link separated before (any spelling of the same page, or the
+  Deezer link it was matched from) shows "Already in your library" with "Open from your
+  library" and "Separate again". Deleting is one track at a time, confirmed, never the run in
+  progress or the track in the mixer; runs that did not finish are listed apart, with a remove
+  button. The automatic deletion of all but the 5 newest runs is removed.
+- Search: words in the field ("Search" instead of "Look up") list up to 10 songs from Deezer's
+  public search, with covers (`music-encoder-engine search`, new in the contract); picking one
+  resolves its Deezer link, so the YouTube match, its confidence and alternatives are the ones
+  a pasted Deezer link gets; "Back to the results".
+- An interface review of the change (separate reviewer, `interface-review` and
+  `better-accessibility` skills): approve with changes, 2 high, 4 medium, 6 low; all fixed but
+  one low (the danger button's red on the rose wash, 5.6:1, kept and flagged; app.md 25.1).
+- Docs: app.md sections 23 to 25 and section 3 corrected; engine.md 14.9; CONTRACT.md `search`;
+  README, app/README, engine/README, docs/justification/README.
+
+**Verified state (final code).**
+- Engine `uv run pytest -q`: 172 pass (149 s). Separation code unchanged, so SDR was not
+  re-measured.
+- App `npm test`: 247 tests in 26 files pass; `npx tsc --noEmit` clean. `cargo test`: 64 pass.
+- `npm run tauri build`: passes; release program 4.5 MB, NSIS installer 2.06 MiB.
+- `scripts/library-check.mjs` (debug desktop build, real clicks, typing and keys through CDP):
+  mock engine 37 of 37; real engine 37 of 37 with a generated 30 s WAV, the live Deezer search
+  and a CC BY SoundCloud track (Naan Moons, "Rainy Day"). Measured: the file separated in 18.4 s
+  and opened again from the library in 0.85 s, with no new run; a copy in another folder also
+  opened from the library; 10 songs for "daft punk harder better faster" in 0.77 s, the picked
+  one matched on YouTube 1.98 s later; the CC link separated in 49.1 s, offered from the library
+  0.17 s after it was pasted again, opened from there in 3.58 s; the focus after opening, after
+  a delete and from Tab; a track whose folder was deleted behind the app's back says why; 400 px
+  wide without sideways scrolling; deleting through the interface removes only the folders the
+  script made.
+- `scripts/e2e-cdp.mjs`, real engine, a generated 40 s WAV: all checks pass; 19.5 s to the
+  mixer, the export at unity within 6.96e-8 of the stems' sum, cancel in 432 ms.
+- Release build alone: `install-for-app.ps1` reinstalled the engine (4.4 GB). The release
+  program, with no `MUSIC_ENCODER_ENGINE`, an empty settings file and no engine on `PATH`, used
+  the installed engine and had no test hook; searched (10 songs in 0.85 s), separated the same
+  CC link in 61.5 s (`bs_roformer_sw` on CUDA, first run of the fresh install), offered it from
+  the library 0.17 s after it was pasted again and opened it in 3.51 s (8 of 8 checks, a scratch
+  script that only types and clicks).
+- Live engine `search --limit 5 -- daft punk harder better`: 5 of 39 songs, the first the same
+  Deezer track as cycle 1's link check, 1.96 s from the command line.
+- Screenshots at 1440 by 900 in the git-ignored `app/screenshots/`: `library-mock`,
+  `library-real`, `e2e-real`, `release-library`.
+
+**Not verified.** A screen reader on the new controls (names, alerts, status regions and focus
+are checked in the markup and through CDP only); no fresh interface review after the fixes; a
+library of hundreds of tracks (every folder is read and sized each time the list is shown); two
+copies of the app at once; a file whose date changes without its content; Deezer search from
+another country; forced colours, 200 % zoom and 320 px rendered; the NSIS installer installed;
+touch input; macOS.
+
+**Clean-up.** Every run folder these checks made (the runs folder was empty before and is empty
+after), the exports, the generated WAVs and the installed engine (4.4 GB, under
+`%LOCALAPPDATA%\dev.musicencoder.app\engine`) were deleted. To try the release build again, run
+`engine/scripts/install-for-app.ps1` first.
+
+**Commands.**
+```sh
+cd engine
+uv run pytest -q --basetemp <temp folder>
+uv run music-encoder-engine search --json --limit 5 -- daft punk harder better
+powershell -ExecutionPolicy Bypass -File scripts\install-for-app.ps1
+cd ../app
+npm test && npx tsc --noEmit
+cd src-tauri && cargo test && cd ..
+npx vite --port 1441 --strictPort           # 1420 was taken by another checkout
+npx tauri dev --config port.json            # devUrl 1441; WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222
+node scripts/library-check.mjs <generated.wav> --search "sea glass" --link https://soundcloud.com/mock/night-drive --out screenshots/library-mock   # MUSIC_ENCODER_ENGINE = mock engine
+node scripts/library-check.mjs <generated.wav> --search "daft punk harder better faster" --link <CC-licensed link> --out screenshots/library-real
+node scripts/e2e-cdp.mjs <generated.wav> --port 9222 --out screenshots/e2e-real --export-dir <empty folder>
+npm run tauri build
+```
+
+**Against `IMPROVEMENT_LOOP.md` (which gained item 7, "Play along", on 2026-12-05): not
+everything is met.**
+
+| item | state after cycle 2 |
+|---|---|
+| 1. One field: search, link or file | met: search by artist or title, links and files, tested in the app |
+| 2. Progress, time up front, local library | progress and library met; the time a run will take is not shown up front |
+| 3. Backing track | met (cycle 1) |
+| 4. Practise | as after cycle 1: "good quality at 0.5x" not met (granular shifter) |
+| 5. When it didn't work properly | not built, apart from the actionable errors |
+| 6. Export | met |
+| 7. Play along: tab, chords, lyrics | not started |
+| 8. macOS | not started; needs Arthur before code goes to the Mac |
+| Quality bars | tests, release build, justification: met. SDR not re-measured (separation unchanged). Interface review: approve with changes, fixed, no fresh re-review |
+
+**Open items for the next cycle, ranked by impact.**
+1. "Didn't work properly": A/B a part against the mix, redo one part or the whole track with
+   another model (the library now keeps the first result, so both can be compared), a guitar or
+   piano model on "other", a less-bleed / more-complete setting.
+2. Play along (item 7, new): chords synced to playback, then synced lyrics (LRCLIB, else
+   Whisper on the vocal stem), then a draft tab for guitar or bass (Basic Pitch plus a
+   playability rule). Licences checked first; nothing of real songs committed.
+3. Quality at 0.5x: a better time-stretch (phase vocoder or WSOLA) than the granular shifter.
+4. The time a run will take, shown before it starts (the library now holds past runs' timings
+   to estimate from).
+5. Release packaging: the engine in the installer or downloaded on first launch.
+6. Library follow-ups: the model in each row; show the mixer while a long track's parts decode
+   (3.6 s for a 2:21 song); an index if hundreds of tracks make the list slow; two copies of the
+   app at once.
+7. Export the A-B section and save named mixes; a metre for the count-in; long-loop memory.
+8. A listening pass, a screen-reader pass, 320 px and 200 % zoom, and a fresh interface review.
+9. macOS (ask Arthur first).
