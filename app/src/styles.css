@@ -1522,6 +1522,324 @@ kbd {
   font-weight: var(--weight-medium);
 }
 
+/* ---------- Links: a field next to "Choose a file…", and the card of what it will fetch ---------- */
+/* The two ways in sit side by side when there is room: a file button, "or", the link field. */
+.sources {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 760px;
+  text-align: start;
+}
+
+.source-file {
+  padding-top: calc(var(--text-md) * var(--leading-body) + var(--space-1));
+}
+
+.sources-or {
+  padding-top: calc(var(--text-md) * var(--leading-body) + var(--space-3));
+  font-style: italic;
+  font-variation-settings: var(--vary-note);
+  color: var(--color-ink-soft);
+}
+
+@media (max-width: 760px) {
+  .sources {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: var(--space-3);
+  }
+
+  .source-file,
+  .sources-or {
+    padding-top: 0;
+  }
+
+  .source-link {
+    width: 100%;
+  }
+}
+
+.link-form {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.link-row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.link-row .btn {
+  flex: none;
+}
+
+/* Links are data: the calm body variation, and long ones break anywhere. */
+.link-input {
+  font-variation-settings: var(--vary-body);
+}
+
+.input-error {
+  background-image: var(--tex-writeline-error);
+}
+
+.input-error:focus-visible {
+  background-image: var(--tex-writeline-error);
+}
+
+.link-terms {
+  font-style: italic;
+}
+
+.link-result {
+  width: 100%;
+  max-width: 760px;
+  margin-top: var(--space-6);
+  text-align: start;
+}
+
+.link-card {
+  --wash: var(--color-paper-raised);
+}
+
+.link-card-busy {
+  --wash: var(--color-info-bg);
+  padding: var(--space-4) var(--space-5);
+}
+
+.link-error {
+  padding: var(--space-3) 0;
+}
+
+.link-card-main {
+  display: flex;
+  gap: var(--space-5);
+  align-items: flex-start;
+}
+
+.link-card-text {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.link-source {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-variation-settings: var(--vary-ui);
+  font-weight: var(--weight-semibold);
+}
+
+.link-title {
+  margin: 0;
+  font-size: var(--text-xl);
+  overflow-wrap: anywhere;
+}
+
+.link-facts,
+.candidate-facts,
+.track-time,
+.track-no {
+  font-variation-settings: var(--vary-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.link-facts {
+  margin: 0;
+  color: var(--color-ink-soft);
+}
+
+/* Pictures in a pencil frame; an empty frame when the site sent none. */
+.thumb {
+  flex: none;
+  display: block;
+  object-fit: cover;
+  border-radius: var(--radius-box);
+  background: var(--color-paper-sunken) var(--tex-tooth);
+  box-shadow: 0 0 0 var(--line-thin) var(--color-line);
+}
+
+.thumb-cover {
+  width: 104px;
+  height: 104px;
+}
+
+.thumb-video {
+  width: 176px;
+  height: 99px;
+}
+
+.thumb-small {
+  width: 72px;
+  height: 40px;
+}
+
+.link-match {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  background: var(--tex-stroke) no-repeat top / 100% 8px;
+}
+
+.link-match-title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.link-alternatives > summary {
+  cursor: pointer;
+  width: fit-content;
+  font-variation-settings: var(--vary-ui);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-soft);
+}
+
+.link-alternatives > summary:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.candidates {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.candidate {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-wash);
+  cursor: pointer;
+}
+
+.candidate input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-line);
+}
+
+.candidate input:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.candidate-chosen {
+  background: var(--color-selection) var(--tex-tooth);
+}
+
+.candidate-row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-width: 0;
+}
+
+.candidate-text {
+  display: grid;
+  min-width: 0;
+}
+
+.candidate-title {
+  overflow-wrap: anywhere;
+}
+
+.candidate-best {
+  color: var(--color-ink-soft);
+  font-size: var(--text-sm);
+}
+
+.candidate-facts,
+.candidate-why {
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+}
+
+.candidate-why-warn {
+  color: var(--color-warning-fg);
+}
+
+.link-page {
+  margin-top: var(--space-3);
+}
+
+.link-url {
+  overflow-wrap: anywhere;
+  font-variation-settings: var(--vary-body);
+}
+
+.link-pick-prompt {
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+/* An album or a playlist: its tracks, as buttons to pick one. Long lists scroll. */
+.track-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.track-pick {
+  display: grid;
+  grid-template-columns: 2.5ch minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: baseline;
+  width: 100%;
+  min-height: var(--size-control-sm);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-wash);
+  font: inherit;
+  font-variation-settings: var(--vary-body);
+  color: var(--color-ink);
+  text-align: start;
+  background: transparent;
+  cursor: pointer;
+}
+
+.track-pick:hover {
+  background: var(--color-selection);
+}
+
+.track-pick:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.track-no,
+.track-artist,
+.track-time {
+  color: var(--color-ink-soft);
+}
+
+.track-no {
+  text-align: end;
+}
+
+/* Over the mixer, the same field and card inside a dialog. */
+.link-dialog {
+  width: min(92vw, 760px);
+}
+
+.link-dialog .link-form,
+.link-dialog .link-result,
+.link-dialog .link-card,
+.link-dialog .link-error {
+  margin-top: var(--space-4);
+}
+
 /* ---------- Windows high-contrast mode: the drawn lines are backgrounds, which it removes ---------- */
 @media (forced-colors: active) {
   /* Paper grain, pencil tooth and drawn strokes are pictures in the pencil's own colour: on a
@@ -1551,6 +1869,19 @@ kbd {
   .select,
   .progress-fill {
     border: 1px solid CanvasText;
+  }
+
+  .input-error {
+    border-bottom: 3px solid CanvasText;
+  }
+
+  .thumb {
+    outline: 1px solid CanvasText;
+  }
+
+  .candidate-chosen,
+  .track-pick:hover {
+    outline: 2px solid Highlight;
   }
 
   .playhead {

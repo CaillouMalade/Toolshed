@@ -33,22 +33,41 @@ export function DropZone({
   dragging,
   status,
   onOpenSettings,
+  linkField,
+  linkCard,
 }: {
   onChoose: () => void;
   dragging: boolean;
   status: EngineStatus | null;
   onOpenSettings: () => void;
+  /** The link field, shown next to "Choose a file…" (LinkPanel.tsx). */
+  linkField?: ReactNode;
+  /** What the link lookup found, under both. */
+  linkCard?: ReactNode;
 }) {
   return (
     <section className={`sketch card dropzone${dragging ? " dragging" : ""}`} aria-labelledby="drop-title">
       <FileToPartsDoodle />
       <h2 id="drop-title">Drop a video or audio file here</h2>
-      <p className="note">MP4, MOV, MKV, MP3, WAV, FLAC…</p>
+      <p className="note">MP4, MOV, MKV, MP3, WAV, FLAC… or a link</p>
       <p className="lead">The app separates it into parts and describes the track.</p>
-      <button type="button" className="btn btn-primary btn-lg" onClick={onChoose}>
-        <Icon name="folder" />
-        Choose a file…
-      </button>
+      <div className="sources">
+        <div className="source-file">
+          <button type="button" className="btn btn-primary btn-lg" onClick={onChoose}>
+            <Icon name="folder" />
+            Choose a file…
+          </button>
+        </div>
+        {linkField && (
+          <>
+            <span className="sources-or" aria-hidden>
+              or
+            </span>
+            <div className="source-link">{linkField}</div>
+          </>
+        )}
+      </div>
+      {linkCard && <div className="link-result">{linkCard}</div>}
       <EngineLine status={status} onOpenSettings={onOpenSettings} />
     </section>
   );
@@ -76,11 +95,14 @@ export function ErrorPanel({
   onRetry,
   onNewFile,
   onOpenSettings,
+  onBackToLink,
 }: {
   error: AppError;
   onRetry: (() => void) | null;
   onNewFile: () => void;
   onOpenSettings: () => void;
+  /** A link run failed: back to its card (to pick another upload, or another link). */
+  onBackToLink?: (() => void) | null;
 }) {
   const view = explainError(error);
   const retry = view.canRetry ? onRetry : null;
@@ -105,8 +127,14 @@ export function ErrorPanel({
             Try again
           </button>
         )}
-        <button type="button" className={retry ? "btn" : "btn btn-primary"} onClick={onNewFile}>
-          Choose another file
+        {onBackToLink && (
+          <button type="button" className={retry ? "btn" : "btn btn-primary"} onClick={onBackToLink}>
+            <Icon name="link" size={18} />
+            Back to the link
+          </button>
+        )}
+        <button type="button" className={retry || onBackToLink ? "btn" : "btn btn-primary"} onClick={onNewFile}>
+          {onBackToLink ? "Choose a file instead" : "Choose another file"}
         </button>
         {view.showSettings && (
           <button type="button" className="btn" onClick={onOpenSettings}>

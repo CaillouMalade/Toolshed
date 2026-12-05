@@ -52,3 +52,16 @@ describe("errorMessage", () => {
     expect(errorMessage({ message: 5 })).toBe("[object Object]");
   });
 });
+
+describe("link errors", () => {
+  it("explains a failed fetch by its reason, without sending the user to Settings", () => {
+    const view = explainError({ kind: "engine_failed", message: "Video unavailable. This video is private (stage: fetch)", engine_error_type: "source", reason: "private" });
+    expect(view).toMatchObject({ title: "This video is private", canRetry: false, showSettings: false });
+    expect(explainError({ kind: "engine_failed", message: "offline", engine_error_type: "network", reason: "network" }).canRetry).toBe(true);
+  });
+
+  it("tells a bad link from a bad file", () => {
+    expect(explainError(err("invalid_input", "Not a usable link: ftp://x")).title).toBe("This link cannot be used");
+    expect(explainError(err("invalid_input", "No such file")).title).toBe("This file cannot be used");
+  });
+});

@@ -2,7 +2,7 @@
 // rejection is normalised to AppError so the UI has one error shape.
 
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { EngineStatus, ExportDone, ExportTarget, ModelList, RunMessage, RunOutcome, StemsExported } from "./contract";
+import type { EngineStatus, ExportDone, ExportTarget, ModelList, Resolved, RunMessage, RunOutcome, StemsExported } from "./contract";
 import { toAppError } from "./contract";
 
 async function call<T>(cmd: string, args?: Record<string, unknown> | Uint8Array): Promise<T> {
@@ -31,10 +31,21 @@ export function engineModels(): Promise<ModelList> {
   return call("engine_models");
 }
 
-export function startRun(input: string, onMessage: (m: RunMessage) => void): Promise<RunOutcome> {
+/** Run the engine on a file path or an http(s) link. `title` names a link's run folder. */
+export function startRun(input: string, onMessage: (m: RunMessage) => void, title?: string | null): Promise<RunOutcome> {
   const channel = new Channel<RunMessage>();
   channel.onmessage = onMessage;
-  return call("start_run", { input, onEvent: channel });
+  return call("start_run", { input, title: title ?? null, onEvent: channel });
+}
+
+/** What a link would fetch (`<engine> resolve <link> --json`; a few seconds, needs the network). */
+export function resolveLink(url: string): Promise<Resolved> {
+  return call("resolve_link", { url });
+}
+
+/** The link inside a dropped `.url` / `.webloc` shortcut, or null for any other file. */
+export function linkFromShortcut(path: string): Promise<string | null> {
+  return call("link_from_shortcut", { path });
 }
 
 export function cancelRun(): Promise<boolean> {

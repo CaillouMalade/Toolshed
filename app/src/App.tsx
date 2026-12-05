@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { cancelRun, engineModels, engineStatus, inTauri, setEngineCommand, setEngineModel, startRun } from "./api";
+import { cancelRun, engineModels, engineStatus, inTauri, linkFromShortcut, resolveLink, setEngineCommand, setEngineModel, startRun } from "./api";
 import type { EngineStatus, RunMessage } from "./contract";
 import { toAppError } from "./contract";
 import { baseName } from "./describe";
 import { errorMessage } from "./errors";
+import { linkFromText } from "./links";
+import { chosenUpload, initialLinkState, linkReducer } from "./linkState";
 import { shortcutFor } from "./mixer/shortcuts";
 import { initialState, reducer } from "./state";
 import { usePlayer } from "./usePlayer";
@@ -15,6 +17,8 @@ import { Mixer } from "./components/Mixer";
 import { Icon } from "./components/Icon";
 import { LoadingPanel, ProgressPanel } from "./components/ProgressPanel";
 import { ACCEPTED_EXTENSIONS, DropZone, ErrorPanel, SettingsPanel, type ModelsState } from "./components/Panels";
+import { LinkCard, LinkField } from "./components/LinkPanel";
+import { Modal } from "./components/Modal";
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -24,6 +28,12 @@ export function App() {
   const [models, setModels] = useState<ModelsState>({ status: "idle" });
   const [dragging, setDragging] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [link, linkDispatch] = useReducer(linkReducer, initialLinkState);
+  // The link field over the mixer: a dialog, so a paste never throws away the loaded track.
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  // Focus the card's main button when a lookup started from the keyboard or a paste ends.
+  const [focusCard, setFocusCard] = useState(false);
+  const lookupSeq = useRef(0);
   const player = usePlayer(state, dispatch);
   const tauri = inTauri();
 
@@ -59,22 +69,29 @@ export function App() {
     if (settingsOpen) loadModels();
   }, [settingsOpen, loadModels]);
 
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const linkRef = useRef(link);
+  linkRef.current = link;
+
   const busy = state.phase === "running" || state.phase === "loading_audio";
   const busyRef = useRef(busy);
   busyRef.current = busy;
 
-  const processFile = useCallback(async (path: string) => {
+  /** Run the engine on a file path or a link (`label` names a link's run). */
+  const processInput = useCallback(async (input: string, opts: { label?: string | null; isLink?: boolean } = {}) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setCancelling(false);
-    dispatch({ type: "run_requested", inputPath: path });
+    setLinkDialogOpen(false);
+    dispatch({ type: "run_requested", inputPath: input, label: opts.label ?? null, isLink: opts.isLink ?? false });
     const onMessage = (m: RunMessage) => {
       if (m.kind === "started") dispatch({ type: "run_started", runDir: m.run_dir });
       else if (m.kind === "engine") dispatch({ type: "engine_event", event: m.event });
       else dispatch({ type: "stderr", line: m.line });
     };
     try {
-      const outcome = await startRun(path, onMessage);
+      const outcome = await startRun(input, onMessage, opts.isLink ? opts.label : null);
       dispatch({ type: "run_succeeded", outcome });
     } catch (err) {
       dispatch({ type: "run_failed", error: toAppError(err) });
@@ -82,6 +99,49 @@ export function App() {
       setCancelling(false);
     }
   }, []);
+  const processFile = useCallback((path: string) => processInput(path), [processInput]);
+
+  // ---------- links ----------
+
+  /** Ask the engine what a link would fetch. Text that holds no link fails at once, plainly. */
+  const lookUp = useCallback(
+    (text: string, opts: { fromCollection?: boolean; focus?: boolean } = {}) => {
+      if (!tauri) return;
+      const url = linkFromText(text);
+      const seq = ++lookupSeq.current;
+      linkDispatch({ type: "lookup_started", url: url ?? text.trim(), seq, fromCollection: opts.fromCollection });
+      setFocusCard(opts.focus ?? true);
+      if (!url) {
+        linkDispatch({
+          type: "lookup_failed",
+          seq,
+          error: { kind: "invalid_input", message: "Not a usable link: it should start with https://.", reason: "unsupported" },
+        });
+        return;
+      }
+      resolveLink(url).then(
+        (resolved) => linkDispatch({ type: "lookup_done", seq, resolved }),
+        (err) => linkDispatch({ type: "lookup_failed", seq, error: toAppError(err) }),
+      );
+    },
+    [tauri],
+  );
+
+  /** A link arrived by paste, drop or shortcut file: show it where the user is. */
+  const openLink = useCallback(
+    (url: string) => {
+      if (busyRef.current) return;
+      if (stateRef.current.phase === "ready") setLinkDialogOpen(true);
+      else if (stateRef.current.phase === "error") dispatch({ type: "reset" });
+      lookUp(url);
+    },
+    [lookUp],
+  );
+
+  const startLink = useCallback(() => {
+    const upload = chosenUpload(linkRef.current);
+    if (upload) void processInput(upload.url, { label: upload.title, isLink: true });
+  }, [processInput]);
 
   const choose = useCallback(async () => {
     if (!tauri || busyRef.current) return;
@@ -113,7 +173,12 @@ export function App() {
         else if (p.type === "leave") setDragging(false);
         else if (p.type === "drop") {
           setDragging(false);
-          if (p.paths.length > 0) void processFile(p.paths[0]);
+          const path = p.paths[0];
+          if (!path) return;
+          // A dropped Internet shortcut (.url from a browser, .webloc on macOS) is a link.
+          if (/\.(url|webloc)$/i.test(path)) {
+            linkFromShortcut(path).then((url) => (url ? openLink(url) : void processFile(path)), () => void processFile(path));
+          } else void processFile(path);
         }
       });
     } catch (err) {
@@ -123,10 +188,43 @@ export function App() {
     return () => {
       void unlisten.then((f) => f());
     };
-  }, [tauri, processFile]);
+  }, [tauri, processFile, openLink]);
+
+  // Ctrl+V anywhere: a link in the clipboard is looked up at once. Pasting into another field
+  // (Settings) is left alone; pasting into the link field replaces its text and looks it up.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      const field = target?.closest("input, textarea, select, [contenteditable='true']");
+      if (field && field.id !== "link-input") return;
+      if (settingsOpen || exportOpen) return;
+      const url = linkFromText(e.clipboardData?.getData("text/plain") ?? "");
+      if (!url) return;
+      e.preventDefault();
+      openLink(url);
+    };
+    // A link dragged from a browser, where the webview delivers it as text (the browser preview).
+    const onDragOver = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("text/uri-list")) e.preventDefault();
+    };
+    const onDrop = (e: DragEvent) => {
+      const url = linkFromText(e.dataTransfer?.getData("text/uri-list")?.split(/\r?\n/).find((l) => l && !l.startsWith("#")) ?? "");
+      if (!url) return;
+      e.preventDefault();
+      openLink(url);
+    };
+    window.addEventListener("paste", onPaste);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("paste", onPaste);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, [openLink, settingsOpen, exportOpen]);
 
   // Mixer keyboard shortcuts (the rules are in mixer/shortcuts.ts). Off while a dialog is open.
-  const dialogOpen = settingsOpen || exportOpen;
+  const dialogOpen = settingsOpen || exportOpen || linkDialogOpen;
   useEffect(() => {
     if (state.phase !== "ready" || dialogOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -156,14 +254,16 @@ export function App() {
 
   // Test hook for automated end-to-end checks in development builds only:
   // lets a script start a run on a known file and read the UI state.
-  const stateRef = useRef(state);
-  stateRef.current = state;
   const playerRef = useRef(player);
   playerRef.current = player;
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     (window as unknown as Record<string, unknown>).__musicEncoderTest = {
       processFile: (path: string) => processFile(path),
+      lookUp: (text: string) => openLink(text),
+      link: () => linkRef.current,
+      chooseMatch: (url: string) => linkDispatch({ type: "choose", url }),
+      startLink: () => startLink(),
       state: () => stateRef.current,
       player: () => {
         const { peaks, ...rest } = playerRef.current;
@@ -172,7 +272,29 @@ export function App() {
       dispatch,
       reloadModels: () => loadModels(true),
     };
-  }, [processFile, loadModels]);
+  }, [processFile, loadModels, openLink, startLink]);
+
+  const linkField = (
+    <LinkField
+      link={link}
+      disabled={!tauri}
+      onText={(text) => linkDispatch({ type: "text", text })}
+      onSubmit={(text) => lookUp(text)}
+      onClear={() => linkDispatch({ type: "clear" })}
+    />
+  );
+  const linkCard = (visible: boolean) =>
+    visible ? (
+      <LinkCard
+        link={link}
+        autoFocus={focusCard}
+        onChoose={(url) => linkDispatch({ type: "choose", url })}
+        onStart={startLink}
+        onPickTrack={(url) => lookUp(url, { fromCollection: true })}
+        onBackToCollection={() => linkDispatch({ type: "back_to_collection" })}
+        onClear={() => linkDispatch({ type: "clear" })}
+      />
+    ) : null;
 
   // The current track stays until a file is really picked (starting a run resets the state):
   // closing the file dialog must not throw away the track being listened to.
@@ -186,13 +308,23 @@ export function App() {
             <span className="brand-dot" aria-hidden />
             Music Encoder
           </h1>
-          {state.inputPath && <span className="current-file" title={state.inputPath}>{baseName(state.inputPath)}</span>}
+          {state.inputPath && (
+            <span className="current-file" title={state.inputPath}>
+              {state.inputLabel ?? baseName(state.inputPath)}
+            </span>
+          )}
           <div className="topbar-actions">
             {(state.phase === "ready" || state.phase === "error") && (
-              <button type="button" className="btn btn-sm" onClick={newFile}>
-                <Icon name="folder" size={18} />
-                Open another file
-              </button>
+              <>
+                <button type="button" className="btn btn-sm" onClick={newFile}>
+                  <Icon name="folder" size={18} />
+                  Open another file
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => setLinkDialogOpen(true)} disabled={!tauri}>
+                  <Icon name="link" size={18} />
+                  Open a link
+                </button>
+              </>
             )}
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => { refreshStatus(); setSettingsOpen(true); }} disabled={!tauri}>
               <Icon name="settings" size={18} />
@@ -220,12 +352,21 @@ export function App() {
         ))}
 
         {state.phase === "idle" && (
-          <DropZone onChoose={choose} dragging={dragging} status={status} onOpenSettings={() => setSettingsOpen(true)} />
+          <DropZone
+            onChoose={choose}
+            dragging={dragging}
+            status={status}
+            onOpenSettings={() => setSettingsOpen(true)}
+            linkField={linkField}
+            linkCard={linkCard(!linkDialogOpen)}
+          />
         )}
 
         {state.phase === "running" && (
           <ProgressPanel
             inputPath={state.inputPath}
+            inputLabel={state.inputLabel}
+            isLink={state.inputIsLink}
             progress={state.progress}
             onCancel={cancel}
             cancelling={cancelling}
@@ -245,9 +386,10 @@ export function App() {
         {state.phase === "error" && state.error && (
           <ErrorPanel
             error={state.error}
-            onRetry={state.inputPath ? () => processFile(state.inputPath!) : null}
+            onRetry={state.inputPath ? () => processInput(state.inputPath!, { label: state.inputLabel, isLink: state.inputIsLink }) : null}
             onNewFile={newFile}
             onOpenSettings={() => setSettingsOpen(true)}
+            onBackToLink={state.inputIsLink && link.lookup.status !== "empty" ? () => dispatch({ type: "reset" }) : null}
           />
         )}
       </main>
@@ -260,6 +402,15 @@ export function App() {
 
       {exportOpen && state.phase === "ready" && state.result && (
         <ExportPanel result={state.result} inputPath={state.inputPath} mixer={state.mixer} player={player} onClose={() => setExportOpen(false)} />
+      )}
+
+      {linkDialogOpen && (
+        <Modal titleId="link-dialog-title" closeLabel="Close" className="link-dialog" onClose={() => setLinkDialogOpen(false)}>
+          <h2 id="link-dialog-title">Open a link</h2>
+          <p className="hint">The track in the mixer stays until the new one starts.</p>
+          {linkField}
+          {linkCard(true)}
+        </Modal>
       )}
 
       {settingsOpen && (

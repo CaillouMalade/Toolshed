@@ -31,7 +31,12 @@ export interface MixerState {
 
 export interface AppState {
   phase: Phase;
+  /** The file path or the link being processed. */
   inputPath: string | null;
+  /** What to call it ("Artist - Title" for a link); null = the file's name. */
+  inputLabel: string | null;
+  /** The input is a link (the engine fetches it first). */
+  inputIsLink: boolean;
   runDir: string | null;
   progress: Progress;
   result: EngineResult | null;
@@ -44,7 +49,7 @@ export interface AppState {
 }
 
 export type Action =
-  | { type: "run_requested"; inputPath: string }
+  | { type: "run_requested"; inputPath: string; label?: string | null; isLink?: boolean }
   | { type: "run_started"; runDir: string }
   | { type: "engine_event"; event: EngineEvent }
   | { type: "stderr"; line: string }
@@ -70,6 +75,8 @@ const emptyProgress: Progress = { stage: "start", percent: 0, message: "", stage
 export const initialState: AppState = {
   phase: "idle",
   inputPath: null,
+  inputLabel: null,
+  inputIsLink: false,
   runDir: null,
   progress: emptyProgress,
   result: null,
@@ -107,6 +114,8 @@ export function reducer(state: AppState, action: Action): AppState {
         mixer: { ...initialState.mixer, speed: state.mixer.speed, keepPitch: state.mixer.keepPitch },
         phase: "running",
         inputPath: action.inputPath,
+        inputLabel: action.label ?? null,
+        inputIsLink: action.isLink ?? false,
       };
 
     case "run_started":

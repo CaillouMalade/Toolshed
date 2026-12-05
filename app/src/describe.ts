@@ -43,10 +43,11 @@ export function stageLabel(stage: string): string {
   return STAGES.find((s) => s.id === stage)?.label ?? stemLabel(stage);
 }
 
-/** Known stages up to and including the furthest one reached (for the checklist). */
-export function stageChecklist(currentStage: string): { id: string; label: string; state: "done" | "active" | "todo" }[] {
+/** Known stages up to and including the furthest one reached (for the checklist). `fetch` is
+ * only listed for a link (`withFetch`): a file run has nothing to fetch. */
+export function stageChecklist(currentStage: string, withFetch = false): { id: string; label: string; state: "done" | "active" | "todo" }[] {
   const idx = STAGES.findIndex((s) => s.id === currentStage);
-  return STAGES.filter((s) => s.id !== "start" && s.id !== "done").map((s) => {
+  return STAGES.filter((s) => s.id !== "start" && s.id !== "done" && (withFetch || s.id !== "fetch")).map((s) => {
     const i = STAGES.findIndex((x) => x.id === s.id);
     const state = idx < 0 ? "todo" : i < idx ? "done" : i === idx ? "active" : "todo";
     return { id: s.id, label: s.label, state };

@@ -4,6 +4,10 @@ import { Icon, type IconName } from "./Icon";
 
 interface Props {
   inputPath: string | null;
+  /** Shown instead of the file name (a link's "Artist - Title"). */
+  inputLabel?: string | null;
+  /** A link run: the checklist starts with fetching the audio. */
+  isLink?: boolean;
   progress: Progress;
   onCancel: () => void;
   cancelling: boolean;
@@ -24,11 +28,12 @@ export function ProgressBar({ fraction, label }: { fraction: number; label: stri
   );
 }
 
-export function ProgressPanel({ inputPath, progress, onCancel, cancelling, stderrTail }: Props) {
+export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCancel, cancelling, stderrTail }: Props) {
   const pct = Math.round(progress.percent);
+  const name = inputLabel ?? (inputPath ? baseName(inputPath) : null);
   return (
     <section className="sketch card progress-panel" aria-labelledby="progress-title">
-      <h2 id="progress-title">Processing {inputPath ? <span className="filename">{baseName(inputPath)}</span> : null}</h2>
+      <h2 id="progress-title">Processing {name ? <span className="filename">{name}</span> : null}</h2>
       <div className="progress-row">
         <ProgressBar fraction={progress.percent / 100} label="Processing progress" />
         <span className="progress-pct">{pct}%</span>
@@ -38,7 +43,7 @@ export function ProgressPanel({ inputPath, progress, onCancel, cancelling, stder
         {progress.message ? ` - ${progress.message}` : ""}
       </p>
       <ol className="stage-list">
-        {stageChecklist(progress.stage).map((s) => (
+        {stageChecklist(progress.stage, isLink || progress.stages.includes("fetch")).map((s) => (
           <li key={s.id} className={`stage stage-${s.state}`} aria-current={s.state === "active" ? "step" : undefined}>
             <Icon name={STAGE_ICONS[s.state]} size={20} className="stage-mark" />
             <span className="stage-label">{s.label}</span>

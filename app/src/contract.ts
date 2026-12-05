@@ -8,6 +8,7 @@ export const SUPPORTED_SCHEMA_VERSION = 1;
 /** Stages in the order the engine runs them, with the label shown in the UI. */
 export const STAGES = [
   { id: "start", label: "Starting" },
+  { id: "fetch", label: "Fetching the audio" },
   { id: "decode", label: "Decoding audio" },
   { id: "load_model", label: "Loading separator" },
   { id: "separate", label: "Separating parts" },
@@ -28,6 +29,8 @@ export interface EngineEvent {
   message: string;
   result_path?: string;
   error_type?: string;
+  /** Link failures only: a finer cause (engine/CONTRACT.md, "Links"). */
+  reason?: string;
 }
 
 export interface KeyEstimate {
@@ -124,6 +127,8 @@ export interface AppError {
   engine_error_type?: string | null;
   /** Last stderr lines, for the "details" disclosure. */
   details?: string | null;
+  /** Link failures: why the link could not be read or fetched (private, age_restricted, network...). */
+  reason?: string | null;
 }
 
 export interface EngineStatus {
@@ -172,6 +177,73 @@ export interface ModelList {
   note?: string | null;
   models: EngineModel[];
 }
+
+/** One YouTube upload proposed for a Deezer track (`resolve`, `match.best` / `match.alternatives`). */
+export interface MatchCandidate {
+  url: string;
+  title: string;
+  channel: string;
+  duration_s: number | null;
+  thumbnail_url?: string | null;
+  /** The thumbnail as a data: URI (the window never loads images from the network itself). */
+  thumbnail_data?: string | null;
+  score: number;
+  confidence: "high" | "medium" | "low";
+  duration_diff_s: number | null;
+  /** What speaks for it, in plain words ("same length", "official audio"). */
+  reasons: string[];
+  /** What speaks against it ("live version", "17 s longer"). */
+  warnings: string[];
+}
+
+export interface LinkSource {
+  /** deezer, youtube, youtube_music, soundcloud, bandcamp or other. */
+  site: string;
+  /** Safe to display ("Deezer", "YouTube Music"...). */
+  name: string;
+}
+
+/** `resolve` found one track: what will be fetched. */
+export interface ResolvedTrack {
+  schema_version: number;
+  ok: true;
+  kind: "track";
+  input_url: string;
+  source: LinkSource;
+  title: string;
+  artist?: string | null;
+  duration_s?: number | null;
+  thumbnail_url?: string | null;
+  thumbnail_data?: string | null;
+  /** The page whose audio `process` fetches (for Deezer: the best YouTube match). */
+  page_url: string;
+  uploader?: string | null;
+  deezer?: { id: number; title: string; artist: string; album?: string | null; duration_s?: number | null; isrc?: string | null; link: string };
+  match?: { site: string; query: string; best: MatchCandidate; alternatives: MatchCandidate[] };
+  fetcher?: { name: string; version: string | null };
+}
+
+/** `resolve` found an album or a playlist: the user picks one track, which is resolved in turn. */
+export interface ResolvedCollection {
+  schema_version: number;
+  ok: true;
+  kind: "choose_track";
+  input_url: string;
+  source: LinkSource;
+  collection: {
+    type: "album" | "playlist" | string;
+    title: string;
+    artist?: string | null;
+    page_url: string;
+    thumbnail_url?: string | null;
+    thumbnail_data?: string | null;
+    total: number;
+    tracks: { index: number; title: string; artist?: string | null; duration_s?: number | null; url: string }[];
+  };
+  fetcher?: { name: string; version: string | null };
+}
+
+export type Resolved = ResolvedTrack | ResolvedCollection;
 
 /** Where the mix will be written (chosen in the native save dialog). */
 export interface ExportTarget {

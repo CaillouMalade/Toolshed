@@ -3,6 +3,7 @@
 // and which buttons make sense. Pure, so every case is unit-tested.
 
 import type { AppError } from "./contract";
+import { linkErrorView } from "./links";
 
 export interface ErrorView {
   title: string;
@@ -69,6 +70,8 @@ export function explainError(error: AppError): ErrorView {
         showSettings: true,
       };
     case "engine_failed": {
+      const link = linkErrorView(error);
+      if (link) return { title: link.title, hint: link.hint, canRetry: link.retry, showSettings: false };
       const known = error.engine_error_type ? ENGINE_ERRORS[error.engine_error_type] : undefined;
       if (known) return { title: known.title, hint: known.hint, canRetry: known.retry ?? true, showSettings: known.settings ?? false };
       if (/exit code 2/.test(error.message)) {
@@ -92,6 +95,9 @@ export function explainError(error: AppError): ErrorView {
         hint: "The engine finished, but what it wrote is not what this app expects. The app and engine versions may differ.",
       };
     case "invalid_input":
+      if (/^Not a usable link/.test(error.message)) {
+        return { ...base, title: "This link cannot be used", hint: "Copy the link again from the site's share button, or choose a file.", canRetry: false };
+      }
       return { ...base, title: "This file cannot be used", hint: "Choose a file that exists and contains audio.", canRetry: false };
     case "busy":
       return { ...base, title: "A track is already being processed", hint: "Wait for it to finish, or cancel it first." };

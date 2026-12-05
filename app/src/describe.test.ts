@@ -53,6 +53,13 @@ describe("description helpers", () => {
     expect(stageChecklist("weird").every((s) => s.state === "todo")).toBe(true);
   });
 
+  it("lists the fetch stage only for a link", () => {
+    expect(stageChecklist("decode").map((s) => s.id)).not.toContain("fetch");
+    const link = stageChecklist("decode", true);
+    expect(link[0]).toMatchObject({ id: "fetch", state: "done" });
+    expect(stageChecklist("fetch", true)[0]).toMatchObject({ id: "fetch", label: "Fetching the audio", state: "active" });
+  });
+
   it("gets file names from Windows and POSIX paths", () => {
     expect(baseName(String.raw`C:\Users\me\song.mp4`)).toBe("song.mp4");
     expect(baseName("/home/me/song.mp4")).toBe("song.mp4");

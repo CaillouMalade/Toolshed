@@ -132,4 +132,11 @@ describe("keyboard focus on mixer rows", () => {
     const s = reducer(ready(), { type: "run_requested", inputPath: "y" });
     expect(s.mixer.focused).toBeNull();
   });
+
+  it("keeps a link run's name and marks it as a link", () => {
+    const s = reducer(initialState, { type: "run_requested", inputPath: "https://www.youtube.com/watch?v=mockTopic01", label: "Paper Lanterns - Sea Glass", isLink: true });
+    expect(s).toMatchObject({ phase: "running", inputLabel: "Paper Lanterns - Sea Glass", inputIsLink: true });
+    const file = reducer(s, { type: "run_requested", inputPath: "C:/a.mp4" });
+    expect(file).toMatchObject({ inputLabel: null, inputIsLink: false });
+  });
 });
