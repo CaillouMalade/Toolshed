@@ -4,7 +4,8 @@
 
 import { useEffect, useRef, type FormEvent } from "react";
 import type { MatchCandidate, ResolvedCollection, ResolvedTrack } from "../contract";
-import { candidateSummary, confidenceNote, formatDuration, linkErrorView } from "../links";
+import { explainError } from "../errors";
+import { candidateSummary, confidenceNote, formatDuration } from "../links";
 import type { LinkState } from "../linkState";
 import { Icon } from "./Icon";
 import { Notice } from "./Panels";
@@ -103,11 +104,13 @@ export function LinkCard(props: CardProps) {
     );
   }
   if (l.status === "error") {
-    const view = linkErrorView(l.error);
+    // The link's own reasons first (errors.ts asks links.ts), then the app's other errors
+    // (no engine, an engine too old for links...), with the same titles as the error panel.
+    const view = explainError(l.error);
     return (
       <div className="link-error" id="link-error" role="alert" data-testid="link-card" data-state="error" data-reason={l.error.reason ?? undefined}>
         <Notice tone="danger">
-          <strong>{view?.title ?? "This link could not be read"}.</strong> {view?.hint ?? ""}
+          <strong>{view.title}.</strong> {view.hint ?? ""}
         </Notice>
         {/* The engine's own words, for the details (and for a bug report). */}
         <p className="hint link-error-detail">{l.error.message}</p>

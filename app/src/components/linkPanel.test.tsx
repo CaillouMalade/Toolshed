@@ -36,6 +36,14 @@ describe("LinkField", () => {
 });
 
 describe("LinkCard", () => {
+  it("names a missing engine like the error panel does", () => {
+    const failed = [
+      { type: "lookup_started" as const, url: "https://youtu.be/a", seq: 1 },
+      { type: "lookup_failed" as const, seq: 1, error: { kind: "engine_not_found" as const, message: "Engine not found: 'music-encoder-engine'." } },
+    ].reduce(linkReducer, initialLinkState);
+    expect(card(failed)).toContain("The engine was not found");
+  });
+
   it("shows nothing for an empty field and a status line while looking up", () => {
     expect(card(initialLinkState)).toBe("");
     const busy = linkReducer(initialLinkState, { type: "lookup_started", url: "https://youtu.be/a", seq: 1 });
