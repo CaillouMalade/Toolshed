@@ -3096,7 +3096,7 @@ low fixes made after it are CSS under 520 px and were checked in the running app
 ## 49. Release build (cycle 6)
 
 `npx tauri build` on the final commit (it regenerates the licence list first): builds; the NSIS
-installer is 2.37 MiB (2,482,217 bytes), with the reworded strings of section 46 compiled in
+installer is 2.37 MiB (2,482,081 bytes), with the reworded strings of section 46 compiled in
 (`windows/English.nsh`, checked by `nsisStrings.test.mjs`). Not run this cycle: installing it and
 walking the installer and uninstaller dialogs on screen (the reworded ones need the app open or
 an older version installed), and the release exe itself (the dev build ran every check).

@@ -1195,3 +1195,146 @@ cd engine; uv run --group eval python eval/eval_bleed.py <musdb> <work> [--model
 7. The playhead on pause switches from the heard position to the sources' (64 to 130 ms ahead);
    check whether that is visible and hold the heard position while the corrector's tail plays.
 8. Tauri's own uninstaller strings ("Click OK to kill it") in plain words.
+
+## 2026-12-05: improvement loop cycle 6 (branch `loop-6`, from `loop-5`)
+
+Local only: nothing pushed, tagged or published. Target: `IMPROVEMENT_LOOP.md`, starting from cycle
+5's open items. No parallel branch was waiting to merge (play-along and packaging were merged in
+cycle 4, `loop-5-packaging` in cycle 5).
+
+**Baseline.** Engine `uv run pytest`: 237 pass. App: 443 tests, `tsc` clean. `cargo test` 88 pass,
+clippy clean.
+
+**What was built** (docs/justification/app.md sections 46 to 48, engine.md section 21).
+- Cycle 5's small items (app.md 46): the progress line announces the stage only, not every piece;
+  Keep pitch says what it does in view ("same key at any speed"); the playhead no longer jumps
+  64 to 130 ms forward on pause (it stops at what was heard); Tauri's own installer and
+  uninstaller strings are in plain words ("Music Encoder is open. Click OK to close it…").
+- **"More complete" dropped** (app.md 47, open item 6). Scored again on MUSDB, now per clip and on
+  the weak separations: over the 71 parts the model left thin, "more complete" at 50 % gained more
+  than 0.5 dB on 1; it cannot do better by design (it only takes sound back where the part already
+  holds most of it). Redoing the part with the other model gained more than 0.5 dB on 22 of 35.
+  The slider now runs one way, "As separated" to "Less bleed", and the hint sends a thin part to
+  another model. **For Arthur:** this narrows item 5 of `IMPROVEMENT_LOOP.md` ("a less bleed /
+  more complete setting") to "less bleed, and another model for a thin part", on evidence; say if
+  you want the other end back.
+- **Play along measured on real playing** (engine.md 21, open item 5): GuitarSet (CC BY 4.0, all
+  360 takes, a clean solo guitar, so a best case). Notes F1 0.843 on melodies and 0.726 on
+  strummed chords; chords right (root and major/minor) 0.768 of the time, about 0.9 on rock and
+  singer-songwriter, about 0.5 on jazz and funk; key exact in 45 % of takes. The data was deleted.
+- **Eight rounds of fresh reviews** (app.md 48), each by new agents that had not written the
+  code, with the interface-review and better-accessibility skills (rounds 1 to 3 one agent each,
+  round 4 accessibility only, rounds 5 to 8 one agent for both):
+  - round 1: interface 1 high, 8 medium, 8 low; accessibility 1 high, 5 medium, 6 low. Among them:
+    silent parts drawn as full waveforms, the selection wash on the wrong rows, the engine's path
+    on the start screen, developer fields in Settings, speed and loop a screen away from Play
+    along, lyric lines read as one run-together string, focus lost at every stage of a
+    separation, a 1 px focus ring in high contrast. All fixed but "Show in folder" after an
+    export;
+  - round 2: interface 0 high, 2 medium (the Play along header at 400 px, its Loop unusable
+    there); accessibility 0 high, 1 medium (self-disabling buttons still dropping the focus).
+    Fixed;
+  - round 3: interface **0 high, 0 medium**, 5 low; accessibility 0 high, 1 medium (Clear solo and
+    the mixer's Stop and Dismiss, missed by round 2). Fixed, with most lows of both;
+  - round 4 (accessibility only): 0 high, 1 medium, new: at 320 CSS px (400 % zoom) the M button
+    covered the part names in the mixer. Fixed;
+  - rounds 5 to 7 (both kinds): each found one more thing at 320 px that no round had tried,
+    round 5 a found link's card and search results (high) and long button labels (medium),
+    round 6 the "Choose another upload" list (high), round 7 a lyric rule of round 6 that a later
+    rule silently overrode (medium). Fixed, and `scripts/narrow-check.mjs` now checks these
+    screens at 320 px in the running app;
+  - **round 8: 0 high, 0 medium**, 3 low (two more narrow rules silently overridden, fixed after
+    it; one left).
+
+**Verified state (final code).**
+
+| check | result |
+|---|---|
+| Engine `uv run pytest` (private `--basetemp`) | 237 pass (163 s) |
+| App `npx vitest run`, `tsc --noEmit` | 460 tests pass, 1 skipped (the eval renderer, needs clips) in 40 files; clean |
+| `cargo test`, `cargo clippy --all-targets -D warnings` | 89 pass (a new test: the missing-file message); clippy clean |
+| Release build (`npx tauri build`, runs the licence list) | builds; installer 2.37 MiB (2,482,081 bytes); not installed or run this cycle |
+| `e2e-cdp.mjs`, dev build, real engine, CUDA, generated 40 s file | 62 pass |
+| `fix-check.mjs`, CC BY link (Naan Moons, "Rainy Day", SoundCloud) | 40 pass (its first run this cycle failed: the script pressed ArrowRight, missing from its key table since the slider turned one-way; fixed) |
+| `practice-check.mjs`, `playalong-check.mjs`, `a11y-check.mjs`, `library-check.mjs` | 33, 21, 29, 37 pass |
+| `narrow-check.mjs` (new), 320 CSS px in the running app: start screen, lyric lines, a link's card, search results, a picked result's other uploads, the mixer page, Export, the same in the "Open a track" dialog | 8 pass |
+| The open Fix panel at 320 px (measured in the running app) | indent 8 px, padding 16 and 12 px, no sideways scroll |
+| In the running app: the run's status region and focus | "Separating cycle6-generated-40s.wav." with the focus on the progress heading; "Ready: 6 parts in the mixer." with the focus on the mixer's heading; a missing file: the error's words, focus on its heading |
+| `eval_playalong_guitarset.py`, 360 GuitarSet takes | engine.md 21 |
+| `eval_bleed.py`, per clip and weak separations | app.md 47 |
+| Separation SDR | unchanged (separation code untouched; one model label renamed) |
+
+Screenshots (git-ignored, in this worktree): `app/screenshots/cycle6/` — final code: `r8-fix-cc`,
+`r8-narrow` (every 320 px screen), `r8-fix-panel-320.png`, `r7-e2e`, `r7-playalong`, `r6-practice`,
+`r6-a11y`, `r6-library`; earlier rounds: `r7-narrow`, `r6-*`, `r5-*`, `r4-*`, `r4` (the mixer
+and Fix panel at 320 and 400 px), `r3-*`, `r2-*`,
+`final-*`, `e2e-a11y`, `e2e-fixes`, `practice-fixes` (after round 1) and the first `e2e`,
+`practice`, `a11y`, `fix-cc`, `playalong`, `library`. No lyrics in any (a generated track and an
+instrumental CC track).
+
+**Not verified.** Listening: nobody has heard the pitch corrector at 0.5x on real music, nor the
+bleed setting. A real screen reader (NVDA is not installed here) and when it reads the new status
+regions; a real Windows contrast theme (the reviews used Chromium's emulation); real zoom at 400 %.
+The installer's reworded dialogs on screen (they need the app open or an older version
+installed; string tests only). The Mac (nothing built or run there).
+
+**Clean-up.** Each item below was deleted by its exact name:
+- the 32 dev run folders this cycle made (`20261205-203839-cycle6-generated-40s` to `20261205-230437-cycle6-generated-40s`), which leaves the worktree's dev-runs folder empty;
+- the scratch folders `cycle6-gen` (the two generated WAVs), `cycle6-exports` and `pytest-base`.
+
+The dev server, `tauri dev` and the app were stopped, and ports 1446 and 9246 are free. The shared engine was only read. The screenshots stay in `app/screenshots/cycle6/`, which git ignores. No media, weights or datasets were committed.
+
+**Commands.**
+```
+cd engine; uv run pytest -q --basetemp <scratch>
+cd app; npx vitest run; npx tsc --noEmit
+cd app/src-tauri; cargo test; cargo clippy --all-targets -- -D warnings
+cd app; npx tauri build
+node scripts/e2e-cdp.mjs <wav> --port <p> --out <dir> --export-dir <dir>   (app started with MUSIC_ENCODER_EXPORT_DIR=<dir>)
+node scripts/practice-check.mjs <wav> --port <p> --out <dir> --export-dir <dir>
+node scripts/playalong-check.mjs <wav> --port <p> --out <dir>
+node scripts/a11y-check.mjs <wav> --port <p> --out <dir>
+node scripts/fix-check.mjs --link <CC link> --port <p> --out <dir>
+node scripts/library-check.mjs <wav> --search "<artist title>" --link <CC link> --port <p> --out <dir> --runs-dir <dev runs folder>
+node scripts/narrow-check.mjs <port> <out dir> <wav>
+cd engine; uv run --group eval python eval/eval_playalong_guitarset.py <guitarset folder> <out.json>
+cd engine; uv run --group eval python eval/eval_bleed.py <musdb> <work> [--model htdemucs_6s]
+```
+
+**Against `IMPROVEMENT_LOOP.md`.**
+
+| item | state after cycle 6 |
+|---|---|
+| 1. One field | met |
+| 2. Progress, time up front, library | met; the library in view for a returning user |
+| 3. Backing track | met; the selection now shown on the ticked parts |
+| 4. Practise | met by measurement (cycle 5); speed and loop also in Play along; not confirmed by ear |
+| 5. When it didn't work properly | met, narrowed on evidence: less bleed, and another model for a thin part ("more complete" dropped) |
+| 6. Export | met; silent parts no longer ticked by default; no "Show in folder" yet |
+| 7. Play along | met, and now measured on real guitar playing (GuitarSet) |
+| 8. macOS | prepared, not built or run; needs Arthur |
+| Quality bars | tests, release build, justification: met. SDR unchanged. Reviews: **met**: the eighth fresh review (interface and accessibility, whole app, normal widths and 320 px) found no high and no medium issue |
+
+**Open items for cycle 7, ranked by impact.**
+1. Listen at 0.5x on real music (needs Arthur's ears): drum hits with the splices, sung
+   consonants, distorted guitar, cymbals; and the bleed setting at 50 %.
+2. macOS (item 8): build and run on Arthur's MacBook; needs Arthur to get the code there. Settle
+   the objc2 crates' Apple SDK licence question at the same time (app.md 39).
+3. A real screen reader (NVDA or Narrator) over the start screen, a separation, the mixer, the Fix
+   panel and Play along: the four status regions added this cycle are checked in code and in the
+   accessibility tree only.
+4. "Show in folder" after an export (opener plugin, a new capability), and only the file name in
+   the message, the path under Details.
+5. Play along on real songs: comp tabs find 70 % of the notes and a third of their wrong notes
+   are octave errors; jazz and funk chords are right about half the time (engine.md 21.3). The
+   key is exact in 45 % of takes.
+6. Lows left by the reviews (app.md 48): a sticky Play along header (speed a screen above the
+   lyrics), single-instrument searches offered on every part, the export's "In the mix" listing
+   undetected parts and its cut-off format option, the key line's words, the library as a scroll
+   box inside the page, run warnings mounted with their text, the waveforms right after an undo
+   (seen blank once, probably mid-swap), the Settings model list saving on every arrow key, the
+   model choice and the export format cut off at 320 px, "Now" and "Next" wrapping apart from
+   their chords at 320 px, the uploads list's narrow words inside the dialog at 320 px, the steps
+   after the buttons on a failed engine setup.
+7. The development browser preview (`?preview=`) crashes: its stand-in lacks the library, search,
+   link and Play along commands. Reviewers had to build their own markup.
