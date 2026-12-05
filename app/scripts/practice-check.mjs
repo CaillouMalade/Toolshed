@@ -175,9 +175,10 @@ function fft(re, im) {
     }
   }
 }
-/** Average magnitude spectrum on a log-frequency axis, 60 Hz to 6 kHz, in quarter semitones. */
+/** Average magnitude spectrum on a log-frequency axis, 30 Hz to 6 kHz, in quarter semitones. From 30 Hz
+ * (and with a long FFT, 1.3 Hz bins) so a bass part whose notes sit below 60 Hz is measured too. */
 function logSpectrum(x, sr) {
-  const N = 8192;
+  const N = 32768;
   const mag = new Float64Array(N / 2);
   let frames = 0;
   for (let at = 0; at + N <= x.length; at += N / 2) {
@@ -187,10 +188,10 @@ function logSpectrum(x, sr) {
     for (let k = 0; k < N / 2; k++) mag[k] += Math.hypot(re[k], im[k]);
     frames++;
   }
-  const bins = Math.round(Math.log2(6000 / 60) * 48);
+  const bins = Math.round(Math.log2(6000 / 30) * 48);
   const out = new Float64Array(bins);
   for (let b = 0; b < bins; b++) {
-    const f = 60 * Math.pow(2, b / 48);
+    const f = 30 * Math.pow(2, b / 48);
     const k = (f * N) / sr;
     const k0 = Math.floor(k);
     out[b] = Math.log1p((mag[k0] + (mag[k0 + 1] - mag[k0]) * (k - k0)) / Math.max(1, frames));

@@ -374,7 +374,23 @@ try {
   const PA = '[data-testid="playalong"]';
   await waitFor(`!!document.querySelector('${PA}')`, 20000, "the Play along card");
   results.playalong = {};
+  const buttonState = (button) => evaluate(`(() => { const b = [...document.querySelectorAll('${PA} button')].find(b => b.textContent.trim() === ${JSON.stringify(button)});
+    return b ? (b.disabled || b.getAttribute('aria-disabled') === 'true' ? 'disabled' : 'enabled') : 'missing'; })()`);
   const job = async (button, done, error, label) => {
+    // A job waits for the one before it (the button is disabled meanwhile). A button still
+    // disabled after that has a reason on the card, such as no singing heard in the vocal
+    // part: say so and skip it rather than wait for a result that cannot come.
+    let state = await buttonState(button);
+    for (let i = 0; i < 600 && state === "disabled"; i++) {
+      await sleep(100);
+      state = await buttonState(button);
+    }
+    if (state !== "enabled") {
+      const notes = ((await text(PA)) ?? "").split("\n").filter((l) => /^No |first/.test(l));
+      log(`skipped play along: ${label} - the button "${button}" is ${state}; the card says: ${notes.join(" / ")}`);
+      results.playalong[label] = null;
+      return;
+    }
     const t = performance.now();
     await clickButton(button, PA);
     await waitFor(`!!document.querySelector('${done}') || !!document.querySelector('${error}') || /No notes were found/.test(document.querySelector('${PA}').textContent)`,
