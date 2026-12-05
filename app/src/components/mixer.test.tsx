@@ -101,7 +101,14 @@ describe("mixer: practice", () => {
   it("cannot turn a loop on before both points are set", () => {
     const html = render(ready([{ type: "set_loop_point", which: "a", time: 10, duration: 183.42 }]));
     expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*disabled=""[^>]*>.*Loop<\/button>/);
-    expect(html).toContain('data-testid="loop-b">–<');
+    expect(html).toContain('data-testid="loop-b"><span aria-hidden="true">–</span><span class="visually-hidden">not set</span><');
+  });
+
+  it("describes each loop button by its time, so a screen reader hears where the point is", () => {
+    const html = render(ready([{ type: "set_loop_point", which: "a", time: 32.46, duration: 183.42 }]));
+    expect(buttonTag(html, "Set A")).toContain('aria-describedby="loop-a-time"');
+    expect(buttonTag(html, "Set B")).toContain('aria-describedby="loop-b-time"');
+    expect(html).toContain('id="loop-a-time" data-testid="loop-a">0:32.4<');
   });
 
   it("offers the count-in only when the description found a tempo, and says why not", () => {

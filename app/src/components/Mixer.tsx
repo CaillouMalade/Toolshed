@@ -320,23 +320,25 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
           type="button"
           className="btn btn-sm loop-point"
           title="Loop start at the playhead ([)"
+          aria-describedby="loop-a-time"
           onClick={() => dispatch({ type: "set_loop_point", which: "a", time: at, duration: player.duration })}
         >
           Set A
         </button>
-        <span className="loop-time" data-testid="loop-a">
-          {a === null ? "–" : formatLoopTime(a)}
+        <span className="loop-time" id="loop-a-time" data-testid="loop-a">
+          {a === null ? <LoopTimeUnset /> : formatLoopTime(a)}
         </span>
         <button
           type="button"
           className="btn btn-sm loop-point"
           title="Loop end at the playhead (]): the loop starts"
+          aria-describedby="loop-b-time"
           onClick={() => dispatch({ type: "set_loop_point", which: "b", time: at, duration: player.duration })}
         >
           Set B
         </button>
-        <span className="loop-time" data-testid="loop-b">
-          {b === null ? "–" : formatLoopTime(b)}
+        <span className="loop-time" id="loop-b-time" data-testid="loop-b">
+          {b === null ? <LoopTimeUnset /> : formatLoopTime(b)}
         </span>
         <button
           type="button"
@@ -427,5 +429,15 @@ function Backing({ mixer, dispatch }: Pick<Props, "mixer" | "dispatch">) {
         )}
       </div>
     </div>
+  );
+}
+
+/** A loop point not set yet: a dash on screen, words for a screen reader. */
+function LoopTimeUnset() {
+  return (
+    <>
+      <span aria-hidden>–</span>
+      <span className="visually-hidden">not set</span>
+    </>
   );
 }
