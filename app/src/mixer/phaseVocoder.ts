@@ -29,7 +29,7 @@
 //    the last M samples. Only those last M samples (1456, 33 ms) of each inverse
 //    FFT are kept, with a synthesis window chosen so analysis x synthesis is a
 //    Hann window of length M. Frequency resolution comes from N, delay from M:
-//    about M/2 x (1 + r) samples, 50 ms at 0.5x (r = 2), 37 ms at +2 semitones.
+//    about M/2 x (1 + r) samples, 50 ms at 0.5x (r = 2), 35 ms at +2 semitones.
 // Scheduling is sample by sample: a frame is made when the output reaches the
 // end of the finished overlap-add region (every Hs samples), on the newest u.
 // The result therefore does not depend on the block size. A ratio change

@@ -175,14 +175,16 @@ even if the main thread is busy.
 
 **Decision.** Speed (0.5x to 1.5x) sets `playbackRate` on every source, which changes tempo *and*
 pitch, like a tape. When "Keep pitch" is on (the default), the summed mix then goes through one
-**granular pitch shifter** in an `AudioWorklet` with ratio `1 / speed`, which brings the pitch back.
+**pitch shifter** in an `AudioWorklet` with ratio `1 / speed`, which brings the pitch back. Since
+2026-12-05 that shifter is a phase vocoder (section 32); the granular shifter it replaced is
+described below as it was, since section 32 measures against it.
 
 **Why this shape.** The pitch correction sits on the master bus, after the stems are mixed. Sync
 therefore stays exactly as in section 5: one clock, one rate. Per-stem volume, mute and solo are
 applied before it. It costs one cheap processor, not one per stem.
 
-**Why a granular shifter.** It is small (about 60 lines, `mixer/pitchShifter.ts`), O(1) per
-sample, has no FFT and no dependencies. It uses two read taps on a ring buffer, half a 60 ms window
+**Why a granular shifter (replaced, see section 32).** It is small (about 60 lines,
+`mixer/pitchShifter.ts`), O(1) per sample, has no FFT and no dependencies. It uses two read taps on a ring buffer, half a 60 ms window
 apart, crossfaded with sin²/cos² weights. Unit tests feed sines through it in 128-sample blocks, as
 the worklet does, and check that the pitch moves by the requested ratio: within 1% for ratios up to
 1.25, about +3% for an octave up. They also check that the energy near the old pitch is under 1% of
@@ -199,7 +201,8 @@ affect sync. The playhead can read up to about 60 ms ahead of what is heard (unm
 - **`HTMLMediaElement.preservesPitch`:** browser-quality time-stretch, but only on media elements,
   which breaks sync (section 5). Rejected.
 - **Phase vocoder or WSOLA (e.g. SoundTouch) in a worklet:** better quality, more code or an LGPL
-  dependency. It is the upgrade path. The worklet slot and the `ratio` parameter stay the same.
+  dependency. It was the upgrade path, and section 32 took it: a phase vocoder written here, no
+  dependency, in the same worklet slot with the same `ratio` parameter.
 - **Re-render time-stretched stems offline on each speed change:** best quality, but there would be
   seconds of delay per change and six times the memory. Rejected for an interactive slider.
 
@@ -275,10 +278,13 @@ solo). No `AudioContext` is involved.
 **Speed.** Playback changes speed with `AudioBufferSourceNode.playbackRate`, which reads the
 buffer faster or slower (section 6). The export does the same thing explicitly: output sample `i`
 reads the source at position `i x speed`, interpolating linearly between the two neighbours.
-With "Keep pitch" on, the summed mix then goes through the same `GranularPitchShifter` class the
-player's worklet uses, with ratio `1 / speed`. The shifter delays audio by half a grain (30 ms);
-the export feeds it that much extra silence and drops the same amount at the start, so the file
-stays lined up with the track. The file is `ceil(frames / speed)` samples long.
+With "Keep pitch" on, the summed mix then goes through the same `PhaseVocoderShifter` class the
+player's worklet uses (section 32; until 2026-12-05 the granular shifter of section 6), with ratio
+`1 / speed`. The shifter delays audio by a stated amount that depends on the ratio
+(`latencyFrames`, 50 ms at 0.5x); the export feeds it that much extra silence and drops the same
+amount at the start, so the file stays lined up with the track (tested: a note's energy centroid
+lands within 1 ms of its place at 0.5x, 0.8x, 1.5x and +2 semitones). The file is
+`ceil(frames / speed)` samples long.
 
 **Alternatives.**
 - **`OfflineAudioContext`** (render the real audio graph offline). It is the obvious choice and
@@ -313,9 +319,10 @@ stays lined up with the track. The file is `ceil(frames / speed)` samples long.
 - Lengths: 0.5x gives exactly twice the samples; 0.8x gives `ceil(frames / 0.8)`.
 
 **Unmeasured.** Whether the pitch-kept export is sample for sample what the worklet plays. It is
-the same class with the same grain, but the worklet processes 128-sample blocks starting wherever
-playback started, so grain boundaries can fall elsewhere. The test only checks that the note
-stays at its pitch and the length follows the speed. Exports longer than a few minutes, and
+the same class, and its output does not depend on the block size (tested), but the worklet's
+frames start wherever the ratio last left 1.00x, not at the start of the track, so frame
+boundaries can fall elsewhere. The tests only check that the note stays at its pitch and in its
+place in time, and that the length follows the speed. Exports longer than a few minutes, and
 memory use on long tracks (the render holds the whole mix in memory: about 21 MB per minute of
 output, twice that with pitch correction, plus the encoded file).
 
@@ -1085,9 +1092,10 @@ value goes back to the original key, the same gesture as the speed slider's rese
 **Range.** The worklet's ratio parameter runs from 0.25 to 4; 0.5x with pitch kept and +12 is exactly
 4, so every combination stays inside (tested).
 
-**Trade-off.** It inherits the granular shifter's warble (section 6), now also at 1.00x when
-transposed. A better shifter (phase vocoder or WSOLA) would improve speed and transpose together;
-it is an open item, and "good quality at 0.5x" in the target is **not met** by this cycle.
+**Trade-off.** It inherited the granular shifter's warble (section 6), also at 1.00x when
+transposed, and "good quality at 0.5x" was not met by that cycle. Section 32 replaces the shifter,
+which improves speed and transpose together (measured there: at +/-2 semitones the SNR goes from
+22 to 31 dB with the old shifter to 30 to 71 dB, and warble on a steady tone back to the ideal's).
 
 ### 20.2 The A-B loop
 
@@ -1988,3 +1996,181 @@ opened the app on a Mac, run the setup there or separated anything on an Apple G
 Arthur's MacBook: `cd app && npm ci && npm run tauri build` (Xcode command line tools, Rust,
 Node 24 and uv installed), then open `src-tauri/target/release/bundle/dmg/*.dmg`, approve the
 app in System Settings > Privacy & Security, set up the engine, and separate a file and a link.
+
+## 32. A better pitch corrector for slow practice (0.5x)
+
+**Goal (improvement-loop item 4).** Slow down to 0.5x, or speed up to 1.5x, without changing the
+pitch, with good quality at 0.5x. Section 6's granular shifter kept the pitch but not the
+quality: at 0.5x it must move the whole mix up an octave with 60 ms grains, and it warbles.
+
+**Decision.** `mixer/phaseVocoder.ts`, a phase-vocoder pitch shifter written here (about 640
+lines with its FFT and comments, no dependency), replaces the granular shifter in the
+pitch-corrector worklet and in the export. The architecture of section 6 does not change: one
+corrector on the master bus after the stems are summed, so stem sync, the A-B loop, the A/B with
+the original and the export work as before, and the count-in clicks still bypass it. 1.00x with
+no transpose is still an exact pass-through (sample for sample, no delay).
+
+**How it works,** for a pitch ratio r (`pitchRatio`: 2 at 0.5x with pitch kept):
+1. *Resample first.* The input is read r samples per step with a 16-tap Kaiser-windowed sinc
+   (low-passed when r > 1). At 0.5x this puts the music back at the song's own pitch, so the
+   analysis sees a chord as it is in the song, not an octave down, where its notes sit twice as
+   close together in hertz.
+2. *Time-stretch back by r* with a phase vocoder and identity phase locking (Laroche and
+   Dolson, "Improved phase vocoder time-scale modification of audio", IEEE Trans. Speech and
+   Audio Processing 7(3), 1999): each spectral peak's phase advances by its measured frequency
+   times the hop; every bin in the peak's region keeps its phase relative to the peak. The
+   rotation is computed once on the sum of the channels and applied to every channel, so the
+   phase between left and right, and with it the stereo image, is kept (tested: a left-only
+   input gives a right channel below 1e-12, rounding only; identical channels stay identical).
+3. *Low delay.* Resolution needs a long window; delay wants a short one. The analysis window is
+   long (N = 4096 samples, 93 ms at 44.1 kHz) but asymmetric: a slow Hann rise, then a
+   quarter-cosine fall over the last M samples. Only those last M = 1456 samples (33 ms; 1584
+   at 48 kHz) of each inverse FFT are kept, with a synthesis window chosen so that analysis x
+   synthesis is a Hann window of length M, overlap-added every M/4. Resolution comes from N,
+   the delay from M: about M/2 x (1 + r) samples.
+4. *Scheduling* is per sample (a frame every M/4 output samples, on the newest input), so the
+   output does not depend on the 128-sample blocks (tested with blocks of 37, 128 and 1000).
+   A ratio change between blocks only changes the resampler's step: no click (tested, below).
+   Going between 1.00x and any other ratio crossfades over 20 ms (equal power), because the
+   pass-through has no delay and the shifter has some.
+
+**What was tried first, and why it was not kept** (measured with the same SNR metric as the
+table below; the exploration scripts are not in the repository, but the shifter's `fftSize` and
+`synthesisSize` options reproduce the asymmetric rows):
+
+| variant | delay at 0.5x | CPU, ms per s of stereo | SNR at 0.5x, dB: chord / bass / tone |
+|---|---|---|---|
+| plain phase vocoder, stretch then resample, symmetric 2048 window | 35 ms | 31 | -3.3 / 4.0 / 42.7 |
+| same, symmetric 4096 window | 70 ms | 34 | 2.2 / 8.8 / 62.1 |
+| same, symmetric 8192 window | 139 ms | 32 | 38.4 / 42.8 / 82.9 |
+| resample first, asymmetric N = 8192, M = 1024 | 35 ms | 124 | 19.0 / 28.6 / 48.8 |
+| resample first, asymmetric N = 4096, M = 1024 | 35 ms | 61 | 20.1 / 21.3 / 48.2 |
+| resample first, asymmetric N = 4096, M = 1536 | 53 ms | 53 | 28.2 / 28.3 / 51.2 |
+| resample first, asymmetric N = 8192, M = 2048 | 70 ms | 64 | 32.3 / 38.0 / 58.8 |
+| **kept: resample first, asymmetric N = 4096, M = 1456** | **50 ms** | **47** | **26.9 / 27.6 / 50.2** |
+
+The 2048-window phase vocoder, the textbook choice, was worse than the granular shifter on the
+chord: at 0.5x its notes are 21 Hz apart, one FFT bin. A symmetric window long enough to separate
+them costs 139 to 186 ms of delay. The asymmetric pair keeps much of that resolution at 50 ms.
+The quality is set mostly by M (the kept part) and much less by N; N = 4096 costs half the CPU of
+8192 for about the same chord result. Three shapes of the window's fall were measured (a quarter
+cosine over M/2, a Hann half over M/2, a quarter cosine over M); the last gave the cleanest
+output (chord at 0.5x, N = 8192, M = 1024: 17.7, 13.8 and 19.0 dB). M = 1456 is the largest kept
+part that holds the delay to 50 ms at 0.5x. The CPU of the symmetric rows was measured with a
+first, slower FFT. WSOLA was not implemented or measured: it would probably do well on these
+steady signals, but it repeats or drops whole segments, which on drums at 0.5x means doubled
+hits, and the phase vocoder already beat the old shifter in every case. Rubber Band and
+SoundTouch were excluded by their licences (GPL, LGPL).
+
+**Evidence (measured, `src/mixer/pitchQuality.test.ts`, offline in Node).** The test follows the
+real path: the original is read at the practice speed with linear interpolation (`addResampled`,
+what `playbackRate` and the export do), then the shifter runs in 128-sample blocks at
+`pitchRatio`, then its delay is removed. The ideal is the same partials at their original pitch
+(times the transpose), as long as the slowed signal. Metrics, on 1.49 s of steady output: the
+largest pitch error of the main partials (cents, from a 65536-point Blackman-Harris spectrum);
+warble, the standard deviation over the mean of the RMS level in 10 ms frames; SNR, the power
+within 3 Hz of the ideal partials against everything else from 20 Hz to 20 kHz. The table
+prints with `npx vitest run src/mixer/pitchQuality.test.ts --silent=false`. Each cell is ideal /
+old granular / new.
+
+| signal | speed / transpose | pitch error, cents | warble, % | SNR, dB |
+|---|---|---|---|---|
+| sine A3 (220 Hz) | 0.50x | 0.01 / 51.67 / 0.01 | 2.44 / 15.46 / 2.43 | 101.2 / -95.0 / 66.9 |
+| sine A3 | 0.75x | 0.01 / 4.35 / 0.01 | 2.44 / 2.50 / 2.45 | 101.2 / 32.2 / 66.9 |
+| sine A3 | 1.25x | 0.01 / 13.08 / 0.01 | 2.44 / 12.05 / 2.44 | 101.2 / 13.9 / 65.0 |
+| sine A3 | 1.50x | 0.01 / 8.75 / 0.01 | 2.44 / 2.96 / 2.44 | 101.2 / 25.5 / 65.6 |
+| sine A3 | 1.00x +2 st | 0.00 / 11.42 / 0.00 | 0.44 / 33.65 / 0.44 | 108.9 / 28.4 / 70.7 |
+| sine A3 | 1.00x -2 st | 0.02 / 12.89 / 0.02 | 0.71 / 32.94 / 0.72 | 89.7 / 30.8 / 66.7 |
+| tone A3 (220 Hz, 6 harmonics) | 0.50x | 0.01 / 51.67 / 0.01 | 3.53 / 15.68 / 2.84 | 95.9 / -10.2 / 50.2 |
+| tone A3 | 0.75x | 0.01 / 4.37 / 0.01 | 3.53 / 5.10 / 3.29 | 95.9 / 22.7 / 53.0 |
+| tone A3 | 1.25x | 0.01 / 13.17 / 0.01 | 3.53 / 14.93 / 5.10 | 95.9 / 11.8 / 52.8 |
+| tone A3 | 1.50x | 0.01 / 8.77 / 0.01 | 3.53 / 6.61 / 5.14 | 95.9 / 10.8 / 50.7 |
+| tone A3 | 1.00x +2 st | 0.00 / 11.42 / 0.00 | 5.43 / 22.96 / 5.38 | 103.0 / 26.4 / 53.1 |
+| tone A3 | 1.00x -2 st | 0.02 / 12.89 / 0.02 | 1.83 / 22.07 / 1.80 | 89.3 / 28.2 / 49.2 |
+| A minor chord (A3 C4 E4, 4 harmonics each) | 0.50x | 0.01 / 52.55 / 0.01 | 15.61 / 14.24 / 14.71 | 91.5 / 2.5 / 26.9 |
+| A minor chord | 0.75x | 0.01 / 24.49 / 0.01 | 15.61 / 19.52 / 15.71 | 91.5 / 6.1 / 30.1 |
+| A minor chord | 1.25x | 0.01 / 13.08 / 0.01 | 15.61 / 22.90 / 14.88 | 91.5 / 11.3 / 37.9 |
+| A minor chord | 1.50x | 0.01 / 16.74 / 0.02 | 15.61 / 18.93 / 15.17 | 91.5 / 7.9 / 40.7 |
+| A minor chord | 1.00x +2 st | 0.01 / 11.42 / 0.01 | 13.56 / 17.25 / 14.90 | 91.0 / 25.7 / 32.2 |
+| A minor chord | 1.00x -2 st | 0.02 / 12.89 / 0.02 | 16.71 / 19.71 / 16.49 | 88.3 / 27.8 / 30.4 |
+| bass A1 (55 Hz, 8 harmonics) | 0.50x | 0.07 / 66.47 / 0.07 | 27.82 / 25.24 / 21.24 | 89.5 / -15.8 / 27.6 |
+| bass A1 | 0.75x | 0.07 / 83.08 / 0.07 | 27.82 / 27.73 / 20.64 | 89.5 / 6.0 / 29.8 |
+| bass A1 | 1.25x | 0.07 / 13.13 / 0.07 | 27.82 / 26.17 / 23.47 | 89.5 / 20.0 / 39.3 |
+| bass A1 | 1.50x | 0.07 / 48.87 / 0.07 | 27.82 / 38.13 / 22.02 | 89.5 / -2.2 / 40.4 |
+| bass A1 | 1.00x +2 st | 0.06 / 39.57 / 0.06 | 25.22 / 31.39 / 21.92 | 89.5 / 22.4 / 35.7 |
+| bass A1 | 1.00x -2 st | 0.06 / 45.60 / 0.06 | 30.98 / 35.69 / 28.84 | 90.8 / 29.6 / 32.2 |
+
+How to read it. The new pitch is exact to the precision of the measurement (the ideal's own
+error is the same). On the sine and the tone the new warble is within 1.6 points of the ideal's
+(the ideal is not 0 because 10 ms is not a whole number of periods); the old one is higher in all
+12 cases, from 1.02 times (sine at 0.75x) to 76 times (sine at +2 semitones), and 5.5 to 6.4
+times at 0.5x. Warble on the chord and the bass mostly measures the beating of their own partials
+(the ideal shows 14 to 31 %), so it is printed but not used to compare. The SNR is better in all
+24 cases, by 24 to 162 dB at 0.5x. It is not the ideal's: the sine keeps 65 to 71 dB, the tone
+about 50 dB, the chord and the bass about 27 dB at 0.5x and 30 to 40 dB elsewhere. What is left is
+the phase vocoder's spreading of nearby partials (A3's third harmonic and E4's second are 0.7 Hz
+apart, which no window of this length separates) and the analysis window's leakage.
+
+Drum-like bursts (decaying noise, 5 ms time constant, every 0.5 s); each cell is tape-slowed
+reference / old / new. Pre-echo is the energy before the onset against the whole burst:
+
+| speed | pre-echo from 50 to 2 ms before, dB | from 50 to 20 ms before, dB | 5 to 95 % of the energy within, ms | half the energy reached after the onset, ms |
+|---|---|---|---|---|
+| 0.50x | -120 / -5.5 / -9.3 | -120 / -34.5 / -44.9 | 14.7 / 31.2 / 25.9 | 3.4 / 6.0 / 5.9 |
+| 0.75x | -120 / -5.0 / -13.7 | -120 / -27.2 / -57.0 | 9.8 / 22.9 / 16.5 | 2.2 / -0.7 / 3.4 |
+
+Bursts still smear: a phase vocoder plays each attack once per overlapping frame, a little
+further on each time, so at 0.5x about 12 % of a burst's energy comes between 2 and 20 ms early
+(-9.3 dB). That is less than the old shifter, and nothing above -40 dB comes more than 20 ms
+early; the test asserts that bound and a 5 to 95 % spread under 30 ms. No transient detection
+was added.
+
+**Delay and CPU (measured).** The delay is `latencyFrames`, checked against the measured delay
+of a tone burst within 1 ms at six ratios. CPU is the best of three 10 s runs of stereo audio in
+128-sample blocks, Node 24 on an AMD Ryzen 9 8945HS laptop.
+
+| ratio (what gives it) | delay at 44.1 / 48 kHz, ms | old CPU, ms per s | new CPU, ms per s |
+|---|---|---|---|
+| 2 (0.50x) | 49.9 / 49.9 | 1.6 | 46.8 |
+| 1.333 (0.75x) | 38.8 / 38.8 | 1.8 | 46.5 |
+| 1.122 (+2 st) | 35.3 / 35.3 | 1.4 | 47.3 |
+| 0.891 (-2 st) | 31.4 / 31.4 | 1.4 | 48.8 |
+| 0.8 (1.25x) | 29.9 / 29.9 | 1.4 | 46.1 |
+| 0.667 (1.50x) | 27.7 / 27.7 | 1.4 | 47.1 |
+| 4 (0.50x and +12 st) | 83.4 / 83.3 | 1.4 | 42.8 |
+| 0.333 (1.50x and -12 st) | 22.2 / 22.2 | 1.4 | 55.9 |
+
+So the delay is 50 ms or less for every ratio from 0.25 to 2: every speed without transpose, and
+every transpose at 1.00x (the test checks the speeds and +/-2 semitones at 44.1 and 48 kHz).
+Above a ratio of 2 (0.5x combined with transposing up) it grows, to 83 ms at 0.5x and +12. The
+old shifter's delay swept between 0 and 60 ms. CPU is about 30 times the old shifter's, about
+5 % of one core here: on average about 0.4 ms of work per frame, one frame every 364 samples,
+against the 2.9 ms each 128-sample block may take.
+
+**Ratio changes and 1.00x (tested).** A 220 Hz sine through ratios 1, 1.5, 2, 1.12, 1, 0.8,
+0.67, 1, each for 0.25 s: the largest step between two output samples stays under 1.5 times the
+largest step of a clean 440 Hz sine; the old shifter exceeds 3 times on the same schedule (its
+jump out of pass-through). At ratio 1 the output equals the input bit for bit, with blocks of 77,
+128 and 4096, and again once the 20 ms fade back from 1.5 is over. The export test at 1.00x
+(the sum of six stems within 1e-6 of a float64 reference) passes unchanged.
+
+**Trade-offs.**
+- When the speed leaves 1.00x, the vocoder first fills its overlap-add (25 ms), then a 20 ms
+  crossfade mixes the undelayed signal with the shifted one, 30 to 50 ms behind it, so the
+  switch may be heard as a short doubling. A change between two speeds other than 1.00x has
+  neither.
+- The playhead (and so the play-along display) runs ahead of what is heard by the shifter's
+  delay, 50 ms at 0.5x (25 ms of the track), as it ran up to 60 ms ahead before. It is not
+  compensated.
+- Mute, solo and volume changes are heard after the same delay while the speed is not 1.00x.
+
+**Not measured.**
+- **Listening.** Nobody has listened to the new shifter; every quality statement above is a
+  number on synthetic signals. Real music (voices, distorted guitars, cymbals, dense mixes) was
+  not measured either.
+- The worklet in the real app: CPU and glitches on the audio thread in WebView2, the desktop
+  end-to-end scripts (`e2e-cdp.mjs`, `practice-check.mjs`, including the export at 1.00x against
+  the stems' sum and the transposed export's pitch), and the app as a whole were not run in this
+  cycle.
+- Whether the exported file is sample for sample what the worklet plays (section 9).
+- The stereo image on real recordings, beyond the two tests above; 88.2 and 96 kHz.
