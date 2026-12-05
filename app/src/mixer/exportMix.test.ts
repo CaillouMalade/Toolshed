@@ -173,6 +173,31 @@ describe("renderMix with a speed change", () => {
     expect(Math.abs(hz - 220) / 220).toBeLessThan(0.02);
   });
 
+  it("keeps a note where it belongs in time once the shifter's delay is removed", async () => {
+    // A 440 Hz burst (Gaussian envelope, sigma 20 ms) centred at 1.0 s of the track:
+    // at `speed` its energy centroid belongs at 1.0 / speed s in the file.
+    const frames = SR * 2;
+    const burst = new Float32Array(frames);
+    for (let i = 0; i < frames; i++) burst[i] = 0.5 * Math.exp(-0.5 * ((i - SR) / (0.02 * SR)) ** 2) * Math.sin((2 * Math.PI * 440 * i) / SR);
+    const stem: StemAudio = { name: "burst", channels: [burst] };
+    for (const [speed, semitones] of [
+      [0.5, 0],
+      [0.8, 0],
+      [1, 2],
+      [1.5, 0],
+    ]) {
+      const out = await renderMix([stem], { gains: {}, speed, keepPitch: true, semitones }, SR, { blockFrames: 5000 });
+      let e = 0;
+      let et = 0;
+      for (let i = 0; i < out[0].length; i++) {
+        e += out[0][i] ** 2;
+        et += i * out[0][i] ** 2;
+      }
+      const centroidMs = ((et / e - SR / speed) / SR) * 1000;
+      expect(Math.abs(centroidMs), `${speed}x ${semitones} st`).toBeLessThan(1);
+    }
+  });
+
   it("with no transpose at 1.00x is still the plain sum (no shifter)", async () => {
     const a = await renderMix([tone], { gains: {}, speed: 1, keepPitch: true, semitones: 0 }, SR);
     expect(Array.from(a[0].subarray(0, 100))).toEqual(Array.from(tone.channels[0].subarray(0, 100)));

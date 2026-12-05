@@ -1,6 +1,9 @@
 // Granular (two-tap delay-line) pitch shifter.
 //
-// Why this exists: all stems play through AudioBufferSourceNodes whose
+// No longer used for playback or export: phaseVocoder.ts replaced it (docs/justification/app.md
+// section 32). It is kept as the baseline that pitchQuality.test.ts measures the new shifter against.
+//
+// Why it existed: all stems play through AudioBufferSourceNodes whose
 // `playbackRate` changes speed AND pitch together (like a tape). To keep the
 // pitch when the speed changes, the summed mix goes through this shifter with
 // ratio = 1 / speed. Because it runs once on the master bus, after the stems
