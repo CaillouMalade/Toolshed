@@ -419,3 +419,112 @@ node scripts/link-shots.mjs --port 9222 --out screenshots/links-real --real   # 
 node scripts/e2e-cdp.mjs package.json --port 9222 --out screenshots/e2e-desktop-links --export-dir <empty temp folder>
 npm run tauri build
 ```
+
+## 2026-12-05: improvement loop cycle 1 (branch `loop-1`, from `v2-links`)
+
+Local only: nothing pushed, tagged or published. Target: `IMPROVEMENT_LOOP.md` (set by Arthur on
+2026-12-05). This cycle took the backing-track workflow (item 3), the practice tools (item 4) and
+the release build finding its engine.
+
+**Baseline before any change.** Engine `uv run pytest`: 169 pass. App `npm test`: 160 tests;
+`tsc` clean. `cargo test`: 53 pass.
+
+**What was built.**
+- Backing track: select parts with click, Ctrl-click (Cmd on macOS), Shift-click, a checkbox per
+  row, or the keyboard (Enter, Shift+Up/Down, Ctrl+A, Escape); "Only these" and "All except these";
+  presets Everything, No vocals, No guitar, No drums, No bass, Drums and bass (shown only when
+  those parts exist; pressing the one in force goes back to Everything). Volumes are kept; all of
+  it is expressed as mutes, solo cleared.
+- Practice: transpose from -12 to +12 semitones on the same master-bus shifter as speed, included
+  in exports (file name `-+2st`); an A-B loop (`[`, `]`, L, Set A / Set B / Loop / Clear, a band on
+  the waveform and the seek line) where every stem plays a looping copy of the same length with a
+  20 ms equal-power crossfade at the seam; a count-in of four clicks at the track's tempo (scaled
+  by the speed), only on the user's own play.
+- The release build finds the engine with nothing set: `engine/scripts/install-for-app.ps1` (and
+  `.sh` for macOS and Linux) installs the locked engine into `<app local data>/engine`; the app
+  looks there after the debug-only checkout engine and before `PATH`. Settings says where the
+  engine came from and, when there is none, how to install it.
+- An interface review of the change (separate reviewer, `interface-review` skill): approve, one
+  medium and five low findings, all fixed (app.md 21.4).
+- Docs: app.md sections 19 to 22 and 21.4, section 13 updated; README, app/README, engine/README.
+
+**Verified state (final code).**
+- Engine `uv run pytest`: 169 pass (113 s). The engine's separation code is unchanged this cycle
+  (only the install scripts and README were added), so SDR was not re-measured.
+- App `npm test`: 218 tests in 24 files pass. `npx tsc --noEmit` clean. `cargo test`: 55 pass.
+- `npm run tauri build`: passes; release program 4.3 MB, NSIS installer 2.03 MiB.
+- `scripts/e2e-cdp.mjs`, desktop debug build, real engine, a generated 40 s WAV: 61 checks pass;
+  19.2 s to the mixer; the export at unity is within 9.12e-9 of the stems' sum; the speed
+  resampling matches Chromium's playback exactly (difference 0 at 0.5, 0.75, 1.25, 1.5x).
+- `scripts/practice-check.mjs` (real mouse clicks with modifiers and real keys through CDP), 32 of
+  32 checks each time: on the mock engine; and on a CC BY SoundCloud track (Naan Moons, "Rainy
+  Day") with the real engine, 50.6 s from the link to the mixer. Measured there: the shifter at
+  1.12246 for +2 at 1.00x and 2.24492 at 0.50x with pitch kept; every stem looping a copy of 72320
+  frames; the playhead wrapped twice in 3.5 s; the count-in held the playhead at 4.000 s; a part
+  exported at +12 kept its length to the frame and its spectrum moved 12.00 semitones.
+- Loop seam on the real stems (91 seams, 40 random loops): the jump at the wrap, relative to the
+  music's own 99th-percentile sample step, median 1.11 plain against 0.09 crossfaded; above the
+  music's p99 on 46 of 91 plain seams and 1 of 91 crossfaded.
+- Release build alone: `install-for-app.ps1` installed the engine (4.4 GB, a copy, not linked to
+  the checkout) and it answered `version --json`. The release program, started with no
+  `MUSIC_ENCODER_ENGINE`, an empty settings file and no engine on `PATH`, showed "from the engine
+  installed for this app" in Settings and took the same CC BY link to the mixer in 56.8 s with
+  `bs_roformer_sw` on CUDA.
+- Screenshots at 1440 by 900 in the git-ignored `app/screenshots/`: `practice-mock`,
+  `practice-real`, `practice-link`, `practice-mock-final`, `practice-link-final`, `e2e-real`,
+  `e2e-real-final`, `release`.
+
+**Not verified.** Listening (the seam, the clicks, transposed audio: the numbers above are
+proxies); a screen reader on the new controls; 320 px width and 200 % zoom; forced colours rendered;
+loops of several minutes (memory: about 127 MB per minute of loop for six stereo stems); a count-in
+at 0.5x on a slow song; `install-for-app.sh` on macOS or Linux (shell syntax only); the "engine not
+found" notice in the running release build (markup tests only); the NSIS installer installed; touch
+input; macOS.
+
+**Clean-up.** The run folders of this cycle's checks (the runs folder was empty before), the
+exports, the downloaded track's stems, the generated WAV and the installed engine (4.4 GB, under
+`%LOCALAPPDATA%\dev.musicencoder.app\engine`) were deleted afterwards. To try the release build
+again, run `engine/scripts/install-for-app.ps1` first.
+
+**Commands.**
+```sh
+cd engine
+uv run pytest -q --basetemp <temp folder>
+powershell -ExecutionPolicy Bypass -File scripts\install-for-app.ps1
+cd ../app
+npm test && npx tsc --noEmit
+cd src-tauri && cargo test && cd ..
+npx vite --port 1441 --strictPort           # 1420 was taken by another checkout
+npx tauri dev --config port.json            # devUrl 1441; WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222
+node scripts/e2e-cdp.mjs <generated.wav> --port 9222 --out screenshots/e2e-real-final --export-dir <empty folder>
+node scripts/practice-check.mjs <file or link> --port 9222 --out screenshots/practice-link-final --export-dir <folder>
+npm run tauri build
+```
+
+**Against `IMPROVEMENT_LOOP.md`: not everything is met.**
+
+| item | state after cycle 1 |
+|---|---|
+| 1. One field: search, link or file | links and files work; no search by artist or title |
+| 2. Progress, time up front, local library | progress yes; time up front and a library not built; the app still keeps only the 5 newest runs and deletes older ones without asking |
+| 3. Backing track | met, tested in the app |
+| 4. Practise | transpose, click-free A-B loop and count-in met (not listening-tested); speed 0.5x to 1.5x yes, but "good quality at 0.5x" not met (granular shifter) |
+| 5. When it didn't work properly | not built, apart from the existing actionable errors |
+| 6. Export | met (mix and parts; transpose now included) |
+| 7. macOS | not started; needs Arthur before code goes to the Mac |
+| Quality bars | tests, release build, justification: met. SDR not re-measured (separation unchanged). Interface review: approve, findings fixed, no fresh re-review after the fixes |
+
+**Open items for the next cycle, ranked by impact.**
+1. Local library: open a processed track instantly, and let the user delete runs instead of the
+   silent "5 newest" pruning (it can delete a user's earlier work).
+2. Search by artist or title in the one field (Deezer search, then the YouTube match).
+3. "Didn't work properly": A/B a part against the mix, redo one part or the track with another
+   model, a guitar or piano model on "other", a bleed setting.
+4. Quality at 0.5x: a better time-stretch (phase vocoder or WSOLA) than the granular shifter.
+5. The time a run will take, shown before it starts.
+6. Release packaging: the engine in the installer or downloaded on first launch (today a script
+   installs it; 4.4 GB with CUDA PyTorch).
+7. Export the A-B section and save named mixes; a metre from the engine for the count-in;
+   long-loop memory.
+8. A listening pass and a screen-reader pass on the new controls; narrow widths.
+9. macOS (ask Arthur first).

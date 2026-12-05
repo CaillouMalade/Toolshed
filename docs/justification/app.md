@@ -1160,7 +1160,8 @@ rows need more (at the default 1180 by 840 window, five of six rows are visible 
 
 ### 21.1 Tests
 
-- `npm test`: 215 tests in 24 files (55 new). Selection rules, play only / all except, the presets
+- `npm test`: 215 tests in 24 files (55 new), 218 after the engine-lookup tests and the review
+  fixes in 21.4. Selection rules, play only / all except, the presets
   and which is in force (`backing.test.ts`); transpose ratio, loop points, the seam, the clock in a
   loop and through a count-in, the count-in schedule (`practice.test.ts`); the audio engine with a
   fake context: looping copies of equal length, one shared start, restart on a loop change without a
@@ -1214,6 +1215,35 @@ still passes in full with the real engine after these changes.
 - Loops of several minutes in the running app (memory), a count-in at 0.5x on a slow song, and
   transpose beyond +2 while playing (the export was checked at +12).
 - Touch input, macOS (Cmd-click is mapped but was not run).
+
+### 21.4 Interface review, and what it changed
+
+A separate reviewer, given the code and the screenshots but not these notes, reviewed the cycle's
+changes (`73909f4..5a9ffa4`) with the `interface-review` skill and the `better-*` skills it routes
+to. Verdict: approve, no high finding, one medium and five low, all introduced by this cycle. All
+six were fixed in the same cycle:
+
+- **Medium: the transpose buttons went grey with no reason** when the pitch shifter could not
+  start, while Count-in next to them says "no tempo found". There is now one visible line, "pitch
+  correction could not start, so speed changes the pitch and transpose is off", and Keep pitch and
+  both transpose buttons point at it with `aria-describedby`. Keep pitch used to give its reason
+  only in a tooltip, so that older gap is closed too.
+- The transpose value was an `<output>` with `aria-live` and an `aria-label`. A live region is
+  announced from its text, so a screen reader would most likely have said "+2" with no unit. The
+  label is gone, the number is `aria-hidden`, and the words ("Up 2 semitones", "Original key") are
+  hidden text inside the output. Not checked with a screen reader.
+- A true minus sign (U+2212) on screen, next to a button that draws one; file names keep the ASCII
+  hyphen (`displaySemitones` against `formatSemitones`).
+- Loop "Clear" and the mixer's "Select none" were styled as links meant for text inside sentences.
+  They are now ghost buttons, like "Select none" in the export dialog and "Clear" in the link panel.
+- In forced colours, the seek line showed the loop points the same way whether the loop was on or
+  off. Off is now `GrayText`, the same idea as the dashed band on the waveform. Not rendered.
+- The engine-not-found copy named only the Windows script, and the Settings notice gave the `.sh`
+  without its folder. Both now give both scripts with their `engine/scripts/` path.
+
+Just before the review (5a9ffa4): each Set A / Set B button is described by the time next to it, and a point not set
+yet reads "not set" instead of a dash. Markup tests cover each change; practice-check passed 32 of
+32 afterwards, on the mock engine and on the CC BY link with the real engine.
 
 ## 22. The release build finds an engine installed for it
 
