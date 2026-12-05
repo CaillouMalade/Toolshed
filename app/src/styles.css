@@ -36,7 +36,8 @@ body {
   color: var(--color-ink);
   font-family: var(--font-hand);
   font-variation-settings: var(--vary-body);
-  /* A dense tool: 15px for the interface, the pack's 17px body for running text (.prose). */
+  /* A dense tool: 15px for the interface. The pack's 17px body size is kept for buttons, the
+     playback time, and the progress and error messages; the facts are larger still. */
   font-size: var(--text-sm);
   line-height: var(--leading-body);
 }
