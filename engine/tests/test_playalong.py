@@ -359,3 +359,31 @@ def test_tab_cli_rejects_an_unknown_part(tmp_path):
     proc = subprocess.run([sys.executable, "-m", "music_encoder_engine", "tab", str(tmp_path), "--part", "drums"],
                           capture_output=True, text=True, encoding="utf-8", timeout=300)
     assert proc.returncode == 2
+
+
+# --- licences: PyAV is not installed -------------------------------------------------------
+
+def test_the_lock_installs_no_pyav():
+    """PyAV's wheel carries an FFmpeg with the GPL x264 and x265: never in the engine's install."""
+    import tomllib
+    from pathlib import Path
+
+    lock = tomllib.loads((Path(__file__).resolve().parents[1] / "uv.lock").read_text(encoding="utf-8"))
+    names = {p["name"] for p in lock["package"]}
+    assert "faster-whisper" in names
+    assert "av" not in names
+
+
+def test_faster_whisper_imports_without_pyav(monkeypatch):
+    for name in [m for m in sys.modules if m == "av" or m.startswith(("av.", "faster_whisper"))]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, "av", None)  # as if it were not installed: `import av` fails
+    ly.without_pyav()
+    import faster_whisper  # noqa: F401  (the import that needs `av` at its top)
+
+    import av
+    with pytest.raises(AttributeError, match="PyAV is not installed"):
+        av.open("song.mp3")
+    assert not hasattr(av, "__file__")  # inspect.getmodule looks for it in every module
+    import inspect
+    assert inspect.getmodule(test_faster_whisper_imports_without_pyav) is not None

@@ -80,16 +80,28 @@ Added for play along (2026-12-05):
 |---|---|
 | onnxruntime (runs Basic Pitch on the processor) | MIT; installed with it: flatbuffers (Apache-2.0), protobuf (BSD-3-Clause), sympy (BSD) |
 | faster-whisper (transcribes the vocal part) | MIT |
-| ctranslate2 (its inference library) | MIT |
+| ctranslate2 (its inference library) | MIT for its own code. Its Windows wheel also carries two closed-source runtime libraries: `cudnn64_9.dll` (NVIDIA cuDNN, "Copyright (c) 2014-2023 NVIDIA CORPORATION", under NVIDIA's cuDNN licence, which allows redistributing it with an application, like the CUDA libraries below) and `libiomp5md.dll` (Intel's OpenMP runtime 5.0, "Copyright (C) 1997-2025, Intel Corporation", under Intel's redistribution terms for its runtime libraries). Neither is GPL; neither is open source |
 | tokenizers | Apache-2.0 |
-| av (PyAV, which faster-whisper uses to read audio) | BSD-3-Clause for PyAV; see below for the FFmpeg inside it |
 
-The PyAV wheel bundles its own FFmpeg (9.0.2) as DLLs. Those libraries report "LGPL version 3
-or later" and were built without `--enable-gpl`, but the build enables `libx264` and `libx265`
-and the wheel ships those two DLLs; x264 and x265 are GPL-2.0-or-later projects. The engine
-only decodes audio through PyAV and never encodes video, but the files are installed all the
-same. Whether that changes anything for an installer has not been worked out: it is an open
-item for packaging, alongside the LGPL libraries below.
+**PyAV is not installed (since 2026-12-05, cycle 4).** faster-whisper depends on PyAV (`av`),
+whose wheel bundles its own FFmpeg (9.0.2) with `libx264` and `libx265` enabled and their DLLs
+shipped; x264 and x265 are GPL-2.0-or-later. faster-whisper only uses PyAV to decode files, and
+the engine always hands it samples, so the engine's `pyproject.toml` excludes it
+(`[tool.uv] exclude-dependencies = ["av"]`): `uv.lock` has no `av`, so neither `uv sync` nor the
+app's first-launch setup installs it. faster-whisper imports `av` at the top of a module, so the
+engine puts a stand-in module in its place before importing it (`playalong/lyrics.py`,
+`without_pyav`); anything that would really decode through it fails with a clear error.
+Checked: `tests/test_playalong.py` (no `av` in the lock; faster-whisper imports and the stand-in
+refuses to decode), and a real transcription of generated speech without PyAV, on CUDA and on the
+processor (docs/justification/engine.md section 20).
+
+**What the lock installs, audited (2026-12-05, cycle 4).** Every installed distribution's declared
+licence (`License-Expression`, `License`, classifiers) was listed from the engine's environment
+on Windows (70 distributions, CUDA build): none declares the GPL. Besides the permissive ones,
+four declare a weak copyleft licence (`soxr` and `lameenc` LGPL, `tqdm` MPL-2.0 and MIT,
+`certifi` MPL-2.0, installed unmodified), and `sphn` (an audio reader Demucs needs) declares no
+licence in its metadata but ships the Apache-2.0 text. No file in the environment is named after
+a GPL codec (x264, x265, fdk-aac).
 
 Installed with them, and worth knowing about because they are not permissive: `soxr`
 (LGPL-2.1-or-later), `lameenc` (LGPL-3.0-or-later) and the `libsndfile` library inside

@@ -53,6 +53,11 @@ packages = ["src/music_encoder_engine"]
 
 [tool.uv]
 default-groups = ["dev", "cuda"]
+# PyAV comes only with faster-whisper, which needs it to decode files; the engine hands Whisper
+# samples, so it is never used (playalong/lyrics.py `without_pyav`). Its wheel bundles an
+# FFmpeg built with the GPL x264 and x265, which the installed engine must not carry
+# (THIRD_PARTY_NOTICES.md).
+exclude-dependencies = ["av"]
 conflicts = [[{ group = "cuda" }, { group = "cpu" }]]
 environments = [
     "sys_platform == 'win32'",

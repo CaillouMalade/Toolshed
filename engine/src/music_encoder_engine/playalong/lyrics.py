@@ -17,7 +17,9 @@ import json
 import logging
 import socket
 import ssl
+import sys
 import time
+import types
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -121,11 +123,37 @@ def whisper_device(requested: str) -> str:
     return "cuda" if has_cuda else "cpu"
 
 
+def without_pyav() -> None:
+    """Let `import faster_whisper` work without PyAV.
+
+    faster-whisper imports PyAV (`av`) at the top of its audio module, only to decode files.
+    The engine always hands it samples, so PyAV is never called, and it is left out of the
+    install (`exclude-dependencies` in pyproject.toml): its wheel carries an FFmpeg built with
+    the GPL x264 and x265 (THIRD_PARTY_NOTICES.md). A stand-in module satisfies the import;
+    anything that would really use it fails with a clear error instead of decoding. The error
+    is an AttributeError, as for any missing attribute, so code that only looks (`hasattr`,
+    `inspect.getmodule` scanning every module for `__file__`) carries on.
+    """
+    try:
+        import av  # noqa: F401
+        return
+    except ImportError:
+        pass
+    stub = types.ModuleType("av")
+
+    def __getattr__(name: str):
+        raise AttributeError(f"PyAV is not installed (av.{name}): the engine passes samples to Whisper, never files")
+
+    stub.__getattr__ = __getattr__  # type: ignore[attr-defined]
+    sys.modules["av"] = stub
+
+
 def load_whisper(device: str, progress: Callable[[float, str], None]):
     # On Windows, importing PyTorch first puts its CUDA libraries (cuBLAS, cuDNN) in the
     # process, where CTranslate2 finds them; the engine has no other copy.
     if device == "cuda":
         import torch  # noqa: F401
+    without_pyav()
     from faster_whisper import WhisperModel
     from huggingface_hub import snapshot_download
 
