@@ -2272,7 +2272,8 @@ kbd {
     justify-self: center;
   }
 
-  .fix-row {
+  /* .channels in front: the plain .fix-row rule comes later in this file and would win. */
+  .channels .fix-row {
     padding-inline-start: var(--space-2);
   }
 
@@ -2369,8 +2370,9 @@ kbd {
     text-align: center;
   }
 
-  .fix-panel {
-    padding-inline: var(--space-3);
+  /* Room on the left for the part's coloured stroke down the panel's edge. */
+  .fix-row .fix-panel {
+    padding-inline: var(--space-4) var(--space-3);
   }
 
   /* The page's and the cards' margins narrow, leaving the words the width. The drawn paper

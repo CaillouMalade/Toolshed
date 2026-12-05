@@ -3080,10 +3080,23 @@ fixed: a 760 px rule for the Fix panel's groups that a later rule always overrod
 (low): the "Choose another upload" words have about 115 px inside the dialog at 320 px (they wrap,
 nothing is cut); the Settings model list saves on every arrow key in a closed list.
 
+**Round 8** (one new agent, interface and accessibility, at 719dca7). Round 7's medium confirmed
+fixed. **0 high, 0 medium**, 3 low. It repeated round 7's method over both stylesheets in build
+order (every narrow media rule against the later rules that set the same property): two more
+narrow rules were silently overridden, the Fix row's indent under 520 px and the Fix panel's
+padding under 420 px (the panel lost about 44 px of its 180 at 320 px). Fixed after the review
+(more specific selectors; measured in the running app at 320 px: indent 8 px, panel padding 16 and
+12 px, no sideways scroll; `screenshots/cycle6/r8-fix-panel-320.png`). Left (low): "Now" and
+"Next" can wrap apart from their chords at 320 px.
+
+**Stop condition.** Round 8 is a fresh review, by an agent that had not written the code, of the
+whole app for both interface and accessibility, and it found no high and no medium issue. The two
+low fixes made after it are CSS under 520 px and were checked in the running app.
+
 ## 49. Release build (cycle 6)
 
 `npx tauri build` on the final commit (it regenerates the licence list first): builds; the NSIS
-installer is 2.37 MiB (2,481,500 bytes), with the reworded strings of section 46 compiled in
+installer is 2.37 MiB (2,482,217 bytes), with the reworded strings of section 46 compiled in
 (`windows/English.nsh`, checked by `nsisStrings.test.mjs`). Not run this cycle: installing it and
 walking the installer and uninstaller dialogs on screen (the reworded ones need the app open or
 an older version installed), and the release exe itself (the dev build ran every check).
