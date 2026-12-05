@@ -656,6 +656,9 @@ code {
 
 /* The file being worked on: data, so the calm body variation. */
 .current-file {
+  /* Takes the room left and cuts the name short, so a long name (a link's title) does not push
+     the buttons onto a second row. */
+  flex: 1 1 0;
   min-width: 0;
   color: var(--color-ink-soft);
   overflow: hidden;

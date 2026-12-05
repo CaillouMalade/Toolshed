@@ -85,3 +85,24 @@ describe("LinkCard", () => {
     expect(html).toContain("3 tracks");
   });
 });
+
+describe("ErrorPanel after a failed link run", () => {
+  it("offers to go back to the link, and a file instead", async () => {
+    const { ErrorPanel } = await import("./Panels");
+    const html = renderToStaticMarkup(
+      <ErrorPanel
+        error={{ kind: "engine_failed", message: "Video unavailable (stage: fetch)", engine_error_type: "source", reason: "unavailable" }}
+        onRetry={noop}
+        onNewFile={noop}
+        onOpenSettings={noop}
+        onBackToLink={noop}
+      />,
+    );
+    expect(html).toContain("This video or track is not available");
+    expect(html).toContain("Back to the link");
+    expect(html).toContain("Choose a file instead");
+    // Retrying an unavailable video cannot help: going back to the card is the main action.
+    expect(html).not.toContain("Try again");
+    expect(html).toMatch(/class="btn btn-primary"[^>]*>.*Back to the link/);
+  });
+});
