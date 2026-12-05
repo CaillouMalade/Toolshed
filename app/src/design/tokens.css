@@ -1,0 +1,214 @@
+/* Pastel Hand-Drawn: design tokens of the Music Encoder app.
+
+   SOURCE OF TRUTH: Arthur's design pack "Pastel Hand-Drawn" (draft 2), file `preview.html`
+   (its inlined tokens.css block, its texture block and the rules in its comments). The pack
+   lives outside this repository and is not copied into it. Parts A and B below mirror it
+   value for value: change the pack first, then mirror the change here. Part C is what this
+   app adds on top, and only that part may be edited without touching the pack.
+
+   The one deliberate difference in part A: the pack loads Shantell Sans from Google Fonts;
+   the app bundles the same variable font locally (fonts.css) so it works offline.
+   `tokens.test.ts` measures the contrast of every text and line pair used here. */
+
+/* ===================== A. Mirror of the pack's tokens ===================== */
+:root {
+  /* ---------- Paper, ink and pencil ---------- */
+  --color-paper: #FFFBF3;          /* page background, warm cream */
+  --color-paper-raised: #FFFFFF;   /* default wash for cards, dialogs, menus */
+  --color-paper-sunken: #F4EEE2;   /* input wash, wells, code */
+  --color-rule: #E6DCCB;           /* ruled lines in textareas */
+  --color-ink: #2E2A3B;            /* all text (13.5:1 on paper) */
+  --color-ink-soft: #5B556B;       /* secondary text (6.9:1 on paper) */
+  --color-ink-muted: #6E6880;      /* hints, captions (5.1:1 on paper) */
+  --color-line: #4A4358;           /* drawn pencil lines (9.1:1 on paper) */
+  --color-line-faint: #B4ADC2;     /* dividers, disabled lines; never text */
+
+  /* ---------- Pastel washes (fills only; text on them is always ink) ---------- */
+  --color-peach: #FFD3BF;
+  --color-peach-deep: #FFBFA3;
+  --color-butter: #FFF0B3;
+  --color-mint: #CDEFD8;
+  --color-sky: #CFE5F7;
+  --color-lavender: #DED5F8;
+  --color-rose: #F9D0DC;
+
+  /* Hatching strokes: a deeper pencil of each pastel, for hatched fills */
+  --color-hatch-lavender: #B7A6EE;
+  --color-hatch-peach: #F4A584;
+  --color-hatch-mint: #8FD3A8;
+
+  /* ---------- Roles ---------- */
+  --color-primary: var(--color-peach);
+  --color-primary-hover: var(--color-peach-deep);
+  --color-secondary: var(--color-lavender);
+  --color-selection: var(--color-butter);
+
+  /* Status: pastel wash + darker same-hue text/icon (all >= 5.5:1 on their wash) */
+  --color-success-bg: var(--color-mint);   --color-success-fg: #24603A;
+  --color-warning-bg: var(--color-butter); --color-warning-fg: #6B4E00;
+  --color-danger-bg:  var(--color-rose);   --color-danger-fg:  #9A2638;
+  --color-info-bg:    var(--color-sky);    --color-info-fg:    #1F4F7A;
+
+  /* Focus: the one saturated colour, so it never hides in the pastels (5.5:1 on paper) */
+  --color-focus: #2F5FD0;
+
+  /* ---------- Typography: one family, informality dialled by size ---------- */
+  --font-hand: "Shantell Sans", "Segoe Print", "Comic Neue", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  /* font-variation-settings per role. INFM = informal (0..100), BNCE = letters bounce off the baseline (-100..100) */
+  --vary-display: "INFM" 100, "BNCE" 45;  /* headings: loosest, letters hop */
+  --vary-ui: "INFM" 60, "BNCE" 15;        /* buttons, labels, nav, badges */
+  --vary-body: "INFM" 15, "BNCE" 0;       /* paragraphs, inputs, data: calm and steady */
+  --vary-note: "INFM" 100, "BNCE" 80;     /* italic margin notes, decoration only */
+
+  --text-xs: 0.8125rem;   /* 13px captions */
+  --text-sm: 0.9375rem;   /* 15px small UI */
+  --text-md: 1.0625rem;   /* 17px body */
+  --text-lg: 1.25rem;     /* 20px lead, labels */
+  --text-xl: 1.625rem;    /* 26px h3 */
+  --text-2xl: 2.25rem;    /* 36px h2 */
+  --text-3xl: 3.25rem;    /* 52px h1 */
+
+  --weight-light: 300;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-heavy: 800;
+
+  --leading-tight: 1.1;
+  --leading-snug: 1.3;
+  --leading-body: 1.6;
+  --tracking-display: -0.01em;
+
+  /* ---------- Spacing (4px base) ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+
+  /* ---------- Sizing ---------- */
+  --size-control-sm: 36px;
+  --size-control-md: 44px;   /* default touch target */
+  --size-control-lg: 52px;
+  --size-icon: 22px;
+  --content-width: 70ch;
+  --page-width: 1120px;
+
+  /* ---------- Lines ---------- */
+  --line-thin: 1.5px;
+  --line: 2px;                /* default pencil line */
+  --line-bold: 3px;
+  --overshoot: 6px;           /* how far box lines run past the corners */
+
+  /* ---------- Misregistration: the wash is coloured in slightly off the lines ---------- */
+  --wash-x: 5px;
+  --wash-y: 4px;
+  --wash-rotate: -0.8deg;
+  --wash-x-alt: -4px;         /* used on every second item so it doesn't look stamped */
+  --wash-y-alt: 5px;
+  --wash-rotate-alt: 0.7deg;
+
+  /* ---------- Corners ---------- */
+  --radius-box: 3px;                                          /* pencil boxes are near-square */
+  --radius-wash: 14px 22px 12px 26px / 20px 12px 24px 14px;   /* washes are soft and uneven */
+  --radius-pill: 999px;                                       /* buttons, badges */
+  --radius-input: 6px 6px 2px 2px;
+  --radius-blob: 58% 42% 55% 45% / 48% 55% 45% 52%;           /* avatars, radios, icon buttons */
+
+  /* ---------- Shadows: only floating layers get one ---------- */
+  --shadow-float: 0 18px 40px -18px rgba(46, 42, 59, 0.35);
+
+  /* ---------- Wobble filter strength (SVG #ph-wobble in index.html) ---------- */
+  --wobble-scale: 2.5;
+
+  /* ---------- Motion ---------- */
+  --duration-fast: 120ms;
+  --duration-base: 220ms;
+  --duration-slow: 340ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* ---------- Layers ---------- */
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-dialog: 1000;
+  --z-toast: 1100;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}
+
+/* ===================== B. Mirror of the pack's textures =====================
+   Data-URI SVGs. Colours are hard-coded inside them:
+   #4A4358 = --color-line, #2F5FD0 = --color-focus, #9A2638 = --color-danger-fg. */
+:root {
+  /* paper fibre: faint dark speckle for the page */
+  --tex-paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .29 0 0 0 0 .26 0 0 0 0 .35 .9 0 0 0 -.42'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* paper tooth: white flecks showing through a coloured-pencil wash */
+  --tex-tooth: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='t'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .14' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 2.2 0 0 0 -1.05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23t)'/%3E%3C/svg%3E");
+  /* hand-drawn writing line under inputs */
+  --tex-writeline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 6' preserveAspectRatio='none'%3E%3Cpath d='M1 3.4 C 90 2.2, 210 4.6, 399 2.6' fill='none' stroke='%234A4358' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+  --tex-writeline-focus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 6' preserveAspectRatio='none'%3E%3Cpath d='M1 3.4 C 90 2.2, 210 4.6, 399 2.6' fill='none' stroke='%232F5FD0' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  --tex-writeline-error: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 6' preserveAspectRatio='none'%3E%3Cpath d='M1 3.4 C 90 2.2, 210 4.6, 399 2.6' fill='none' stroke='%239A2638' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  /* a loose pencil loop drawn around the current nav item */
+  --tex-loop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 44' preserveAspectRatio='none'%3E%3Cpath d='M70 4 C 30 2, 4 10, 5 23 C 6 37, 50 42, 82 39 C 108 36, 118 27, 114 16 C 110 6, 84 3, 52 6' fill='none' stroke='%234A4358' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  /* tapered pencil stroke for dividers */
+  --tex-stroke: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 10' preserveAspectRatio='none'%3E%3Cpath d='M2 6.2 C 90 3.6, 230 6.4, 398 4.4 C 230 7.6, 90 5.6, 2 7 Z' fill='%23B4ADC2'/%3E%3C/svg%3E");
+  /* hand-drawn chevron and tick */
+  --tex-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234A4358' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 9.5 C 8 12, 10 14, 12 15.5 C 14.5 13, 16 11.5, 18.5 8.8'/%3E%3C/svg%3E");
+  --tex-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%232E2A3B' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 17 C 7 19, 9 22, 11.5 26.5 C 15.5 16, 21 8.5, 30 2'/%3E%3C/svg%3E");
+}
+
+/* ===================== C. What this app adds =====================
+   Not in the pack. Everything here is built from the pack's own values. */
+:root {
+  /* Deeper pencils for the three pastels the pack has no hatch colour for. Derived the way the
+     pack's three were: same hue, OKLCH lightness -0.115 and chroma x1.97 (the mean of the
+     pack's lavender, peach and mint pairs). Used for hatching only, never for text. */
+  --color-hatch-butter: #E8C838;
+  --color-hatch-sky: #97C2E5;
+  --color-hatch-rose: #EA9EB7;
+
+  /* One wash per separated part, the same everywhere a part appears (description, mixer
+     rows, waveforms, export). The six pastels map to the six stems the default model makes;
+     a part with another name takes one of them by its name (describe.ts, stemWash). */
+  --stem-vocals: var(--color-rose);     --stem-vocals-hatch: var(--color-hatch-rose);
+  --stem-drums: var(--color-peach);     --stem-drums-hatch: var(--color-hatch-peach);
+  --stem-bass: var(--color-sky);        --stem-bass-hatch: var(--color-hatch-sky);
+  --stem-guitar: var(--color-mint);     --stem-guitar-hatch: var(--color-hatch-mint);
+  --stem-piano: var(--color-lavender);  --stem-piano-hatch: var(--color-hatch-lavender);
+  --stem-other: var(--color-butter);    --stem-other-hatch: var(--color-hatch-butter);
+
+  /* Hover wash of the sunken input paper (the pack writes this value inline). */
+  --color-paper-sunken-hover: #EFE7D8;
+  /* Dim behind a dialog (the pack writes this value inline): ink at 35%. */
+  --color-scrim: rgba(46, 42, 59, 0.35);
+
+  /* A dense desktop tool: the app window is wider than the pack's reading page, and a
+     mixer row is shorter than the pack's 44px touch control. */
+  --app-width: 1360px;
+  --size-row: 60px;            /* one mixer row */
+  --size-waveform: 44px;       /* drawn waveform height inside a row */
+  --size-control-xs: 30px;     /* mute and solo buttons (above the 24px minimum target) */
+
+  /* Top margin of a screen that shows one thing (drop zone, progress, error). */
+  --space-single: clamp(var(--space-5), 7vh, var(--space-8));
+  /* The page scrollbar's thumb. */
+  --color-scrollbar: var(--color-ink-muted);
+
+  /* Smaller misregistration for small things (rows, toggles, range thumbs). */
+  --wash-x-sm: 3px;
+  --wash-y-sm: 2px;
+}
