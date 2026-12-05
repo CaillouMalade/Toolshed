@@ -13,7 +13,25 @@ describe("shortcutFor", () => {
     expect(shortcutFor(press("ArrowUp"))).toBe("row_up");
     expect(shortcutFor(press("ArrowDown", { target: on("LI") }))).toBe("row_down");
     expect(shortcutFor(press("x"))).toBeNull();
-    expect(shortcutFor(press("Enter"))).toBeNull();
+    expect(shortcutFor(press("Enter"))).toBe("select");
+    expect(shortcutFor(press("Enter", { target: on("LI") }))).toBe("select");
+  });
+
+  it("selects, loops and leaves Enter and Escape to the controls that need them", () => {
+    expect(shortcutFor(press("ArrowDown", { shiftKey: true }))).toBe("extend_down");
+    expect(shortcutFor(press("ArrowUp", { shiftKey: true, target: on("LI") }))).toBe("extend_up");
+    expect(shortcutFor(press("a", { ctrlKey: true }))).toBe("select_all");
+    expect(shortcutFor(press("A", { metaKey: true, target: on("BUTTON") }))).toBe("select_all");
+    expect(shortcutFor(press("a", { ctrlKey: true, target: on("INPUT", "text") }))).toBeNull(); // select the text
+    expect(shortcutFor(press("Escape"))).toBe("select_none");
+    expect(shortcutFor(press("Escape", { target: on("BUTTON") }))).toBeNull();
+    expect(shortcutFor(press("Enter", { target: on("BUTTON") }))).toBeNull(); // presses the button
+    expect(shortcutFor(press("Enter", { repeat: true }))).toBeNull();
+    expect(shortcutFor(press("["))).toBe("loop_a");
+    expect(shortcutFor(press("]", { target: on("INPUT", "range") }))).toBe("loop_b");
+    expect(shortcutFor(press("l"))).toBe("toggle_loop");
+    expect(shortcutFor(press("L", { repeat: true }))).toBeNull();
+    expect(shortcutFor(press("[", { target: on("INPUT", "text") }))).toBeNull();
   });
 
   it("never fires while typing", () => {

@@ -4,16 +4,34 @@
 //   Space        play / pause
 //   M, S         mute / solo the highlighted row
 //   Up, Down     move the highlight to the previous / next row
+//   Shift+Up/Down  select from the anchor to the previous / next row
+//   Enter        add the highlighted row to the selection, or take it out
+//   Ctrl+A, Esc  select every part / select none
+//   [ ]  L       set the loop's start / end, loop on or off
 //
 // A shortcut never steals a key from a control that needs it: typing in a text
 // field, Space on a button or checkbox, arrows on a slider or a list.
 
-export type Shortcut = "toggle_play" | "mute" | "solo" | "row_up" | "row_down";
+export type Shortcut =
+  | "toggle_play"
+  | "mute"
+  | "solo"
+  | "row_up"
+  | "row_down"
+  | "extend_up"
+  | "extend_down"
+  | "select"
+  | "select_all"
+  | "select_none"
+  | "loop_a"
+  | "loop_b"
+  | "toggle_loop";
 
 export interface KeyPress {
   key: string;
   code?: string;
   ctrlKey?: boolean;
+  shiftKey?: boolean;
   altKey?: boolean;
   metaKey?: boolean;
   repeat?: boolean;
@@ -26,6 +44,10 @@ export const SHORTCUT_HELP: { keys: string; action: string }[] = [
   { keys: "↑ ↓", action: "choose a part" },
   { keys: "M", action: "mute it" },
   { keys: "S", action: "solo it" },
+  { keys: "Enter", action: "select it" },
+  { keys: "Shift ↑ ↓", action: "select more" },
+  { keys: "[ ]", action: "loop start / end" },
+  { keys: "L", action: "loop on / off" },
 ];
 
 /** Input types that do not take typed text (so letter shortcuts still work on them). */
@@ -51,9 +73,11 @@ function focusKind(target: KeyPress["target"]): Focus {
 }
 
 export function shortcutFor(press: KeyPress): Shortcut | null {
-  if (press.ctrlKey || press.altKey || press.metaKey) return null;
   const focus = focusKind(press.target);
   if (focus === "text") return null;
+  const key = press.key.length === 1 ? press.key.toLowerCase() : press.key;
+  if ((press.ctrlKey || press.metaKey) && !press.altKey && key === "a" && focus !== "select") return "select_all";
+  if (press.ctrlKey || press.altKey || press.metaKey) return null;
 
   if (press.code === "Space" || press.key === " ") {
     // Space activates buttons, checkboxes and opens lists: leave it to them.
@@ -61,13 +85,19 @@ export function shortcutFor(press: KeyPress): Shortcut | null {
     return "toggle_play";
   }
   if (focus === "select") return null; // letters and arrows pick an option in a list
-  const key = press.key.length === 1 ? press.key.toLowerCase() : press.key;
   if (key === "m") return press.repeat ? null : "mute";
   if (key === "s") return press.repeat ? null : "solo";
+  if (key === "l") return press.repeat ? null : "toggle_loop";
+  if (key === "[") return press.repeat ? null : "loop_a";
+  if (key === "]") return press.repeat ? null : "loop_b";
   if (key === "ArrowUp" || key === "ArrowDown") {
     // Arrows move sliders and radio groups natively.
     if (focus === "slider" || focus === "toggle") return null;
+    if (press.shiftKey) return key === "ArrowUp" ? "extend_up" : "extend_down";
     return key === "ArrowUp" ? "row_up" : "row_down";
   }
+  // Enter presses a focused button or link; on a row (or nothing) it selects.
+  if (key === "Enter") return press.repeat || focus !== "other" ? null : "select";
+  if (key === "Escape") return focus === "other" ? "select_none" : null;
   return null;
 }
