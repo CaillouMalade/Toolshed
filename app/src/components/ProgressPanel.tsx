@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { baseName, stageChecklist, stageLabel } from "../describe";
-import { formatEstimate, remainingWords } from "../estimate";
+import { formatEstimate, remainingFromPace, remainingWords, separationFraction } from "../estimate";
 import type { Progress } from "../state";
 import { Icon, type IconName } from "./Icon";
 
@@ -32,23 +32,54 @@ export function ProgressBar({ fraction, label }: { fraction: number; label: stri
   );
 }
 
-/** "About 2 min left", counted down once a second; nothing once the estimate is overdue. */
-function TimeLeft({ seconds, since }: { seconds: number; since: number }) {
-  const [now, setNow] = useState(() => Date.now());
+/**
+ * "About 2 min left", counted down once a second; nothing once the estimate is overdue. Once
+ * the separation is 15 % done, the time left comes from its own pace instead (estimate.ts
+ * `remainingFromPace`), so a run slower than the earlier ones (another program on the graphics
+ * card) says so instead of running out its estimate.
+ */
+export function TimeLeft({
+  seconds,
+  since,
+  pace,
+  durationS,
+  now: fixedNow,
+}: {
+  seconds: number;
+  since: number;
+  /** The separation's share done and when it started (ms), once it has started. */
+  pace: { fraction: number; since: number } | null;
+  durationS: number;
+  /** For tests: the clock (ms). */
+  now?: number;
+}) {
+  const [tick, setTick] = useState(() => Date.now());
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    if (fixedNow !== undefined) return;
+    const t = window.setInterval(() => setTick(Date.now()), 1000);
     return () => window.clearInterval(t);
-  }, []);
-  const left = remainingWords(seconds, (now - since) / 1000);
+  }, [fixedNow]);
+  const now = fixedNow ?? tick;
+  const fromPace = pace ? remainingFromPace(pace.fraction, (now - pace.since) / 1000, durationS) : null;
+  const left = fromPace !== null ? remainingWords(fromPace, 0) : remainingWords(seconds, (now - since) / 1000);
+  const title =
+    fromPace !== null
+      ? "From the separation's pace so far"
+      : `Estimated from this machine's earlier runs: ${formatEstimate(seconds)} in all`;
   return (
-    <p className="progress-time soft" data-testid="time-left" title={`Estimated from this machine's earlier runs: ${formatEstimate(seconds)} in all`}>
-      {left ? `${left[0].toUpperCase()}${left.slice(1)}` : "Nearly there, or taking longer than usual"}
+    <p className="progress-time soft" data-testid="time-left" title={title}>
+      {left ? `${left[0].toUpperCase()}${left.slice(1)}` : fromPace !== null ? "Nearly there" : "Nearly there, or taking longer than usual"}
     </p>
   );
 }
 
 export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCancel, cancelling, stderrTail, estimate }: Props) {
   const pct = Math.round(progress.percent);
+  // When the separation started, for the time left from its pace.
+  const separationStart = useRef<number | null>(null);
+  if (progress.stage === "separate" && separationStart.current === null) separationStart.current = Date.now();
+  const fraction = separationFraction(progress.stage, progress.percent);
+  const pace = fraction !== null && separationStart.current !== null ? { fraction, since: separationStart.current } : null;
   const name = inputLabel ?? (inputPath ? baseName(inputPath) : null);
   return (
     <section className="sketch card progress-panel" aria-labelledby="progress-title">
@@ -57,7 +88,7 @@ export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCance
         <ProgressBar fraction={progress.percent / 100} label="Processing progress" />
         <span className="progress-pct">{pct}%</span>
       </div>
-      {estimate && <TimeLeft seconds={estimate.seconds} since={estimate.since} />}
+      {estimate && <TimeLeft seconds={estimate.seconds} since={estimate.since} pace={pace} durationS={progress.durationS ?? 0} />}
       <p className="progress-message" role="status">
         <strong>{stageLabel(progress.stage)}</strong>
         {progress.message ? ` - ${progress.message}` : ""}

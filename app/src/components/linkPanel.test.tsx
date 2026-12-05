@@ -182,3 +182,16 @@ describe("ErrorPanel after a failed link run", () => {
     expect(html).toMatch(/class="btn btn-primary"[^>]*>.*Back to the link/);
   });
 });
+
+describe("LinkCard: how long it takes", () => {
+  it("says the separation's time, and the model's first download when it is still to come", () => {
+    const link = looked(youtubeTrack());
+    const html = (mb: number | null) =>
+      renderToStaticMarkup(
+        <LinkCard link={link} onChoose={noop} onStart={noop} onOpenHit={noop} onPickTrack={noop} onBackToCollection={noop} onClear={noop} estimateFor={() => 40} modelDownloadMb={mb} />,
+      );
+    expect(html(null)).toContain("Separating it takes about 40 s after the download.");
+    expect(html(null)).not.toContain("model downloads first");
+    expect(html(699)).toContain("The separation model downloads first, once (699 MB).");
+  });
+});

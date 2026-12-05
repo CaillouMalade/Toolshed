@@ -26,6 +26,9 @@ describe("model picker", () => {
     expect(modelDownloadNote(model({ download_mb: 0 }))).toBeNull();
     expect(modelDownloadNote(model({ download_mb: 667 }))).toBe("Downloads about 667 MB the first time it is used.");
     expect(modelDownloadNote(model({ download_mb: 1200 }))).toBe("Downloads about 1.2 GB the first time it is used.");
+    // The engine says whether the weights are here: nothing to say once they are.
+    expect(modelDownloadNote(model({ download_mb: 667, downloaded: true }))).toBeNull();
+    expect(modelDownloadNote(model({ download_mb: 667, downloaded: false }))).toBe("Downloads about 667 MB first (once).");
   });
 
   it("hides development-only models from users unless one is already chosen", () => {

@@ -195,6 +195,8 @@ export interface EngineModel {
   label?: string | null;
   /** Approximate size of the weights downloaded the first time the model is used. */
   download_mb?: number | null;
+  /** Whether the weights are already on this machine; absent (unknown) from older engines. */
+  downloaded?: boolean | null;
   /** Short note on what the weights may be used for. */
   licence?: string | null;
 }
@@ -337,6 +339,8 @@ export interface LibraryEntry {
   device: string;
   /** Seconds per stage (decode_s, separate_s, total_s...): what time estimates learn from. */
   timings: Record<string, number>;
+  /** The model was downloaded during this run: its load time is mostly the download. Absent from older apps. */
+  first_download?: boolean;
   /** Changes made to the parts since the separation. */
   edits: number;
   parts: string[];

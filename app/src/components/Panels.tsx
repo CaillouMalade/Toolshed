@@ -173,12 +173,22 @@ export function modelOptionLabel(m: EngineModel): string {
   return m.label ? `${m.label} - ${m.name} (${parts})${dev}` : `${m.name} (${parts})${dev}`;
 }
 
-/** "Downloads about 667 MB the first time it is used." or null when nothing is downloaded or the size is unknown. */
+/** "667 MB", "1.2 GB": a model's download. */
+export function downloadSize(mb: number): string {
+  return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+}
+
+/**
+ * "Downloads about 667 MB first (once)." when the engine says the weights are not on this
+ * machine, "Downloads about 667 MB the first time it is used." when it does not say, and null
+ * when they are already here or nothing is downloaded.
+ */
 export function modelDownloadNote(m: EngineModel): string | null {
   const mb = m.download_mb;
-  if (typeof mb !== "number" || !(mb > 0)) return null;
-  const size = mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.round(mb)} MB`;
-  return `Downloads about ${size} the first time it is used.`;
+  if (typeof mb !== "number" || !(mb > 0) || m.downloaded === true) return null;
+  return m.downloaded === false
+    ? `Downloads about ${downloadSize(mb)} first (once).`
+    : `Downloads about ${downloadSize(mb)} the first time it is used.`;
 }
 
 function ModelField({

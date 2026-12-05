@@ -11,7 +11,7 @@ import { formatCreated } from "../library";
 import { candidateSummary, confidenceNote, formatDuration, looksLikeLink } from "../links";
 import { backLabel, type LinkState } from "../linkState";
 import { Icon } from "./Icon";
-import { Notice } from "./Panels";
+import { downloadSize, Notice } from "./Panels";
 import { formatEstimate } from "../estimate";
 
 export const TERMS_NOTE =
@@ -95,6 +95,8 @@ interface CardProps {
   autoFocus?: boolean;
   /** Seconds separating `durationS` seconds of music takes on this machine, or null when unknown. */
   estimateFor?: (durationS: number) => number | null;
+  /** The separation model's weights still to download before the first run (MB), else null. */
+  modelDownloadMb?: number | null;
 }
 
 /** What the lookup found, or that it is under way, or why it failed. Nothing when the field is empty. */
@@ -187,7 +189,7 @@ function HitCard({ hit, onOpenHit, onClear, autoFocus }: CardProps & { hit: Libr
   );
 }
 
-function TrackCard({ resolved: r, chosen, link, onChoose, onStart, onOpenHit, onBackToCollection, onClear, autoFocus, estimateFor }: CardProps & { resolved: ResolvedTrack; chosen: string }) {
+function TrackCard({ resolved: r, chosen, link, onChoose, onStart, onOpenHit, onBackToCollection, onClear, autoFocus, estimateFor, modelDownloadMb }: CardProps & { resolved: ResolvedTrack; chosen: string }) {
   const start = useRef<HTMLButtonElement>(null);
   const hit = link.hit;
   // Once per lookup: choosing another upload or a late library answer must not move the focus.
@@ -284,6 +286,9 @@ function TrackCard({ resolved: r, chosen, link, onChoose, onStart, onOpenHit, on
       <p className="hint link-page">
         Will fetch <span className="link-url">{chosen}</span>.
         {takes !== null && !hit ? <span className="link-takes"> Separating it takes {formatEstimate(takes)} after the download.</span> : null}
+        {modelDownloadMb && !hit ? (
+          <span className="link-takes"> The separation model downloads first, once ({downloadSize(modelDownloadMb)}).</span>
+        ) : null}
       </p>
     </section>
   );

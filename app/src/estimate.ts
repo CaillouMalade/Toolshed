@@ -24,6 +24,19 @@ export const MEASURED_SPEED: Record<string, Partial<Record<"cuda" | "cpu", numbe
 /** Everything but the separation in a whole run (decode, load, write, describe), when no past run says. */
 export const DEFAULT_OVERHEAD_S = 8;
 
+/**
+ * What a run costs outside the engine's own timings (result.json `total_s`), measured in the
+ * running app on an idle RTX 4050 laptop (docs/justification/app.md section 33, four runs of 40
+ * and 150 s): the engine process starting (Python and its libraries) before it says anything,
+ * 2.6 to 2.8 s; and reading and decoding the parts into the mixer once it is done, 0.021 to
+ * 0.036 s per second of music (4 to 6 parts).
+ */
+export const ENGINE_START_S = 2.7;
+export const LOAD_S_PER_S = 0.03;
+/** Writing and describing the parts after the separation, per second of music, plus a fixed part (same runs). */
+const AFTER_SEPARATION_FIXED_S = 0.3;
+const AFTER_SEPARATION_S_PER_S = 0.009;
+
 export type Device = "cuda" | "cpu";
 
 function median(values: number[]): number | null {
@@ -31,6 +44,11 @@ function median(values: number[]): number | null {
   const s = [...values].sort((a, b) => a - b);
   const mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+/** Runs that downloaded their model spent most of their load time downloading: not a run's usual time. */
+function usual(entries: LibraryEntry[]): LibraryEntry[] {
+  return entries.filter((e) => !e.first_download);
 }
 
 function pastRuns(entries: LibraryEntry[], model: string, device: Device): LibraryEntry[] {
@@ -46,7 +64,7 @@ export function speedOf(model: string, device: Device, entries: LibraryEntry[]):
 /** The time a whole run takes besides separating (and fetching), from past runs on this device. */
 export function overheadOf(device: Device, entries: LibraryEntry[]): number {
   const own = median(
-    entries
+    usual(entries)
       .filter((e) => e.device === device && (e.timings?.total_s ?? 0) > 0)
       .map((e) => e.timings.total_s - (e.timings.separate_s ?? 0) - (e.timings.fetch_s ?? 0)),
   );
@@ -66,11 +84,34 @@ export function likelyDevice(extraArgs: string[], entries: LibraryEntry[], defau
   return defaultModel === "htdemucs_6s" ? "cpu" : "cuda";
 }
 
-/** A whole separation of `durationS` seconds of music, or null when the model's speed is unknown. */
+/**
+ * A whole separation of `durationS` seconds of music, from the click to the parts playing in
+ * the mixer, or null when the model's speed is unknown. Without a first download of the model
+ * (said apart, in words: its time depends on the connection).
+ */
 export function estimateRun(model: string, device: Device, durationS: number, entries: LibraryEntry[]): number | null {
   const speed = speedOf(model, device, entries);
   if (speed === null || !(durationS > 0)) return null;
-  return speed * durationS + overheadOf(device, entries);
+  return ENGINE_START_S + speed * durationS + overheadOf(device, entries) + LOAD_S_PER_S * durationS;
+}
+
+/**
+ * The time left from the separation's own pace, once it is far enough in to tell: what it has
+ * taken so far for `fraction` of the work, scaled to the rest, plus writing the parts and
+ * loading them into the mixer. It corrects the estimate whatever made this run slower or
+ * faster than the earlier ones (another program on the graphics card, a hot laptop). Null
+ * before 15 % of the separation.
+ */
+export function remainingFromPace(fraction: number, elapsedS: number, durationS: number): number | null {
+  if (!(fraction >= 0.15) || fraction >= 1 || !(elapsedS > 0)) return null;
+  const after = AFTER_SEPARATION_FIXED_S + (AFTER_SEPARATION_S_PER_S + LOAD_S_PER_S) * Math.max(0, durationS);
+  return (elapsedS * (1 - fraction)) / fraction + after;
+}
+
+/** The separation's share of its work done, from the engine's overall percent (CONTRACT.md: `separate` spans 10 to 85 %). */
+export function separationFraction(stage: string, percent: number): number | null {
+  if (stage !== "separate") return null;
+  return Math.min(1, Math.max(0, (percent - 10) / 75));
 }
 
 /**

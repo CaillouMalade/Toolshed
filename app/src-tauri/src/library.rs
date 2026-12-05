@@ -94,6 +94,9 @@ pub struct LibraryEntry {
     /// the next run's time from.
     pub device: String,
     pub timings: std::collections::BTreeMap<String, f64>,
+    /// The engine downloaded the model's weights during this run (`separator.first_download`):
+    /// its load time is mostly the download, which estimates must not learn from.
+    pub first_download: bool,
     /// How many changes were made to the parts after the separation (`rework`).
     pub edits: usize,
     pub parts: Vec<String>,
@@ -321,6 +324,7 @@ pub fn read_entry(run_dir: &Path) -> Option<LibraryEntry> {
         model: result.separator.name.clone(),
         device: result.separator.device.clone(),
         timings: result.timings.clone(),
+        first_download: result.separator.settings.get("first_download").and_then(|v| v.as_bool()).unwrap_or(false),
         edits: result.edits.len(),
         parts: result.stems.iter().map(|s| s.name.clone()).collect(),
         bytes: folder_size(run_dir),

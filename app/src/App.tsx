@@ -26,7 +26,7 @@ import { setupMode as chooseSetupMode } from "./setupState";
 import { toAppError } from "./contract";
 import { baseName } from "./describe";
 import { errorMessage } from "./errors";
-import { estimateChange, estimateRun, likelyDevice } from "./estimate";
+import { ENGINE_START_S, estimateChange, estimateRun, likelyDevice } from "./estimate";
 import { modelName, type ReworkChange } from "./fixes";
 import { entryLabel, entryMeta, formatCreated } from "./library";
 import { linkFromText } from "./links";
@@ -561,6 +561,11 @@ export function App() {
   /** The model a new run will use: the one asked for, else Settings', else the engine's default, else the latest run's. */
   const nextModel = (asked: string | null) =>
     asked ?? status?.model ?? (modelList ? (device === "cpu" ? (modelList.default_cpu ?? modelList.default) : modelList.default) : null) ?? entries[0]?.model ?? null;
+  /** The MB `model` still downloads before its first run, when the engine says its weights are not here. */
+  const pendingDownloadMb = (model: string | null) => {
+    const m = modelList?.models.find((x) => x.name === model);
+    return m?.downloaded === false && (m.download_mb ?? 0) > 0 ? m.download_mb! : null;
+  };
   const runEstimate = (durationS: number, model: string | null = null) => {
     const m = nextModel(model);
     return m ? estimateRun(m, device, durationS, entries) : null;
@@ -570,7 +575,9 @@ export function App() {
   useEffect(() => {
     if (durationKnown !== null && runStartedAt.current === null) runStartedAt.current = Date.now();
   }, [durationKnown]);
-  const progressSeconds = durationKnown !== null ? runEstimate(durationKnown, runModel.current) : null;
+  // That clock starts after the engine has started and decoded: its start is behind us.
+  const fullRun = durationKnown !== null ? runEstimate(durationKnown, runModel.current) : null;
+  const progressSeconds = fullRun !== null ? Math.max(1, fullRun - ENGINE_START_S) : null;
   const progressEstimate = progressSeconds !== null && runStartedAt.current !== null ? { seconds: progressSeconds, since: runStartedAt.current } : null;
 
   const trackS = state.result?.audio.duration_s ?? 0;
@@ -634,6 +641,7 @@ export function App() {
         onBackToCollection={() => linkDispatch({ type: "back_to_collection" })}
         onClear={() => linkDispatch({ type: "clear" })}
         estimateFor={(d) => runEstimate(d)}
+        modelDownloadMb={pendingDownloadMb(nextModel(null))}
       />
     ) : null;
 
