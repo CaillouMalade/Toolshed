@@ -397,13 +397,14 @@ pub struct StepBytes {
 }
 
 /// Bytes the libraries take once installed, from the bytes their wheels download. Measured on
-/// Windows on 2026-12-05: the CUDA environment took 4,715 MB for 2,774 MB of wheels (1.70), the
-/// CPU one 1,005 MB for 295 MB (3.41: PyTorch's CPU wheel is compressed harder). The CPU ratio
-/// stands in for macOS, not measured there.
+/// Windows by fresh installs of the installer on 2026-12-05, with the play-along libraries: the
+/// CUDA environment took 4,847 MB for 2,818 MB of wheels (1.72), the CPU one 1,131 MB for 339 MB
+/// (3.33: PyTorch's CPU wheel is compressed harder). Before play along (2,774 and 295 MB of
+/// wheels) the ratios were 1.70 and 3.41. The CPU ratio stands in for macOS, not measured there.
 pub fn libraries_unpacked(torch: TorchBuild, download_bytes: u64) -> u64 {
     let ratio = match torch {
-        TorchBuild::Cuda => 1.70,
-        TorchBuild::Cpu => 3.41,
+        TorchBuild::Cuda => 1.72,
+        TorchBuild::Cpu => 3.33,
     };
     (download_bytes as f64 * ratio) as u64
 }
@@ -1254,10 +1255,10 @@ mod tests {
         let c = choices(&w, &manifest());
         assert_eq!(c.iter().map(|c| c.torch).collect::<Vec<_>>(), [TorchBuild::Cuda, TorchBuild::Cpu]);
         assert_eq!(c[1].download_bytes, 295_000_000 + UV_WINDOWS.size + FFMPEG_WINDOWS.size + PYTHON_DOWNLOAD_WINDOWS);
-        // What was measured after the setups on Windows: about 5.0 GB with CUDA (2,774 MB of
-        // wheels), about 1.3 GB on the processor (295 MB).
-        assert_eq!(c[1].disk_bytes, 33_259_408 + 202_026_044 + 65_781_086 + 1_005_950_000);
-        assert_eq!(c[0].disk_bytes / 1_000_000, 5_016);
+        // This test manifest has the wheel sizes from before play along (2,774 and 295 MB); the
+        // ratios are the ones measured with it (1.72 and 3.33): about 5.1 GB and 1.3 GB.
+        assert_eq!(c[1].disk_bytes, 33_259_408 + 202_026_044 + 65_781_086 + 982_350_000);
+        assert_eq!(c[0].disk_bytes / 1_000_000, 5_072);
         assert_eq!(c[1].parts.iter().map(|p| p.bytes).sum::<u64>(), c[1].download_bytes);
         assert_eq!(c[1].parts.iter().map(|p| p.step).collect::<Vec<_>>(), [Step::Tools, Step::Ffmpeg, Step::Libraries]);
         let m = platform("macos", "aarch64").unwrap();
