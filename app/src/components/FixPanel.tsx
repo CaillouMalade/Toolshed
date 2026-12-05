@@ -194,8 +194,8 @@ export function FixPanel({ part, id, mixer, dispatch, fix, onClose }: Props) {
             <span className="soft hint-inline">{bleedWords(bleed)}</span>
           </div>
           <p className="hint" id={`${uid}-bleed-hint`}>
-            Less bleed takes out sound that belongs to the other parts, and the part can sound thinner, so start halfway (less
-            bleed, 50%). More complete takes back sound of this part that the other parts kept, along with some of theirs. The parts always add up to the track.{" "}
+            Less bleed takes out sound that belongs to the other parts, and the part can sound thinner, so try "Less bleed,
+            50%" first, halfway from the middle mark towards Less bleed. More complete takes back sound of this part that the other parts kept, along with some of theirs. The parts always add up to the track.{" "}
             {takes(fix.estimate("bleed", null))}
           </p>
         </div>

@@ -108,23 +108,23 @@ _NC = "No clear licence on the weights: treat as non-commercial, personal use on
 # `default` marks DEFAULT_MODEL, the default on a machine with CUDA; see `default_model`.
 MODEL_INFO: dict[str, dict] = {
     "htdemucs_6s": dict(
-        label="HT Demucs (6 stems, fast)", stems=_SIX, download_mb=55, for_users=True,
+        label="HT Demucs (6 parts, fast)", stems=_SIX, download_mb=55, for_users=True,
         commercial_use=False, licence=_NC + " Code MIT; author: weights likely CC BY-NC."),
     "htdemucs_ft": dict(
-        label="HT Demucs fine-tuned (4 stems)", stems=_FOUR, download_mb=336, for_users=True,
+        label="HT Demucs fine-tuned (4 parts)", stems=_FOUR, download_mb=336, for_users=True,
         commercial_use=False, licence=_NC + " Code MIT; trained on MUSDB18-HQ plus 800 songs."),
     "bs_roformer_sw": dict(
-        label="BS-RoFormer SW (6 stems, best quality)", stems=_SIX, download_mb=699, for_users=True,
+        label="BS-RoFormer SW (6 parts, best quality)", stems=_SIX, download_mb=699, for_users=True,
         commercial_use=False,
         licence="No licence declared, training data unknown, original uploader's account "
                 "deleted: non-commercial, personal use only."),
     "bs_roformer_4stems_ft": dict(
-        label="BS-RoFormer 4-stem fine-tune", stems=_FOUR, download_mb=527, for_users=True,
+        label="BS-RoFormer 4-part fine-tune", stems=_FOUR, download_mb=527, for_users=True,
         commercial_use=False,
         licence="Tagged Apache-2.0 by its uploader, but its base model and training data are "
                 "not disclosed: treat as non-commercial."),
     "scnet_xl_ihf": dict(
-        label="SCNet XL (4 stems, MUSDB only)", stems=_FOUR, download_mb=214, for_users=True,
+        label="SCNet XL (4 parts, MUSDB only)", stems=_FOUR, download_mb=214, for_users=True,
         commercial_use=False,
         licence="Code MIT; weights trained on MUSDB18-HQ, which is for non-commercial research."),
     "melband_guitar": dict(

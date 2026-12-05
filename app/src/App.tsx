@@ -105,8 +105,9 @@ export function App() {
   }, [tauri, showLibrary]);
   useEffect(refreshLibrary, [refreshLibrary]);
 
-  // The engine's model list. Asked once per engine command (it takes a few
-  // seconds: the engine has to start Python), when Settings is first opened.
+  // The engine's model list. Asked once per engine command (it takes a few seconds: the engine
+  // has to start Python): on the start screen once the engine is found, so the progress line and
+  // About this track name the model as Settings does, or when results show, or Settings opens.
   const modelsFor = useRef<string | null>(null);
   // `found` is part of the key: an engine installed after a failed lookup is asked again.
   const commandKey = status ? [String(status.found), ...status.command].join("\u0000") : null;
@@ -128,8 +129,9 @@ export function App() {
     [tauri, commandKey, status],
   );
   useEffect(() => {
-    if (settingsOpen || anotherModelOpen) loadModels();
-  }, [settingsOpen, anotherModelOpen, loadModels]);
+    const atRest = state.phase === "ready" || (state.phase === "idle" && status?.found === true);
+    if (settingsOpen || anotherModelOpen || atRest) loadModels();
+  }, [settingsOpen, anotherModelOpen, state.phase, status?.found, loadModels]);
 
   // When the engine said how long the track is: the time left counts from there.
   const runStartedAt = useRef<number | null>(null);

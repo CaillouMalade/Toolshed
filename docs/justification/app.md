@@ -2796,9 +2796,27 @@ reading the diff from `loop-4` and this cycle's screenshots) found no high findi
 
 Tests: `fixes.test.ts`, `design.test.tsx` (one section and the button, two without),
 `describe.test.ts`, `models.test.ts`, `settings.test.tsx`, `nsisStrings.test.mjs`. After the
-fixes, `e2e-cdp.mjs` (61) and `fix-check.mjs` on the CC BY link (40) pass on the final code, and
-the screenshot of the Fix panel shows "Model BS-RoFormer SW (6 stems, best quality) on the
-graphics card", "0:48-0:51 +3 more" and the new hint.
+fixes, `e2e-cdp.mjs` (61) and `fix-check.mjs` on the CC BY link (40) passed, and the screenshot
+of the Fix panel showed "0:48-0:51 +3 more" and the new hint.
+
+**A second fresh review** (another new agent, same skills, the whole cycle's diff after those
+fixes, and screenshots of the final code) found no high finding, 1 medium and 2 low, fixed:
+- *Medium, writing:* the readable model name only appeared once Settings, "Try another model…" or
+  a Fix panel had asked the engine for its model list, so the first run of a session still read
+  "Model bs_roformer_sw" and "Loading the model - bs_roformer_sw, on the graphics card". The list
+  is now asked for on the start screen once the engine is found (one engine call per engine
+  command, while nothing runs) and when results show. `e2e-cdp.mjs` checks the About this track
+  name without opening Settings: "Model BS-RoFormer SW (6 parts, best quality) on the graphics
+  card".
+- *Low, writing:* the engine's model labels said "stems" ("6 stems, fast", "4-stem fine-tune")
+  where the app says "parts" everywhere; now "6 parts", "4-part" (engine, mock engine and tests).
+  "Start halfway" read as the slider's middle, which is "As separated"; the hint now says: try
+  "Less bleed, 50%" first, halfway from the middle mark towards Less bleed.
+- Pre-existing, left: the progress line's live region announces every piece ("2 of 5 pieces")
+  to a screen reader; the Keep pitch explanation is only a tooltip.
+
+After these fixes on the final code: `e2e-cdp.mjs` 62 pass, `fix-check.mjs` on the CC BY link
+40 pass, `a11y-check.mjs` 28 pass.
 
 **The engine setup screen with the keyboard** (section 43's last surface). The release build,
 started with new empty data, model-cache and WebView2 folders (so it shows the setup screen and

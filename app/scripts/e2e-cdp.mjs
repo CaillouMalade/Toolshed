@@ -254,6 +254,13 @@ check(Object.keys(e.tracks).length === stems.length, "every stem decoded into an
 const lengths = Object.values(e.tracks).map((t) => t.length);
 check(new Set(lengths).size === 1, "all stems have the same length in samples", `${lengths[0]}`);
 check(e.correctorRatio !== null, "pitch-corrector worklet loaded");
+// About this track names the model as Settings does, without Settings ever being opened.
+const modelFact = await waitFor(
+  `(() => { const f = [...document.querySelectorAll('.fact')].find((x) => x.querySelector('dt')?.textContent === 'Model'); const v = f?.querySelector('dd')?.textContent ?? ''; return v && !/_/.test(v) ? f.textContent : null; })()`,
+  30000,
+  "the model's readable name in About this track",
+).catch(() => null);
+check(!!modelFact, "About this track names the model by its readable name and the device in words", modelFact ?? "");
 await screenshot("03-mixer.png");
 
 // Play (CDP userGesture so the autoplay policy lets the AudioContext start).

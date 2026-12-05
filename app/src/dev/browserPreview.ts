@@ -30,8 +30,8 @@ const PREVIEW_MODELS: ModelList = {
   default: "bs_roformer_sw",
   default_cpu: "htdemucs_6s",
   models: [
-    { name: "bs_roformer_sw", default: true, sources: ["drums", "bass", "other", "vocals", "guitar", "piano"], uses_accelerator: true, development_only: false, description: "", label: "BS-RoFormer SW (6 stems, best quality)", download_mb: 699, licence: "Stand-in, nothing is downloaded." },
-    { name: "htdemucs_6s", default: false, sources: ["drums", "bass", "other", "vocals", "guitar", "piano"], uses_accelerator: true, development_only: false, description: "", label: "HT Demucs (6 stems, fast)", download_mb: 55, licence: "Stand-in, nothing is downloaded." },
+    { name: "bs_roformer_sw", default: true, sources: ["drums", "bass", "other", "vocals", "guitar", "piano"], uses_accelerator: true, development_only: false, description: "", label: "BS-RoFormer SW (6 parts, best quality)", download_mb: 699, licence: "Stand-in, nothing is downloaded." },
+    { name: "htdemucs_6s", default: false, sources: ["drums", "bass", "other", "vocals", "guitar", "piano"], uses_accelerator: true, development_only: false, description: "", label: "HT Demucs (6 parts, fast)", download_mb: 55, licence: "Stand-in, nothing is downloaded." },
     { name: "preview-duo", default: false, sources: ["vocals", "other"], uses_accelerator: false, development_only: false, description: "Two parts (browser preview stand-in).", label: "Preview duo", download_mb: 1200, licence: "Stand-in, nothing is downloaded." },
     { name: "preview-dev", default: false, sources: ["drums", "bass", "other"], uses_accelerator: false, development_only: true, description: "Development-only entry." },
   ],
@@ -91,7 +91,7 @@ export function installBrowserPreview(runFolder: string): void {
           // What the engine does without CUDA: the fast model is the default and comes first.
           const models = PREVIEW_MODELS.models.map((m) => ({ ...m, default: m.name === "htdemucs_6s" }));
           models.sort((a, b) => Number(b.default) - Number(a.default));
-          return { default: "htdemucs_6s", default_cpu: "htdemucs_6s", note: "No CUDA graphics card was found, so the default is HT Demucs (6 stems, fast). (Browser preview.)", models } satisfies ModelList;
+          return { default: "htdemucs_6s", default_cpu: "htdemucs_6s", note: "No CUDA graphics card was found, so the default is HT Demucs (6 parts, fast). (Browser preview.)", models } satisfies ModelList;
         }
         return PREVIEW_MODELS;
       case "export_begin": {
