@@ -188,7 +188,9 @@ with the Deno that the engine now installs as a Python package (section 3).
 
 ## 6. Datasets used for measurements
 
-MUSDB18 and GuitarSet were used to measure separation quality (`engine/eval/`). They stay
+MUSDB18 and GuitarSet were used to measure separation quality (`engine/eval/`), and
+GuitarSet's recordings and annotations to measure the play-along tab, chords and key
+(`eval_playalong_guitarset.py`). They stay
 outside the repository; only the scripts and the resulting numbers are here. MUSDB18 is for
 non-commercial research and education. GuitarSet is CC BY 4.0. The MUSDB18 7-second sample
 (downloaded by the `musdb` package) is also what `eval_stretch.py` slows down and `eval_bleed.py`

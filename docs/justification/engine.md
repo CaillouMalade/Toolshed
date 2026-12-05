@@ -1887,6 +1887,147 @@ and the sum exact.
 **Not verified.** Separation quality of the piano and guitar found this way (no reference); a
 4-part `scnet_xl_ihf` or `bs_roformer_4stems_ft` run (same rule, not run with real weights).
 
+## 21. Play along on real guitar recordings (GuitarSet) (2026-12-05, branch `loop-6`)
+
+Sections 16 and 17 measured the tab and the chords on generated songs only, and said so. This
+section measures them on real playing with reference answers.
+
+### 21.1 Method
+
+**Data.** GuitarSet (Xi et al., ISMIR 2018; [Zenodo 3371780](https://zenodo.org/records/3371780),
+CC BY 4.0): 360 takes of about 30 s (183 minutes in all), six players on an acoustic guitar,
+five styles (bossa nova, funk, jazz, rock, singer-songwriter), each progression played twice:
+`comp` (chords) and `solo` (a melody over them). The guitar has a pickup per string, so the
+annotations give every note with its pitch, its timing **and the string it was played on**,
+plus two chord annotations and the key. The microphone recordings were used (not the pickups),
+because they sound like a recorded guitar. Downloaded to a scratch folder and deleted after the
+run; only scores are in the repository.
+
+**What runs.** `eval/eval_playalong_guitarset.py`, all 360 takes. Each recording is a single
+guitar, so there is no separation: it becomes the `guitar` stem of a run folder, where a
+separated guitar would be, and `describe` (tempo, key), `run_chords` and `run_tab(..., "guitar")`
+run on it unchanged, exactly as in the app. There is no bass stem, so the chords get no bass bonus.
+That makes this a best case for the app: a clean, solo guitar, which a separated guitar never is.
+
+**Scores** (the same functions as `eval_playalong.py`):
+- **Chords** (the 180 `comp` takes): the share of the time with the right root and major/minor
+  quality (`majmin`), and with the right root (`root`). The headline uses GuitarSet's
+  **performed** chords, a transcription of what the player actually played, built from the
+  per-string notes and checked by hand, because that is what is in the recording. The lead sheet
+  the players were given is scored too. Labels are mapped as mir_eval's `majmin` does: a chord
+  counts as major when it holds the major third and the fifth, minor with the minor third and
+  the fifth; sevenths and added notes count as their triad (C7 and Cmaj7 as C, Am7 as Am); chords
+  with no such triad (half-diminished, sus, power chords, a voicing without its fifth) are left
+  out of `majmin` and counted in `root`. The bass note after `/` is ignored; the app's "N" counts
+  as wrong.
+- **Notes** (all 360): precision, recall and F1, a note being right when its pitch is exact and
+  its onset within 50 ms. Looser variants, to see what kind of errors they are: onset within
+  100 ms; the right note in any octave; any pitch at the right time.
+- **Frets.** Since GuitarSet knows each note's string, the tab's choice can be compared with
+  the player's: on the notes the tab got right, the share it puts on the player's string; and,
+  on the true notes (so transcription errors do not count), the same share for the tab's rule
+  (section 16.2) and for "every note at its lowest fret", with the hand travel of each and of
+  the player's own fingering.
+- **Key** (all 360): the key `describe` found against GuitarSet's, exact, and with the MIREX
+  weighted score (1 same key, 0.5 a fifth away, 0.3 the relative key, 0.2 the parallel key).
+
+### 21.2 Results (measured)
+
+`eval/results/playalong-guitarset-2026-12-05.json`; medians over takes (means in brackets).
+Run time 298 s for the 360 takes, 8 processes on the CPU.
+
+**Notes, next to the generated songs of 16.4.**
+
+| set | precision | recall | F1 |
+|---|---|---|---|
+| generated guitar riff, one note at a time (16.4) | 1.000 | 1.000 | 1.000 |
+| generated strummed guitar, clean stem (16.4) | 0.955 | 1.000 | 0.977 |
+| generated strummed guitar, 15 % bleed (16.4) | 0.455 | 0.833 | 0.582 |
+| **GuitarSet solo** (180 takes, melodies) | 0.842 | 0.880 | **0.843** (0.838) |
+| **GuitarSet comp** (180 takes, chords) | 0.793 | 0.701 | **0.726** (0.717) |
+| **GuitarSet, all 360** | 0.817 | 0.803 | **0.781** (0.778) |
+
+Looser matches (F1, all takes): onset within 100 ms 0.803, any octave 0.787, any pitch at the
+right time 0.818. 62,476 true notes, 59,420 in the tabs. Of the 14,017 wrong notes in the
+tabs: 29.5 % are one or two octaves from a true note starting within 50 ms, 1.4 % a semitone
+from one, 38.1 % another interval from one, and 31.0 % start where no true note starts. In
+`comp` the octave errors are 36 % of the wrong notes; in `solo` 58 % of them start where no
+note was played (not broken down further: a ringing note, a slide or a pick noise would all
+land there).
+
+**Chords, next to the generated songs of 17.**
+
+| set | majmin | root |
+|---|---|---|
+| generated triads, clean stems (17) | 0.975 | |
+| generated, half sevenths (17) | 0.969 | |
+| **GuitarSet comp, performed chords** | **0.768** (0.681), 170 takes | 0.757 (0.661) |
+| GuitarSet comp, lead sheet | 0.729 (0.637) | 0.757 (0.661) |
+
+By style (performed, `majmin`): rock 0.913, singer-songwriter 0.918, bossa nova 0.696, funk
+0.559, jazz 0.493.
+
+The performed annotation keeps the lead sheet's roots and change times (the two root scores
+are equal in all 180 takes); it differs in the quality. A median 81 % of a take's time could be
+scored for `majmin` (the rest is sus, half-diminished, power chords or voicings without the
+fifth); 10 takes had no scorable chord at all and are left out. 54 of the 180 takes have under
+half their time on the right root, 46 have 90 % or more.
+
+**Frets.**
+
+| | all | comp | solo |
+|---|---|---|---|
+| tab's string = player's string, on the notes the tab got right | 0.609 | 0.678 | 0.459 |
+| the rule's string = player's, on the true notes | 0.682 | 0.758 | 0.476 |
+| lowest fret's string = player's, on the true notes | 0.454 | 0.507 | 0.310 |
+| hand travel per note, the rule | 0.052 (0.077) | 0.034 | 0.113 |
+| hand travel per note, lowest fret | 0.064 (0.182) | 0.015 | 0.226 |
+| hand travel per note, the player | 0.104 (0.148) | 0.057 | 0.197 |
+
+(Shares pooled over notes; travel in frets per note, medians, means in brackets.)
+
+**Key.** Exact in 45 % of the takes (57 % of `comp`, 33 % of `solo`); MIREX weighted score
+0.556. Of the 360: 162 right, 41 a fifth away, 47 the relative key (C major found as A minor),
+17 the parallel key, 93 further off, 1 with no key.
+
+### 21.3 What it means for a musician
+
+- **Single-note lines are mostly right.** On a solo, about 5 notes in 6 in the tab are right in
+  pitch and timing, and it finds about 7 in 8 of the notes played. Most of its wrong notes are
+  extra notes where nothing was played, not wrong pitches.
+- **Strummed chords are harder.** In accompaniment the tab finds about 70 % of the notes; the
+  rest are lost in the strum, and about a third of its wrong notes are an octave away from a
+  note being played. Read a comp tab as "which chord shape, roughly where", not note for note.
+- **The chord line is good on plain triad songs and poor on jazz and funk voicings.** On rock
+  and singer-songwriter takes it is right about 90 % of the time; on jazz and funk it is right
+  about half the time or less, because those players voice chords without the root or with
+  added tones (a C written in the lead sheet played as G, D, Bb and F), and the app only knows
+  major and minor triads. Four takes (one funk, three jazz) have the root right 0 % of the
+  time; the two looked at by hand (`03_Funk1-97-C`, `05_Jazz1-130-D`) are both of that kind.
+- **The fingering is a sensible choice, often not the player's.** The tab puts a note on the
+  string the player used about two times in three in chords, and less than half the time in
+  solos, where players move up the neck on purpose. It moves the hand less than the players did
+  (0.05 frets per note against 0.10), so it is easy to play, but it will not show the position a
+  player chose for the sound. "Every note at its lowest fret" matches the players far less often
+  (45 % against 68 %).
+- **The key shown is often off by a related key.** Right in under half the takes; 88 of the 198
+  misses are the relative minor or major (same notes) or a fifth away. Chords use the key only
+  for a small bonus (17, `KEY_BONUS`), and their spelling.
+- **Bends and slides were not scored on their own.** GuitarSet gives each note one pitch (a
+  decimal MIDI number), which is rounded here, so a bent note can be scored a semitone off
+  either way.
+
+### 21.4 Not verified
+
+- A separated guitar from a full mix: these are solo recordings, so the numbers are a ceiling;
+  section 16.4's bleed rows show how much a separation costs on generated songs.
+- Electric, distorted or effected guitar; other tunings, a capo (GuitarSet is acoustic guitar
+  in standard tuning, six players).
+- Whether a person finds the draft tab quicker to fix than to write from scratch.
+- The performed chord labels are themselves a semi-automatic transcription, checked by hand by
+  GuitarSet's authors, not by us.
+- The bass tab (GuitarSet has no bass).
+
 ## Reproducing the numbers
 
 From `engine/`:
@@ -1939,6 +2080,14 @@ uv run python eval/eval_stretch.py score <work>/stretch-in <work>/stretch-out   
 # the bleed setting: separates the 50 clips once (cached in <work>/bleed-<model>), then scores
 uv run python eval/eval_bleed.py <musdb> <work>/bleed-bs_roformer_sw
 uv run python eval/eval_bleed.py <musdb> <work>/bleed-htdemucs_6s --model htdemucs_6s
+```
+
+Cycle 6, play along on GuitarSet (section 21). `<guitarset>` is the unzipped `audio_mono-mic`
+folder, `<annotation>` the unzipped `annotation.zip` (both from
+[Zenodo](https://zenodo.org/records/3371780), kept outside the repository):
+
+```
+uv run python eval/eval_playalong_guitarset.py <guitarset> <annotation> --out eval/results/playalong-guitarset-<date>.json --workers 8   # about 5 minutes on this PC
 ```
 
 `bench_describe.py` prints the per-part timings of section 12 and, with `--out`, the values
