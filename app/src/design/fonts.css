@@ -1,0 +1,20 @@
+/* Shantell Sans, bundled so the app never loads anything from the network.
+   One variable file with the axes wght 300..800, ital 0..1, INFM 0..100, BNCE -100..100 and
+   SPAC 0..100. Licence and origin: fonts/OFL.txt and fonts/README.md.
+   The same file is declared for both styles: with the italic style the browser sets the
+   font's own `ital` axis instead of slanting the upright letters itself. */
+@font-face {
+  font-family: "Shantell Sans";
+  src: url("./fonts/ShantellSans-Variable.woff2") format("woff2");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Shantell Sans";
+  src: url("./fonts/ShantellSans-Variable.woff2") format("woff2");
+  font-weight: 300 800;
+  font-style: italic;
+  font-display: block;
+}

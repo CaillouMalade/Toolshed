@@ -12,8 +12,10 @@ It covers this repository's own code only; everything below keeps its own licenc
 | where | what | licence |
 |---|---|---|
 | `engine/src/music_encoder_engine/separation/vendor/msst/` (five files) | Network definitions of BS-RoFormer, Mel-Band RoFormer and SCNet, from [ZFTurbo/Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training) at commit `a939b38`, itself derived from [lucidrains/BS-RoFormer](https://github.com/lucidrains/BS-RoFormer) and [starrytong/SCNet](https://github.com/starrytong/SCNet) | MIT. Copyright (c) 2024 Roman Solovyev (ZFTurbo), (c) 2023 Phil Wang, (c) 2024 starrytong. The notices are in that folder's `LICENSE`; its `README.md` lists every change |
+| `app/src/design/fonts/ShantellSans-Variable.woff2` | The font of the interface: Shantell Sans 1.011, variable (weight, italic, informal, bounce, spacing), from [arrowtype/shantell-sans](https://github.com/arrowtype/shantell-sans) at commit `e06acf5`, file `fonts/Shantell Sans/Web/ShantellSans[BNCE,INFM,SPAC,ital,wght].woff2`. Unmodified, only renamed | SIL Open Font License 1.1. Copyright 2022 The Shantell Sans Project Authors. No Reserved Font Name is declared. The licence text is `OFL.txt` in that folder, whose `README.md` gives the file's SHA-256; the installer puts the same text in the app's folder as `licenses/ShantellSans-OFL.txt` |
 
-Nothing else is copied: no audio, no video, no dataset, no model weights.
+The font is part of the app, in the installer too, so the interface never asks Google Fonts or any other server for
+it. Nothing else is copied: no audio, no video, no dataset, no model weights.
 
 ## 2. Model weights: downloaded by the user's machine, never shipped
 
