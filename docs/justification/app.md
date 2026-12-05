@@ -2190,6 +2190,8 @@ CUDA, the generated 40 s track):
   may take; the old shifter 2.1 to 2.2 ms per second. The same as measured in Node.
 - The Keep pitch tooltip now says "(drum hits may smear slightly)" instead of "(some smearing)".
 
+Cycle 5 measured it on real recordings and added attack splices for drum hits: section 40.
+
 ## 33. Time estimates: the 2x miss explained, and what they now count (2026-12-05, branch `loop-4`)
 
 **The question (cycle 3).** Whole-track runs had taken about twice the time the app announced.
@@ -2394,7 +2396,8 @@ under `bundle > windows > nsis`).
 - Every uninstall that is not an update removes `HKCU\Software\musicencoder\Music Encoder`, and
   `HKCU\Software\musicencoder` if it is then empty (`NSIS_HOOK_POSTUNINSTALL`). An update (`/UPDATE`,
   which a newer installer passes to the old uninstaller) still keeps it, as Tauri does.
-- The box now reads **"Also delete the engine and downloaded models (1.4 to 8.5 GB)"** and stays
+- The box now reads **"Also delete the engine, the downloaded models (1.4 to 8.5 GB) and the
+  settings"** (cycle 5 review: the settings were deleted but not named) and stays
   unticked. Ticked (or `/DELETEAPPDATA`), it deletes `%LOCALAPPDATA%\dev.musicencoder.app`,
   `settings.json`, `~\.cache\music-encoder\models` (then `~\.cache\music-encoder` if it is empty),
   and only the three Hugging Face repositories above. A `MUSIC_ENCODER_CACHE` folder is the user's
@@ -2552,3 +2555,254 @@ a source). vitest now also runs `scripts/**/*.test.mjs`.
 dependency graph, so it may list more than the linker keeps, never less); the small helpers Vite
 adds to the bundle (Vite is MIT; not listed); the build on a Mac; a lawyer's reading of the MPL-2.0
 and Apple SDK points.
+
+## 40. Practice at 0.5x on real recordings; drum hits kept sharp; the audio thread (cycle 5)
+
+**Question (cycle 4 open item 1).** Section 32's pitch corrector was measured on synthetic
+signals only. How does it do on real recordings at 0.5x, and does it need transient handling?
+Does the audio thread keep up inside WebView2?
+
+**Method.** `engine/eval/eval_stretch.py` with the 50 clips of the MUSDB18 7-second test sample,
+each as vocals, drums, other and the full mix (200 clips, 27 minutes slowed). The app's contenders
+are rendered through the practice path itself by `src/mixer/stretchEval.test.ts` (skipped unless
+pointed at the clips): every clip slowed like a tape (`addResampled`, what `playbackRate` and the
+export do), then corrected in 128-sample blocks at ratio 2, the delay removed. References, made
+offline from the original clip: librosa's plain phase vocoder, and Rubber Band 4.0 (the R2 engine
+offline and in its real-time mode, and the R3 engine), a widely used commercial-grade stretcher run
+as a separate GPL program, as a yardstick only (THIRD_PARTY_NOTICES.md section 6). There is no
+true "slowed recording", so each measure compares the output with the original at twice the time
+and scores a perfect stretch like the original itself: a mel spectral distance (lower is
+better; what smearing, warble and phasiness raise), drum hits (pre-echo in dB, 0 = no smear before
+the hit; the 10 to 90 % rise of the attack as a multiple of the original's, 1 = as sharp, 2 = like a
+tape at 0.5x), the voice's pitch (YIN error in cents on the frames pYIN finds voiced, its spread
+over time, which shows warble, and the share off by more than 100 cents, mostly the tracker's own
+octave slips), and the lag left after alignment. The first versions of two measures were wrong
+and were replaced before any decision: a lag from onsets hid smearing (now the cross-correlation
+of 20 ms energy envelopes), and pYIN's 10-cent grid hid small errors (now YIN on its voiced
+frames).
+
+**Results at 0.5x** (medians over clips, or over the 694 drum hits and 662 hits in mixes):
+
+| method | spectral distance, dB: vocals / drums / other / mix | pre-echo, dB: drums / mix | attack, x original: drums / mix | voice pitch, cents: error / spread; % slips |
+|---|---|---|---|---|
+| tape, no correction (control) | 15.93 / 11.58 / 14.37 / 12.93 | 0.00 / 0.00 | 1.95 / 1.89 | an octave down |
+| granular (before cycle 4) | 2.40 / 2.40 / 2.16 / 2.25 | 0.72 / 0.54 | 1.05 / 1.09 | 7.67 / 21.04; 14.6 |
+| phase vocoder of cycle 4 | 2.32 / 2.29 / 1.60 / 1.82 | 0.41 / 0.43 | 2.00 / 1.34 | 4.68 / 17.05; 11.5 |
+| **with attack splices (now)** | 2.42 / 2.30 / 1.62 / 1.83 | 1.28 / 0.53 | **1.02 / 1.25** | 4.71 / 17.72; 11.0 |
+| librosa phase vocoder | 3.69 / 3.84 / 3.54 / 3.64 | -0.14 / 0.26 | 2.24 / 1.46 | 5.86 / 19.90; 13.8 |
+| Rubber Band R2 | 4.78 / 4.79 / 3.95 / 4.20 | 1.57 / 0.43 | 1.29 / 1.20 | 6.24 / 19.38; 17.5 |
+| Rubber Band R2 real-time | 4.26 / 4.35 / 3.72 / 3.92 | 1.40 / 0.75 | 1.25 / 1.15 | 5.84 / 19.22; 13.2 |
+| Rubber Band R3 | 5.05 / 4.19 / 4.12 / 4.44 | 1.10 / 0.57 | 1.50 / 1.33 | 5.44 / 17.84; 12.1 |
+
+Level by band, output against original (median over clips, mix): the app now -0.3 dB below
+500 Hz, -0.4 dB from 0.5 to 4 kHz, -1.1 dB from 4 to 16 kHz; Rubber Band R3 -0.5, -2.1, -3.1 dB.
+
+**What it means.**
+- On real recordings the cycle 4 corrector held up: closest to the original's spectrum of all
+  contenders, the most accurate and steadiest voice pitch. That Rubber Band, which is known to
+  sound good, scores worse on spectral distance says the measure does not capture everything an
+  ear does (Rubber Band trades exact spectra for smoothness, and it is darker above 4 kHz), so
+  these numbers rank defects, they do not replace listening.
+- Its one clear defect was drum hits: they rose over twice the original's time (2.00x), exactly
+  as slowly as on a tape, since each overlapping frame plays the attack a little later. Two
+  standard fixes were tried first and dropped: resetting the phases at a detected onset and holding
+  the frame's phases through it both left the attack at 2.14 to 2.20x, and both broke the
+  latency tests by treating a slow Gaussian swell as an attack.
+- **Decision: attack splices** (`TransientMode "splice"`, the default). A detector runs on the
+  resampled stream, which is already at the song's pitch and speed: an attack is a 64-sample
+  block whose first-difference energy is 8x (9 dB) the mean of the previous 16 blocks (23 ms) and
+  4x (6 dB) the block just before (a hit jumps within 1.5 ms, a swell does not), above -40 dB of
+  the recent loudest and above -80 dBFS, at most one per 50 ms. Around it the output crossfades
+  (equal power) to that stream itself: from 3 ms before the attack, 2 ms in, 20 ms held, 10 ms
+  out, shortened when less of the stream is buffered. For that moment the listener hears the hit
+  as recorded, at the right pitch, and the vocoder takes over for the ringing. Only when the stream
+  is read at least 5 % faster than it plays (slowing down, or transposing up); at 1.00x, faster
+  speeds and downward transposes nothing changes.
+- With splices the drum attack is as sharp as the original's (1.02x, from 2.00x), and mixes
+  improve (1.25x from 1.34x). The cost: pre-echo on isolated drums rises from 0.41 to 1.28 dB
+  (still below Rubber Band R2's 1.57), the voice's pitch spread by 0.7 cents, the spectral distance
+  by 0.1 dB on vocals. Splices happen 3.4 times per second of drums, 1.2 in mixes, 0.9 in vocals
+  (consonants) and 0.7 in "other". The cost in time is the same (58 ms per second of audio in
+  Node, both modes).
+
+**Audio thread.** `scripts/audio-thread-check.mjs` plays a separated track in the running app at
+1, 0.5, 0.75 and 1.5x for 15 s each and reads what WebView2 itself reports:
+`AudioContext.playbackStats` (Chromium's playout statistics, present in Edge 158;
+`renderCapacity` is not). Result, development build, generated 40 s track, 6 parts, splices on:
+**0 underruns** at every speed, the audio clock 0.9993 to 1.0002 of the wall clock, average
+output latency 69.9 ms. The corrector's delay is 49.9 / 38.8 / 27.7 ms at 0.5 / 0.75 / 1.5x.
+
+**Tests.** `phaseVocoder.test.ts`: at ratios 2, 4/3 and 2 semitones, a tape-slowed click train
+through the practice path is spliced exactly 4 times, each attack rises in under 2 ms (more than
+twice as fast as without splices) and lands within 3 ms of its time, and the samples away from the
+hits are identical to the plain vocoder's; no splice at ratios 1, 0.8, 1/1.5 or 1.02. The latency
+tests run with splices off, since they measure the vocoder.
+
+**Not verified.** A listening test: nobody has heard the splices, and pre-echo of 1.3 dB on
+isolated drums may be audible as a soft flam on some hits; the splice may also be heard on sung
+consonants (0.9 per second). Speeds other than 0.5x on real recordings. The audio thread on a
+slower machine, a Mac, or with a Bluetooth output.
+
+## 41. The playhead follows what is heard (cycle 5)
+
+**Problem (cycle 4 review, low).** The playhead, the play-along lines and the A and B points read
+the position of the audio sources. What reaches the ears is later by the output latency of the
+system (WebView2 reports `outputLatency` 0.064 s on this laptop) and, away from 1.00x, by the
+pitch corrector's own delay (49.9 ms at 0.5x, 38.8 ms at 0.75x, 27.7 ms at 1.5x, from
+`shifterLatencyFrames`). At 0.5x the line on screen ran up to about 114 ms ahead of the sound,
+enough to see a chord change before hearing it.
+
+**Decision.** `AudioEngine.heardPosition` is the position at `currentTime - soundDelay()`, where
+`soundDelay` is the reported `outputLatency` (used only when it is a number between 0 and 0.5 s,
+since some runtimes report 0 or nonsense) plus the corrector's delay when it is in the path, and 0
+while paused, so a paused playhead sits exactly where a seek put it. The player's animation frame
+uses `heardPosition` while playing. Seeks, loops, the count-in and the end of the track keep the
+sources' position, which is what they act on.
+
+**Evidence.** `audioEngine.test.ts`: the corrector delay at 0.5x is 45 to 51 ms; a reported
+`outputLatency` of 0.064 s is subtracted and a nonsense value is ignored. In the running app
+(`audio-thread-check.mjs`) the snapshot reports the corrector delays above.
+
+**Not verified.** That the Bluetooth or USB audio devices of other machines report a truthful
+`outputLatency`; on this laptop the speakers' figure is the only one measured.
+
+## 42. Plain words in the progress line, model names in Settings, every section of a part (cycle 5)
+
+Cycle 4's review left three low findings, fixed here:
+- **The engine's own words.** The progress line and the Fix panel's running line showed
+  "Loading bs_roformer_sw on cuda" and "chunk 3/10". `progressWords` (in `fixes.ts`) rewrites the
+  messages the engine sends: model ids become their labels ("BS-RoFormer SW"), devices become
+  "the graphics card", "the processor" or "the Apple GPU", "chunk 3/10" becomes "3 of 10 pieces",
+  "Wrote stems/bass.wav" becomes "saved the bass", and "Reading input with ffmpeg", which only
+  repeated its stage, is dropped. Anything it does not recognise is shown as it came, so a new
+  engine message is never hidden. The stage labels now use the same words: "Reading the audio",
+  "Loading the model", "Saving the parts" (they said "Decoding audio", "Loading separator",
+  "Writing stems"). The engine log keeps the engine's words.
+- **Settings named the default model by its id.** The first option now reads "Engine default:
+  BS-RoFormer SW (6 stems, best quality)" (the label from the engine's model list; "HT Demucs (6
+  stems, fast)" on a machine without CUDA), and the model options no longer repeat
+  the id after the label; their parts are capitalised like the parts list ("Drums, Bass, Other"),
+  so "other" is never read as "a different part". About this track names the model the same way
+  ("Model: BS-RoFormer SW ... on the graphics card"; it said "Separator: bs_roformer_sw on cuda").
+- **Long section lists were cut off** with the rest only in a tooltip, which a keyboard or
+  screen-reader user never sees. A part now shows its sections when there are at most two, else the first one and a
+  "+N more" button (`aria-expanded`, `aria-controls`, a hidden " sections of the bass" in its
+  name) that lists them all under the part; the timeline's spoken label lists every section. (The
+  first version showed two and the button, which cut the second one off at the panel's usual
+  width: section 45.)
+
+Tests: `fixes.test.ts` (each message kind and an unknown one), `settings.test.tsx`,
+`models.test.ts`, `design.test.tsx` (the parts list with five sections, the button's name and
+state). `e2e-cdp.mjs` checks the Settings wording in the running app.
+
+## 43. Keyboard and screen-reader pass (cycle 5)
+
+**Goal (improvement-loop quality bar).** Every surface usable with the keyboard alone, and named
+for a screen reader: the mixer page with Play along, a part's Fix panel, Settings, the start screen
+and the engine setup screen.
+
+**How it was checked.** NVDA is not installed on this machine and installing a screen reader
+was out of scope, so `scripts/a11y-check.mjs` reads what a screen reader would be given:
+Chromium's accessibility tree, through the DevTools protocol (`Accessibility.getFullAXTree`).
+For each surface it checks that every control has a role and a name and no image is unnamed, then
+walks the page with real Tab key presses (`Input.dispatchKeyEvent`): every stop named, visibly
+focused (`:focus-visible` with an outline or a box shadow), on screen and not under the sticky
+bar, the walk coming back round (no trap) and reaching every enabled control. Dialogs: Enter
+opens, Escape closes, and the focus goes back to what opened them.
+
+**Result, development build, real engine, the generated 40 s track:** all pass. Mixer page 64
+named controls, 65 Tab stops; Fix panel 77 controls, 73 stops, Enter on its toggle closes it and
+the toggle names the panel it opens (`aria-controls`); Settings 18 controls, 9 stops, the focus
+moves in on open, Escape closes, the focus returns to the Settings button; start screen 7
+controls, 6 stops. The first run failed "Fix panel: Tab reaches every enabled control" because the
+model list arrives a moment after the panel opens; the check now waits for it, and the app was
+not at fault. The setup screen is checked on the release build (section 45).
+
+**Not verified.** A real screen reader (NVDA, Narrator, VoiceOver) reading the pages: what the
+tree says is what they are given, but not how they phrase it or whether live regions are
+announced at the right moments. Windows high contrast mode.
+
+## 44. The bleed setting, scored on MUSDB (cycle 5)
+
+**Question (cycle 4 open item).** Does "less bleed" take the other parts out of a part, and does
+"more complete" give a part back what the others kept? Section 27 tested the arithmetic (the
+parts still add up, nothing changes at 0) but not the effect on real separations.
+
+**Method.** `engine/eval/eval_bleed.py`: the 50 clips of the MUSDB18 7-second test sample are
+separated once, in process; then for each part and each amount (-1, -0.5, +0.5, +1; the app's
+"less bleed 50%" is -0.5) `rework.compute_bleed` is applied and every part is scored against the
+true stems. SDR as in section 23 (median over 1 s frames, median over clips). Because SDR mixes
+two things the setting trades against each other, the edited part is also split per frame by
+projecting it on the four true stems (one gain per stem and frame; museval fits 512-tap filters
+instead): SIR is its share of its own true stem over its share of the others (higher = less
+bleed), SAR is what it explains over what no stem explains (higher = fewer artefacts).
+
+**Results** (change against 0; "better" is the clips whose SDR rose by more than 0.05 dB):
+
+| model, part | less bleed 50%: SIR / SAR / SDR | less bleed 100%: SIR / SAR / SDR | more complete 50%: SIR / SAR / SDR | more complete 100%: SDR, better |
+|---|---|---|---|---|
+| BS-RoFormer SW (default), vocals | +1.88 / -0.72 / -0.61 | +3.95 / -2.24 / -1.90 | -3.16 / -0.56 / -0.96 | -2.34, 1/50 |
+| BS-RoFormer SW, drums | +2.27 / -0.72 / -0.71 | +4.55 / -2.55 / -2.62 | -4.37 / -0.69 / -0.76 | -2.60, 0/50 |
+| BS-RoFormer SW, bass | +1.90 / -1.11 / -0.94 | +2.11 / -3.78 / -2.91 | -2.96 / -0.45 / -0.79 | -2.34, 1/50 |
+| BS-RoFormer SW, other | +0.09 / -0.26 / -0.04 | +0.18 / -0.66 / -0.43 | -0.50 / -0.01 / -0.01 | -0.38, 1/50 |
+| HT Demucs 6s (CPU default), vocals | +1.88 / -0.24 / -0.07 | +5.47 / -0.96 / -0.44 | -1.15 / -0.16 / -0.36 | -1.00, 2/50 |
+| HT Demucs 6s, drums | +2.30 / -0.44 / -0.30 | +5.28 / -1.27 / -1.20 | -2.98 / +0.03 / -0.25 | -1.37, 1/50 |
+| HT Demucs 6s, bass | +1.94 / -0.64 / -0.43 | +2.91 / -2.65 / -2.11 | -2.38 / -0.00 / +0.09 | -0.79, 3/50 |
+| HT Demucs 6s, other | +0.42 / -0.23 / -0.02 | +0.78 / -0.45 / -0.25 | -0.26 / -0.02 / +0.01 | -0.00, 2/50 |
+
+**What it means.**
+- *Less bleed works as named.* At 50% the edited part carries about 2 dB less of the other parts
+  (SIR +1.9 to +2.3 dB) for vocals, drums and bass, with both models; at 100%, 2 to 5.5 dB less.
+  The price is artefacts: SAR falls 0.2 to 1.1 dB at 50% and 1 to 3.8 dB at 100%, so the overall
+  SDR falls. A musician hears that as a cleaner but thinner or more "watery" part. The trade is
+  best at 50% and on the weaker model (HT Demucs 6s vocals: 1.9 dB less bleed for 0.24 dB of
+  artefacts). On `other` it does little, since what `other` holds belongs to no single part.
+- *More complete does not make a part more like its true stem* on these clips with either model:
+  it takes back the part's own sound but also some of the other parts' (SIR falls 1 to 4.4 dB at
+  50%), and the SDR improves on at most 3 clips in 50. It is kept because a weak separation that
+  left a part thin (which MUSDB with these models rarely shows) is what it is for, and the change
+  can always be undone; the hint now says what it costs.
+- The SDR of the other parts barely moves at 50% (within 0.6 dB, mostly within 0.2 dB): the
+  setting does not damage the parts the user did not touch.
+
+**Change made.** The Fix panel's bleed hint said what the two ends do but not their cost. It now
+reads: "Less bleed takes out sound that belongs to the other parts, and the part can sound
+thinner: try 50% first. More complete takes back sound of this part they kept, along with some of
+theirs. The parts always add up to the track."
+
+**Not verified.** A listening test of the two ends; songs longer than 7 s (the setting works in
+blocks, tested in section 27 to give the same result as one pass); the AAC round trip of the CLI
+evaluation (here the clips go to the model as they are, so the absolute values differ slightly
+from section 23's).
+
+## 45. Interface review of cycle 5; the setup screen with the keyboard
+
+**Review.** A fresh review (a separate agent that had not written the code, following the
+interface-review, better-accessibility, better-layout, better-writing and better-motion skills,
+reading the diff from `loop-4` and this cycle's screenshots) found no high finding, 2 medium and
+3 low, all from this cycle's changes, all fixed:
+- *Medium, writing: the plain-words pass was incomplete.* About this track still said "Separator
+  bs_roformer_sw on cuda", and the stage labels said "stems" next to messages that say "parts"
+  ("Writing stems - saved the bass part"). Fixed as in section 42.
+- *Medium, layout: the "+N more" button cut the second section off* ("0:48-0:51, 0:53-0:..."),
+  on most parts of a real song. Now one section and the button, or two sections without one.
+- *Low, writing:* "the other part" for Other (now "saved Other", "sections of Other", and the
+  model list keeps the parts' capitals); "try 50% first" on a slider without numbers (now "start
+  halfway (less bleed, 50%)", the words shown beside the slider); the uninstaller's box deleted the
+  settings without saying so (now "Also delete the engine, the downloaded models (1.4 to 8.5 GB)
+  and the settings").
+- Pre-existing, left: the Keep pitch explanation is only a tooltip; Tauri's own uninstaller strings
+  ("Click OK to kill it").
+
+Tests: `fixes.test.ts`, `design.test.tsx` (one section and the button, two without),
+`describe.test.ts`, `models.test.ts`, `settings.test.tsx`, `nsisStrings.test.mjs`. After the
+fixes, `e2e-cdp.mjs` (61) and `fix-check.mjs` on the CC BY link (40) pass on the final code, and
+the screenshot of the Fix panel shows "Model BS-RoFormer SW (6 stems, best quality) on the
+graphics card", "0:48-0:51 +3 more" and the new hint.
+
+**The engine setup screen with the keyboard** (section 43's last surface). The release build,
+started with new empty data, model-cache and WebView2 folders (so it shows the setup screen and
+installs nothing): `a11y-check.mjs --setup-only` passes. 5 named controls, 4 Tab stops (Settings,
+the selected choice of the radio group, "Download and set up", "Use an engine installed another
+way"; the arrow keys move between the choices, as in any radio group), every stop visibly focused,
+no trap, the choices a group with the legend "Which version to install".

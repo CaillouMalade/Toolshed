@@ -231,6 +231,21 @@ node scripts/fix-check.mjs <file> --port 9222 --out screenshots/fix-real
 node scripts/fix-check.mjs --link <CC-licensed link> --port 9222 --out screenshots/fix-link
 ```
 
+Two more checks read the running app rather than drive a feature. `audio-thread-check.mjs`
+plays a separated track at 1, 0.5, 0.75 and 1.5x and reads WebView2's own playout statistics
+(underruns, the audio clock against the wall clock; docs/justification/app.md section 40).
+`a11y-check.mjs` reads Chromium's accessibility tree and walks each surface with real Tab presses
+(names, focus rings, no trap, every control reached, dialogs; section 43); with `--setup-only` it
+checks the engine setup screen of a release build started with an empty `MUSIC_ENCODER_DATA_DIR`
+(set `MUSIC_ENCODER_CACHE` and `WEBVIEW2_USER_DATA_FOLDER` to new folders too), installing
+nothing:
+
+```sh
+node scripts/audio-thread-check.mjs <file> --port 9222 --seconds 15
+node scripts/a11y-check.mjs <file> --port 9222 --out screenshots/a11y
+node scripts/a11y-check.mjs --setup-only --port 9222 --out screenshots/a11y-setup
+```
+
 Play along has its own script. It stops a job part-way, makes the chords, a tab and the lyrics,
 then plays the track at 1x, at 0.5x and in an A-B loop and reads the chord named "now", the tab
 strip's position and the current lyric line against the files the engine wrote; it also checks

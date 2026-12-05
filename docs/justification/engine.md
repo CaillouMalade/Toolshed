@@ -1925,6 +1925,22 @@ uv run music-encoder-engine tab <run folder> --part guitar --json
 uv run music-encoder-engine lyrics <run folder> --artist "<artist>" --title "<title>" --json
 ```
 
+Cycle 5 (the app's practice path and Fix panel, measured from the engine side; documented in
+[app.md](app.md) sections 40 and 44). Same MUSDB sample; `<rubberband>` is the folder of the
+official Rubber Band 4.0.0 Windows executables (GPL, a yardstick only, optional):
+
+```
+uv sync --group eval
+uv run python eval/eval_stretch.py prepare <musdb> <work>/stretch-in
+uv run python eval/eval_stretch.py references <work>/stretch-in <work>/stretch-out <rubberband>
+# from app/: the app's own contenders, written next to the references
+STRETCH_EVAL_IN=<work>/stretch-in STRETCH_EVAL_OUT=<work>/stretch-out npx vitest run src/mixer/stretchEval.test.ts
+uv run python eval/eval_stretch.py score <work>/stretch-in <work>/stretch-out   # about 15 minutes
+# the bleed setting: separates the 50 clips once (cached in <work>/bleed-<model>), then scores
+uv run python eval/eval_bleed.py <musdb> <work>/bleed-bs_roformer_sw
+uv run python eval/eval_bleed.py <musdb> <work>/bleed-htdemucs_6s --model htdemucs_6s
+```
+
 `bench_describe.py` prints the per-part timings of section 12 and, with `--out`, the values
 describe returned, to compare two versions of the code. The V1 column came from running the
 same script against the V1 `describe.py`.

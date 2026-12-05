@@ -190,7 +190,16 @@ with the Deno that the engine now installs as a Python package (section 3).
 
 MUSDB18 and GuitarSet were used to measure separation quality (`engine/eval/`). They stay
 outside the repository; only the scripts and the resulting numbers are here. MUSDB18 is for
-non-commercial research and education. GuitarSet is CC BY 4.0.
+non-commercial research and education. GuitarSet is CC BY 4.0. The MUSDB18 7-second sample
+(downloaded by the `musdb` package) is also what `eval_stretch.py` slows down and `eval_bleed.py`
+scores the bleed setting on.
+
+**A tool used for a measurement, never shipped or linked.** `engine/eval/eval_stretch.py` can
+compare the app's pitch corrector with the Rubber Band Library's command-line program
+(`rubberband` 4.0.0, the official Windows executables from breakfastquay.com, GPL-2.0-or-later;
+a commercial licence is sold separately). It is run as a separate program on files in a scratch
+folder, as a yardstick; nothing of it is in the repository, the app or the installer, and the app's
+corrector shares no code with it.
 
 ## 7. The audio you process
 
