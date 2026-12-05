@@ -36,6 +36,8 @@ interface Props {
   initial?: PlayAlongState;
 }
 
+const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", lyrics: "pa-lyrics-title" };
+
 const READY_WORDS: Record<Job, string> = {
   chords: "The chords are ready.",
   tab_guitar: "The guitar tab is ready.",
@@ -71,6 +73,18 @@ export function PlayAlong({ runDir, result, player, transpose, initial }: Props)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runDir]);
 
+  // When a job ends its Stop button goes away: if the focus went with it, put it on "Try again"
+  // when there is one, else on the section's heading (a focus left elsewhere stays there).
+  const cardRef = useRef<HTMLElement | null>(null);
+  const refocus = (job: Job) =>
+    requestAnimationFrame(() => {
+      const card = cardRef.current;
+      const active = document.activeElement;
+      if (!card || (active && active !== document.body && active.isConnected)) return;
+      const target = card.querySelector<HTMLElement>(`[data-testid="error-${job}"] .pa-retry`) ?? card.querySelector<HTMLElement>(`#${HEADINGS[job]}`);
+      target?.focus();
+    });
+
   const start = async (job: Job, lyrics?: LyricsQuery) => {
     if (state.running) return;
     const dir = runDir;
@@ -83,11 +97,13 @@ export function PlayAlong({ runDir, result, player, transpose, initial }: Props)
       if (dirRef.current !== dir) return;
       dispatch({ type: "finished", job, value });
       setAnnounce(READY_WORDS[job]);
+      refocus(job);
     } catch (err) {
       if (dirRef.current !== dir) return;
       const error = err as AppError;
       dispatch({ type: "failed", job, error });
       setAnnounce(error.kind === "cancelled" ? "Stopped." : `${playAlongError(job, error).title}.`);
+      refocus(job);
     }
   };
 
@@ -107,7 +123,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial }: Props)
   const busyWith = (job: Job) => (state.running && state.running.job !== job ? state.running.job : null);
 
   return (
-    <section className="sketch card playalong" aria-labelledby="playalong-title" data-testid="playalong">
+    <section ref={cardRef} className="sketch card playalong" aria-labelledby="playalong-title" data-testid="playalong">
       <div className="pa-head">
         <h2 id="playalong-title">Play along</h2>
         <div className="pa-transport">
@@ -130,7 +146,9 @@ export function PlayAlong({ runDir, result, player, transpose, initial }: Props)
       {/* ---------- Chords ---------- */}
       <section className="pa-section" aria-labelledby="pa-chords-title">
         <div className="pa-section-head">
-          <h3 id="pa-chords-title">Chords</h3>
+          <h3 id="pa-chords-title" tabIndex={-1}>
+            Chords
+          </h3>
           {keyName(key, transpose) && (
             <span className="soft pa-key">
               Key: {keyName(key, transpose)}
@@ -202,7 +220,8 @@ function JobArea({ job, state, onStop, onRetry }: { job: Job; state: PlayAlongSt
         <div className="progress-row">
           <ProgressBar fraction={state.running.percent / 100} label={jobWords(job)} />
           <span className="progress-pct">{pct}%</span>
-          <button type="button" className="btn btn-sm" onClick={onStop} disabled={state.running.cancelling}>
+          {/* The button that started the job is gone: the focus goes to the one that stops it. */}
+          <button type="button" className="btn btn-sm" onClick={onStop} disabled={state.running.cancelling} autoFocus>
             {state.running.cancelling ? "Stopping…" : "Stop"}
           </button>
         </div>
@@ -317,7 +336,9 @@ function TabSection({
     if (!tab) return;
     try {
       await navigator.clipboard.writeText(tabAsText(tab));
-      setCopied("done");
+      // Empty the status line first, so a second copy is announced again.
+      setCopied("idle");
+      setTimeout(() => setCopied("done"), 100);
     } catch {
       setCopied("failed");
       setTextOpen(true);
@@ -327,7 +348,9 @@ function TabSection({
   return (
     <section className="pa-section" aria-labelledby="pa-tab-title">
       <div className="pa-section-head">
-        <h3 id="pa-tab-title">Tab</h3>
+        <h3 id="pa-tab-title" tabIndex={-1}>
+          Tab
+        </h3>
         <fieldset className="pa-parts">
           <legend className="visually-hidden">Instrument</legend>
           {(["guitar", "bass"] as const).map((p) => (
@@ -357,8 +380,8 @@ function TabSection({
             <TabStrip tab={tab} t={t} onSeek={onSeek} paged={reduced} />
           )}
           <p className="hint">
-            {new Intl.NumberFormat("en").format(tab.stats.notes)} notes in standard tuning ({tab.instrument.string_names.join(" ")})
-            {tab.stats.highest_fret !== null ? `, up to fret ${tab.stats.highest_fret}` : ""}. Click the tab to play from there.
+            {noteCount(tab.stats.notes)} in standard tuning ({tab.instrument.string_names.join(" ")})
+            {tab.stats.highest_fret !== null ? `, up to fret ${tab.stats.highest_fret}` : ""}.{tab.notes.length > 0 ? " Click the tab to play from there." : ""}
           </p>
           {tab.notes.length > 0 && (
             <div className="pa-actions">
@@ -406,6 +429,9 @@ const SOURCE_WORDS: Record<LyricsResult["source"], string> = {
 };
 
 const NONE: never[] = [];
+
+const NOTE_PLURAL = new Intl.PluralRules("en");
+const noteCount = (n: number) => `${new Intl.NumberFormat("en").format(n)} ${NOTE_PLURAL.select(n) === "one" ? "note" : "notes"}`;
 
 function LyricsSection({
   state,
@@ -471,6 +497,7 @@ function LyricsSection({
           Transcribe the singing
         </button>
       </div>
+      {!vocalsHeard && <p className="hint">No singing was heard in the vocal part, so there is nothing to transcribe: only a lookup can find the words.</p>}
       {busyWith && <p className="hint">{jobWords(busyWith)} first: this can start once that is done.</p>}
     </form>
   );
@@ -478,7 +505,9 @@ function LyricsSection({
   return (
     <section className="pa-section" aria-labelledby="pa-lyrics-title">
       <div className="pa-section-head">
-        <h3 id="pa-lyrics-title">Lyrics</h3>
+        <h3 id="pa-lyrics-title" tabIndex={-1}>
+          Lyrics
+        </h3>
         {lyrics && lines.length > 0 && (
           <label className="check pa-follow">
             <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
@@ -534,7 +563,7 @@ function LyricsSection({
         state.running?.job !== "lyrics" &&
         !state.errors.lyrics && (
           <div className="pa-empty">
-            <p className="soft">The words, line by line, moving with the song{vocalsHeard ? "" : " (no singing was heard in the vocal part, so only a lookup can find them)"}.</p>
+            <p className="soft">The words, line by line, moving with the song.</p>
             {form}
           </div>
         )

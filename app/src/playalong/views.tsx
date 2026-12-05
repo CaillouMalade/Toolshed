@@ -52,6 +52,8 @@ function seekHandler(shift: number, pxPerSecond: number, onSeek: (t: number) => 
 }
 
 const CHORD_PX_PER_S = 70;
+/** About how wide a chord name or fret number is drawn, in px (semibold, 15-17 px text). */
+const labelWidth = (text: string) => 12 + 10 * text.length;
 
 /**
  * The chord line: a box per chord, moving under a fixed playhead (or paged with reduced
@@ -64,17 +66,17 @@ export function ChordStrip({ chords, t, name, onSeek, paged }: { chords: readonl
   return (
     <div ref={ref} className="pa-strip chord-strip" aria-hidden="true" title="Click to play from here" onClick={seekHandler(view.shift, CHORD_PX_PER_S, onSeek)} data-testid="chord-strip">
       <div className="pa-strip-track" style={{ transform: `translateX(${-view.shift}px)` }}>
-        {inWindow(chords, view.from, view.to).map((c) =>
-          c.label === "N" ? null : (
-            <span
-              key={c.start}
-              className={c === now ? "chord-box chord-box-now" : "chord-box"}
-              style={{ left: c.start * CHORD_PX_PER_S, width: Math.max(8, (c.end - c.start) * CHORD_PX_PER_S - 4) }}
-            >
-              {name(c)}
+        {inWindow(chords, view.from, view.to).map((c) => {
+          if (c.label === "N") return null;
+          const width = Math.max(8, (c.end - c.start) * CHORD_PX_PER_S - 4);
+          const label = name(c);
+          // A cut name reads as another chord (A#m as A): a box too short for its name says "…".
+          return (
+            <span key={c.start} className={c === now ? "chord-box chord-box-now" : "chord-box"} style={{ left: c.start * CHORD_PX_PER_S, width }}>
+              {width >= labelWidth(label) ? label : "…"}
             </span>
-          ),
-        )}
+          );
+        })}
       </div>
       <span className="pa-playhead" style={{ left: view.playheadX }} />
     </div>
@@ -92,6 +94,7 @@ export function TabStrip({ tab, t, onSeek, paged }: { tab: TabResult; t: number;
   const rowTop = (s: number) => (strings - 1 - s) * ROW_PX + ROW_PX / 2;
   const notes = inWindow(tab.notes, view.from, view.to);
   const beats = tab.beats.filter((b) => b >= view.from && b <= view.to);
+  const lastEnd: Record<number, number> = {};
   return (
     <div className="tab-view" style={{ ...stemStyle(tab.stem), "--tab-rows": strings } as CSSProperties}>
       <ol className="tab-names" aria-hidden="true">
@@ -106,10 +109,17 @@ export function TabStrip({ tab, t, onSeek, paged }: { tab: TabResult; t: number;
           ))}
           {notes.map((n) => {
             const state = n.start <= t && t < n.end ? " tab-note-on" : n.end <= t ? " tab-note-past" : "";
+            // Two notes on one string closer than a number's width: the later number moves
+            // right just enough to stay readable (its ringing band stays at its true time).
+            const x = n.start * TAB_PX_PER_S;
+            const nudge = Math.max(0, (lastEnd[n.string] ?? -Infinity) - x);
+            lastEnd[n.string] = x + nudge + labelWidth(String(n.fret)) - 6;
             return (
-              <span key={`${n.start}-${n.string}`} className={`tab-note${state}`} style={{ left: n.start * TAB_PX_PER_S, top: rowTop(n.string) }}>
+              <span key={`${n.start}-${n.string}`} className={`tab-note${state}`} style={{ left: x, top: rowTop(n.string) }}>
                 <span className="tab-sustain" style={{ width: Math.max(0, (n.end - n.start) * TAB_PX_PER_S) }} />
-                <span className="tab-fret">{n.fret}</span>
+                <span className="tab-fret" style={nudge > 0 ? { marginLeft: nudge } : undefined}>
+                  {n.fret}
+                </span>
               </span>
             );
           })}
@@ -122,7 +132,7 @@ export function TabStrip({ tab, t, onSeek, paged }: { tab: TabResult; t: number;
 
 /**
  * A list of places in the song (lyric lines, chords): each is a button that plays from there.
- * One tab stop for the whole list (the current item); the arrows, Home and End move between
+ * One tab stop for the whole list (the current item); the arrows, Home, End and the page keys move between
  * items, and those keys stop here so they do not also move the mixer's highlighted row.
  */
 export function SeekList<T extends { start: number }>({
@@ -155,7 +165,18 @@ export function SeekList<T extends { start: number }>({
 
   const onKeyDown = (e: KeyboardEvent<HTMLOListElement>) => {
     const at = focused ?? Math.max(0, current);
-    const moves: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1, PageDown: at + 5, PageUp: at - 5 };
+    // In a list laid out in columns (the chords), Up and Down move a row, Left and Right one item.
+    const cols = columnsOf(ref.current);
+    const moves: Record<string, number> = {
+      ArrowDown: at + cols,
+      ArrowUp: at - cols,
+      ArrowRight: at + 1,
+      ArrowLeft: at - 1,
+      Home: 0,
+      End: items.length - 1,
+      PageDown: at + 5 * cols,
+      PageUp: at - 5 * cols,
+    };
     if (!(e.key in moves) || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     e.stopPropagation();
@@ -188,6 +209,16 @@ export function SeekList<T extends { start: number }>({
       ))}
     </ol>
   );
+}
+
+/** How many items share the first row of a list (1 for a plain list). */
+function columnsOf(list: HTMLOListElement | null): number {
+  const items = list ? Array.from(list.children) as HTMLElement[] : [];
+  if (items.length < 2) return 1;
+  const top = items[0].offsetTop;
+  let n = 1;
+  while (n < items.length && items[n].offsetTop === top) n++;
+  return n;
 }
 
 /**

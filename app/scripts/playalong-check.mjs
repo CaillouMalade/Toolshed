@@ -14,6 +14,7 @@
 // - while playing, at 1x, at 0.5x, inside an A-B loop and after a seek: the chord named "now",
 //   the tab strip's position and the lyric line marked current all match the player's time
 //   (read back against the files the engine wrote);
+// - the focus: on Stop while a job runs, on the section's heading when it is done;
 // - the keyboard: arrows move between lyric lines without moving the mixer's highlighted row,
 //   Enter plays from the line; the transpose renames the chords and the tab says what to do;
 // - reduced motion: the tab turns pages instead of scrolling;
@@ -239,9 +240,13 @@ try {
   if (fresh) {
     let t0 = performance.now();
     await clickButton("Find the chords");
+    await waitFor(`!!document.querySelector('[data-testid="progress-chords"]')`, 10000, "the chords' progress");
+    check(await evaluate(`document.activeElement?.textContent.trim() === "Stop"`), "the focus moves to Stop when the job starts (its button is gone)");
     await waitFor(`!!document.querySelector('[data-testid="chord-strip"]') || !!document.querySelector('[data-testid="error-chords"]')`, jobTimeout, "the chords");
     timings.chords = (performance.now() - t0) / 1000;
     check(await evaluate(`!!document.querySelector('[data-testid="chord-strip"]')`), "the chords are shown", `${timings.chords.toFixed(1)} s`);
+    await sleep(200);
+    check(await evaluate(`document.activeElement?.id === "pa-chords-title"`), "then the focus is on the Chords heading", await evaluate(`document.activeElement?.tagName + "#" + document.activeElement?.id`));
 
     if (part === "bass") await clickAt('input[name="pa-part"][value="bass"]');
     t0 = performance.now();

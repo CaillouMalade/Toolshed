@@ -151,3 +151,36 @@ describe("play along: results follow the player", () => {
     expect(html).toContain("Follow the music");
   });
 });
+
+describe("play along: after the interface review", () => {
+  it("counts one note in the singular, and offers no click on a tab with no notes", () => {
+    const one = { ...TAB, notes: TAB.notes.slice(0, 1), stats: { ...TAB.stats, notes: 1 } };
+    let html = render(state({ tabs: { guitar: one, bass: null } }));
+    expect(html).toContain("1 note in standard tuning");
+    const none = { ...TAB, notes: [], stats: { notes: 0, dropped: 0, highest_fret: null } };
+    html = render(state({ tabs: { guitar: none, bass: null } }));
+    expect(html).toContain("No notes were found");
+    expect(html).not.toContain("Click the tab");
+  });
+
+  it("never cuts a chord name: a box too short for it shows an ellipsis", () => {
+    const chords = { ...CHORDS, chords: [{ start: 0, end: 4, root: 9, quality: "min" as const, label: "Am" }, { start: 4, end: 4.3, root: 10, quality: "min" as const, label: "A#m" }, { start: 4.3, end: 8, root: 5, quality: "maj" as const, label: "F" }] };
+    const html = render(state({ chords }), { position: 3 });
+    const strip = html.slice(html.indexOf('data-testid="chord-strip"'), html.indexOf("Every chord"));
+    expect(strip).toContain(">…</span>");
+    expect(strip).not.toContain(">A#m</span>");
+    expect(html).toContain("A#m</button>"); // the list still names it
+  });
+
+  it("says why the singing cannot be transcribed, next to the disabled button", () => {
+    const result = bandResult();
+    const html = render(state(), { result: { ...result, stems: result.stems.map((s) => (s.name === "vocals" ? { ...s, present: false } : s)) } });
+    expect(buttonTag(html, "Transcribe the singing")).toContain("disabled");
+    expect(html).toContain("No singing was heard in the vocal part, so there is nothing to transcribe");
+  });
+
+  it("marks the section headings as places the focus can be put", () => {
+    const html = render(state());
+    for (const id of ["pa-chords-title", "pa-tab-title", "pa-lyrics-title"]) expect(html).toContain(`id="${id}" tabindex="-1"`);
+  });
+});
