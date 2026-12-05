@@ -1,0 +1,378 @@
+{
+  "about": "Flags of scripts/licenses.mjs that a person has looked at (2026-12-05, docs/justification/app.md section 39). `npm run licenses -- --check` (part of the release build) fails on a flag not listed here. `texts` are added under the package from scripts/licenses-extra/, with where each was copied from.",
+  "packages": {
+    "crate:cssparser": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (pulled in by tauri-utils through dom_query and selectors). MPL-2.0 asks that recipients of the program be told where the source of these files is: it is this crate's version on crates.io and the repository named above. The licence text is in the package."
+    },
+    "crate:cssparser-macros": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "MPL-2.0, unmodified. A procedural macro: it runs while the program is compiled, to generate code; its own code is not linked into the program. Source: crates.io and the repository named above."
+    },
+    "crate:dtoa-short": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "MPL-2.0, unmodified (used by cssparser). Source: this crate's version on crates.io and the repository named above. The licence text is in the package."
+    },
+    "crate:option-ext": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "MPL-2.0, unmodified (used by dirs-sys, through tauri). Source: this crate's version on crates.io and the repository named above. The licence text is in the package."
+    },
+    "crate:selectors": {
+      "flags": [
+        "weak copyleft: MPL-2.0",
+        "no licence text in the package"
+      ],
+      "note": "MPL-2.0, unmodified (from Servo's stylo, used by tauri-utils through dom_query). Source: this crate's version on crates.io and github.com/servo/stylo. The published package has no licence file; the MPL-2.0 text below is the canonical one from mozilla.org.",
+      "texts": [
+        {
+          "file": "MPL-2.0.txt",
+          "source": "https://www.mozilla.org/media/MPL/2.0/index.txt"
+        }
+      ]
+    },
+    "crate:alloc-stdlib": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "BSD-3-Clause, permissive (used by brotli, through tauri-utils). The published package has no licence file; the text below is the repository's LICENSE.",
+      "texts": [
+        {
+          "file": "rust-alloc-no-stdlib-LICENSE.txt",
+          "source": "https://github.com/dropbox/rust-alloc-no-stdlib/blob/3b341ccfa783a136449eef7dcf4f818f81c077f1/LICENSE"
+        }
+      ]
+    },
+    "crate:webview2-com": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT, permissive. The published package has no licence file; the text below is the repository's LICENSE.",
+      "texts": [
+        {
+          "file": "webview2-rs-LICENSE.txt",
+          "source": "https://github.com/wravery/webview2-rs/blob/f55627c8759254dd50c0c02663544f95e94f59ae/LICENSE"
+        }
+      ]
+    },
+    "crate:webview2-com-macros": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT, permissive; a procedural macro (compile time only). The published package has no licence file; the text below is the repository's LICENSE.",
+      "texts": [
+        {
+          "file": "webview2-rs-LICENSE.txt",
+          "source": "https://github.com/wravery/webview2-rs/blob/f55627c8759254dd50c0c02663544f95e94f59ae/LICENSE"
+        }
+      ]
+    },
+    "crate:webview2-com-sys": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT for the crate. It also carries Microsoft's WebView2 loader from the WebView2 SDK 1.0.3650.58, which a Windows (MSVC) build links into the program (WebView2LoaderStatic.lib): that part is under Microsoft's licence for the SDK, a BSD-3-Clause-style text, below with the SDK package's NOTICE file (both from the Microsoft.Web.WebView2 1.0.3650.58 NuGet package, SHA-256 911a4721...ca065c60).",
+      "texts": [
+        {
+          "file": "webview2-rs-LICENSE.txt",
+          "source": "https://github.com/wravery/webview2-rs/blob/f55627c8759254dd50c0c02663544f95e94f59ae/LICENSE"
+        },
+        {
+          "file": "WebView2-SDK-LICENSE.txt",
+          "source": "LICENSE.txt in the NuGet package Microsoft.Web.WebView2 1.0.3650.58"
+        },
+        {
+          "file": "WebView2-SDK-NOTICE.txt",
+          "source": "NOTICE.txt in the NuGet package Microsoft.Web.WebView2 1.0.3650.58"
+        }
+      ]
+    },
+    "crate:block2": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    },
+    "crate:objc2": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    },
+    "crate:objc2-encode": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    },
+    "crate:objc2-foundation": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    },
+    "crate:dispatch2": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "Zlib OR Apache-2.0 OR MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-ZLIB.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-ZLIB.txt"
+        },
+        {
+          "file": "objc2-LICENSE-APACHE.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-APACHE.txt"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    },
+    "crate:objc2-app-kit": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "Zlib OR Apache-2.0 OR MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-ZLIB.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-ZLIB.txt"
+        },
+        {
+          "file": "objc2-LICENSE-APACHE.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-APACHE.txt"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    },
+    "crate:objc2-core-foundation": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "Zlib OR Apache-2.0 OR MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-ZLIB.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-ZLIB.txt"
+        },
+        {
+          "file": "objc2-LICENSE-APACHE.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-APACHE.txt"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    },
+    "crate:objc2-core-graphics": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "Zlib OR Apache-2.0 OR MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-ZLIB.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-ZLIB.txt"
+        },
+        {
+          "file": "objc2-LICENSE-APACHE.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-APACHE.txt"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    },
+    "crate:objc2-exception-helper": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "Zlib OR Apache-2.0 OR MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-ZLIB.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-ZLIB.txt"
+        },
+        {
+          "file": "objc2-LICENSE-APACHE.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-APACHE.txt"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    },
+    "crate:objc2-io-surface": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "Zlib OR Apache-2.0 OR MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-ZLIB.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-ZLIB.txt"
+        },
+        {
+          "file": "objc2-LICENSE-APACHE.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-APACHE.txt"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    },
+    "crate:objc2-quartz-core": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "Zlib OR Apache-2.0 OR MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-ZLIB.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-ZLIB.txt"
+        },
+        {
+          "file": "objc2-LICENSE-APACHE.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-APACHE.txt"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    },
+    "crate:objc2-uniform-type-identifiers": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "Zlib OR Apache-2.0 OR MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-ZLIB.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-ZLIB.txt"
+        },
+        {
+          "file": "objc2-LICENSE-APACHE.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-APACHE.txt"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    },
+    "crate:objc2-web-kit": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "Zlib OR Apache-2.0 OR MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-ZLIB.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-ZLIB.txt"
+        },
+        {
+          "file": "objc2-LICENSE-APACHE.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-APACHE.txt"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    }
+  }
+}

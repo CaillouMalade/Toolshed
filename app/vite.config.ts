@@ -23,6 +23,6 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.{ts,tsx}", "mock-engine/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "mock-engine/**/*.test.ts", "scripts/**/*.test.mjs"],
   },
 });
