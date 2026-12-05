@@ -71,12 +71,16 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix,
   // mixer's title takes it (only on a change: opening a track places the focus itself).
   const reworkStatus = fix?.rework.status;
   const before = useRef({ reworkStatus, openFix });
+  const lastFocused = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const was = before.current;
     before.current = { reworkStatus, openFix };
     if (was.reworkStatus === reworkStatus && was.openFix === openFix) return;
     const active = document.activeElement;
-    if (!active || active === document.body) document.getElementById("mixer-title")?.focus();
+    const last = lastFocused.current;
+    // Only when the control the user was on in the mixer went away: a click on the Play along
+    // strips also leaves the focus on the page, and the page must not scroll back to the mixer.
+    if ((!active || active === document.body) && last && !last.isConnected) document.getElementById("mixer-title")?.focus();
   }, [reworkStatus, openFix]);
 
   // When the arrow keys move the highlight while a row itself has the keyboard
@@ -90,7 +94,13 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix,
   }, [mixer.focused]);
 
   return (
-    <section className="sketch card mixer alt" aria-labelledby="mixer-title">
+    <section
+      className="sketch card mixer alt"
+      aria-labelledby="mixer-title"
+      onFocus={(e) => {
+        lastFocused.current = e.target as HTMLElement;
+      }}
+    >
       <div className="mixer-head">
         <h2 id="mixer-title" tabIndex={-1}>Mixer</h2>
         {anySolo && (

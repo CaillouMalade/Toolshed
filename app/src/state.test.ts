@@ -340,13 +340,13 @@ describe("fixing parts (rework) and the A/B", () => {
     expect(s.phase).toBe("ready");
   });
 
-  it("says a failure until dismissed, and a stop says nothing", () => {
+  it("says a failure until dismissed, and a stop says it stopped", () => {
     const running = reducer(readyState(), { type: "rework_started", change: { action: "undo" } });
     const failed = reducer(running, { type: "rework_failed", error: { kind: "engine_failed", message: "boom", engine_error_type: "model" } });
     expect(failed.rework).toMatchObject({ status: "error", change: { action: "undo" } });
     expect(reducer(failed, { type: "rework_dismissed" }).rework).toEqual({ status: "idle" });
     const stopped = reducer(reducer(running, { type: "rework_cancelling" }), { type: "rework_failed", error: { kind: "cancelled", message: "" } });
-    expect(stopped.rework).toEqual({ status: "idle" });
+    expect(stopped.rework).toEqual({ status: "idle", stopped: true });
   });
 
   it("never starts a change outside the mixer", () => {

@@ -2289,6 +2289,55 @@ kbd {
   }
 }
 
+/* 320 px (a 1280 px window at 400 % zoom): the name gets a line of its own, or the volume's
+   value and Fix, which share its columns, squeeze it under the M button. Then M, S and the
+   volume; its value and Fix; the waveform (cycle 6, fourth accessibility review). */
+@media (max-width: 420px) {
+  .channel {
+    grid-template-columns: var(--size-control-xs) var(--size-control-xs) minmax(0, 1fr);
+  }
+
+  .channel-name {
+    grid-column: 1 / -1;
+  }
+
+  /* The volume's value under M and S, so the slider keeps the rest of the line. */
+  .channel .db {
+    grid-column: 1 / 3;
+  }
+
+  .channel .fix-toggle {
+    justify-self: start;
+  }
+
+  /* The Fix panel: its long button labels ("Find the guitar in the drums") and the bleed scale
+     wrap instead of pushing the page sideways. */
+  .fix-panel {
+    padding-inline: var(--space-3);
+  }
+
+  .fix-panel .btn {
+    white-space: normal;
+    line-height: var(--leading-snug);
+    padding-block: var(--space-1);
+    text-align: center;
+  }
+
+  .bleed-scale {
+    flex-wrap: wrap;
+  }
+
+  /* The top bar's buttons fit at 320 px without a sideways scroll. */
+  .topbar-inner {
+    padding-inline: var(--space-3);
+  }
+
+  .topbar-actions {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+}
+
 .library-notice p {
   margin: 0;
 }

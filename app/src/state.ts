@@ -30,7 +30,7 @@ export interface Progress {
 export type ReworkState =
   /** `done`: the last change that finished, said until the next one starts; `added`: the parts
    * it added to the run, with their share of the track's energy (a split names what it found). */
-  | { status: "idle"; done?: ReworkChange; added?: AddedPart[] }
+  | { status: "idle"; done?: ReworkChange; added?: AddedPart[]; stopped?: boolean }
   | { status: "running"; change: ReworkChange; percent: number; message: string; cancelling: boolean }
   | { status: "error"; change: ReworkChange; error: AppError };
 
@@ -414,8 +414,9 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "rework_failed":
       if (state.rework.status !== "running") return state;
-      // Stopped by the user: nothing changed, nothing to say.
-      if (action.error.kind === "cancelled") return { ...state, rework: { status: "idle" } };
+      // Stopped by the user: nothing changed; the status region says "Stopped.", as a stopped
+      // separation does.
+      if (action.error.kind === "cancelled") return { ...state, rework: { status: "idle", stopped: true } };
       return { ...state, rework: { status: "error", change: state.rework.change, error: action.error } };
 
     case "rework_dismissed":

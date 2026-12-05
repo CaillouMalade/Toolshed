@@ -395,5 +395,6 @@ export function reworkAnnouncement(rework: ReworkState, models: ModelList | null
     const view = reworkErrorView(rework.error);
     return `${view.title}. ${view.hint}`;
   }
+  if (rework.stopped) return "Stopped.";
   return rework.done ? doneWords(rework.done, models, rework.added) : "";
 }

@@ -3023,3 +3023,17 @@ places round 2 missed. Fixed after it:
 - Left (low): the Play along header is not sticky, so the speed buttons are a screen above the
   lyrics (Space, `[`, `]` and `L` work from anywhere); the waveforms right after an undo were seen
   blank in one screenshot, probably mid-swap (not reproduced).
+
+**Round 4** (accessibility only, a new agent: interface had no medium left after round 3).
+**0 high, 1 medium**, 2 low; round 3's medium confirmed fixed, including under React's
+StrictMode. The medium was new, a width no round had tried: **at 320 CSS px** (a 1280 px window at
+400 % zoom) **the M button covered each part's name** in the mixer, because the volume's value and
+Fix share the name's columns. Fixed, and checked in the running app at 320 and 400 px
+(`screenshots/cycle6/r4`): under 420 px the name has a line of its own, then M, S and the volume
+slider, then its value and Fix, then the waveform. Looking at it there also found the top bar's
+buttons and the open Fix panel's long buttons ("Find the guitar in the drums") pushing the page
+sideways at 320 px: the bar's padding narrows and its buttons wrap, the panel's button labels and
+bleed scale wrap; no sideways scroll is left on the mixer with the Fix panel open.
+Lows fixed: the mixer gives its title the focus only when the control the user was on there went
+away (a click on the Play along strips also leaves the focus on the page, and the page must not
+scroll back to the mixer); a change the user stops says "Stopped.", as a stopped separation does.

@@ -121,6 +121,8 @@ describe("the fix panel", () => {
   it("announces changes from one region that is always there", () => {
     const list = sampleModels();
     expect(reworkAnnouncement({ status: "idle" }, list)).toBe("");
+    // A change the user stopped says so, as a stopped separation does.
+    expect(reworkAnnouncement({ status: "idle", stopped: true }, list)).toBe("Stopped.");
     expect(reworkAnnouncement({ status: "running", change: { action: "undo" }, percent: 0, message: "", cancelling: false }, list)).toBe("Undoing the last change.");
     expect(reworkAnnouncement({ status: "idle", done: { action: "reset" } }, list)).toBe("The parts are back to the first separation.");
   });
