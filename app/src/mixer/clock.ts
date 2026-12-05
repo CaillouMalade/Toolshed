@@ -10,6 +10,8 @@ export interface ClockAnchor {
   /** Playback rate in effect since `ctxTime`. */
   rate: number;
   playing: boolean;
+  /** While looping: playback wraps from `end` back to `start` (both in track seconds). */
+  loop?: { start: number; end: number } | null;
 }
 
 export function stoppedAt(offset: number, rate = 1): ClockAnchor {
@@ -18,20 +20,28 @@ export function stoppedAt(offset: number, rate = 1): ClockAnchor {
 
 /** Track position (seconds) at AudioContext time `now`, clamped to [0, duration]. */
 export function positionAt(anchor: ClockAnchor, now: number, duration: number): number {
-  const raw = anchor.playing
+  let raw = anchor.playing
     ? anchor.offset + Math.max(0, now - anchor.ctxTime) * anchor.rate
     : anchor.offset;
+  const loop = anchor.playing ? anchor.loop : null;
+  if (loop && loop.end > loop.start && raw >= loop.end) {
+    // The sources loop on the audio thread; the playhead follows the same wrap.
+    raw = loop.start + ((raw - loop.start) % (loop.end - loop.start));
+  }
   return clamp(raw, 0, duration);
 }
 
-/** Re-anchor at `now` with a new rate so the position does not jump. */
+/**
+ * Re-anchor at `now` with a new rate so the position does not jump. Before a scheduled
+ * start (a count-in), the start time stays: the music has not begun moving yet.
+ */
 export function withRate(
   anchor: ClockAnchor,
   now: number,
   rate: number,
   duration: number,
 ): ClockAnchor {
-  return { ...anchor, ctxTime: now, offset: positionAt(anchor, now, duration), rate };
+  return { ...anchor, ctxTime: Math.max(now, anchor.ctxTime), offset: positionAt(anchor, now, duration), rate };
 }
 
 export function clamp(value: number, min: number, max: number): number {
