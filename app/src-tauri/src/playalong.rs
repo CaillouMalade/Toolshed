@@ -1,0 +1,515 @@
+//! Play along: chords, a draft tab and lyrics for the track in the mixer
+//! (engine/CONTRACT.md, "Play along").
+//!
+//! - `playalong_load`: what was already made for a run folder, read from
+//!   `<run>/playalong/*.json`, so a track from the library opens with them at once.
+//! - `playalong_run`: run one engine command (`chords`, `tab --part ...`, `lyrics`) on the run
+//!   folder, stream its progress, resolve with the file it wrote.
+//! - `playalong_cancel`: stop it.
+//!
+//! One job at a time, separate from the separation run (which has its own slot in lib.rs).
+//! Everything stays in the run folder, so deleting a track from the library deletes these too.
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+
+use serde::{Deserialize, Serialize};
+use tokio::process::Command;
+
+use crate::config::EngineCommand;
+use crate::contract::{parse_event_line, EngineEvent, EventKind, ParsedLine};
+use crate::error::{AppError, ErrorKind};
+use crate::library;
+use crate::runner::{cancelled, kill_tree, spawn_error, CancelToken, LineReader, RunMessage, STDERR_TAIL};
+
+pub const FOLDER: &str = "playalong";
+/// Largest result file read back (a long song's tab is a few hundred kB).
+const MAX_RESULT_BYTES: u64 = 20 * 1024 * 1024;
+
+/// Which result: the engine command and the file it writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Job {
+    Chords,
+    TabGuitar,
+    TabBass,
+    Lyrics,
+}
+
+impl Job {
+    pub fn file_name(self) -> &'static str {
+        match self {
+            Job::Chords => "chords.json",
+            Job::TabGuitar => "tab-guitar.json",
+            Job::TabBass => "tab-bass.json",
+            Job::Lyrics => "lyrics.json",
+        }
+    }
+
+    fn kind(self) -> &'static str {
+        match self {
+            Job::Chords => "chords",
+            Job::TabGuitar | Job::TabBass => "tab",
+            Job::Lyrics => "lyrics",
+        }
+    }
+
+    pub const ALL: [Job; 4] = [Job::Chords, Job::TabGuitar, Job::TabBass, Job::Lyrics];
+}
+
+/// How to look the lyrics up (`lyrics` only).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LyricsQuery {
+    #[serde(default)]
+    pub artist: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    /// `auto` (default), `lrclib` or `transcribe`.
+    #[serde(default)]
+    pub source: Option<String>,
+}
+
+/// Everything already made for a run, plus what the app knows to look the lyrics up.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Saved {
+    pub chords: Option<serde_json::Value>,
+    pub tab_guitar: Option<serde_json::Value>,
+    pub tab_bass: Option<serde_json::Value>,
+    pub lyrics: Option<serde_json::Value>,
+    /// Artist and title for the lyrics lookup: from `track.json`, or "Artist - Title" in a
+    /// file's name. The user can change them before asking.
+    pub artist: Option<String>,
+    pub title: Option<String>,
+}
+
+#[derive(Default)]
+pub struct PlayAlongState {
+    active: Mutex<Option<Arc<CancelToken>>>,
+}
+
+impl PlayAlongState {
+    /// Stop the job in progress, if any, and wait for its process to die (app closing).
+    pub fn kill_now(&self) {
+        if let Some(token) = self.active.lock().unwrap().as_ref() {
+            token.kill_now();
+        }
+    }
+}
+
+struct ActiveGuard<'a>(&'a PlayAlongState);
+
+impl Drop for ActiveGuard<'_> {
+    fn drop(&mut self) {
+        *self.0.active.lock().unwrap() = None;
+    }
+}
+
+/// `run_dir` if it is a run folder inside the runs folder, else an error: the webview may only
+/// point the engine at the library's own folders.
+pub fn checked_run_dir(root: &Path, run_dir: &Path) -> Result<PathBuf, AppError> {
+    let denied = || AppError::new(ErrorKind::InvalidInput, format!("Not a track in the library: {}", run_dir.display()));
+    let root = dunce::canonicalize(root).map_err(|_| denied())?;
+    let dir = dunce::canonicalize(run_dir).map_err(|_| denied())?;
+    if dir.parent() == Some(root.as_path()) && dir.join(library::RESULT_FILE).is_file() {
+        Ok(dir)
+    } else {
+        Err(denied())
+    }
+}
+
+fn read_json(path: &Path, job: Job) -> Option<serde_json::Value> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_RESULT_BYTES {
+        return None;
+    }
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    valid(&value, job).then_some(value)
+}
+
+/// The shape the UI relies on: schema 1, the right kind, the list it draws.
+fn valid(v: &serde_json::Value, job: Job) -> bool {
+    let list = match job {
+        Job::Chords => "chords",
+        Job::TabGuitar | Job::TabBass => "notes",
+        Job::Lyrics => "lines",
+    };
+    v.get("schema_version").and_then(|x| x.as_u64()) == Some(1)
+        && v.get("kind").and_then(|x| x.as_str()) == Some(job.kind())
+        && v.get(list).map(|x| x.is_array()).unwrap_or(false)
+}
+
+/// "Artist - Title" (or en dash) in a file name, the way many files are named.
+pub fn split_artist_title(name: &str) -> Option<(String, String)> {
+    for sep in [" - ", " – ", " — "] {
+        if let Some((a, t)) = name.split_once(sep) {
+            let (a, t) = (a.trim(), t.trim());
+            if !a.is_empty() && !t.is_empty() {
+                return Some((a.to_string(), t.to_string()));
+            }
+        }
+    }
+    None
+}
+
+/// Artist and title to look the lyrics up with, from what the library knows of the track.
+pub fn known_song(run_dir: &Path) -> (Option<String>, Option<String>) {
+    let Some(info) = library::read_track_info(run_dir) else {
+        return (None, None);
+    };
+    let clean = |s: Option<String>| s.map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
+    let (artist, title) = (clean(info.artist), clean(info.title));
+    match (&artist, &title) {
+        (None, Some(t)) => match split_artist_title(t) {
+            Some((a, t)) => (Some(a), Some(t)),
+            None => (None, title),
+        },
+        _ => (artist, title),
+    }
+}
+
+pub fn load(run_dir: &Path) -> Saved {
+    let dir = run_dir.join(FOLDER);
+    let get = |job: Job| read_json(&dir.join(job.file_name()), job);
+    let (artist, title) = known_song(run_dir);
+    Saved {
+        chords: get(Job::Chords),
+        tab_guitar: get(Job::TabGuitar),
+        tab_bass: get(Job::TabBass),
+        lyrics: get(Job::Lyrics),
+        artist,
+        title,
+    }
+}
+
+/// The engine arguments after the configured program and its own arguments. The extra options
+/// from Settings are for `process` (a `--model`...) and are not passed here.
+pub fn job_args(job: Job, run_dir: &Path, lyrics: &LyricsQuery) -> Vec<String> {
+    let dir = run_dir.to_string_lossy().into_owned();
+    let mut args = match job {
+        Job::Chords => vec!["chords".into(), dir],
+        Job::TabGuitar => vec!["tab".into(), dir, "--part".into(), "guitar".into()],
+        Job::TabBass => vec!["tab".into(), dir, "--part".into(), "bass".into()],
+        Job::Lyrics => vec!["lyrics".into(), dir],
+    };
+    if job == Job::Lyrics {
+        let word = |s: &Option<String>| s.as_ref().map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
+        if let Some(a) = word(&lyrics.artist) {
+            args.extend(["--artist".into(), a]);
+        }
+        if let Some(t) = word(&lyrics.title) {
+            args.extend(["--title".into(), t]);
+        }
+        if let Some(s) = lyrics.source.as_deref().filter(|s| matches!(*s, "auto" | "lrclib" | "transcribe")) {
+            args.extend(["--source".into(), s.to_string()]);
+        }
+    }
+    args.push("--json".into());
+    args
+}
+
+/// Take the job slot; `Busy` when another play-along job is running.
+pub fn begin(state: &PlayAlongState) -> Result<(Arc<CancelToken>, impl Drop + '_), AppError> {
+    let token = Arc::new(CancelToken::default());
+    let mut active = state.active.lock().unwrap();
+    if active.is_some() {
+        return Err(AppError::new(ErrorKind::Busy, "Something else is being made for this track: wait for it, or stop it."));
+    }
+    *active = Some(token.clone());
+    drop(active);
+    Ok((token, ActiveGuard(state)))
+}
+
+pub fn cancel(state: &PlayAlongState) -> bool {
+    match state.active.lock().unwrap().as_ref() {
+        Some(token) => {
+            token.cancel();
+            true
+        }
+        None => false,
+    }
+}
+
+/// Run one play-along command and return the JSON file it wrote.
+pub async fn run(
+    command: &EngineCommand,
+    job: Job,
+    run_dir: &Path,
+    lyrics: &LyricsQuery,
+    extra_env: &[(String, String)],
+    cancel: Arc<CancelToken>,
+    on_message: impl Fn(RunMessage),
+) -> Result<serde_json::Value, AppError> {
+    let mut cmd = Command::new(&command.program);
+    cmd.args(&command.args)
+        .args(job_args(job, run_dir, lyrics))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .env("PYTHONUNBUFFERED", "1")
+        .env("PYTHONIOENCODING", "utf-8");
+    for (k, v) in extra_env {
+        cmd.env(k, v);
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(crate::runner::CREATE_NO_WINDOW);
+    #[cfg(unix)]
+    cmd.process_group(0);
+
+    let mut child = cmd.spawn().map_err(|e| spawn_error(&command.program, e))?;
+    cancel.pid.store(child.id().unwrap_or(0), Ordering::SeqCst);
+    struct ForgetPid<'a>(&'a CancelToken);
+    impl Drop for ForgetPid<'_> {
+        fn drop(&mut self) {
+            self.0.pid.store(0, Ordering::SeqCst);
+        }
+    }
+    let _forget = ForgetPid(&cancel);
+    let mut out_lines = LineReader::new(child.stdout.take().expect("stdout piped"));
+    let mut err_lines = LineReader::new(child.stderr.take().expect("stderr piped"));
+    let mut tail: std::collections::VecDeque<String> = Default::default();
+    let (mut done, mut failed): (Option<EngineEvent>, Option<EngineEvent>) = (None, None);
+    let (mut out_open, mut err_open) = (true, true);
+    if cancel.is_cancelled() {
+        kill_tree(&mut child).await;
+        return Err(cancelled());
+    }
+    while out_open || err_open {
+        tokio::select! {
+            _ = cancel.notify.notified() => {
+                kill_tree(&mut child).await;
+                return Err(cancelled());
+            }
+            line = out_lines.next(), if out_open => match line {
+                Some(line) => match parse_event_line(&line) {
+                    ParsedLine::Event(ev) => {
+                        match ev.event {
+                            EventKind::Done => done = Some(ev.clone()),
+                            EventKind::Error => failed = Some(ev.clone()),
+                            EventKind::Progress => {}
+                        }
+                        on_message(RunMessage::Engine { event: ev });
+                    }
+                    ParsedLine::Blank => {}
+                    ParsedLine::Invalid { line, .. } => on_message(RunMessage::Stderr { line: format!("[stdout, not JSON] {line}") }),
+                },
+                None => out_open = false,
+            },
+            line = err_lines.next(), if err_open => match line {
+                Some(line) => {
+                    if tail.len() == STDERR_TAIL {
+                        tail.pop_front();
+                    }
+                    tail.push_back(line.clone());
+                    on_message(RunMessage::Stderr { line });
+                }
+                None => err_open = false,
+            },
+        }
+    }
+    let status = tokio::select! {
+        _ = cancel.notify.notified() => {
+            kill_tree(&mut child).await;
+            return Err(cancelled());
+        }
+        s = child.wait() => s.map_err(|e| AppError::io("waiting for the engine", e))?,
+    };
+    if cancel.is_cancelled() {
+        return Err(cancelled());
+    }
+    let details = tail.iter().cloned().collect::<Vec<_>>().join("\n");
+    if !status.success() {
+        return Err(match failed {
+            Some(ev) => AppError::new(ErrorKind::EngineFailed, ev.message)
+                .with_engine_error_type(ev.error_type)
+                .with_reason(ev.reason),
+            None if status.code() == Some(2) => AppError::new(
+                ErrorKind::EngineFailed,
+                "This engine does not know this command yet: install the engine that came with this version of the app.",
+            ),
+            None => AppError::new(
+                ErrorKind::EngineFailed,
+                format!("The engine stopped unexpectedly (exit code {}).", status.code().map(|c| c.to_string()).unwrap_or_else(|| "none".into())),
+            ),
+        }
+        .with_details(details));
+    }
+    let Some(done) = done else {
+        return Err(AppError::new(ErrorKind::BadResult, "The engine exited without reporting completion (no `done` event).").with_details(details));
+    };
+    let path = done.result_path.map(PathBuf::from).unwrap_or_else(|| run_dir.join(FOLDER).join(job.file_name()));
+    read_json(&path, job).ok_or_else(|| {
+        AppError::new(ErrorKind::BadResult, format!("The engine's result could not be read: {}", path.display())).with_details(details)
+    })
+}
+
+// ---------- Tauri commands (registered in lib.rs) ----------
+
+/// What was already made for the track in `run_dir` (a run folder of the library).
+#[tauri::command(async)]
+pub fn playalong_load(app: tauri::AppHandle, run_dir: String) -> Result<Saved, AppError> {
+    let dir = checked_run_dir(&crate::runs_root(&app)?, Path::new(&run_dir))?;
+    Ok(load(&dir))
+}
+
+/// Make one result for the track in `run_dir`, streaming the engine's progress.
+#[tauri::command]
+pub async fn playalong_run(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, PlayAlongState>,
+    run_dir: String,
+    job: Job,
+    lyrics: Option<LyricsQuery>,
+    on_event: tauri::ipc::Channel<RunMessage>,
+) -> Result<serde_json::Value, AppError> {
+    let dir = checked_run_dir(&crate::runs_root(&app)?, Path::new(&run_dir))?;
+    let cmd = crate::current_command(&app)?;
+    if crate::config::find_program(&cmd.program).is_none() {
+        return Err(AppError::new(ErrorKind::EngineNotFound, format!("Engine not found: '{}'.", cmd.program)));
+    }
+    let (token, _guard) = begin(state.inner())?;
+    let lyrics = lyrics.unwrap_or_default();
+    run(&cmd, job, &dir, &lyrics, &[], token, |m| {
+        let _ = on_event.send(m);
+    })
+    .await
+}
+
+/// Stop the play-along job in progress; false when there is none.
+#[tauri::command]
+pub fn playalong_cancel(state: tauri::State<'_, PlayAlongState>) -> bool {
+    cancel(state.inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{find_program, CommandSource};
+
+    fn mock_command() -> Option<EngineCommand> {
+        let node = find_program("node")?;
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../mock-engine/mock-engine.mjs");
+        Some(EngineCommand {
+            program: node.to_string_lossy().into_owned(),
+            args: vec![script.to_string_lossy().into_owned()],
+            extra_args: vec![],
+            model: None,
+            source: CommandSource::Default,
+        })
+    }
+
+    fn finished_run(dir: &Path) {
+        std::fs::create_dir_all(dir.join("stems")).unwrap();
+        std::fs::write(dir.join("result.json"), "{}").unwrap();
+    }
+
+    #[test]
+    fn arguments_per_job_and_only_known_lyrics_sources() {
+        let dir = Path::new("runs/x");
+        let none = LyricsQuery::default();
+        assert_eq!(job_args(Job::Chords, dir, &none), ["chords", "runs/x", "--json"]);
+        assert_eq!(job_args(Job::TabBass, dir, &none), ["tab", "runs/x", "--part", "bass", "--json"]);
+        let q = LyricsQuery { artist: Some(" Band ".into()), title: Some("".into()), source: Some("rm -rf".into()) };
+        assert_eq!(job_args(Job::Lyrics, dir, &q), ["lyrics", "runs/x", "--artist", "Band", "--json"]);
+        let q = LyricsQuery { artist: None, title: Some("Song".into()), source: Some("transcribe".into()) };
+        assert_eq!(job_args(Job::Lyrics, dir, &q), ["lyrics", "runs/x", "--title", "Song", "--source", "transcribe", "--json"]);
+    }
+
+    #[test]
+    fn artist_and_title_from_a_file_name() {
+        assert_eq!(split_artist_title("The Band - A Song"), Some(("The Band".into(), "A Song".into())));
+        assert_eq!(split_artist_title("The Band – A Song"), Some(("The Band".into(), "A Song".into())));
+        assert_eq!(split_artist_title("recording-2024"), None);
+        assert_eq!(split_artist_title(" - Song"), None);
+    }
+
+    #[test]
+    fn only_run_folders_inside_the_runs_folder_are_accepted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("runs");
+        let run = root.join("20260101-000000-song");
+        finished_run(&run);
+        assert!(checked_run_dir(&root, &run).is_ok());
+        assert!(checked_run_dir(&root, &run.join("stems")).is_err());
+        let outside = tmp.path().join("elsewhere");
+        finished_run(&outside);
+        assert!(checked_run_dir(&root, &outside).is_err());
+        let unfinished = root.join("20260101-000001-x");
+        std::fs::create_dir_all(&unfinished).unwrap();
+        assert!(checked_run_dir(&root, &unfinished).is_err());
+    }
+
+    #[test]
+    fn saved_results_are_read_when_they_have_the_right_shape() {
+        let tmp = tempfile::tempdir().unwrap();
+        let run = tmp.path().join("run");
+        finished_run(&run);
+        let dir = run.join(FOLDER);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("chords.json"), r#"{"schema_version":1,"kind":"chords","chords":[]}"#).unwrap();
+        std::fs::write(dir.join("tab-bass.json"), r#"{"schema_version":1,"kind":"chords","notes":[]}"#).unwrap();
+        std::fs::write(dir.join("lyrics.json"), "not json").unwrap();
+        library::write_track_info(&run, &library::TrackInfo { input: "C:/x/The Band - A Song.mp3".into(), title: Some("The Band - A Song".into()), ..Default::default() }).unwrap();
+        let saved = load(&run);
+        assert!(saved.chords.is_some());
+        assert!(saved.tab_bass.is_none(), "a file of the wrong kind is ignored");
+        assert!(saved.lyrics.is_none() && saved.tab_guitar.is_none());
+        assert_eq!((saved.artist.as_deref(), saved.title.as_deref()), (Some("The Band"), Some("A Song")));
+    }
+
+    #[tokio::test]
+    async fn runs_each_job_on_the_mock_engine() {
+        let Some(cmd) = mock_command() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let run_dir = tmp.path().join("run");
+        finished_run(&run_dir);
+        for job in Job::ALL {
+            let seen = std::sync::Mutex::new(Vec::new());
+            let value = run(&cmd, job, &run_dir, &LyricsQuery::default(), &[("MOCK_PLAYALONG_STEP_MS".into(), "1".into())],
+                            Arc::new(CancelToken::default()), |m| seen.lock().unwrap().push(m))
+                .await
+                .unwrap_or_else(|e| panic!("{job:?}: {e:?}"));
+            assert!(valid(&value, job), "{job:?}");
+            assert!(run_dir.join(FOLDER).join(job.file_name()).is_file());
+            assert!(seen.lock().unwrap().iter().any(|m| matches!(m, RunMessage::Engine { .. })));
+        }
+        let saved = load(&run_dir);
+        assert!(saved.chords.is_some() && saved.tab_guitar.is_some() && saved.tab_bass.is_some() && saved.lyrics.is_some());
+    }
+
+    #[tokio::test]
+    async fn an_engine_error_keeps_its_message_and_type() {
+        let Some(cmd) = mock_command() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let run_dir = tmp.path().join("run");
+        finished_run(&run_dir);
+        let err = run(&cmd, Job::Lyrics, &run_dir, &LyricsQuery::default(),
+                      &[("MOCK_PLAYALONG_FAIL".into(), "1".into())], Arc::new(CancelToken::default()), |_| {})
+            .await
+            .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::EngineFailed);
+        assert_eq!(err.engine_error_type.as_deref(), Some("input"));
+        assert!(err.message.contains("no vocal part"), "{}", err.message);
+    }
+
+    #[tokio::test]
+    async fn cancel_stops_the_job() {
+        let Some(cmd) = mock_command() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let run_dir = tmp.path().join("run");
+        finished_run(&run_dir);
+        let token = Arc::new(CancelToken::default());
+        let t2 = token.clone();
+        let started = std::time::Instant::now();
+        let handle = tokio::spawn(async move {
+            run(&cmd, Job::TabGuitar, &run_dir, &LyricsQuery::default(), &[("MOCK_PLAYALONG_STEP_MS".into(), "2000".into())], t2, |_| {}).await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        token.cancel();
+        let err = handle.await.unwrap().unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Cancelled);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+}

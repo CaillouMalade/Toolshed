@@ -29,7 +29,7 @@ use crate::error::{AppError, ErrorKind};
 pub const STDERR_TAIL: usize = 40;
 
 #[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Messages streamed to the UI during a run (src/contract.ts `RunMessage`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -44,9 +44,9 @@ pub enum RunMessage {
 #[derive(Debug, Default)]
 pub struct CancelToken {
     flag: AtomicBool,
-    notify: Notify,
+    pub(crate) notify: Notify,
     /// Process id of the running engine, 0 when there is none (for `kill_now`).
-    pid: AtomicU32,
+    pub(crate) pid: AtomicU32,
 }
 
 impl CancelToken {
@@ -363,11 +363,11 @@ pub async fn run_engine(
     load_result(&json, spec.run_dir).map_err(|e| e.with_details(details))
 }
 
-fn cancelled() -> AppError {
+pub(crate) fn cancelled() -> AppError {
     AppError::new(ErrorKind::Cancelled, "Cancelled")
 }
 
-fn spawn_error(program: &str, e: std::io::Error) -> AppError {
+pub(crate) fn spawn_error(program: &str, e: std::io::Error) -> AppError {
     if e.kind() == std::io::ErrorKind::NotFound {
         AppError::new(ErrorKind::EngineNotFound, format!("Engine program not found: {program}"))
     } else {
@@ -399,7 +399,7 @@ fn kill_pid_tree_blocking(pid: u32) {
 }
 
 /// Kill the child and everything it started.
-async fn kill_tree(child: &mut Child) {
+pub(crate) async fn kill_tree(child: &mut Child) {
     if let Some(pid) = child.id() {
         #[cfg(windows)]
         {
@@ -425,14 +425,14 @@ async fn kill_tree(child: &mut Child) {
 }
 
 /// Line reader that tolerates invalid UTF-8 and CRLF, and is safe to use in `select!`.
-struct LineReader<R> {
+pub(crate) struct LineReader<R> {
     inner: BufReader<R>,
     /// The line being read. It outlives a `next()` future that `select!` drops part-way.
     buf: Vec<u8>,
 }
 
 impl<R: AsyncRead + Unpin> LineReader<R> {
-    fn new(r: R) -> Self {
+    pub(crate) fn new(r: R) -> Self {
         Self { inner: BufReader::new(r), buf: Vec::with_capacity(256) }
     }
 
@@ -442,7 +442,7 @@ impl<R: AsyncRead + Unpin> LineReader<R> {
     /// the newline arrives, which `select!` does whenever the other stream has a line first.
     /// So the buffer is emptied only when a whole line is handed out. Clearing it on entry,
     /// as this did before, threw away the start of such a line, and with it an event.
-    async fn next(&mut self) -> Option<String> {
+    pub(crate) async fn next(&mut self) -> Option<String> {
         let read = self.inner.read_until(b'\n', &mut self.buf).await;
         if read.is_err() || self.buf.is_empty() {
             self.buf.clear();
