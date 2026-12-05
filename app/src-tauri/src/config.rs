@@ -201,8 +201,13 @@ pub fn find_program(program: &str) -> Option<PathBuf> {
 
 /// `<runs_root>/<YYYYMMDD-HHMMSS>-<input name>`; adds a suffix if it exists.
 pub fn new_run_dir(runs_root: &Path, input: &Path, now: SystemTime) -> PathBuf {
+    new_run_dir_named(runs_root, input.file_stem().and_then(|s| s.to_str()).unwrap_or("track"), now)
+}
+
+/// `<runs_root>/<YYYYMMDD-HHMMSS>-<name>` for a run without a file name (a link: its title).
+pub fn new_run_dir_named(runs_root: &Path, name: &str, now: SystemTime) -> PathBuf {
     let stamp = utc_stamp(now);
-    let name = sanitize(input.file_stem().and_then(|s| s.to_str()).unwrap_or("track"));
+    let name = sanitize(name);
     let base = format!("{stamp}-{name}");
     let mut dir = runs_root.join(&base);
     let mut n = 2;

@@ -3,8 +3,10 @@
 //! - `engine_status` / `set_engine_command` / `set_engine_model`: which engine and
 //!   model will run, and whether the engine exists.
 //! - `engine_models`: the separators the engine offers (`<engine> models --json`).
-//! - `start_run`: run the engine on one file, streaming progress over a Channel;
+//! - `start_run`: run the engine on one file or link, streaming progress over a Channel;
 //!   resolves with the parsed result.json once the engine exits.
+//! - `resolve_link`: what a link would fetch (`<engine> resolve <link> --json`).
+//! - `link_from_shortcut`: the link inside a dropped `.url` / `.webloc` shortcut.
 //! - `cancel_run`: kill the running engine.
 //! - `read_stem`: hand a stem WAV's bytes to the webview (only from the runs folder).
 //! - `export_begin` / `export_chunk` / `export_finish` / `export_abort`: save the
@@ -15,6 +17,7 @@ pub mod config;
 pub mod contract;
 pub mod error;
 pub mod export;
+pub mod links;
 pub mod runner;
 
 use std::path::{Path, PathBuf};
@@ -174,17 +177,52 @@ async fn engine_models(app: AppHandle) -> Result<ModelList, AppError> {
     runner::list_models(&cmd, &[], runner::MODELS_TIMEOUT).await
 }
 
+/// What a link would fetch, from the engine (src/contract.ts `Resolved`). Takes a few seconds.
+#[tauri::command]
+async fn resolve_link(app: AppHandle, url: String) -> Result<serde_json::Value, AppError> {
+    let url = links::check_link(&url)?;
+    let cmd = current_command(&app)?;
+    if config::find_program(&cmd.program).is_none() {
+        return Err(AppError::new(ErrorKind::EngineNotFound, format!("Engine not found: '{}'.", cmd.program)));
+    }
+    runner::resolve_link(&cmd, &url, &[], runner::RESOLVE_TIMEOUT).await
+}
+
+/// The http(s) link inside an Internet shortcut dropped on the window (`.url`, `.webloc`).
+/// `None` for any other file, so the caller treats it as a normal file.
+#[tauri::command]
+fn link_from_shortcut(path: String) -> Option<String> {
+    let path = PathBuf::from(path);
+    let ext = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase());
+    if !matches!(ext.as_deref(), Some("url") | Some("webloc")) {
+        return None;
+    }
+    let meta = std::fs::metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > 64 * 1024 {
+        return None;
+    }
+    let bytes = std::fs::read(&path).ok()?;
+    links::url_from_shortcut(&String::from_utf8_lossy(&bytes))
+}
+
+/// `input` is a file path or an http(s) link. `title` names the run folder of a link.
 #[tauri::command]
 async fn start_run(
     app: AppHandle,
     state: State<'_, RunState>,
     input: String,
+    title: Option<String>,
     on_event: Channel<RunMessage>,
 ) -> Result<RunOutcome, AppError> {
-    let input = PathBuf::from(&input);
-    if !input.is_file() {
-        return Err(AppError::new(ErrorKind::InvalidInput, format!("Not a file: {}", input.display())));
-    }
+    let is_link = links::is_link(&input);
+    let input = if is_link {
+        links::check_link(&input)?
+    } else {
+        if !Path::new(&input).is_file() {
+            return Err(AppError::new(ErrorKind::InvalidInput, format!("Not a file: {input}")));
+        }
+        input
+    };
 
     let cmd = current_command(&app)?;
     if config::find_program(&cmd.program).is_none() {
@@ -211,7 +249,11 @@ async fn start_run(
     let root = runs_root(&app)?;
     std::fs::create_dir_all(&root).map_err(|e| AppError::io("creating the runs folder", e))?;
     config::prune_runs(&root, config::KEEP_RUNS.saturating_sub(1));
-    let run_dir = config::new_run_dir(&root, &input, SystemTime::now());
+    let run_dir = if is_link {
+        config::new_run_dir_named(&root, title.as_deref().filter(|t| !t.trim().is_empty()).unwrap_or("link"), SystemTime::now())
+    } else {
+        config::new_run_dir(&root, Path::new(&input), SystemTime::now())
+    };
     std::fs::create_dir_all(&run_dir).map_err(|e| AppError::io("creating the run folder", e))?;
 
     let mut argv = cmd.argv();
@@ -446,6 +488,8 @@ pub fn run() {
             set_engine_command,
             set_engine_model,
             engine_models,
+            resolve_link,
+            link_from_shortcut,
             start_run,
             cancel_run,
             read_stem,

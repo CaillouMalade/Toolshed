@@ -20,7 +20,8 @@ use tokio::sync::Notify;
 
 use crate::config::EngineCommand;
 use crate::contract::{
-    load_result, parse_event_line, parse_model_list, EngineEvent, EngineResult, EventKind, ModelList, ParsedLine,
+    load_result, parse_event_line, parse_model_list, parse_resolve, EngineEvent, EngineResult, EventKind, ModelList,
+    ParsedLine,
 };
 use crate::error::{AppError, ErrorKind};
 
@@ -73,7 +74,8 @@ impl CancelToken {
 
 pub struct RunSpec<'a> {
     pub command: &'a EngineCommand,
-    pub input: &'a Path,
+    /// A file path or a link (already checked by `links::check_link`).
+    pub input: &'a str,
     pub run_dir: &'a Path,
     /// Extra environment for the child (tests use it to drive the mock engine).
     pub extra_env: Vec<(String, String)>,
@@ -81,11 +83,12 @@ pub struct RunSpec<'a> {
 
 /// Arguments passed after the configured program/args:
 /// `process <input> --out <dir> --json [--model <name>] [extra...]` (engine/CONTRACT.md).
-/// The extra options come last, so a `--model` typed there overrides the chosen one.
-pub fn engine_args(input: &Path, run_dir: &Path, model: Option<&str>, extra: &[String]) -> Vec<String> {
+/// `input` is a file path or a link. The extra options come last, so a `--model` typed there
+/// overrides the chosen one.
+pub fn engine_args(input: &str, run_dir: &Path, model: Option<&str>, extra: &[String]) -> Vec<String> {
     let mut args = vec![
         "process".into(),
-        input.to_string_lossy().into_owned(),
+        input.to_string(),
         "--out".into(),
         run_dir.to_string_lossy().into_owned(),
         "--json".into(),
@@ -100,6 +103,56 @@ pub fn engine_args(input: &Path, run_dir: &Path, model: Option<&str>, extra: &[S
 
 /// How long `models --json` may take (measured about 3 s: Python has to import PyTorch).
 pub const MODELS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// How long `resolve` may take: a Deezer lookup plus one or two YouTube searches and the
+/// thumbnails (measured 2 to 4 s on a home connection); slow networks get much more room.
+pub const RESOLVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(90);
+
+/// Ask the engine what a link would fetch: `<engine> resolve <link> --json`. The answer is
+/// passed on as JSON (src/contract.ts `Resolved`); a failure keeps the engine's reason.
+pub async fn resolve_link(
+    command: &EngineCommand,
+    link: &str,
+    extra_env: &[(String, String)],
+    timeout: std::time::Duration,
+) -> Result<serde_json::Value, AppError> {
+    let mut cmd = Command::new(&command.program);
+    cmd.args(&command.args)
+        .args(["resolve", link, "--json"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .env("PYTHONUNBUFFERED", "1")
+        .env("PYTHONIOENCODING", "utf-8");
+    for (k, v) in extra_env {
+        cmd.env(k, v);
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    let child = cmd.spawn().map_err(|e| spawn_error(&command.program, e))?;
+    let output = match tokio::time::timeout(timeout, child.wait_with_output()).await {
+        Ok(out) => out.map_err(|e| AppError::io("waiting for the engine's answer about the link", e))?,
+        Err(_) => {
+            return Err(AppError::new(
+                ErrorKind::EngineFailed,
+                format!("The engine did not answer about this link within {} s. Check the internet connection.", timeout.as_secs()),
+            )
+            .with_reason(Some("network".into())))
+        }
+    };
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let tail: Vec<&str> = stderr.lines().rev().take(STDERR_TAIL).collect();
+    let details = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
+    if output.status.code() == Some(2) {
+        return Err(AppError::new(
+            ErrorKind::EngineFailed,
+            "This engine cannot read links (it predates the `resolve` command): update the engine, or choose a file.",
+        )
+        .with_details(details));
+    }
+    parse_resolve(&String::from_utf8_lossy(&output.stdout)).map_err(|e| e.with_details(details))
+}
 
 /// Ask the engine which separators it offers: `<engine> models --json`.
 pub async fn list_models(
@@ -248,7 +301,8 @@ pub async fn run_engine(
         let code = status.code().map(|c| c.to_string()).unwrap_or_else(|| "killed by a signal".into());
         return Err(match error_event {
             Some(ev) => AppError::new(ErrorKind::EngineFailed, format!("{} (stage: {})", ev.message, ev.stage))
-                .with_engine_error_type(ev.error_type),
+                .with_engine_error_type(ev.error_type)
+                .with_reason(ev.reason),
             None if status.code() == Some(2) => AppError::new(
                 ErrorKind::EngineFailed,
                 match &spec.command.model {
@@ -399,10 +453,12 @@ mod tests {
     #[test]
     fn builds_engine_arguments_with_the_chosen_model_before_the_extras() {
         let extra = vec!["--device".to_string(), "cpu".to_string()];
-        let args = engine_args(Path::new("in.mp4"), Path::new("out"), Some("htdemucs_6s"), &extra);
+        let args = engine_args("in.mp4", Path::new("out"), Some("htdemucs_6s"), &extra);
         assert_eq!(args, ["process", "in.mp4", "--out", "out", "--json", "--model", "htdemucs_6s", "--device", "cpu"]);
-        let args = engine_args(Path::new("in.mp4"), Path::new("out"), None, &[]);
+        let args = engine_args("in.mp4", Path::new("out"), None, &[]);
         assert_eq!(args, ["process", "in.mp4", "--out", "out", "--json"]);
+        let link = "https://www.youtube.com/watch?v=abc&t=3";
+        assert_eq!(engine_args(link, Path::new("out"), None, &[])[1], link, "a link is passed on as one argument");
     }
 
     #[tokio::test]
@@ -501,7 +557,7 @@ mod tests {
 
     struct Fixture {
         _dir: tempfile::TempDir,
-        input: PathBuf,
+        input: String,
         run_dir: PathBuf,
     }
 
@@ -510,7 +566,7 @@ mod tests {
         let input = dir.path().join("input.mp4");
         std::fs::write(&input, b"not really a video").unwrap();
         let run_dir = dir.path().join("run");
-        Fixture { input, run_dir, _dir: dir }
+        Fixture { input: input.to_string_lossy().into_owned(), run_dir, _dir: dir }
     }
 
     fn env(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -657,7 +713,7 @@ mod tests {
     async fn reports_missing_input_from_the_engine() {
         let Some(cmd) = mock_command() else { return };
         let fx = fixture();
-        let missing = fx.input.with_file_name("nope.mp4");
+        let missing = Path::new(&fx.input).with_file_name("nope.mp4").to_string_lossy().into_owned();
         let err = run_engine(
             RunSpec { command: &cmd, input: &missing, run_dir: &fx.run_dir, extra_env: vec![] },
             Arc::new(CancelToken::default()),
@@ -769,6 +825,67 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(err.kind, ErrorKind::EngineNotFound);
+    }
+
+    #[tokio::test]
+    async fn resolves_links_through_the_engine() {
+        let Some(cmd) = mock_command() else { return };
+        let quick = env(&[("MOCK_ENGINE_RESOLVE_MS", "0")]);
+        let found = resolve_link(&cmd, "https://www.deezer.com/track/1", &quick, RESOLVE_TIMEOUT).await.expect("mock resolves");
+        assert_eq!(found["kind"], "track");
+        assert_eq!(found["match"]["best"]["url"], found["page_url"]);
+        assert_eq!(found["match"]["alternatives"].as_array().map(|a| a.len()), Some(4));
+        assert!(found["thumbnail_data"].as_str().unwrap_or("").starts_with("data:image/"));
+
+        let err = resolve_link(&cmd, "https://www.youtube.com/watch?v=x&mock-error=age_restricted", &quick, RESOLVE_TIMEOUT)
+            .await
+            .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::EngineFailed);
+        assert_eq!((err.engine_error_type.as_deref(), err.reason.as_deref()), (Some("source"), Some("age_restricted")));
+        assert!(err.message.contains("age-restricted"), "{}", err.message);
+
+        let old = env(&[("MOCK_ENGINE_NO_RESOLVE", "1")]);
+        let err = resolve_link(&cmd, "https://youtu.be/x", &old, RESOLVE_TIMEOUT).await.unwrap_err();
+        assert!(err.message.contains("cannot read links"), "{}", err.message);
+
+        let slow = env(&[("MOCK_ENGINE_RESOLVE_MS", "5000")]);
+        let err = resolve_link(&cmd, "https://youtu.be/x", &slow, Duration::from_millis(500)).await.unwrap_err();
+        assert_eq!(err.reason.as_deref(), Some("network"));
+    }
+
+    #[tokio::test]
+    async fn a_link_run_streams_the_fetch_stage_and_a_failed_fetch_keeps_its_reason() {
+        let Some(cmd) = mock_command() else { return };
+        let fx = fixture();
+        let messages = Mutex::new(Vec::new());
+        let quick = env(&[("MOCK_ENGINE_DURATION", "3"), ("MOCK_ENGINE_STEP_MS", "1")]);
+        let result = run_engine(
+            RunSpec { command: &cmd, input: "https://www.deezer.com/track/1", run_dir: &fx.run_dir, extra_env: quick.clone() },
+            Arc::new(CancelToken::default()),
+            |m| messages.lock().unwrap().push(m),
+        )
+        .await
+        .expect("mock link run succeeds");
+        assert_eq!(result.stems.len(), 6);
+        let stages: Vec<String> = messages
+            .into_inner()
+            .unwrap()
+            .into_iter()
+            .filter_map(|m| if let RunMessage::Engine { event } = m { Some(event.stage) } else { None })
+            .collect();
+        let first = |s: &str| stages.iter().position(|x| x == s).unwrap();
+        assert!(first("fetch") < first("decode"), "{stages:?}");
+
+        let err = run_engine(
+            RunSpec { command: &cmd, input: "https://youtu.be/x?mock-error=private", run_dir: &fx.run_dir, extra_env: quick },
+            Arc::new(CancelToken::default()),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::EngineFailed);
+        assert_eq!((err.engine_error_type.as_deref(), err.reason.as_deref()), (Some("source"), Some("private")));
+        assert!(err.message.contains("stage: fetch"), "{}", err.message);
     }
 
     #[test]

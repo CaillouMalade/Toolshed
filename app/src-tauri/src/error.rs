@@ -1,5 +1,6 @@
 //! One error type for every command, serialised to the UI as
-//! `{ kind, message, engine_error_type, details }` (see src/contract.ts).
+//! `{ kind, message, engine_error_type, details }`, plus `reason` for link failures
+//! (see src/contract.ts).
 //! `kind` tells the UI what to offer (configure the engine, retry, pick
 //! another file); `message` is shown as is; `details` holds the engine's
 //! stderr tail for a "details" disclosure.
@@ -34,11 +35,20 @@ pub struct AppError {
     pub message: String,
     pub engine_error_type: Option<String>,
     pub details: Option<String>,
+    /// Finer cause of a link failure (`private`, `age_restricted`, `network`...: engine/CONTRACT.md).
+    /// Left out of the JSON when absent, so every other error keeps its exact shape.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 impl AppError {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
-        Self { kind, message: message.into(), engine_error_type: None, details: None }
+        Self { kind, message: message.into(), engine_error_type: None, details: None, reason: None }
+    }
+
+    pub fn with_reason(mut self, reason: Option<String>) -> Self {
+        self.reason = reason;
+        self
     }
 
     pub fn with_details(mut self, details: impl Into<String>) -> Self {

@@ -34,6 +34,9 @@ pub struct EngineEvent {
     pub result_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_type: Option<String>,
+    /// Link failures only: a finer cause than `error_type` (engine/CONTRACT.md, "Links").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// Result of parsing one stdout line.
@@ -243,6 +246,36 @@ pub fn parse_model_list(stdout: &str) -> Result<ModelList, AppError> {
     ))
 }
 
+/// Parse what `<engine> resolve <link> --json` printed: one JSON object (the last JSON line
+/// wins, as for the model list). `ok: false` becomes an error carrying the engine's message,
+/// error type and reason; `ok: true` is handed to the UI as is (src/contract.ts `Resolved`).
+pub fn parse_resolve(stdout: &str) -> Result<serde_json::Value, AppError> {
+    for line in stdout.lines().rev() {
+        let line = line.trim_start_matches('\u{feff}').trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+        if !value.is_object() {
+            continue;
+        }
+        return match value.get("ok").and_then(|v| v.as_bool()) {
+            Some(true) => Ok(value),
+            Some(false) => {
+                let text = |k: &str| value.get(k).and_then(|v| v.as_str()).map(str::to_string);
+                Err(AppError::new(ErrorKind::EngineFailed, text("message").unwrap_or_else(|| "The link could not be read.".into()))
+                    .with_engine_error_type(text("error_type"))
+                    .with_reason(text("reason")))
+            }
+            None => Err(AppError::new(
+                ErrorKind::BadResult,
+                "The engine's answer about this link does not match the contract (no `ok` field).",
+            )),
+        };
+    }
+    Err(AppError::new(ErrorKind::BadResult, "The engine printed nothing about this link."))
+}
+
 /// Parse result.json text and rewrite every stem path to an absolute path
 /// inside `run_dir`, checking that each file exists.
 pub fn load_result(json: &str, run_dir: &Path) -> Result<EngineResult, AppError> {
@@ -311,6 +344,7 @@ mod tests {
                 message: "chunk 3/7".into(),
                 result_path: None,
                 error_type: None,
+                reason: None,
             })
         );
     }
@@ -497,5 +531,33 @@ mod tests {
 
         let err = load_result(r#"{"schema_version": 1}"#, dir.path()).unwrap_err();
         assert_eq!(err.kind, ErrorKind::BadResult);
+    }
+
+    #[test]
+    fn a_link_error_event_keeps_its_reason() {
+        let line = r#"{"event": "error", "stage": "fetch", "percent": 1.2, "message": "This video is private.", "error_type": "source", "reason": "private"}"#;
+        match parse_event_line(line) {
+            ParsedLine::Event(ev) => {
+                assert_eq!((ev.stage.as_str(), ev.error_type.as_deref(), ev.reason.as_deref()), ("fetch", Some("source"), Some("private")));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_resolve_answers() {
+        let ok = "noise\n{\"schema_version\": 1, \"ok\": true, \"kind\": \"track\", \"title\": \"T\", \"page_url\": \"https://www.youtube.com/watch?v=x\"}\n";
+        let value = parse_resolve(ok).unwrap();
+        assert_eq!(value["page_url"], "https://www.youtube.com/watch?v=x");
+
+        let failed = r#"{"schema_version": 1, "ok": false, "error_type": "source", "reason": "age_restricted", "message": "This video is age-restricted."}"#;
+        let err = parse_resolve(failed).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::EngineFailed);
+        assert_eq!((err.engine_error_type.as_deref(), err.reason.as_deref()), (Some("source"), Some("age_restricted")));
+        assert_eq!(err.message, "This video is age-restricted.");
+
+        assert_eq!(parse_resolve("").unwrap_err().kind, ErrorKind::BadResult);
+        assert_eq!(parse_resolve("{\"schema_version\": 1}").unwrap_err().kind, ErrorKind::BadResult);
+        assert_eq!(parse_resolve("[1, 2]").unwrap_err().kind, ErrorKind::BadResult);
     }
 }
