@@ -1,12 +1,17 @@
-# Music Encoder
+# Toolshed
 
 Turn a song into separate instrument tracks, readable scores and guitar tabs designed to be comfortable to play.
 
-**Where it stands (December 2026).** The first two steps work on Windows, run from source: the
-app separates a video or audio file into parts and plays them in a mixer. Scores, tabs and
-fingering are not started. An installer of the app alone builds but has not been tried and does
-not contain the engine, so there is nothing to install yet; macOS is untested, and the separation
-uses other people's pretrained models (see [Licences](#licences-and-what-you-may-use-this-for)).
+Toolshed is the project's new name; the app's window and its folders still use the working name,
+Music Encoder.
+
+**Where it stands (December 2026).** The first two steps work on Windows: the app separates a
+video or audio file into parts and plays them in a mixer. A Windows installer now sets the app up
+with nothing else to install: on first launch it downloads its engine itself (see
+[Install it](#install-it)). That was checked on one Windows laptop from a fresh install. The macOS
+version (Apple Silicon) is prepared but **has not been built or run on a Mac yet**. Scores, tabs
+and fingering are not started, and the separation uses other people's pretrained models (see
+[Licences](#licences-and-what-you-may-use-this-for)).
 
 ## What works today
 
@@ -55,6 +60,45 @@ Not measured: how good the tempo, key and "which parts are present" are on real 
 guitar and piano separation on real multitrack songs. Every number, how it was obtained and
 what it cannot show is in [docs/justification/](docs/justification/README.md).
 
+## Install it
+
+Releases will be on the project's GitHub releases page: one installer for Windows (64-bit) and
+one disk image for Macs with Apple Silicon (M1 or later). There is no release yet; until then,
+build the installer yourself (below). Neither is signed, so the system warns you once:
+
+- **Windows:** run `Music Encoder_<version>_x64-setup.exe`. If SmartScreen says "Windows
+  protected your PC", choose **More info**, then **Run anyway**. It installs for your user only,
+  without administrator rights.
+- **macOS:** open the `.dmg` and drag the app to Applications. The first time, macOS refuses to
+  open it because it is not signed: open **System Settings > Privacy & Security** and choose
+  **Open Anyway**, or run `xattr -dr com.apple.quarantine "/Applications/Music Encoder.app"` in
+  Terminal.
+
+The installer itself is small (about 2.3 MB on Windows) because it carries no Python, no PyTorch
+and no model. On first launch the app shows a setup screen, picks the version that fits your
+computer and downloads it once, showing what it is doing:
+
+| version | when | download | on disk |
+|---|---|---|---|
+| NVIDIA graphics card | Windows with an NVIDIA card and a recent driver | 2.9 GB | 5.0 GB (measured) |
+| Processor only | Windows without one (also works with one) | 0.4 GB | 1.3 GB (measured) |
+| Apple Silicon | macOS (processor and Apple GPU) | about 0.3 GB | not measured on a Mac |
+
+Each file is checked against a checksum fixed in that version of the app. The engine goes into
+your user folder (`%LOCALAPPDATA%\dev.musicencoder.app` on Windows,
+`~/Library/Application Support/dev.musicencoder.app` on a Mac). After that, files are separated
+offline; links and search need the internet. Each separation model is downloaded the first time
+it is used (699 MB for the default one with an NVIDIA card, 55 MB without), into `.cache` in
+your home folder: `.cache/music-encoder` for the NVIDIA one, `.cache/huggingface` for the one
+without.
+
+To uninstall on Windows, use Settings > Apps. The engine (in `%LOCALAPPDATA%`) and your library
+of separated tracks (in `%APPDATA%\dev.musicencoder.app\runs`) stay on disk unless you tick
+"Delete the application data" in the uninstaller
+(not tried yet: see [docs/justification/app.md](docs/justification/app.md) section 26). The
+downloaded models stay in `.cache` either way: delete those two folders by hand to get the space
+back.
+
 ## Running it from source (Windows)
 
 You need [uv](https://docs.astral.sh/uv/), `ffmpeg` on your `PATH`, Node 24, Rust and the Visual
@@ -71,16 +115,19 @@ npm install
 npm run tauri dev                                                  # the desktop app
 ```
 
-To build the installable app instead, install the engine where it looks for it, then build:
+To build the installer:
 
 ```
-powershell -ExecutionPolicy Bypass -File engine\scripts\install-for-app.ps1
 cd app
 npm run tauri build      # installer in app/src-tauri/target/release/bundle/nsis/
 ```
 
-The engine is not inside the installer yet: the installed app uses the one this script puts in
-`%LOCALAPPDATA%\dev.musicencoder.app\engine`.
+The build packs the engine's code with its `uv.lock` (`engine/scripts/bundle_for_app.py`); the
+installed app downloads the rest on first launch. On a Mac the same command builds the `.dmg`
+and, first, the app's own LGPL FFmpeg (`app/scripts/build-ffmpeg-macos.sh`). Pushing a version
+tag builds both in GitHub Actions (`.github/workflows/release.yml`) into a draft release.
+`engine/scripts/install-for-app.ps1` (or `.sh`) still installs the engine from a checkout into the
+same folder, for a release build you made yourself without the setup.
 
 The first run with a model downloads its weights (699 MB for the default one) into your user
 cache. Details, options and tests: [engine/README.md](engine/README.md) and
@@ -129,8 +176,12 @@ The full list is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The short 
 - **Font:** the interface's font, Shantell Sans (SIL Open Font License 1.1), is in
   `app/src/design/fonts/` with its licence text. The app loads nothing from the network.
 - **Libraries:** all direct dependencies are under permissive licences (MIT, BSD, ISC,
-  Apache-2.0). A few libraries installed with them are LGPL, which matters only once an
-  installer is built.
+  Apache-2.0). A few libraries installed with them are LGPL; the setup installs them unmodified,
+  as separate files, so they stay replaceable.
+- **What the setup downloads:** uv (MIT or Apache-2.0), Python (PSF licence), the libraries in
+  `engine/uv.lock`, and on Windows an LGPL build of FFmpeg (no GPL parts). The Mac app carries
+  its own LGPL FFmpeg. The NVIDIA version includes NVIDIA's CUDA runtime libraries under
+  NVIDIA's licence, downloaded from PyTorch's servers.
 - **Your audio.** You must have the right to use the files you process. Separating a recording
   gives you no rights over the recording or over the parts taken out of it.
 - **Links.** Audio from a link is downloaded with [yt-dlp](https://github.com/yt-dlp/yt-dlp)

@@ -166,7 +166,7 @@ jobs:
           - **Windows**: run the `.exe` installer. If SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**.
           - **macOS**: open the `.dmg` and drag the app to Applications. macOS refuses to open an unsigned app the first time: open **System Settings > Privacy & Security** and choose **Open Anyway**, or run `xattr -dr com.apple.quarantine "/Applications/Music Encoder.app"` in Terminal.
 
-          On first launch the app downloads its engine (Python, PyTorch and the other libraries): from about 0.4 GB with the processor version to about 2.9 GB with the NVIDIA version. Separation models download the first time each one is used.
+          On first launch the app downloads its engine (Python, PyTorch and the other libraries): about 0.4 GB for the processor version, 2.9 GB for the NVIDIA version, 0.3 GB on a Mac. Separation models download the first time each one is used.
           NOTES
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
             --title "Toolshed $GITHUB_REF_NAME" --notes-file notes.md dist/*

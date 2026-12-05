@@ -1405,6 +1405,48 @@ a site that changes); Spotify's search (needs an application key).
 **Not verified.** Searches in other languages and scripts beyond the accent-folding the app
 does for its own library filter; Deezer's search results from another country.
 
+## 15. Apple Silicon, and two PyTorch builds (2026-12-05, branch `packaging`)
+
+**Decision.** `--device auto` now picks CUDA, then the Apple GPU (`mps`), then the processor.
+`--device mps` asks for the Apple GPU explicitly and fails with `error_type: device` without one,
+like `--device cuda`. Without CUDA the default model stays `htdemucs_6s`, on a Mac too: the README
+promises that machines without an NVIDIA card get the fast model, and nothing has been measured
+on an Apple GPU to justify `bs_roformer_sw` there. `models --json` reports `accelerator: "mps"`
+and a note saying the Apple GPU timings have not been measured.
+
+On a Mac, `cli.main` sets `PYTORCH_ENABLE_MPS_FALLBACK=1` before PyTorch is first used (unless
+`--device cpu`), so an operation the Apple GPU lacks runs on the processor instead of stopping
+the run. If the model still cannot load or run on the Apple GPU (`NotImplementedError`, or a
+`RuntimeError` such as out of memory) and the device was `auto`, the engine says "Apple GPU could
+not run this model, retrying on CPU" and runs again on the processor; with `--device mps` it fails
+as asked. A processor error is never retried.
+
+`pyproject.toml` has two dependency groups, `cuda` (PyTorch 2.14.1 from the cu126 index on
+Windows and Linux) and `cpu` (the same version from the CPU index; PyPI's build on macOS, which
+includes the Apple GPU). They conflict, `cuda` is a default group so `uv sync` in a checkout is
+unchanged, and the app's setup installs one or the other. The `deno` package (the official Deno
+runtime on PyPI) is now a dependency, and yt-dlp is pointed at it and at the FFmpeg the app
+gives the engine (`MUSIC_ENCODER_FFMPEG`): an installed app cannot count on either being on PATH.
+
+**Why.** Apple Silicon Macs have no CUDA; their GPU is reached through PyTorch's `mps` backend.
+PyTorch dropped Intel Macs, so the app targets Apple Silicon only. The CPU-only PyTorch for
+Windows is 295 MB of downloads against 2.77 GB for CUDA (from `uv.lock`, through
+`engine/scripts/bundle_for_app.py`), which matters for a machine that cannot use CUDA anyway.
+
+**Evidence (measured, with a mocked platform).** `tests/test_apple_silicon.py` (12 tests) makes
+PyTorch report a Mac (`torch.backends.mps.is_available` true, CUDA false): device order, the
+device error, a broken MPS backend counted as none, the default model, the models listing, the
+retry on the processor at load and during separation (and none with `--device mps` or on a
+processor error), a valid result file on `mps`, the message naming the model and the Apple GPU,
+and `PYTORCH_ENABLE_MPS_FALLBACK`. The full engine suite passed (187 tests) on Windows with the
+CUDA build, and `uv sync --frozen --no-install-project --no-default-groups --group cpu` from only
+`pyproject.toml` and `uv.lock` installed `torch 2.14.1+cpu` (about 1 GB).
+
+**Not verified.** Anything on a real Mac: that PyTorch's `mps` backend runs `htdemucs_6s` or the
+band-split models, how fast, with what memory, and whether the fallback catches what a real
+Apple GPU raises. That needs Arthur's MacBook; `.github/workflows/release.yml` also runs the
+engine tests on an Apple Silicon runner, but that has never been run either (nothing was pushed).
+
 ## Reproducing the numbers
 
 From `engine/`:

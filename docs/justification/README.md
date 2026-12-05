@@ -7,8 +7,8 @@ considered and why it lost, and what evidence there is.
 
 | document | covers |
 |---|---|
-| [engine.md](engine.md) | the Python program that does the audio work: decoding, separation, the description (tempo, key, loudness, which parts play when), its speed, the list of models, links and the search by artist or title (section 14) |
-| [app.md](app.md) | the desktop program: how it runs the engine, progress and errors, synchronised playback, speed and pitch, export, the model picker, keyboard shortcuts, the backing track and the practice tools (sections 19 to 21), how a release build finds its engine (section 22), the library of separated tracks and the search by artist or title (sections 23 to 25) |
+| [engine.md](engine.md) | the Python program that does the audio work: decoding, separation, the description (tempo, key, loudness, which parts play when), its speed, the list of models, links and the search by artist or title (section 14), Apple Silicon and the two PyTorch builds (section 15) |
+| [app.md](app.md) | the desktop program: how it runs the engine, progress and errors, synchronised playback, speed and pitch, export, the model picker, keyboard shortcuts, the backing track and the practice tools (sections 19 to 21), how a release build finds its engine (section 22), the library of separated tracks and the search by artist or title (sections 23 to 25), the installer and the engine set up on first launch (section 26), macOS (section 27) |
 | [../../engine/CONTRACT.md](../../engine/CONTRACT.md) | the agreement between the two: command line, progress lines, `result.json` |
 
 ## The whole thing in one picture

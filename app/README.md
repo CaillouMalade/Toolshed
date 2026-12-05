@@ -84,14 +84,17 @@ Default engine command, first one found:
    `../engine/.venv/Scripts/music-encoder-engine.exe`. So after `uv sync` in `engine/` there is
    nothing to configure.
 2. The engine installed for the app, in `<app local data>/engine`
-   (`%LOCALAPPDATA%\dev.musicencoder.app\engine` on Windows). Install it once with
+   (`%LOCALAPPDATA%\dev.musicencoder.app\engine` on Windows). An installed app puts it there
+   itself: on first launch the start screen shows **Set up the engine**, which downloads uv,
+   Python, the locked libraries (CUDA or CPU PyTorch) and, on Windows, an LGPL FFmpeg, then
+   checks the engine starts (`src-tauri/src/setup.rs`, `src/components/EngineSetup.tsx`,
+   docs/justification/app.md section 26). From a checkout,
    `powershell -ExecutionPolicy Bypass -File engine\scripts\install-for-app.ps1` (or
-   `sh engine/scripts/install-for-app.sh` on macOS and Linux). This is how a release build finds
-   its engine.
+   `sh engine/scripts/install-for-app.sh`) installs it there too.
 3. `music-encoder-engine` on `PATH`.
 
-Settings shows which command is in use and where it came from, and, when there is none, where to
-install it.
+Settings shows which command is in use and where it came from, and offers **Set up the engine**
+(again) in an installed app.
 
 Mock engine (generated test tones, no Python needed), PowerShell:
 
@@ -118,7 +121,9 @@ npm run typecheck        # tsc --noEmit
 npm run build            # type-check + Vite production build of the UI
 cd src-tauri && cargo test   # Rust: contract parsing, config, export, runner (spawns the mock engine via node)
 npm run tauri dev        # desktop app in dev mode
-npm run tauri build      # release build + NSIS installer (src-tauri/target/release/bundle/nsis)
+npm run tauri build      # release build + NSIS installer (src-tauri/target/release/bundle/nsis); on a Mac, the .dmg
+node scripts/fresh-install-check.mjs --installer <setup.exe> --dir <new folder> --cache <new folder> --file <audio> --link <url> --cleanup
+                         # installs it fresh and drives first launch, setup, a file and a link (see the script's header)
 ```
 
 Mock engine on its own (writes stems into the git-ignored `mock-output/`):
