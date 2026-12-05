@@ -19,6 +19,8 @@ dependencies = [
     "pyyaml>=6",
     "scipy>=1.11",
     "packaging>=23",
+    "yt-dlp>=2025.1",
+    "yt-dlp-ejs>=0.8.0",
 ]
 
 [project.scripts]
