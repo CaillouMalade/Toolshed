@@ -441,6 +441,39 @@ first and `source` for all the others; `message` is always safe to display as is
 Consumers must accept reasons they do not know (treat them as `site_changed`, or show the
 message alone).
 
+### `search`
+
+Added 2026-12-05 (branch `loop-2`; additive, schema stays 1).
+
+```
+music-encoder-engine search [--json] [--limit N] [--no-thumbnails] -- <words...>
+```
+
+Songs matching an artist, a title or both, from Deezer's public search (no key, nothing
+downloaded, YouTube not contacted). Put `--` before the words so that a word starting with
+`-` is not read as an option. The words are joined with single spaces and cut to 200
+characters; `--limit` is clamped to 1 to 25 (default 10). Songs Deezer marks as not
+readable in this country are left out. With `--json`, stdout carries **exactly one line**, a
+JSON object; exit code 0 when `ok` is true, 1 when false (the failure object and `reason`
+values are those of `resolve`; an empty search is `unsupported`). No PyTorch is imported;
+about 2 s from the command line, mostly Python start-up.
+
+```json
+{"schema_version": 1, "ok": true, "kind": "search", "query": "daft punk harder better",
+ "source": {"site": "deezer", "name": "Deezer"}, "total": 39,
+ "results": [{"index": 0, "title": "Harder, Better, Faster, Stronger", "artist": "Daft Punk",
+              "album": "Discovery", "duration_s": 226.0, "url": "https://www.deezer.com/track/3135556",
+              "thumbnail_url": "https://cdn-images.dzcdn.net/...", "thumbnail_data": "data:image/jpeg;base64,..."}]}
+```
+
+- `total`: how many songs Deezer found in all (at least `len(results)`); `results` holds
+  the first `limit`, best first as Deezer ranks them.
+- `album`, `duration_s` and `thumbnail_url` may be `null`; `artist` may be empty.
+  `thumbnail_data` is left out when the cover could not be fetched, and always with
+  `--no-thumbnails`.
+- To use a result, `resolve` (or `process`) its `url`: it is an ordinary Deezer track link,
+  matched to YouTube as above.
+
 ### `version`
 
 ```

@@ -42,6 +42,16 @@ def deezer_album(album_id=55, n=3):
     }
 
 
+def deezer_search(*tracks, total=None):
+    """What api.deezer.com/search/track answers: the track objects, without contributors or ISRC."""
+    data = []
+    for t in tracks:
+        item = {k: v for k, v in t.items() if k not in ("contributors", "isrc")}
+        item["album"] = {**t["album"], "cover_small": "https://cdn-images.dzcdn.net/images/cover/fake/56x56.jpg"}
+        data.append(item)
+    return {"data": data, "total": len(data) if total is None else total}
+
+
 def yt(vid, title, channel, duration, views=1000, verified=False, description="", live_status=None):
     return {"_type": "url", "ie_key": "Youtube", "id": vid, "url": f"https://www.youtube.com/watch?v={vid}",
             "title": title, "channel": channel, "duration": duration, "view_count": views,

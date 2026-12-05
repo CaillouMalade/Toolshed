@@ -9,6 +9,7 @@ uv sync
 uv run music-encoder-engine process song.mp4 --out out/ --json
 uv run music-encoder-engine process "https://www.youtube.com/watch?v=..." --out out/ --json
 uv run music-encoder-engine resolve "https://www.deezer.com/track/..."   # what a link would fetch
+uv run music-encoder-engine search -- daft punk harder better            # songs on Deezer, by artist or title
 uv run music-encoder-engine models          # which separators --model accepts
 uv run music-encoder-engine version         # engine and yt-dlp versions
 ```
@@ -57,6 +58,11 @@ never downloaded: the engine reads the track's details from Deezer's public API 
 closest YouTube upload of the same recording (`resolve` shows which one, and the alternatives).
 Details: [CONTRACT.md](CONTRACT.md#links); the matching rules and why:
 [docs/justification/engine.md](../docs/justification/engine.md), section 14.
+
+`search -- <words>` lists the songs Deezer's public search finds for an artist, a title or both
+(10 by default, `--limit` up to 25), with their Deezer links and covers, without downloading
+anything or contacting YouTube. To use one, `resolve` or `process` its link:
+[CONTRACT.md](CONTRACT.md#search), engine.md section 14.9.
 
 **Downloading from YouTube and other sites may go against their terms of use.** This is for
 personal use, with music you have the right to use.
@@ -110,7 +116,7 @@ src/music_encoder_engine/
     deezer.py       Deezer's public API (details only, never audio)
     ranking.py      rank YouTube results against a Deezer track
     ytdlp.py        yt-dlp calls and the mapping of its errors
-    resolve.py      `resolve`: what a link would fetch
+    resolve.py      `resolve`: what a link would fetch; `search`: songs by artist or title
     fetch.py        the `fetch` stage of `process <link>`
   contract.py       checks events and result.json against CONTRACT.md
   synth.py          synthetic test signals (no real recordings anywhere)

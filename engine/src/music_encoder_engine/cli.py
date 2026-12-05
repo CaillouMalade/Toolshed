@@ -3,9 +3,10 @@
     music-encoder-engine process <file-or-link> --out <dir> [--device ...] [--model ...] [--json]
     music-encoder-engine models [--json]
     music-encoder-engine resolve <link> [--json] [--no-thumbnails]
+    music-encoder-engine search <artist or title> [--json] [--limit N] [--no-thumbnails]
     music-encoder-engine version [--json]
 
-`resolve` and `version` never import PyTorch, so they answer in about a second."""
+`resolve`, `search` and `version` never import PyTorch, so they answer in about a second."""
 
 from __future__ import annotations
 
@@ -49,6 +50,11 @@ def build_parser(with_models: bool = True) -> argparse.ArgumentParser:
     r.add_argument("link", help="a Deezer, YouTube, YouTube Music, SoundCloud or Bandcamp link (or any page yt-dlp reads)")
     r.add_argument("--json", action="store_true", help="one JSON object on stdout")
     r.add_argument("--no-thumbnails", action="store_true", help="do not embed thumbnails as data: URIs")
+    s = sub.add_parser("search", help="find a song by artist or title (Deezer), without downloading")
+    s.add_argument("query", nargs="+", help="words of the artist's name, the title, or both")
+    s.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    s.add_argument("--limit", type=int, default=10, help="how many results (1 to 25, default 10)")
+    s.add_argument("--no-thumbnails", action="store_true", help="do not embed album covers as data: URIs")
     v = sub.add_parser("version", help="versions of the engine and of yt-dlp")
     v.add_argument("--json", action="store_true", help="one JSON object on stdout")
     return parser
@@ -181,15 +187,19 @@ def print_version(as_json: bool) -> int:
     return 0
 
 
-def run_resolve(link: str, as_json: bool, thumbnails: bool) -> int:
-    """`resolve`: exactly one JSON object on stdout; exit 0 when resolved, 1 when not."""
+def run_resolve(link: str, as_json: bool, thumbnails: bool, query: str | None = None, limit: int = 10) -> int:
+    """`resolve` (or `search` when `query` is given): exactly one JSON object on stdout; exit 0
+    when it worked, 1 when not."""
     from .links import LinkError
-    from .links.resolve import error_object, resolve
+    from .links.resolve import error_object, resolve, search
 
     stream = _reserve_stdout_for_events() if as_json else sys.stdout
     try:
         try:
-            out, code = resolve(link, thumbnails=thumbnails), 0
+            if query is not None:
+                out, code = search(query, limit, thumbnails=thumbnails), 0
+            else:
+                out, code = resolve(link, thumbnails=thumbnails), 0
         except LinkError as exc:
             out, code = error_object(exc), 1
         except Exception as exc:  # still one JSON object, never a traceback on stdout
@@ -213,6 +223,12 @@ def _print_resolved(out: dict, stream) -> None:
     def mmss(s):
         return f"{int(s) // 60}:{int(s) % 60:02d}" if s else "?"
 
+    if out["kind"] == "search":
+        print(f"{out['total']} found on Deezer for \"{out['query']}\":", file=stream)
+        for r in out["results"]:
+            print(f"  {r['index'] + 1:3d}. {r.get('artist') or ''} - {r['title']} [{mmss(r.get('duration_s'))}] {r['url']}",
+                  file=stream)
+        return
     if out["kind"] == "choose_track":
         c = out["collection"]
         print(f"{out['source']['name']} {c['type']}: {c['title']} ({c['total']} tracks). Pick one:", file=stream)
@@ -248,6 +264,8 @@ def main(argv: list[str] | None = None) -> int:
         return print_version(args.json)
     if args.command == "resolve":
         return run_resolve(args.link, args.json, not args.no_thumbnails)
+    if args.command == "search":
+        return run_resolve("", args.json, not args.no_thumbnails, query=" ".join(args.query), limit=args.limit)
     if args.device == "cpu":
         # Set before torch is imported: a CPU run then never creates a CUDA context (the
         # vendored attention code would query the GPU), so it also works with a broken driver.

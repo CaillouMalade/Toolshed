@@ -3,11 +3,13 @@
 Deezer's full streams are DRM-protected and its API only offers 30-second previews, so the
 engine never downloads anything from Deezer. It reads artist, title, duration and ISRC from
 `api.deezer.com` (no key needed) and the caller looks for the same recording on YouTube.
-Album and playlist links return their track list so that the user can pick one.
+Album and playlist links return their track list so that the user can pick one, and `search`
+finds tracks by artist or title for the app's one field.
 """
 
 from __future__ import annotations
 
+import urllib.parse
 from dataclasses import dataclass, field
 
 from .errors import LinkError
@@ -16,6 +18,8 @@ from .urls import deezer_target, find_deezer_link, host_of
 
 API = "https://api.deezer.com"
 MAX_COLLECTION_TRACKS = 200
+MAX_SEARCH_RESULTS = 25
+MAX_QUERY_CHARS = 200
 
 
 @dataclass
@@ -119,3 +123,17 @@ def resolve(url: str, http: Http) -> DeezerTrack | DeezerCollection:
             total=int(data.get("nb_tracks") or len(tracks)),
         )
     raise LinkError("This Deezer link is not a track, an album or a playlist.", "unsupported")
+
+
+def search(query: str, http: Http, limit: int = 10) -> tuple[list[DeezerTrack], int]:
+    """Tracks matching `query` (an artist, a title or both), best first as Deezer ranks them,
+    and how many Deezer found in all. Results Deezer marks as unreadable are left out."""
+    q = " ".join(query.split())[:MAX_QUERY_CHARS]
+    if not q:
+        raise LinkError("Type an artist or a song title to search.", "unsupported")
+    limit = max(1, min(MAX_SEARCH_RESULTS, int(limit)))
+    data = _check(http.get_json(f"{API}/search/track?q={urllib.parse.quote(q)}&limit={limit}"), "search")
+    items = [t for t in (data.get("data") or []) if isinstance(t, dict) and t.get("id")]
+    tracks = [parse_track(t) for t in items if t.get("readable") is not False][:limit]
+    total = data.get("total")
+    return tracks, int(total) if isinstance(total, int) and total >= len(tracks) else len(tracks)

@@ -13,7 +13,7 @@ from music_encoder_engine.links.resolve import Resolver, error_object
 from music_encoder_engine.links.urls import deezer_target, find_deezer_link, normalize, site_of, youtube_id
 from music_encoder_engine.links.ytdlp import map_error
 
-from .link_fakes import JPEG, SEA_GLASS_RESULTS, FakeHttp, FakeYtDlp, deezer_album, deezer_track, yt
+from .link_fakes import JPEG, SEA_GLASS_RESULTS, FakeHttp, FakeYtDlp, deezer_album, deezer_search, deezer_track, yt
 
 API = "https://api.deezer.com"
 
@@ -174,6 +174,43 @@ def test_long_videos_and_live_streams_are_refused_before_any_download():
         with pytest.raises(LinkError) as err:
             r.resolve(url)
         assert err.value.reason == reason
+
+
+# ---------- search by artist or title ----------
+
+def test_search_lists_deezer_tracks_with_covers_and_never_touches_youtube():
+    found = deezer_search(deezer_track(), deezer_track(1002, "Sea Glass", "Paper Lanterns", 262, version="(Live)"),
+                          {**deezer_track(1003), "readable": False}, total=40)
+    r, http = resolver({f"{API}/search/track?q=paper%20lanterns%20sea%20glass&limit=10": found})
+    out = r.search("  paper   lanterns sea glass ")
+    assert check_resolve(out) == []
+    assert (out["kind"], out["query"], out["source"]["site"], out["total"]) == ("search", "paper lanterns sea glass", "deezer", 40)
+    # The unreadable one is left out; the rest keep Deezer's order.
+    assert [(x["index"], x["title"], x["artist"], x["album"], x["duration_s"], x["url"]) for x in out["results"]] == [
+        (0, "Sea Glass", "Paper Lanterns", "Harbour Lights", 214, "https://www.deezer.com/track/1001"),
+        (1, "Sea Glass (Live)", "Paper Lanterns", "Harbour Lights", 262, "https://www.deezer.com/track/1002"),
+    ]
+    assert all(x["thumbnail_data"].startswith("data:image/jpeg;base64,") for x in out["results"])
+    assert r.ytdlp.queries == []
+    assert all(u.startswith((API, "https://cdn-images.dzcdn.net")) for u in http.calls)
+
+
+def test_search_limits_and_errors():
+    r, http = resolver({f"{API}/search/track*": deezer_search()})
+    out = r.search("nothing like this", limit=99)
+    assert (out["results"], out["total"]) == ([], 0) and check_resolve(out) == []
+    assert http.calls[-1].endswith("&limit=25")
+    with pytest.raises(LinkError) as exc:
+        r.search("   ")
+    assert exc.value.reason == "unsupported"
+    r, _ = resolver({f"{API}/search/track*": {"error": {"code": 4, "message": "Quota limit exceeded"}}})
+    with pytest.raises(LinkError) as exc:
+        r.search("sea glass")
+    assert exc.value.reason == "rate_limited"
+    r, _ = resolver({f"{API}/search/track*": LinkError("No connection to api.deezer.com", "network")})
+    with pytest.raises(LinkError) as exc:
+        r.search("sea glass")
+    assert exc.value.reason == "network"
 
 
 def test_a_thumbnail_that_fails_is_left_out():

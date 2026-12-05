@@ -181,7 +181,7 @@ def check_models(listing: dict) -> list[str]:
 
 
 def check_resolve(obj: dict) -> list[str]:
-    """Checks the object printed by `music-encoder-engine resolve --json` (CONTRACT.md, Links)."""
+    """Checks the object printed by `resolve --json` or `search --json` (CONTRACT.md, Links)."""
     problems: list[str] = []
     if obj.get("schema_version") != 1:
         problems.append("schema_version must be 1")
@@ -222,6 +222,18 @@ def check_resolve(obj: dict) -> list[str]:
                         problems.append("every candidate needs url and title")
                     if c.get("confidence") not in ("high", "medium", "low"):
                         problems.append(f"bad confidence {c.get('confidence')}")
+    elif kind == "search":
+        results = obj.get("results")
+        if not isinstance(obj.get("query"), str) or not isinstance(obj.get("total"), int):
+            problems.append("search needs query and total")
+        if not isinstance(results, list):
+            problems.append("results must be a list")
+        else:
+            for r in results:
+                if not isinstance(r.get("url"), str) or not isinstance(r.get("title"), str) or not isinstance(r.get("index"), int):
+                    problems.append("every result needs index, title and url")
+                if isinstance(r.get("thumbnail_data"), str) and not r["thumbnail_data"].startswith("data:image/"):
+                    problems.append("thumbnail_data must be a data:image/ URI")
     elif kind == "choose_track":
         col = obj.get("collection")
         tracks = col.get("tracks") if isinstance(col, dict) else None

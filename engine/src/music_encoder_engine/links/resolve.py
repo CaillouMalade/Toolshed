@@ -1,10 +1,12 @@
-"""`resolve`: what a link would fetch, without downloading the audio.
+"""`resolve`: what a link would fetch, without downloading the audio; and `search`.
 
 - Deezer track: details from Deezer's API, then a YouTube search ranked against them
   (ranking.py); returns the best match and the alternatives.
 - Deezer album or playlist, or any playlist yt-dlp can list: the tracks, for the user to pick.
 - Anything else yt-dlp supports (YouTube, YouTube Music, SoundCloud, Bandcamp...): that page.
 - Spotify, Apple Music, TIDAL, Amazon Music: refused at once (DRM), with a plain message.
+
+`search` (an artist or a title, not a link) lists Deezer tracks; the app resolves the one picked.
 
 The returned dict is what `resolve --json` prints (CONTRACT.md, "Links").
 """
@@ -217,6 +219,23 @@ class Resolver:
             "uploader": info.get("uploader") or info.get("channel"),
         }
 
+    # ---------- search ----------
+
+    def search(self, query: str, limit: int = 10) -> dict:
+        """`search`: Deezer tracks for an artist or a title. Picking one resolves its Deezer link,
+        which finds the recording on YouTube as for a pasted Deezer link."""
+        tracks, total = deezer.search(query, self.http, limit)
+        out = {
+            "schema_version": SCHEMA_VERSION, "ok": True, "kind": "search",
+            "query": " ".join(query.split()), "source": _source("deezer"), "total": total,
+            "results": [{"index": i, "title": t.title, "artist": t.artist, "album": t.album,
+                         "duration_s": t.duration_s, "url": t.link, "thumbnail_url": t.cover_url}
+                        for i, t in enumerate(tracks)],
+        }
+        if self.thumbnails:
+            self._embed_thumbnails(out)
+        return out
+
     # ---------- thumbnails ----------
 
     def _embed_thumbnails(self, out: dict) -> None:
@@ -227,6 +246,7 @@ class Resolver:
             holders.append(out["collection"])
         if out.get("match"):
             holders += [out["match"]["best"], *out["match"]["alternatives"]]
+        holders += out.get("results") or []
         holders = [h for h in holders if isinstance(h.get("thumbnail_url"), str) and h["thumbnail_url"].startswith("https://")]
         if not holders:
             return
@@ -259,6 +279,10 @@ def _sniff_image(body: bytes) -> str | None:
 
 def resolve(text: str, **kwargs) -> dict:
     return Resolver(**kwargs).resolve(text)
+
+
+def search(query: str, limit: int = 10, **kwargs) -> dict:
+    return Resolver(**kwargs).search(query, limit)
 
 
 def error_object(exc: LinkError) -> dict:

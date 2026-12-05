@@ -133,6 +133,15 @@ def test_resolve_json_prints_one_object_and_exits_1_on_a_refused_link():
     assert (obj["ok"], obj["reason"]) == (False, "unsupported")
 
 
+def test_search_json_prints_one_object_and_refuses_an_empty_query():
+    proc = run_cli("search", " ", "--json", "--no-thumbnails")
+    assert proc.returncode == 1
+    lines = proc.stdout.splitlines()
+    assert len(lines) == 1
+    obj = json.loads(lines[0])
+    assert check_resolve(obj) == [] and (obj["ok"], obj["reason"]) == (False, "unsupported")
+
+
 def test_process_with_a_refused_link_ends_with_a_fetch_error_event(tmp_path):
     proc = run_cli("process", "https://music.apple.com/album/x", "--out", tmp_path / "o", "--json")
     assert proc.returncode == 1
@@ -150,6 +159,7 @@ def test_version_reports_yt_dlp_and_resolve_never_imports_torch():
     assert info["yt_dlp"]["version"] and "uv lock --upgrade-package yt-dlp" in info["yt_dlp"]["update"]
     code = ("import sys\nfrom music_encoder_engine.cli import main\n"
             "rc = main(['resolve', 'https://open.spotify.com/track/x', '--json'])\n"
+            "rc = main(['search', ' ', '--json'])\n"
             "print('TORCH' if 'torch' in sys.modules else 'NO-TORCH', file=sys.stderr)\n")
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert "NO-TORCH" in proc.stderr, proc.stderr
