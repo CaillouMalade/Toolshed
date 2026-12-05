@@ -17,6 +17,14 @@ higher is less bleed) and how much sound no true stem explains (SAR, higher is f
 artefacts), see `sir_sar`. Written to <work_dir>/bleed.json. The parts are separated from the raw
 clip, not through AAC, so the absolute values differ slightly from eval_musdb.py's.
 
+Then, the weak separations (cycle 6): the setting's "more complete" end is meant for a part
+the separation left thin, which the medians over all clips hide. For each part, two groups of
+clips: the bottom quartile of that part's SDR at amount 0, and the clips where the part is
+"thin", i.e. its energy is below THIN times the true stem's (see `THIN`). For each group and
+amount the edited part's median SDR / SIR / SAR change and how many clips gain more than 0.05 dB
+and more than 0.5 dB of SDR. bleed.json also keeps every clip's scores (`per_clip`), so other
+groupings can be made without separating again.
+
 Keep <musdb_dir> and <work_dir> outside the repository: no audio is ever committed.
 """
 import argparse
@@ -34,6 +42,10 @@ from music_encoder_engine.separation import DEFAULT_MODEL, get_separator
 
 TARGETS = ["vocals", "drums", "bass", "other"]
 AMOUNTS = [-1.0, -0.5, 0.0, 0.5, 1.0]
+# A part is "thin" when its energy over the clip is below this share of the true stem's:
+# 0.7 is -1.5 dB, beyond the ~1 dB a listener notices as a level change, and since the
+# separated part also carries some bleed, its own sound is then at least 30 % short in energy.
+THIN = 0.7
 
 
 def plain_sdr(reference: np.ndarray, estimate: np.ndarray, rate: int = 44100) -> float | None:
@@ -76,6 +88,77 @@ def to_targets(stems: dict) -> dict:
             "other": stems["other"] + stems.get("guitar", 0) + stems.get("piano", 0)}
 
 
+def energy_ratio(reference: np.ndarray, estimate: np.ndarray) -> float | None:
+    """Energy of the separated part over that of the true stem, over the whole clip."""
+    ref = float(np.sum(reference.astype(np.float64) ** 2))
+    return float(np.sum(estimate.astype(np.float64) ** 2)) / ref if ref > 1e-5 else None
+
+
+def group_report(clips: list, part: str, members: list[int], amounts) -> dict:
+    """Median change of the edited part's SDR / SIR / SAR against amount 0 over `members`, and
+    how many of them gain more than 0.05 and more than 0.5 dB of SDR."""
+    out = {}
+    for amount in amounts:
+        d = {"SDR": [], "SIR": [], "SAR": []}
+        for i in members:
+            base, edit = clips[i]["base"][part], clips[i]["edits"][part][str(amount)]
+            for k, kb in (("SDR", "sdr"), ("SIR", "sir"), ("SAR", "sar")):
+                if base[kb] is not None and edit[kb] is not None:
+                    d[k].append(edit[kb] - base[kb])
+        out[str(amount)] = {
+            "clips": len(d["SDR"]),
+            "median_change": {k: (statistics.median(v) if v else None) for k, v in d.items()},
+            "better_0.05": sum(1 for x in d["SDR"] if x > 0.05),
+            "better_0.5": sum(1 for x in d["SDR"] if x > 0.5),
+        }
+    return out
+
+
+def weak_report(clips: list) -> dict:
+    """Per part: all clips, the bottom quartile of base SDR, and the thin clips (energy ratio
+    below THIN); for -0.5, +0.5 and +1."""
+    report = {}
+    for part in TARGETS:
+        scored = [i for i, c in enumerate(clips) if c["base"][part]["sdr"] is not None]
+        q1 = float(np.percentile([clips[i]["base"][part]["sdr"] for i in scored], 25))
+        groups = {
+            "all": scored,
+            "bottom_quartile": [i for i in scored if clips[i]["base"][part]["sdr"] <= q1],
+            "thin": [i for i in scored if clips[i]["base"][part]["energy_ratio"] is not None
+                     and clips[i]["base"][part]["energy_ratio"] < THIN],
+        }
+        report[part] = {"q1_sdr": q1, "groups": {}}
+        for name, members in groups.items():
+            ratios = [clips[i]["base"][part]["energy_ratio"] for i in members
+                      if clips[i]["base"][part]["energy_ratio"] is not None]
+            report[part]["groups"][name] = {
+                "members": [clips[i]["name"] for i in members],
+                "median_base_sdr": statistics.median([clips[i]["base"][part]["sdr"] for i in members]) if members else None,
+                "median_energy_ratio": statistics.median(ratios) if ratios else None,
+                "amounts": group_report(clips, part, members, [-0.5, 0.5, 1.0]),
+            }
+    return report
+
+
+def print_weak(report: dict) -> None:
+    def fmt(v, spec="+5.2f"):
+        return format(v, spec) if v is not None else "  -  "
+
+    print("\nweak separations: change of the edited part's SDR against amount 0 (median over the group; "
+          f"clips gaining > 0.05 / > 0.5 dB); thin = energy below {THIN} x the true stem's")
+    for part, r in report.items():
+        for name, g in r["groups"].items():
+            head = (f"{part:6s} {name:15s} n={len(g['members']):2d} base SDR {fmt(g['median_base_sdr'], '5.2f')} "
+                    f"energy {fmt(g['median_energy_ratio'], '4.2f')}")
+            cells = []
+            for amount in ("-0.5", "0.5", "1.0"):
+                x = g["amounts"][amount]
+                m = x["median_change"]
+                cells.append(f"{float(amount):+4.1f}: SDR {fmt(m['SDR'])} ({x['better_0.05']:2d}/{x['better_0.5']:2d}) "
+                             f"SIR {fmt(m['SIR'])} SAR {fmt(m['SAR'])}")
+            print(head + "  |  " + "  |  ".join(cells))
+
+
 def separate_all(tracks, work: Path, model: str) -> None:
     todo = [(i, t) for i, t in enumerate(tracks) if not (work / f"t{i:02d}.npz").exists()]
     if not todo:
@@ -103,22 +186,32 @@ def main() -> None:
 
     # scores[part][amount][target] -> list over clips
     scores = {p: {str(x): {t: [] for t in TARGETS + ["SIR", "SAR"]} for x in AMOUNTS} for p in TARGETS}
+    # clips[i]["base"][part]: sdr, sir, sar, energy_ratio at amount 0
+    # clips[i]["edits"][part][amount]: sdr, sir, sar of the edited part and sdr of every part
+    clips = []
     for i, track in enumerate(tracks):
         stems = dict(np.load(work / f"t{i:02d}.npz"))
         refs = {t: track.targets[t].audio.T for t in TARGETS}
         base = to_targets(stems)
         base_sdr = {t: plain_sdr(refs[t], base[t]) for t in TARGETS}
+        clip = {"index": i, "name": track.name, "base": {}, "edits": {p: {} for p in TARGETS}}
         for part in TARGETS:
             for amount in AMOUNTS:
                 est = base if amount == 0 else to_targets(compute_bleed(stems, part, amount))
+                sdrs = {t: (base_sdr[t] if amount == 0 else plain_sdr(refs[t], est[t])) for t in TARGETS}
                 for t in TARGETS:
-                    v = base_sdr[t] if amount == 0 else plain_sdr(refs[t], est[t])
-                    if v is not None:
-                        scores[part][str(amount)][t].append(v)
+                    if sdrs[t] is not None:
+                        scores[part][str(amount)][t].append(sdrs[t])
                 pair = sir_sar(refs, est[part], part)
                 if pair is not None:
                     scores[part][str(amount)]["SIR"].append(pair[0])
                     scores[part][str(amount)]["SAR"].append(pair[1])
+                rec = {"sdr": sdrs[part], "sir": pair[0] if pair else None, "sar": pair[1] if pair else None,
+                       "energy_ratio": energy_ratio(refs[part], est[part]), "sdr_all": sdrs}
+                if amount == 0:
+                    clip["base"][part] = rec
+                clip["edits"][part][str(amount)] = rec
+        clips.append(clip)
         print(f"scored t{i:02d}", flush=True)
 
     summary = {}
@@ -139,7 +232,10 @@ def main() -> None:
                   f"better on {better:2d}/{summary[part][str(amount)]['clips']})  bleed SIR {med['SIR']:5.2f} "
                   f"({med['SIR'] - base['SIR']:+5.2f})  artefacts SAR {med['SAR']:5.2f} ({med['SAR'] - base['SAR']:+5.2f})"
                   f"   others: {others}")
-    (work / "bleed.json").write_text(json.dumps({"model": a.model, "clips": len(tracks), "summary": summary}, indent=1))
+    weak = weak_report(clips)
+    print_weak(weak)
+    (work / "bleed.json").write_text(json.dumps({"model": a.model, "clips": len(tracks), "summary": summary,
+                                                 "thin_threshold": THIN, "weak": weak, "per_clip": clips}, indent=1))
     return 0
 
 
