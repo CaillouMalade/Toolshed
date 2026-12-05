@@ -88,8 +88,8 @@ def check_result(result_path: Path, check_files: bool = True) -> list[str]:
     need(audio, "duration_s", NUMBER, "audio")
     sep = need(r, "separator", dict, "") or {}
     need(sep, "name", str, "separator")
-    if sep.get("device") not in ("cuda", "cpu"):
-        problems.append("separator.device must be cuda or cpu")
+    if sep.get("device") not in ("cuda", "mps", "cpu"):
+        problems.append("separator.device must be cuda, mps or cpu")
     sources = need(sep, "sources", list, "separator") or []
     stems = need(r, "stems", list, "") or []
     if [s.get("name") for s in stems] != sources:
@@ -162,8 +162,8 @@ def check_models(listing: dict) -> list[str]:
         problems.append("exactly the default model must have default: true")
     if "default_cpu" in listing and listing["default_cpu"] not in names:
         problems.append("default_cpu must name one of the models")
-    if "accelerator" in listing and listing["accelerator"] not in ("cuda", None):
-        problems.append("accelerator must be \"cuda\" or null")
+    if "accelerator" in listing and listing["accelerator"] not in ("cuda", "mps", None):
+        problems.append("accelerator must be \"cuda\", \"mps\" or null")
     if "note" in listing and not isinstance(listing["note"], str):
         problems.append("note must be a string")
     for m in models:

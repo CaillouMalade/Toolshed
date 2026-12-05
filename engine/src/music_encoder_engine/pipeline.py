@@ -21,22 +21,30 @@ from .describe import describe, warm_up
 from .errors import EngineError
 from .links.urls import looks_like_link, normalize
 from .progress import Reporter
-from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL, Separator, default_model, get_separator
+from .separation import (CPU_DEFAULT_MODEL, DEFAULT_MODEL, Separator, cuda_available, default_model,
+                         get_separator, mps_available)
 
 log = logging.getLogger(__name__)
 SCHEMA_VERSION = 1
 
 
 def resolve_device(requested: str) -> str:
-    import torch
-
+    """The device a run uses: `cpu`, `cuda` or `mps` (the Apple GPU). `auto` prefers CUDA, then
+    the Apple GPU, then the processor. Asking for a device the machine lacks is an error."""
     if requested == "cpu":
         return "cpu"
     if requested == "cuda":
-        if not torch.cuda.is_available():
+        if not cuda_available():
             raise EngineError("--device cuda was requested but CUDA is not available", "device", "load_model")
         return "cuda"
-    return "cuda" if torch.cuda.is_available() else "cpu"
+    if requested == "mps":
+        if not mps_available():
+            raise EngineError("--device mps was requested but the Apple GPU (MPS) is not available",
+                              "device", "load_model")
+        return "mps"
+    if cuda_available():
+        return "cuda"
+    return "mps" if mps_available() else "cpu"
 
 
 def _release_gpu() -> None:
@@ -44,23 +52,37 @@ def _release_gpu() -> None:
     import torch
 
     gc.collect()
-    torch.cuda.empty_cache()
+    torch.cuda.empty_cache()  # does nothing when CUDA was never used
+    if mps_available():
+        try:
+            torch.mps.empty_cache()
+        except Exception:  # an older build without it: the memory is freed with the process
+            pass
 
 
-def _cpu_fallback(separator: Separator, defaulted: bool, reporter: Reporter, stage: str) -> Separator:
-    """After a CUDA out-of-memory error in auto mode: a separator loaded on the CPU.
+def _apple_gpu_failed(exc: BaseException, device: str, requested: str) -> bool:
+    """True when an `auto` run on the Apple GPU hit an error worth retrying on the CPU: an
+    operation MPS does not support, or its memory running out. Those are RuntimeError or
+    NotImplementedError; CUDA's out-of-memory error is handled separately."""
+    return device == "mps" and requested == "auto" and isinstance(exc, (RuntimeError, NotImplementedError))
+
+
+def _cpu_fallback(separator: Separator, defaulted: bool, reporter: Reporter, stage: str,
+                  reason: str = "GPU ran out of memory") -> Separator:
+    """After a CUDA out-of-memory error (or an Apple GPU failure) in auto mode: a separator
+    loaded on the CPU.
 
     It is the same model, unless the engine chose the model itself (`--model` absent,
     `defaulted`): then it is the CPU default, exactly as on a machine without CUDA, because
     the GPU default is several times slower than real time on a processor. A download or a
     load during the retry is reported under `stage`, so the stream never goes back a stage.
     """
-    log.warning("CUDA out of memory, retrying on CPU")
-    message = "GPU ran out of memory, retrying on CPU (slower)"
+    log.warning("%s, retrying on CPU", reason)
+    message = f"{reason}, retrying on CPU (slower)"
     if defaulted and separator.name != CPU_DEFAULT_MODEL:
         candidate = get_separator(CPU_DEFAULT_MODEL)
         if (candidate.sample_rate, candidate.channels) == (separator.sample_rate, separator.channels):
-            message = (f"GPU ran out of memory, retrying on CPU with {candidate.name} "
+            message = (f"{reason}, retrying on CPU with {candidate.name} "
                        f"({separator.name} is very slow on a processor)")
             separator = candidate
     reporter.update(stage, 0.0, message)
@@ -80,14 +102,20 @@ def _separate(separator: Separator, mix, device: str, requested: str, reporter: 
         return sep.separate(mix, lambda fraction, message: reporter.update(
             "separate", fraction, f"Separating ({dev}): {message}"))
 
+    reason = "GPU ran out of memory"
     try:
         return attempt(separator, device), device, separator
     except torch.cuda.OutOfMemoryError:
         if requested != "auto" or device == "cpu":
             raise EngineError("GPU ran out of memory during separation", "separation", "separate") from None
+    except (RuntimeError, NotImplementedError) as exc:
+        if not _apple_gpu_failed(exc, device, requested):
+            raise
+        log.warning("separation on the Apple GPU failed: %s", exc)
+        reason = "The Apple GPU could not run this model"
     # The retry runs outside the `except` block: inside it, the traceback would keep the failed
     # attempt's GPU tensors and its full-length output alive for the whole CPU run.
-    separator = _cpu_fallback(separator, defaulted, reporter, "separate")
+    separator = _cpu_fallback(separator, defaulted, reporter, "separate", reason)
     _release_gpu()
     return attempt(separator, "cpu"), "cpu", separator
 
@@ -114,8 +142,12 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
         model = default_model(requested_device)
         if model != DEFAULT_MODEL:
             log.warning("no CUDA device for this run: using %s instead of %s", model, DEFAULT_MODEL)
-            reporter.update("start", 0.0, f"No CUDA graphics card for this run: using {model}, "
-                                          f"because {DEFAULT_MODEL} is very slow on a processor")
+            if requested_device in ("auto", "mps") and mps_available():
+                reporter.update("start", 0.0, f"No CUDA graphics card: using {model} on the Apple GPU "
+                                              f"(the fast model for machines without CUDA)")
+            else:
+                reporter.update("start", 0.0, f"No CUDA graphics card for this run: using {model}, "
+                                              f"because {DEFAULT_MODEL} is very slow on a processor")
     separator = get_separator(model)
 
     # 0. fetch (links only) and 1. decode. The fetched file lives in its own temporary folder,
@@ -156,15 +188,20 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
     reporter.update("load_model", 0.0, f"Loading {separator.name} on {device}")
     # A first-run download moves the bar through the first 90 % of this stage.
     separator.on_download = lambda fraction, message: reporter.update("load_model", 0.9 * fraction, message)
-    out_of_memory = False
+    fallback_reason = None
     try:
         separator.load(device)
     except torch.cuda.OutOfMemoryError:
         if requested_device != "auto" or device == "cpu":
             raise EngineError("GPU ran out of memory while loading the model", "device", "load_model") from None
-        out_of_memory = True
-    if out_of_memory:  # outside the `except` block, see _separate
-        separator = _cpu_fallback(separator, defaulted, reporter, "load_model")
+        fallback_reason = "GPU ran out of memory"
+    except (RuntimeError, NotImplementedError) as exc:
+        if not _apple_gpu_failed(exc, device, requested_device):
+            raise
+        log.warning("loading on the Apple GPU failed: %s", exc)
+        fallback_reason = "The Apple GPU could not load this model"
+    if fallback_reason:  # outside the `except` block, see _separate
+        separator = _cpu_fallback(separator, defaulted, reporter, "load_model", fallback_reason)
         device = "cpu"
         _release_gpu()
     timings["load_model_s"] = time.perf_counter() - t

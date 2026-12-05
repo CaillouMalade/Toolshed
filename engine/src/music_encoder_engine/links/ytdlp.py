@@ -5,13 +5,15 @@ yt-dlp is imported lazily (only link runs pay for it) and wrapped in one class, 
 the tests can replace it with a fake: the test suite never opens a connection.
 
 YouTube needs a JavaScript runtime to read its pages' audio links (yt-dlp 2025.11 and later,
-with the `yt-dlp-ejs` scripts). yt-dlp looks for Deno by default; this engine also enables
-Node and Bun when they are installed, since the app's developers already have Node.
+with the `yt-dlp-ejs` scripts). The engine depends on the `deno` package (official Deno
+binaries on PyPI), so an installed app has one without Node or Deno on the machine; Node and
+Bun are also enabled when they are installed.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shutil
 import warnings
@@ -43,9 +45,22 @@ def ejs_version() -> str | None:
         return None
 
 
+def bundled_deno() -> str | None:
+    """The Deno executable installed with the engine (the `deno` package), if any."""
+    try:
+        import deno
+
+        path = deno.find_deno_bin()
+    except Exception:  # not installed, or no binary for this platform
+        return None
+    return str(path) if path and Path(path).is_file() else None
+
+
 def js_runtimes() -> dict[str, dict]:
-    """The JavaScript runtimes yt-dlp may use: Deno (its default) plus Node and Bun if present."""
-    runtimes: dict[str, dict] = {"deno": {}}
+    """The JavaScript runtimes yt-dlp may use: Deno (the engine's own when installed, else
+    yt-dlp's own search) plus Node and Bun if present."""
+    deno_path = bundled_deno()
+    runtimes: dict[str, dict] = {"deno": {"path": deno_path} if deno_path else {}}
     for name in ("node", "bun"):
         if shutil.which(name):
             runtimes[name] = {}
@@ -53,7 +68,17 @@ def js_runtimes() -> dict[str, dict]:
 
 
 def found_js_runtimes() -> list[str]:
-    return [name for name in ("deno", "node", "bun") if shutil.which(name)]
+    found = [name for name in ("deno", "node", "bun") if shutil.which(name)]
+    if "deno" not in found and bundled_deno():
+        found.insert(0, "deno")
+    return found
+
+
+def ffmpeg_location() -> str | None:
+    """The ffmpeg the engine decodes with when one is set (`MUSIC_ENCODER_FFMPEG`, as the
+    installed app sets it), so yt-dlp uses the same one for the rare stream it must convert."""
+    path = os.environ.get("MUSIC_ENCODER_FFMPEG")
+    return path if path and Path(path).is_file() else None
 
 
 class _Logger:
@@ -145,6 +170,8 @@ class YtDlp:
             "socket_timeout": self.socket_timeout, "noplaylist": True, "retries": 3,
             "js_runtimes": js_runtimes(), "skip_download": True, "color": "no_color",
         }
+        if location := ffmpeg_location():
+            opts["ffmpeg_location"] = location
         opts.update(extra)
         return opts
 

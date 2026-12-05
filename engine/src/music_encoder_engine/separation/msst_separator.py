@@ -250,7 +250,9 @@ class MsstSeparator(Separator):
         amp = self._amp()
 
         def process(batch: torch.Tensor) -> torch.Tensor:
-            with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=amp):
+            # Half precision only ever runs on CUDA; elsewhere this is a no-op on the CPU type, so a
+            # Mac without CUDA gets no "CUDA is not available" warning.
+            with torch.autocast(device_type="cuda" if amp else "cpu", dtype=torch.float16, enabled=amp):
                 out = self.model(batch)
             if out.ndim == 3:  # single-target models return (batch, channels, time)
                 out = out.unsqueeze(1)

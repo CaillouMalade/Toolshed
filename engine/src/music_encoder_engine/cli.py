@@ -34,7 +34,8 @@ def build_parser(with_models: bool = True) -> argparse.ArgumentParser:
     p = sub.add_parser("process", help="[fetch,] decode, separate, describe")
     p.add_argument("input", help="audio or video file ffmpeg can read, or a link (YouTube, Deezer, SoundCloud...)")
     p.add_argument("--out", type=Path, required=True, help="output directory")
-    p.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
+    p.add_argument("--device", choices=["auto", "cuda", "mps", "cpu"], default="auto",
+                   help="auto: CUDA, else the Apple GPU (mps), else the processor")
     if with_models:
         from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL, REGISTRY
 
@@ -78,6 +79,12 @@ def cuda_available() -> bool:
     return check()
 
 
+def mps_available() -> bool:
+    from .separation import mps_available as check
+
+    return check()
+
+
 def list_models() -> dict:
     from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL, REGISTRY
 
@@ -88,6 +95,8 @@ def list_models() -> dict:
     # The default is the one `process` would pick on this machine with `--device auto`.
     has_cuda = cuda_available()
     default = DEFAULT_MODEL if has_cuda else CPU_DEFAULT_MODEL
+    # The accelerator `process --device auto` would use: CUDA, else the Apple GPU, else none.
+    accelerator = "cuda" if has_cuda else ("mps" if mps_available() else None)
     for name in REGISTRY:
         entry: dict = {"name": name, "default": name == default}
         try:
@@ -113,13 +122,13 @@ def list_models() -> dict:
     models.sort(key=lambda e: (not e["default"], e["development_only"], e["name"]))
     listing = {"schema_version": 1, "engine": {"name": "music-encoder-engine", "version": __version__},
                "default": default, "default_cpu": CPU_DEFAULT_MODEL,
-               "accelerator": "cuda" if has_cuda else None, "models": models}
+               "accelerator": accelerator, "models": models}
     if default != DEFAULT_MODEL:
-        listing["note"] = _cpu_default_note(display)
+        listing["note"] = _cpu_default_note(display, accelerator)
     return listing
 
 
-def _cpu_default_note(display: dict) -> str:
+def _cpu_default_note(display: dict, accelerator: str | None = None) -> str:
     """Why the default is not DEFAULT_MODEL on this machine; shown as is by the app."""
     from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL
 
@@ -128,6 +137,10 @@ def _cpu_default_note(display: dict) -> str:
         label = meta.get("label") if isinstance(meta, dict) else None
         return label if isinstance(label, str) else name
 
+    if accelerator == "mps":
+        return (f"No CUDA graphics card on a Mac, so the default is {shown(CPU_DEFAULT_MODEL)}, run on the "
+                f"Apple GPU. {shown(DEFAULT_MODEL)} separates better; its speed on an Apple GPU has not "
+                f"been measured yet, and on a laptop processor it took about 13 minutes for a 3-minute song.")
     return (f"No CUDA graphics card was found, so the default is {shown(CPU_DEFAULT_MODEL)}. "
             f"{shown(DEFAULT_MODEL)} separates better but is very slow without one: measured on one "
             f"laptop processor, about 13 minutes for a 3-minute song against under a minute.")
@@ -266,6 +279,10 @@ def main(argv: list[str] | None = None) -> int:
         return run_resolve(args.link, args.json, not args.no_thumbnails)
     if args.command == "search":
         return run_resolve("", args.json, not args.no_thumbnails, query=" ".join(args.query), limit=args.limit)
+    if sys.platform == "darwin" and args.device != "cpu":
+        # Set before torch is imported: an operation the Apple GPU lacks then runs on the
+        # processor for that step instead of failing the whole run.
+        os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
     if args.device == "cpu":
         # Set before torch is imported: a CPU run then never creates a CUDA context (the
         # vendored attention code would query the GPU), so it also works with a broken driver.

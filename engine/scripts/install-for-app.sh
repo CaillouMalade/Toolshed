@@ -5,6 +5,11 @@
 #   Linux: ${XDG_DATA_HOME:-~/.local/share}/dev.musicencoder.app/engine
 #
 #   sh engine/scripts/install-for-app.sh [target]
+#   TORCH=cpu sh engine/scripts/install-for-app.sh     # Linux without an NVIDIA card
+#
+# The installed app sets the engine up by itself on first launch (app/src-tauri/src/setup.rs);
+# this script is for developers who build the app and want to skip that step. On macOS both
+# choices give the same PyTorch (processor and Apple GPU).
 #
 # It needs uv (https://docs.astral.sh/uv/). It installs exactly the versions in uv.lock,
 # without the test tools, as a copy rather than a link to this checkout. Running it again
@@ -24,7 +29,7 @@ fi
 
 engine_dir="$(cd "$(dirname "$0")/.." && pwd)"
 echo "Installing the engine into $target"
-(cd "$engine_dir" && UV_PROJECT_ENVIRONMENT="$target" uv sync --frozen --no-dev --no-editable)
+(cd "$engine_dir" && UV_PROJECT_ENVIRONMENT="$target" uv sync --frozen --no-default-groups --group "${TORCH:-cuda}" --no-editable)
 
 exe="$target/bin/music-encoder-engine"
 "$exe" version --json
