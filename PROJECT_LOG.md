@@ -885,3 +885,82 @@ one real CC track, licences recorded: met.
    investigated (likely first-load caches).
 3. Accuracy on real recordings with reference chords and tabs, if a CC set with annotations can
    be found.
+
+## 2026-12-05: packaging (branch `packaging`, from `loop-2`)
+
+Goal (`IMPROVEMENT_LOOP.md`, packaging task): a downloaded app that works without installing
+Python or running a script, on Windows now and on Apple Silicon Macs later; the user-facing docs
+renamed **Toolshed**. Full reasoning and evidence: [docs/justification/app.md](docs/justification/app.md)
+sections 30 and 31, [engine.md](docs/justification/engine.md) section 19.
+
+**What was built.**
+- The installer carries no Python, PyTorch or model, only the engine's wheel, `pyproject.toml`
+  and `uv.lock` (about 95 kB). On first launch the app shows **Set up the engine**, recommends
+  the NVIDIA or the processor-only version, checks the free space, then downloads a pinned uv
+  and (Windows) a pinned LGPL FFmpeg, both checked by SHA-256, and runs `uv sync --frozen` into
+  its own folder with Python 3.12. Progress per step, Cancel, errors that say what to do next,
+  and **Set up the engine again** in Settings. Weights are still downloaded at first use.
+- Disk sizes on the setup screen come from measurements (CUDA libraries 1.70 times their
+  download, CPU 3.41 times, plus uv, FFmpeg and Python), with 10 % extra asked for.
+- The engine runs on Apple GPUs (MPS) with a fallback to the processor, and the lock file has a
+  CPU and a CUDA PyTorch group.
+- macOS: `tauri.macos.conf.json` (arm64 `.app` and `.dmg`, ad hoc signature, macOS 12+), a
+  script that builds an LGPL-2.1 FFmpeg 9.1 from its signed source, unix process handling.
+- `.github/workflows/release.yml`: tests on Windows and macOS, then the NSIS installer and the
+  `.dmg` on a `v*` tag, attached to a draft release. Written only: not pushed, no secrets.
+- `app/scripts/fresh-install-check.mjs`: installs a release silently into a new folder and
+  drives it as a new user (only Windows' folders on `PATH`, empty weights and WebView2 folders).
+- README: **Toolshed**, an install section with sizes, SmartScreen and Gatekeeper steps.
+  THIRD_PARTY_NOTICES: what the setup downloads and the two FFmpeg builds, with licences.
+
+**Verified state (final code).**
+- Engine `uv run pytest -m "not slow"`: 180 pass, 7 deselected (with `--basetemp` in a private
+  folder: pytest's shared temp folder was locked by another process and made 43 tests error).
+- App `npx vitest run`: 269 pass (28 files); `npx tsc --noEmit` clean.
+- `cargo test`: 77 pass; `cargo clippy --all-targets -- -D warnings` clean.
+- Release build `npm run tauri build`: `Music Encoder_0.1.0_x64-setup.exe`, 2,346,315 bytes
+  (2.24 MiB); installed folder 5 MB.
+- Fresh install, NVIDIA version: setup screen, Cancel during the libraries, setup again, ready
+  in 2.3 minutes (2.9 GB downloaded, 5.0 GB on disk); a generated 30-second song separated
+  (40.8 s including the 699 MB model download); a Creative Commons link (Naan Moons, "Rainy
+  Day", CC BY) looked up in 1.8 s and separated (99.7 s, with two other branches' apps on the
+  same GPU).
+- Processor-only version, set up from Settings over that engine: 27 s, 1.3 GB on disk; with an
+  empty model cache the same file (22.9 s, including the 55 MB model) and link (54.1 s for
+  2:21) were separated on the CPU.
+- After the interface review's fixes: focus, the back button, the measured sizes, and no
+  sideways scrolling at 400 px, checked in the rebuilt release.
+- macOS logic: unit tests with a mocked platform (sizes, uv and Python pins, no FFmpeg
+  download, MPS); the unix code compiled in a separate crate; `actionlint` on the workflow.
+
+**Not verified.**
+- **The real Mac build and run: nothing has been built or run on a Mac. That needs Arthur's
+  MacBook.**
+- The processor-only setup from a first launch (only from Settings, with uv, Python and FFmpeg
+  already there); the failure screens in the running app (Rust and markup tests only); a slow
+  connection; another Windows account (same user, sanitized environment); the uninstaller; a
+  screen reader on the setup screen.
+
+**Clean-up.** The run folders these checks made were deleted by name (four from the NVIDIA runs,
+four from the CPU runs); other run folders were left alone. Downloaded weights and WebView2
+profiles of the checks were deleted. The installed test app stays in a temporary folder; the
+engine this branch set up stays in `%LOCALAPPDATA%\dev.musicencoder.app` (now the processor-only
+version, 1.3 GB). No media, weights or secrets in git.
+
+**Commands.**
+```
+cd engine && uv run pytest -m "not slow" --basetemp <private folder>
+cd app && npx vitest run && npx tsc --noEmit
+cd app/src-tauri && cargo test && cargo clippy --all-targets -- -D warnings
+cd app && npm run tauri build
+node scripts/fresh-install-check.mjs --installer "src-tauri/target/release/bundle/nsis/Music Encoder_0.1.0_x64-setup.exe" --dir <new folder> --cache <new folder> --file <generated.wav> --link <CC-licensed link> [--torch cpu] [--cancel-once] --cleanup
+```
+
+**Open items.**
+1. Build and run on Arthur's MacBook: `cd app && npm ci && npm run tauri build` (Xcode command
+   line tools, Rust, Node 24, uv; `scripts/build-ffmpeg-macos.sh` first), open the `.dmg`,
+   approve in Privacy & Security, set up, separate a file and a link; measure the sizes.
+2. Try the uninstaller on a spare account, and decide whether it should also offer to remove
+   the downloaded models in `~/.cache`.
+3. A generated licence list of the Rust and npm dependencies (for example `cargo-about`).
+4. A first launch with the processor-only choice, a slow connection, and each failure screen.

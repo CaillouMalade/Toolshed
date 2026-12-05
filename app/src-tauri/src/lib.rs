@@ -19,6 +19,8 @@
 //! - `export_stems`: copy chosen stem files into a folder the user picks.
 //! - `playalong_load` / `playalong_run` / `playalong_cancel`: chords, a draft tab and lyrics
 //!   for the track in the mixer (playalong.rs).
+//! - `setup_status` / `setup_start` / `setup_cancel`: the first-launch setup of the engine
+//!   (setup.rs): what it would download, running it with progress over a Channel, stopping it.
 
 pub mod config;
 pub mod contract;
@@ -28,6 +30,7 @@ pub mod library;
 pub mod links;
 pub mod playalong;
 pub mod runner;
+pub mod setup;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -64,6 +67,21 @@ impl Drop for ActiveGuard<'_> {
     fn drop(&mut self) {
         *self.0.active.lock().unwrap() = None;
         *self.0.active_dir.lock().unwrap() = None;
+    }
+}
+
+/// The engine setup in progress, if any (one at a time, never during a run).
+#[derive(Default)]
+struct SetupState {
+    active: Mutex<Option<Arc<setup::SetupCancel>>>,
+}
+
+/// Clears the "setup in progress" slot however `setup_start` exits.
+struct SetupGuard<'a>(&'a SetupState);
+
+impl Drop for SetupGuard<'_> {
+    fn drop(&mut self) {
+        *self.0.active.lock().unwrap() = None;
     }
 }
 
@@ -129,6 +147,37 @@ fn current_command(app: &AppHandle) -> Result<config::EngineCommand, AppError> {
         dev_program: dev_program.as_deref(),
         installed_program: installed_program.as_deref(),
     })
+}
+
+fn setup_layout(app: &AppHandle) -> Result<setup::Layout, AppError> {
+    let dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| AppError::new(ErrorKind::Io, format!("no app local data folder: {e}")))?;
+    Ok(setup::Layout::new(&dir))
+}
+
+fn setup_platform() -> Result<setup::Platform, String> {
+    setup::platform(std::env::consts::OS, std::env::consts::ARCH)
+}
+
+fn setup_manifest(app: &AppHandle) -> Result<(PathBuf, setup::Manifest), String> {
+    let bundle = app
+        .path()
+        .resource_dir()
+        .map_err(|_| "The app cannot find its own files.".to_string())?
+        .join(setup::BUNDLE_DIR);
+    setup::load_manifest(&bundle).map(|m| (bundle, m))
+}
+
+/// Environment for every engine process: the ffmpeg the setup installed (or the macOS app
+/// carries), unless the user set MUSIC_ENCODER_FFMPEG.
+pub(crate) fn engine_env(app: &AppHandle) -> Vec<(String, String)> {
+    let user_set = std::env::var_os("MUSIC_ENCODER_FFMPEG").is_some_and(|v| !v.is_empty());
+    match setup_layout(app) {
+        Ok(layout) => setup::engine_env(&layout, app.path().resource_dir().ok().as_deref(), cfg!(windows), user_set),
+        Err(_) => vec![],
+    }
 }
 
 fn status(app: &AppHandle) -> Result<EngineStatus, AppError> {
@@ -201,7 +250,7 @@ async fn engine_models(app: AppHandle) -> Result<ModelList, AppError> {
     if config::find_program(&cmd.program).is_none() {
         return Err(AppError::new(ErrorKind::EngineNotFound, format!("Engine not found: '{}'.", cmd.program)));
     }
-    runner::list_models(&cmd, &[], runner::MODELS_TIMEOUT).await
+    runner::list_models(&cmd, &engine_env(&app), runner::MODELS_TIMEOUT).await
 }
 
 /// What a link would fetch, from the engine (src/contract.ts `Resolved`). Takes a few seconds.
@@ -212,7 +261,7 @@ async fn resolve_link(app: AppHandle, url: String) -> Result<serde_json::Value, 
     if config::find_program(&cmd.program).is_none() {
         return Err(AppError::new(ErrorKind::EngineNotFound, format!("Engine not found: '{}'.", cmd.program)));
     }
-    runner::resolve_link(&cmd, &url, &[], runner::RESOLVE_TIMEOUT).await
+    runner::resolve_link(&cmd, &url, &engine_env(&app), runner::RESOLVE_TIMEOUT).await
 }
 
 /// Songs matching an artist or a title, from the engine (src/contract.ts `SearchResults`).
@@ -229,7 +278,7 @@ async fn search_tracks(app: AppHandle, query: String) -> Result<serde_json::Valu
     if config::find_program(&cmd.program).is_none() {
         return Err(AppError::new(ErrorKind::EngineNotFound, format!("Engine not found: '{}'.", cmd.program)));
     }
-    runner::search_tracks(&cmd, &query, &[], runner::RESOLVE_TIMEOUT).await
+    runner::search_tracks(&cmd, &query, &engine_env(&app), runner::RESOLVE_TIMEOUT).await
 }
 
 // ---------- the library ----------
@@ -355,13 +404,13 @@ async fn rework_track(
     let dir = library::run_dir_of(&root, &id)?;
     let cmd = found_command(&app)?;
     let args = runner::rework_args(&dir, &change, &cmd.extra_args)?;
-    let token = claim_run(state.inner())?;
+    let token = claim_run(&app, state.inner())?;
     let _guard = ActiveGuard(state.inner());
     *state.active_dir.lock().unwrap() = Some(dir.clone());
     let mut argv = cmd.argv();
     argv.extend(args.iter().cloned());
     let _ = on_event.send(RunMessage::Started { run_dir: dir.to_string_lossy().into_owned(), command: argv.join(" ") });
-    let result = runner::run_engine_args(&cmd, &args, &dir, &[], token, |m| {
+    let result = runner::run_engine_args(&cmd, &args, &dir, &engine_env(&app), token, |m| {
         let _ = on_event.send(m);
     })
     .await?;
@@ -394,7 +443,7 @@ fn found_command(app: &AppHandle) -> Result<config::EngineCommand, AppError> {
         return Err(AppError::new(
             ErrorKind::EngineNotFound,
             format!(
-                "Engine not found: '{}'. Install it for the app with engine/scripts/install-for-app.ps1 (or .sh), or set the engine command in Settings or the {} environment variable.",
+                "Engine not found: '{}'. Set the engine up from the start screen or Settings (Set up the engine), or set the engine command in Settings or the {} environment variable.",
                 cmd.program,
                 config::ENV_VAR
             ),
@@ -403,8 +452,17 @@ fn found_command(app: &AppHandle) -> Result<config::EngineCommand, AppError> {
     Ok(cmd)
 }
 
+/// `Busy` while the engine is being set up: it is being replaced under the run.
+pub(crate) fn refuse_during_setup(app: &AppHandle) -> Result<(), AppError> {
+    if app.try_state::<SetupState>().is_some_and(|s| s.active.lock().unwrap().is_some()) {
+        return Err(AppError::new(ErrorKind::Busy, "The engine is being set up. Wait for the setup to finish, then try again."));
+    }
+    Ok(())
+}
+
 /// Take the one "run in progress" slot (a separation or a change of parts), or say it is taken.
-fn claim_run(state: &RunState) -> Result<Arc<CancelToken>, AppError> {
+fn claim_run(app: &AppHandle, state: &RunState) -> Result<Arc<CancelToken>, AppError> {
+    refuse_during_setup(app)?;
     let token = Arc::new(CancelToken::default());
     let mut active = state.active.lock().unwrap();
     if active.is_some() {
@@ -429,7 +487,7 @@ async fn process_into_library(
     if model.is_some() {
         cmd.model = model;
     }
-    let token = claim_run(state)?;
+    let token = claim_run(app, state)?;
     let _guard = ActiveGuard(state);
 
     let root = runs_root(app)?;
@@ -455,7 +513,7 @@ async fn process_into_library(
     });
 
     let outcome = runner::run_engine(
-        RunSpec { command: &cmd, input, run_dir: &run_dir, extra_env: vec![] },
+        RunSpec { command: &cmd, input, run_dir: &run_dir, extra_env: engine_env(app) },
         token,
         |m| {
             let _ = on_event.send(m);
@@ -653,6 +711,84 @@ fn export_stems(app: AppHandle, stems: Vec<StemRef>, base_name: String) -> Resul
     }))
 }
 
+// ---------- the engine setup ----------
+
+/// What the first-launch setup would do on this machine, and whether it has run.
+#[tauri::command]
+async fn setup_status(app: AppHandle, state: State<'_, SetupState>) -> Result<setup::SetupStatus, AppError> {
+    let layout = setup_layout(&app)?;
+    let platform = setup_platform();
+    let gpu = match &platform {
+        Ok(p) if p.builds.contains(&setup::TorchBuild::Cuda) => setup::detect_nvidia(p.windows).await,
+        _ => None,
+    };
+    let running = state.active.lock().unwrap().is_some();
+    let found = status(&app).map(|s| s.found && s.source == CommandSource::Installed).unwrap_or(false);
+    Ok(setup::status(
+        platform,
+        setup_manifest(&app).map(|(_, m)| m),
+        &layout,
+        gpu,
+        running,
+        found,
+        std::env::consts::OS.to_string(),
+    ))
+}
+
+/// Download and install the engine with the chosen PyTorch build, streaming progress.
+#[tauri::command]
+async fn setup_start(
+    app: AppHandle,
+    state: State<'_, SetupState>,
+    runs: State<'_, RunState>,
+    torch: setup::TorchBuild,
+    on_event: Channel<setup::SetupEvent>,
+) -> Result<setup::SetupRecord, AppError> {
+    if runs.active.lock().unwrap().is_some() {
+        return Err(AppError::new(ErrorKind::Busy, "A track is being separated. Wait for it to finish, then set up the engine."));
+    }
+    if app.try_state::<playalong::PlayAlongState>().is_some_and(|s| s.is_busy()) {
+        return Err(AppError::new(ErrorKind::Busy, "Chords, a tab or lyrics are being made. Wait for them, or stop them, then set up the engine."));
+    }
+    let platform = setup_platform().map_err(|r| setup::failure("unsupported", r, ""))?;
+    let (bundle, manifest) = setup_manifest(&app).map_err(|r| setup::failure("unsupported", r, ""))?;
+    if !platform.builds.contains(&torch) {
+        return Err(AppError::new(ErrorKind::InvalidInput, "That version of the engine is not offered on this system."));
+    }
+    let token = Arc::new(setup::SetupCancel::default());
+    {
+        let mut active = state.active.lock().unwrap();
+        if active.is_some() {
+            return Err(AppError::new(ErrorKind::Busy, "The engine is already being set up."));
+        }
+        *active = Some(token.clone());
+    }
+    let _guard = SetupGuard(state.inner());
+    let plan = setup::SetupPlan {
+        platform,
+        layout: setup_layout(&app)?,
+        bundle,
+        manifest,
+        torch,
+        resource_dir: app.path().resource_dir().ok(),
+    };
+    let emit = move |event: setup::SetupEvent| {
+        let _ = on_event.send(event);
+    };
+    setup::run_setup(&plan, &token, &emit).await
+}
+
+#[tauri::command]
+fn setup_cancel(state: State<'_, SetupState>) -> bool {
+    match state.active.lock().unwrap().as_ref() {
+        Some(token) => {
+            token.cancel();
+            true
+        }
+        None => false,
+    }
+}
+
 /// Kill the engine if a track is being processed. Called when the window or the app goes
 /// away: nothing would read the result, and the separator would keep the GPU busy for minutes.
 fn kill_running_engine(app: &AppHandle) {
@@ -664,6 +800,11 @@ fn kill_running_engine(app: &AppHandle) {
     if let Some(state) = app.try_state::<playalong::PlayAlongState>() {
         state.kill_now();
     }
+    if let Some(state) = app.try_state::<SetupState>() {
+        if let Some(token) = state.active.lock().unwrap().as_ref() {
+            token.kill_now();
+        }
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -673,6 +814,7 @@ pub fn run() {
         .manage(RunState::default())
         .manage(ExportState::default())
         .manage(playalong::PlayAlongState::default())
+        .manage(SetupState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 kill_running_engine(window.app_handle());
@@ -702,7 +844,10 @@ pub fn run() {
             export_stems,
             playalong::playalong_load,
             playalong::playalong_run,
-            playalong::playalong_cancel
+            playalong::playalong_cancel,
+            setup_status,
+            setup_start,
+            setup_cancel
         ])
         .build(tauri::generate_context!())
         .expect("error while running the Music Encoder app")

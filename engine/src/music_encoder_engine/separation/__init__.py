@@ -25,14 +25,36 @@ def cuda_available() -> bool:
     return bool(torch.cuda.is_available())
 
 
+def mps_available() -> bool:
+    """True on a Mac whose PyTorch can use the Apple GPU (Metal Performance Shaders)."""
+    import torch
+
+    backend = getattr(torch.backends, "mps", None)
+    try:
+        return bool(backend is not None and backend.is_available())
+    except Exception:  # an old or broken build: no Apple GPU
+        return False
+
+
+def accelerator() -> str | None:
+    """The accelerator `--device auto` uses: "cuda", else "mps" (Apple GPU), else None (CPU)."""
+    if cuda_available():
+        return "cuda"
+    if mps_available():
+        return "mps"
+    return None
+
+
 def default_model(device: str = "auto") -> str:
     """The model `process` uses when `--model` is absent, for a `--device` value.
 
     `DEFAULT_MODEL` when the run will use CUDA, `CPU_DEFAULT_MODEL` when it will not
-    (`--device cpu`, or `auto` on a machine without CUDA). `--device cuda` keeps
-    `DEFAULT_MODEL`: without CUDA that run fails with a device error either way.
+    (`--device cpu` or `mps`, or `auto` on a machine without CUDA, Apple Silicon included:
+    the speed of `DEFAULT_MODEL` on an Apple GPU has not been measured, and the README
+    promises the fast model on machines without CUDA). `--device cuda` keeps `DEFAULT_MODEL`:
+    without CUDA that run fails with a device error either way.
     """
-    if device == "cuda" or (device != "cpu" and cuda_available()):
+    if device == "cuda" or (device == "auto" and cuda_available()):
         return DEFAULT_MODEL
     return CPU_DEFAULT_MODEL
 
@@ -126,4 +148,4 @@ def get_separator(name: str) -> Separator:
 
 
 __all__ = ["CPU_DEFAULT_MODEL", "DEFAULT_MODEL", "MODEL_INFO", "REGISTRY", "ProgressFn", "Separator",
-           "cuda_available", "default_model", "get_separator"]
+           "accelerator", "cuda_available", "default_model", "get_separator", "mps_available"]

@@ -9,7 +9,7 @@ ignore fields they do not know.
 ## Invocation
 
 ```
-music-encoder-engine process <input> --out <dir> [--device auto|cuda|cpu] [--model <name>] [--json]
+music-encoder-engine process <input> --out <dir> [--device auto|cuda|mps|cpu] [--model <name>] [--json]
 ```
 
 - `<input>`: any file ffmpeg can decode that has at least one audio stream (MP4, MOV, MKV,
@@ -19,15 +19,18 @@ music-encoder-engine process <input> --out <dir> [--device auto|cuda|cpu] [--mod
   [Links](#links).
 - `--out <dir>`: output directory. Created if missing. Existing `stems/*.wav` and
   `result.json` in it are overwritten; nothing else in it is touched.
-- `--device`: `auto` (default) uses CUDA when available, else CPU. In `auto` mode a CUDA
-  out-of-memory error, while loading the model or while separating, makes the engine retry on
-  CPU (a progress event of the current stage says so). `cuda` fails with an error if CUDA is
-  not available or runs out of memory; it never silently uses CPU. `cpu` hides the GPU from
-  the engine entirely.
+- `--device`: `auto` (default) uses CUDA when available, else the Apple GPU (`mps`, on a Mac
+  with Apple Silicon), else CPU. In `auto` mode a CUDA out-of-memory error, or any error of
+  the Apple GPU (an operation it lacks, its memory running out), while loading the model or
+  while separating, makes the engine retry on CPU (a progress event of the current stage says
+  so). `cuda` and `mps` (added 2026-12-05) fail with an error if that device is not available
+  or fails; they never silently use CPU. `cpu` hides the GPU from the engine entirely. On
+  macOS the engine sets `PYTORCH_ENABLE_MPS_FALLBACK=1` unless `--device cpu`, so a single
+  operation the Apple GPU lacks runs on the processor instead of failing the run.
 - `--model`: separator to use, one of the names in [Models](#models); `models` prints the
   same list for a program to read (see [Listing the separators](#listing-the-separators)).
   Omitted, the engine picks its default for the device: `bs_roformer_sw` when the run will
-  use CUDA, `htdemucs_6s` when it will not (see [Models](#models)). A model named here is
+  use CUDA, `htdemucs_6s` when it will not, the Apple GPU included (see [Models](#models)). A model named here is
   never replaced. An unknown name is a usage error (exit code 2).
 - `--json`: machine mode, see below. Without it, human-readable progress lines go to stdout.
 
@@ -129,7 +132,8 @@ Python has to import PyTorch (measured 2.7 to 2.8 s on the development laptop).
   given as the top-level `default`). It depends on the machine: `bs_roformer_sw` with CUDA,
   `htdemucs_6s` without.
 - Optional top-level fields, added 2026-12-04 with the device-dependent default:
-  `accelerator` (`"cuda"`, or `null` when the engine found no CUDA device), `default_cpu`
+  `accelerator` (`"cuda"`, `"mps"` since 2026-12-05 for the Apple GPU, or `null` when the
+  engine found neither), `default_cpu`
   (the model `process` uses when `--model` is absent and the run is forced onto the
   processor with `--device cpu`; the app shows it as the default when its extra options say
   so) and `note` (a sentence saying why the default is not `bs_roformer_sw`; present only
@@ -309,8 +313,8 @@ Field notes:
   `matched_from` (`{"site": "deezer", "deezer": {...track details...}, "confidence": ...}`).
   `container`, `audio_codec` and the `original_*` fields describe the fetched file.
   `timings.fetch_s` is added too.
-- `separator`: `name`, `device` (`cuda` or `cpu`, the device actually used, so `cpu` after an
-  out-of-memory fallback) and `sources` are always present. The other keys are
+- `separator`: `name`, `device` (`cuda`, `mps` or `cpu`, the device actually used, so `cpu`
+  after an out-of-memory or Apple GPU fallback) and `sources` are always present. The other keys are
   model-specific settings for display/debugging and may be `null` or absent (they are
   `null` for `hpss-baseline`). Since V2 some models add `precision` (`"fp16"` or `"fp32"`)
   and `members` (the models an ensemble is made of), and `shifts` is `null` for them.

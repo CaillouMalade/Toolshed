@@ -450,7 +450,7 @@ pub(crate) fn spawn_error(program: &str, e: std::io::Error) -> AppError {
 }
 
 /// Blocking `kill_tree` for a process id (used while the app is closing).
-fn kill_pid_tree_blocking(pid: u32) {
+pub(crate) fn kill_pid_tree_blocking(pid: u32) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

@@ -72,6 +72,7 @@ Direct dependencies, with the licence each package declares in its metadata:
 | packaging | Apache-2.0 or BSD-2-Clause |
 | yt-dlp (fetches the audio of a link; 2026.11.23 at the time of writing) | Unlicense (public domain) |
 | yt-dlp-ejs (the scripts yt-dlp runs to read YouTube pages) | Unlicense AND MIT AND ISC: its own code is public domain; it bundles `meriyah` (ISC) and `astring` (MIT) |
+| deno (2.9.8: the official Deno runtime as a Python package, the JavaScript runtime yt-dlp uses for YouTube) | MIT (Copyright the Deno authors); the program includes V8 (BSD-3-Clause) and other permissive libraries listed by the Deno project |
 
 Added for play along (2026-12-05):
 
@@ -95,11 +96,15 @@ Installed with them, and worth knowing about because they are not permissive: `s
 `soundfile` (LGPL-2.1-or-later), plus `tqdm` (MPL-2.0 and MIT). The engine uses them as
 separately installed libraries, unmodified, which those licences allow whatever the project's
 own licence is. They would matter if the engine were frozen into a single executable for an
-installer: the LGPL then asks that a user can replace those libraries, which has to be checked
-when packaging is done. No installer exists yet.
+installer: the LGPL then asks that a user can replace those libraries. The app's installer does
+not freeze the engine (section 5): the first-launch setup installs these packages unmodified,
+as separate files, exactly as `uv sync` does, so they stay replaceable.
 
-The CUDA build of PyTorch comes with NVIDIA's CUDA runtime libraries, under NVIDIA's own
-licence terms.
+The CUDA build of PyTorch (`torch==2.14.1+cu126`, from download.pytorch.org) comes with
+NVIDIA's CUDA runtime libraries (`nvidia-*` packages), under NVIDIA's own licence terms
+(the CUDA Toolkit End User License Agreement, which allows redistributing these runtime
+libraries with an application). The app does not ship them: the user's machine downloads them
+from PyTorch's index during the setup, only when the user picks the NVIDIA version.
 
 ## 4. Libraries the desktop app is built with
 
@@ -107,25 +112,42 @@ licence terms.
 |---|---|
 | Tauri (`tauri`, `tauri-build`, `tauri-plugin-dialog`, `@tauri-apps/api`, `@tauri-apps/plugin-dialog`) | MIT or Apache-2.0 |
 | React, React DOM | MIT |
-| Rust crates used directly: `serde`, `serde_json`, `thiserror`, `libc`, `tempfile` | MIT or Apache-2.0 |
+| Rust crates used directly: `serde`, `serde_json`, `thiserror`, `libc`, `tempfile`, `sha2` (checks the setup's downloads), `windows-sys` (free disk space on Windows) | MIT or Apache-2.0 |
 | `tokio`, `which` | MIT |
 | `dunce` | CC0-1.0, MIT-0 or Apache-2.0 |
 | Build and test tools only (not in the app): Vite, Vitest, `@vitejs/plugin-react` (MIT), TypeScript (Apache-2.0) | |
 
 The Rust dependency tree (418 packages at the time of writing) is almost entirely MIT or
 Apache-2.0; five packages are MPL-2.0. A release build should generate the full list with a
-tool such as `cargo about` and include it in the installer. That has not been done: there is
-no release build yet.
+tool such as `cargo about` and include it in the installer. That has not been done yet: it is an
+open item for the first public release.
 
-## 5. Programs the user installs themselves
+## 5. What the installer carries, and what the app downloads on first launch
 
-- **FFmpeg** (`ffmpeg`, `ffprobe`) decodes the input file. It is not included; the engine
-  runs whichever one is on the user's `PATH`. FFmpeg is LGPL or GPL depending on how it was
-  built.
-- **Microsoft Edge WebView2** displays the app's window on Windows. It is part of Windows 11.
+The installer (Windows NSIS `.exe`, macOS `.dmg`) carries the app, the font and its licence,
+and the engine's own code as a wheel with `engine/pyproject.toml` and `engine/uv.lock`. No
+Python, no library, no model. On first launch the app's setup screen downloads the rest, on the
+user's machine, from the projects' own servers (`app/src-tauri/src/setup.rs`):
 
-To read YouTube pages yt-dlp runs those scripts in a JavaScript runtime the user already has
-(Deno, Node or Bun); none is installed by the engine.
+| what | from | licence | shipped in the installer? |
+|---|---|---|---|
+| **uv** 0.13.9 (`uv.exe`, `uvw.exe`, `uvx.exe`; macOS: `uv`), which installs Python and the libraries | GitHub release of astral-sh/uv, pinned by URL and SHA-256 | MIT or Apache-2.0, Copyright Astral Software Inc. The archive holds only the programs; the licence texts are at github.com/astral-sh/uv | no |
+| **CPython 3.12** (python-build-standalone, the build uv installs) | GitHub releases of astral-sh/python-build-standalone, chosen and checked by uv | Python Software Foundation License 2.0 for Python; the libraries built in (OpenSSL: Apache-2.0, libffi: MIT, SQLite: public domain, XZ, zlib, bzip2, mpdecimal, Expat, Tcl/Tk: permissive) keep their own licences, whose texts come in the download. These builds avoid GPL libraries (readline is replaced by libedit) | no |
+| **The engine's libraries** (section 3), at the versions in `uv.lock`, checked against its hashes | PyPI; PyTorch from download.pytorch.org | section 3 | no |
+| **FFmpeg** 9.1 for Windows: `ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1.zip` from BtbN/FFmpeg-Builds (`autobuild-2026-11-30-12-45`), pinned by URL and SHA-256 | GitHub release of BtbN/FFmpeg-Builds (kept two years) | **LGPL-3.0-or-later**: the "lgpl" variant, configured with `--enable-version3` and without `--enable-gpl` or `--enable-nonfree` (so without x264, x265 or fdk-aac). The external libraries built in are under LGPL-compatible licences; the archive's `LICENSE.txt` and the full configuration (`ffmpeg -buildconf`) stay in the installed folder. Source: ffmpeg.org (tag `n9.1`) and BtbN's build scripts | no |
+| **FFmpeg** 9.1 for macOS (Apple Silicon): `ffmpeg` and `ffprobe` built by `app/scripts/build-ffmpeg-macos.sh` from the signed ffmpeg.org release, with no external library and no GPL part | built for the release, put inside the app (`Resources/ffmpeg`) | **LGPL-2.1-or-later**; `LICENSE.txt` and `SOURCE.txt` (where the source is, the configuration) sit next to the programs | yes, macOS only (not yet built: needs a Mac) |
+
+Why these and not others: PyAV's wheels (another way to get FFmpeg into Python) are built with
+x264 and x265, which makes them GPL; Homebrew's FFmpeg is GPL too, and is only used on a Mac
+if the app's own one is missing (a development build). The decoded audio of the LGPL build was
+checked identical, sample for sample, to the GPL build the separation was measured with
+(docs/justification/app.md section 30).
+
+- **Microsoft Edge WebView2** displays the app's window on Windows. It is part of Windows 11;
+  the installer can fetch Microsoft's bootstrapper on older systems. macOS uses its own WebKit.
+
+The engine (from a source checkout) still works with whatever FFmpeg is on `PATH`, and yt-dlp
+with the Deno that the engine now installs as a Python package (section 3).
 
 ## 6. Datasets used for measurements
 

@@ -14,7 +14,11 @@ import type {
   RunMeta,
   RunOutcome,
   SearchResults,
+  SetupEvent,
+  SetupRecord,
+  SetupStatus,
   StemsExported,
+  TorchBuild,
 } from "./contract";
 import { toAppError } from "./contract";
 import type { ReworkChange } from "./fixes";
@@ -163,6 +167,22 @@ export async function writeExport(bytes: Uint8Array, onProgress?: (fraction: num
     await exportAbort().catch(() => false);
     throw err;
   }
+}
+
+/** What the first-launch engine setup would download here, and whether it already ran. */
+export function setupStatus(): Promise<SetupStatus> {
+  return call("setup_status");
+}
+
+/** Download and install the engine; resolves once the engine has started, rejects with the reason. */
+export function setupStart(torch: TorchBuild, onEvent: (e: SetupEvent) => void): Promise<SetupRecord> {
+  const channel = new Channel<SetupEvent>();
+  channel.onmessage = onEvent;
+  return call("setup_start", { torch, onEvent: channel });
+}
+
+export function setupCancel(): Promise<boolean> {
+  return call("setup_cancel");
 }
 
 /** True when running inside the Tauri webview (false in a plain browser tab). */

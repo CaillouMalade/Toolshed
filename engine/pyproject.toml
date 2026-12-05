@@ -23,6 +23,9 @@ dependencies = [
     "yt-dlp-ejs>=0.8.0",
     "onnxruntime>=1.18",
     "faster-whisper>=1.1",
+    # The JavaScript runtime yt-dlp needs for YouTube, so an installed app does not depend on
+    # Node or Deno being on the machine (official Deno binaries, MIT).
+    "deno>=2.5",
 ]
 
 [project.scripts]
@@ -30,6 +33,12 @@ music-encoder-engine = "music_encoder_engine.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]
+# Which PyTorch build to install. Exactly one: `uv sync` picks `cuda` (default-groups below);
+# the app's setup picks `cuda` on a machine with an NVIDIA card and `cpu` otherwise, with
+# `--no-default-groups --group <name>`. On macOS both are the same PyPI build (CPU and Apple GPU).
+# Both pin the same version, so every machine separates with the same code.
+cuda = ["torch==2.14.1"]
+cpu = ["torch==2.14.1"]
 eval = [
     "musdb>=0.4",
     "museval>=0.4",
@@ -43,19 +52,30 @@ build-backend = "hatchling.build"
 packages = ["src/music_encoder_engine"]
 
 [tool.uv]
+default-groups = ["dev", "cuda"]
+conflicts = [[{ group = "cuda" }, { group = "cpu" }]]
 environments = [
     "sys_platform == 'win32'",
     "sys_platform == 'linux'",
     "sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
 
-# CUDA builds of torch on Windows/Linux; macOS gets the default PyPI build.
+# The `cuda` group gets the CUDA 12.6 build of torch on Windows/Linux, the `cpu` group the
+# CPU-only build (about a tenth of the download); macOS always gets the default PyPI build.
 [tool.uv.sources]
-torch = [{ index = "pytorch-cu126", marker = "sys_platform != 'darwin'" }]
+torch = [
+    { index = "pytorch-cu126", group = "cuda", marker = "sys_platform != 'darwin'" },
+    { index = "pytorch-cpu", group = "cpu", marker = "sys_platform != 'darwin'" },
+]
 
 [[tool.uv.index]]
 name = "pytorch-cu126"
 url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [tool.pytest.ini_options]

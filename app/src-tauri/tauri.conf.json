@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build && npm run engine-bundle",
     "frontendDist": "../dist"
   },
   "app": {
@@ -27,7 +27,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -36,7 +38,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../src/design/fonts/OFL.txt": "licenses/ShantellSans-OFL.txt"
+      "../src/design/fonts/OFL.txt": "licenses/ShantellSans-OFL.txt",
+      "engine-bundle/": "engine-bundle/"
     }
   }
 }

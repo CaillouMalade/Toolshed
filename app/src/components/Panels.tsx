@@ -305,6 +305,7 @@ export function SettingsPanel({
   onClose,
   letterShortcuts,
   onLetterShortcuts,
+  onSetUpEngine = null,
 }: {
   status: EngineStatus | null;
   models: ModelsState;
@@ -315,6 +316,8 @@ export function SettingsPanel({
   onChooseModel: (model: string | null) => Promise<void>;
   onReloadModels: () => void;
   onClose: () => void;
+  /** Open the engine setup screen; null where the app cannot set its engine up (a development build). */
+  onSetUpEngine?: (() => void) | null;
 }) {
   // The fields show what is saved, exactly as it was typed. Rebuilding them from the command
   // in use would drop the quotes around a path with spaces (saving again then broke it) and
@@ -404,7 +407,20 @@ export function SettingsPanel({
         </dl>
       )}
       {status?.source === "env" && <Notice tone="warning">MUSIC_ENCODER_ENGINE is set, so it overrides the command saved here.</Notice>}
-      {status && !status.found && (
+      {onSetUpEngine && status && (
+        <div className="setup-from-settings" data-testid="set-up-engine">
+          <p className="hint">
+            {status.found
+              ? "Setting the engine up again downloads and installs it again, to repair it or to choose another version."
+              : "The engine is not set up yet. The app can download and install it for you."}
+          </p>
+          <button type="button" className="btn" onClick={onSetUpEngine}>
+            <Icon name="export" size={18} />
+            {status.found ? "Set up the engine again" : "Set up the engine"}
+          </button>
+        </div>
+      )}
+      {!onSetUpEngine && status && !status.found && (
         <Notice tone="info" testId="install-engine">
           To install the engine for this app, run <code>engine/scripts/install-for-app.ps1</code> (Windows) or{" "}
           <code>engine/scripts/install-for-app.sh</code> (macOS, Linux) from the project. It goes to{" "}

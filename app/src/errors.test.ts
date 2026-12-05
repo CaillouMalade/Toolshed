@@ -15,7 +15,8 @@ describe("explainError", () => {
 
   it("sends engine setup problems to Settings", () => {
     expect(explainError(err("engine_not_found"))).toMatchObject({ showSettings: true, canRetry: true });
-    expect(explainError(err("engine_not_found")).hint).toMatch(/install-for-app\.ps1 \(Windows\) or engine\/scripts\/install-for-app\.sh \(macOS, Linux\)/);
+    // Each build's Settings shows its own route: Set up the engine, or the scripts in a development build.
+    expect(explainError(err("engine_not_found")).hint).toBe("Open Settings to set the engine up, or to point the app at an engine installed another way.");
     expect(explainError(err("spawn_failed")).showSettings).toBe(true);
     expect(explainError(err("bad_result")).showSettings).toBe(false);
   });

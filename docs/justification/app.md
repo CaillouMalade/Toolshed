@@ -1793,3 +1793,198 @@ checked in the markup only); forced colours and 200 % zoom rendered; touch; macO
 Silicon; a song with lyrics on lrclib.net through the app (the lookup was run for real on its
 own, engine.md 17); the clipboard copy in the app (the text is unit-tested; the copy itself was
 not run); a fresh interface review after the fixes of 29.2.
+
+# Packaging (2026-12-05, branch `packaging`, from `loop-2`)
+
+## 30. A small installer; the engine is set up on first launch
+
+**Decision.** The installer carries the app and the engine's own code, not Python, PyTorch or
+any model. `npm run tauri build` runs `engine/scripts/bundle_for_app.py`, which puts into the
+installer (`engine-bundle/`, 95 kB in all): the engine as a wheel, `pyproject.toml` and `uv.lock`,
+and a `manifest.json` with a fingerprint of the engine and, per platform and PyTorch build, how
+many packages and bytes the setup will download (read from `uv.lock`). On first launch the
+start screen shows **Set up the engine** (`components/EngineSetup.tsx`, `src-tauri/src/setup.rs`):
+
+1. it offers the PyTorch build that fits: **NVIDIA graphics card** (CUDA 12.6) when
+   `nvidia-smi` reports a card with a driver of at least 528.33, else **Processor only**; on a
+   Mac one build (processor and Apple GPU). Each choice shows its download and disk size and the
+   free space where it goes;
+2. it downloads **uv 0.13.9** from its GitHub release with the system's own `curl` and checks its
+   SHA-256 against the value fixed in the app; on Windows it does the same for an **LGPL FFmpeg
+   9.1** (BtbN's build, 83 MB); the Mac app carries its own FFmpeg;
+3. `uv sync --frozen --no-install-project --no-default-groups --group cuda|cpu --python 3.12`
+   installs Python 3.12 and every library at the locked version, checked against the lock's
+   hashes, into the app's data folder; uv's own settings, the user's Python, conda and any `UV_*`
+   variable are kept out (`UV_NO_CONFIG`, `UV_PYTHON_PREFERENCE=only-managed`, its own cache and
+   Python folders);
+4. `uv pip install --no-deps` puts the engine's wheel in; 5. it runs `version --json` and
+   `models --json` with the installed engine, writes `setup.json` (what was installed) and
+   deletes uv's cache and the downloaded archives.
+
+Progress is one bar weighted by what each step downloads, with the step list, the current
+line from uv and the time so far. **Cancel the setup** stops uv and goes back to the choice;
+what was downloaded is kept. Failures are sorted by cause, each with what to do next: no network
+("check the connection, then Try again"), no space (how much is needed and free), a file that
+cannot be written, a download whose checksum does not match, an unsupported system. **Use an
+engine installed another way** opens Settings, where a command can still be given. After an app
+update whose engine differs (the manifest's fingerprint is not the one in `setup.json`), the
+start screen offers **Update the engine**, which can wait (**Later**). Settings has **Set up the
+engine (again)**. The release workflow builds the same thing for macOS (section 27).
+
+**Why.** A musician should not install Python or run a script. The CUDA PyTorch alone is
+2.5 GB: an installer that carried it would be about 3 GB for everyone, including people without
+an NVIDIA card, and a frozen PyTorch (PyInstaller) is fragile and has to be rebuilt per
+platform and per CUDA version. Downloading at first launch keeps the installer at about 2.3 MB,
+lets each machine get the build it can use (0.4 GB without an NVIDIA card instead of 2.9 GB),
+and reuses what already guarantees exact versions: `uv.lock` with its hashes. uv is one
+self-contained program with no installer of its own, which is what makes this possible.
+
+**Alternatives considered.**
+- *A frozen engine (PyInstaller or similar) inside the installer.* About 3 GB with CUDA, two
+  installers per platform, and the LGPL libraries (`soxr`, `libsndfile`, `lameenc`) would then
+  have to stay replaceable inside a frozen bundle. Rejected for now.
+- *Our own pre-built environment archives, downloaded on first launch.* Needs hosting several
+  gigabytes per platform and build, and would duplicate what PyPI and PyTorch's index already
+  serve with hashes. Rejected.
+- *FFmpeg through PyAV's wheels.* They are built with x264 and x265, so GPL. Rejected for the
+  LGPL build; the user's own FFmpeg still works when set (`MUSIC_ENCODER_FFMPEG`).
+- *Ask the user to install FFmpeg.* An extra step for every Windows user; the LGPL build is
+  83 MB and pinned.
+
+**Licences.** Every part the setup downloads, and the two FFmpeg builds, are in
+`THIRD_PARTY_NOTICES.md` section 5. The FFmpeg build changed from GPL (the one on this laptop,
+used for every measurement so far) to LGPL: the decoded audio was compared sample for sample on
+WAV, MP3, M4A (AAC), Opus, FLAC and a mono file upmixed to stereo, and was identical (largest
+difference 0.0), so separation quality is unchanged.
+
+**Evidence (measured on this laptop, Windows 11, RTX 4050, 2026-12-05).**
+- Installer: `Music Encoder_0.1.0_x64-setup.exe`, 2,346,149 bytes (2.24 MiB) for the run below,
+  2,346,315 bytes after the review fixes; installed folder 5 MB.
+- `engine/scripts/install-for-app.ps1`'s earlier install had been deleted after the last cycle:
+  `%LOCALAPPDATA%\dev.musicencoder.app` held only WebView2's folder, so nothing needed
+  uninstalling. `app/scripts/fresh-install-check.mjs` then installed the installer silently into
+  a new folder, started the app with only Windows' own folders on `PATH` (no Python, uv, FFmpeg or
+  Node), a new WebView2 profile and an empty folder for model weights, and drove it through the
+  WebView2 DevTools protocol with clicks (the release build has no test hook):
+  - the first launch showed **Set up the engine**, both choices with labels and sizes, the NVIDIA
+    one picked; the focus moved to each new heading;
+  - **Cancel the setup** during the libraries, 23 s in: back to the choice with "Setup
+    cancelled", then **Download and set up** again;
+  - the engine was ready 2.3 minutes after the first click, both tries included, on a fast
+    connection (2.9 GB downloaded). `setup.json`: uv 0.13.9, Python 3.12.16, the LGPL FFmpeg,
+    accelerator `cuda`. On disk: engine 4,715 MB, FFmpeg 202 MB, Python 66 MB, uv 33 MB, so
+    5.0 GB; the cache and the downloads were deleted;
+  - started again, the app opened on the start screen ("Engine ready").
+  - **Choose a file…** with a generated 30-second song (synthesised drums, bass, chords and a
+    lead; no recording): the Windows file dialog was answered with window messages, and the
+    mixer opened 40.8 s later, separated by `bs_roformer_sw` on CUDA. That includes the model's
+    first download (699 MB) into the empty weights folder; the engine used the setup's LGPL
+    FFmpeg, as nothing else was on `PATH`;
+  - **Open a track** with a Creative Commons link (Naan Moons, "Rainy Day", CC BY, on
+    SoundCloud): looked up in 1.8 s, then the mixer 99.7 s after **Separate this track**. Slower
+    than the 48 to 57 s measured in earlier cycles; two other copies of the app (other branches)
+    were separating on the same GPU at the time, so this time is not a fair speed measurement.
+  - The two run folders and the downloaded weights were deleted afterwards; the generated WAV
+    stayed in a temporary folder outside the repository.
+- The disk sizes shown before the setup now come from these measurements (setup.rs,
+  `libraries_unpacked`): the CUDA libraries take 1.70 times their download, the CPU ones 3.41
+  times (1,005 MB for 295 MB, measured with `uv sync --group cpu`). The free space asked for is
+  that plus 10 %.
+- Tests: `setup.rs` (13: pins, platforms, the NVIDIA recommendation and driver check, sizes,
+  manifest checks, status and update offer, uv's progress lines, the FFmpeg given to the engine,
+  failure messages), `setupState.test.ts` (12), `engineSetup.test.tsx` (10).
+- **Processor only**, through the app: with the rebuilt release, Settings > **Set up the engine
+  again** > **Processor only** > **Download and set up** replaced the CUDA engine in 27 s. Only
+  the libraries were fetched (295 MB by the lock file, not measured on the wire): a second setup
+  keeps uv, Python and FFmpeg, which make up the rest of the 416 MB the screen shows. `setup.json` records `cpu`; on disk: engine 1,025 MB, FFmpeg 202 MB,
+  Python 66 MB, uv 33 MB, so 1.3 GB, as the screen says (the size model predicted 1,006 MB for
+  the engine). The installed app then separated the same generated file (22.9 s to the mixer,
+  including the model's first download, 55 MB) and the same link (2 min 21 s long: 54.1 s from
+  **Separate this track** to the mixer), both by `htdemucs_6s` on the CPU. That agrees with the
+  setup screen's "a 3-minute song took about a minute" (engine.md section 11.7: 50 s for a file of
+  about 3 minutes on this CPU).
+- **The first CPU try did not test a first download.** The driver counted 0 MB of weights in
+  its empty folder: the Demucs models come through the Hugging Face cache
+  (`~/.cache/huggingface/hub`), which the engine documents and `MUSIC_ENCODER_CACHE` does not
+  move, and this laptop already had them. The driver now points `HF_HOME` into the same empty
+  folder, and the run above is the one with the 55 MB download. A real user's models therefore
+  sit in two folders under `~/.cache`; the README's uninstall note says so.
+- **After the review fixes** (rebuilt release, the engine set up): Settings shows **Set up the
+  engine again**; the setup screen opens with the focus on its heading, the installed version
+  picked, "about 5.0 GB on disk" and "about 1.3 GB on disk", and an empty status region; at
+  400 px wide the page is 385 px wide, so no sideways scrolling; **Back to the start screen**
+  returns to the drop zone with the engine kept, the focus on **Choose a file…**.
+
+**The check itself had to be fixed along the way.** The first try lost its window halfway (both
+this app and another branch's development copy closed at the same moment, most likely stopped by
+name from that branch), so the file and link steps were finished in later sessions of the same
+installed app (`--reuse`), with the engine as the setup left it. Typed keys could not answer the
+file dialog, most likely because the screen was locked (a capture of the screen came back blank);
+window messages could. One wait used `a || b ?? c`,
+which JavaScript rejects, so it never ended. None of this touched the app.
+
+**Found and fixed by the run.** At 400 px wide, "Use an engine installed another way" did not
+wrap and the page scrolled sideways (the labels of the setup's buttons now wrap on narrow
+windows; checked again above). On first launch the heading took the focus and showed the focus ring before anyone
+had done anything (the focus now moves only when the step changes).
+
+**Interface review, and what it changed.** A separate reviewer read the change and the
+screenshots against the `interface-review`, `better-accessibility` and `better-writing` skills:
+"block", 1 high, 2 medium, 7 low. All fixed:
+- High: **Set up the engine again** from Settings had no way back; it now has **Back to the
+  start screen** (only when an engine works), on the failure screen too.
+- Medium: the focus fell to the page when the setup screen closed (it now goes to "The engine is
+  ready", or to **Choose a file…** after going back), and opened from Settings the screen now
+  takes the focus to its heading. "Setup cancelled" and the end are now said by a status region
+  that is there from the start, instead of regions that appeared with their text in them.
+- Low: **Cancel the setup** shows "Cancelling…" and cannot be pressed twice; each choice's detail
+  was read twice (once in its label, once as a description); "Later" is now "Update later"; the
+  Settings text no longer promises a choice of versions on a Mac; the "engine not found" hint no
+  longer names scripts an installed app does not have; the card takes the start screen's place
+  and spacing, and "The engine is ready" sits with the drop zone; radii and the path's style use
+  the design tokens, without `!important`.
+
+**Not verified.**
+- The **Processor only** setup from a first launch: it was run from Settings over an existing
+  engine (above), so uv, Python and FFmpeg were already there; the same code path, but the
+  first-launch download of those parts was only run with the NVIDIA choice. The failure screens
+  in the running app (network, disk, checksum, permission: checked in the Rust and markup tests
+  only); a slow connection.
+- Another Windows account: the check ran as the same user with a sanitized environment, a new
+  WebView2 profile and a new install folder, not a new account. Other Windows versions; a machine
+  without WebView2.
+- The uninstaller was not run. Tauri's NSIS uninstaller offers to delete the app's data
+  folders, which hold the installed engine (5 GB) and also the library of separated tracks; it
+  was left alone on this laptop, where other copies of the app share those folders.
+- Anything on a Mac (section 27).
+
+## 31. macOS (Apple Silicon): prepared, not built or run
+
+**What is in place.** `tauri.macos.conf.json` builds an `.app` and a `.dmg` for arm64, signed ad
+hoc (`signingIdentity: "-"`, Arthur accepts an unsigned app), for macOS 12 or later, with the
+app's own FFmpeg as `Resources/ffmpeg`. `app/scripts/build-ffmpeg-macos.sh` builds that FFmpeg
+from the FFmpeg 9.1 source (its PGP signature was checked against FFmpeg's release key; the
+script pins the SHA-256), with no external library and no GPL part, keeps only PCM and FLAC
+encoders, and stops if `ffmpeg -L` is not LGPL 2.1 or if anything outside macOS is linked. The
+setup on a Mac downloads uv for `aarch64-apple-darwin` and PyPI's PyTorch (processor and Apple
+GPU). The engine picks the Apple GPU (`mps`) and falls back to the processor
+(engine.md section 15). Process handling on macOS: the engine runs in its own process group and
+the whole group is stopped on cancel or exit; free space comes from `statvfs`; uv is made
+executable after unpacking. An app started from the Finder does not see Homebrew's `PATH`, so
+the app looks for FFmpeg in its own Resources, then `/opt/homebrew/bin` and `/usr/local/bin`.
+`.github/workflows/release.yml` runs the tests on an Apple Silicon runner and builds the `.dmg`
+on a version tag (written only; nothing was pushed or run).
+
+**Checked here, without a Mac.** The macOS-only Rust code (process group, `statvfs`, the exec
+bit, stopping the group) compiles for `aarch64-apple-darwin` (copied into a small crate and
+checked with `cargo check --target aarch64-apple-darwin`: the whole app cannot be checked that
+way here, as its Objective-C dependencies need a C compiler and Apple's SDK). The macOS branches
+of the setup (platform, sizes, no FFmpeg download, Intel Macs refused, FFmpeg from Resources then
+Homebrew) are unit-tested by passing the platform in. The engine's Apple GPU logic is tested
+with a mocked PyTorch. The workflow file passes `actionlint`; the FFmpeg script passes `sh -n`.
+
+**Not verified: the real Mac build and run.** Nobody has built the `.dmg`, run the FFmpeg script,
+opened the app on a Mac, run the setup there or separated anything on an Apple GPU. That needs
+Arthur's MacBook: `cd app && npm ci && npm run tauri build` (Xcode command line tools, Rust,
+Node 24 and uv installed), then open `src-tauri/target/release/bundle/dmg/*.dmg`, approve the
+app in System Settings > Privacy & Security, set up the engine, and separate a file and a link.

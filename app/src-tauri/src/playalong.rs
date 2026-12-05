@@ -96,6 +96,11 @@ impl PlayAlongState {
             token.kill_now();
         }
     }
+
+    /// Whether a job is running (the engine setup waits for it).
+    pub fn is_busy(&self) -> bool {
+        self.active.lock().unwrap().is_some()
+    }
 }
 
 struct ActiveGuard<'a>(&'a PlayAlongState);
@@ -369,9 +374,10 @@ pub async fn playalong_run(
     if crate::config::find_program(&cmd.program).is_none() {
         return Err(AppError::new(ErrorKind::EngineNotFound, format!("Engine not found: '{}'.", cmd.program)));
     }
+    crate::refuse_during_setup(&app)?;
     let (token, _guard) = begin(state.inner())?;
     let lyrics = lyrics.unwrap_or_default();
-    run(&cmd, job, &dir, &lyrics, &[], token, |m| {
+    run(&cmd, job, &dir, &lyrics, &crate::engine_env(&app), token, |m| {
         let _ = on_event.send(m);
     })
     .await

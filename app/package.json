@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
-    "mock-engine": "node mock-engine/mock-engine.mjs"
+    "mock-engine": "node mock-engine/mock-engine.mjs",
+    "engine-bundle": "uv run --no-project --with packaging python ../engine/scripts/bundle_for_app.py src-tauri/engine-bundle"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

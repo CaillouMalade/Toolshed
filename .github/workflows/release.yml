@@ -1,0 +1,172 @@
+# Builds the Windows installer and the macOS disk image when a version tag is pushed, and
+# puts both in a draft GitHub release to check and publish by hand.
+#
+#   git tag v0.1.0 && git push origin v0.1.0      (the tag must match app/src-tauri/tauri.conf.json)
+#
+# Run by hand (Actions > Release > Run workflow) it builds and tests without releasing: the
+# files are then attached to the run as artifacts.
+#
+# No secrets: the apps are not signed (Arthur accepts unsigned builds; README.md says how to
+# open them), and the release is made with the workflow's own GITHUB_TOKEN.
+# The installers carry no Python, PyTorch or model: the app downloads them on first launch
+# (app/src-tauri/src/setup.rs, docs/justification/app.md section 30).
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.9"
+  NODE_VERSION: "24"
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+
+      # FFmpeg for the engine's decoding tests only (the apps ship their own LGPL build).
+      - name: FFmpeg for the tests (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - name: FFmpeg for the tests (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg --no-progress -y
+
+      - name: Engine tests (processor PyTorch; on macOS this is the Apple Silicon build)
+        working-directory: engine
+        run: |
+          uv sync --frozen --no-default-groups --group dev --group cpu
+          uv run --frozen --no-sync python -m pytest -q -m "not slow"
+
+      - name: App tests
+        working-directory: app
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Rust tests
+        working-directory: app/src-tauri
+        run: cargo test --locked
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows installer
+            os: windows-latest
+            bundles: nsis
+            files: app/src-tauri/target/release/bundle/nsis/*.exe
+          - name: macOS disk image (Apple Silicon)
+            os: macos-14
+            bundles: dmg
+            files: app/src-tauri/target/release/bundle/dmg/*.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: The tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the app version $version (app/src-tauri/tauri.conf.json)"
+            exit 1
+          fi
+
+      # The macOS app's FFmpeg takes a few minutes to build; keep it between runs.
+      - name: Cached macOS FFmpeg
+        if: runner.os == 'macOS'
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/src-tauri/ffmpeg-macos/ffmpeg
+            app/src-tauri/ffmpeg-macos/ffprobe
+            app/src-tauri/ffmpeg-macos/LICENSE.txt
+            app/src-tauri/ffmpeg-macos/SOURCE.txt
+            app/src-tauri/ffmpeg-macos/PINNED.txt
+          key: ffmpeg-macos-${{ hashFiles('app/scripts/build-ffmpeg-macos.sh') }}
+
+      # beforeBuildCommand builds the web UI and the engine bundle, and on macOS the FFmpeg
+      # (tauri.macos.conf.json: an ad-hoc signature, an arm64 .app inside a .dmg).
+      - name: Build
+        working-directory: app
+        run: |
+          npm ci
+          npx tauri build --bundles ${{ matrix.bundles }}
+
+      - name: Sizes
+        shell: bash
+        run: ls -l ${{ matrix.files }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.bundles }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<'NOTES'
+          Toolshed for Windows (64-bit) and macOS (Apple Silicon). Both are unsigned.
+
+          - **Windows**: run the `.exe` installer. If SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**.
+          - **macOS**: open the `.dmg` and drag the app to Applications. macOS refuses to open an unsigned app the first time: open **System Settings > Privacy & Security** and choose **Open Anyway**, or run `xattr -dr com.apple.quarantine "/Applications/Music Encoder.app"` in Terminal.
+
+          On first launch the app downloads its engine (Python, PyTorch and the other libraries): about 0.4 GB for the processor version, 2.9 GB for the NVIDIA version, 0.3 GB on a Mac. Separation models download the first time each one is used.
+          NOTES
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "Toolshed $GITHUB_REF_NAME" --notes-file notes.md dist/*

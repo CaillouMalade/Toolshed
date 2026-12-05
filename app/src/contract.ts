@@ -140,7 +140,8 @@ export type AppErrorKind =
   | "bad_result"
   | "busy"
   | "invalid_input"
-  | "io";
+  | "io"
+  | "setup_failed";
 
 export interface AppError {
   kind: AppErrorKind;
@@ -149,7 +150,10 @@ export interface AppError {
   engine_error_type?: string | null;
   /** Last stderr lines, for the "details" disclosure. */
   details?: string | null;
-  /** Link failures: why the link could not be read or fetched (private, age_restricted, network...). */
+  /**
+   * Link failures: why the link could not be read or fetched (private, age_restricted, network...).
+   * Setup failures: network, disk, permission, damaged, unsupported, failed or cancelled.
+   */
   reason?: string | null;
 }
 
@@ -379,3 +383,67 @@ export function toAppError(value: unknown): AppError {
   const message = value instanceof Error ? value.message : String(value);
   return { kind: "io", message };
 }
+
+// ---------- the first-launch engine setup (src-tauri/src/setup.rs) ----------
+
+/** Which PyTorch build the setup installs: with an NVIDIA graphics card, or for the processor. */
+export type TorchBuild = "cuda" | "cpu";
+
+export type SetupStep = "tools" | "ffmpeg" | "libraries" | "engine" | "check";
+
+export interface NvidiaGpu {
+  name: string;
+  driver: string;
+  memory_mb: number | null;
+}
+
+export interface SetupChoice {
+  torch: TorchBuild;
+  /** Everything the setup downloads for this choice. */
+  download_bytes: number;
+  /** Room the install takes (an estimate with a margin, measured on Windows). */
+  disk_bytes: number;
+  packages: number;
+  /** What each downloading step fetches, to weigh the steps in one progress bar. */
+  parts: { step: SetupStep; bytes: number }[];
+}
+
+/** `setup.json`: what the setup installed. */
+export interface SetupRecord {
+  fingerprint: string;
+  engine_version: string;
+  torch: TorchBuild;
+  uv: string;
+  ffmpeg: string | null;
+  python: string | null;
+  /** "cuda", "mps" or null (processor only), as the engine reported it. */
+  accelerator: string | null;
+  finished_utc: string;
+}
+
+export interface SetupStatus {
+  /** The app can set its engine up on this system. */
+  available: boolean;
+  unavailable_reason: string | null;
+  installed: SetupRecord | null;
+  /** The app was updated since the setup ran: its engine needs the update too. */
+  update_available: boolean;
+  gpu: NvidiaGpu | null;
+  recommended: TorchBuild | null;
+  /** Why the graphics card is not recommended although there is one (an old driver). */
+  recommendation_note: string | null;
+  choices: SetupChoice[];
+  install_dir: string;
+  free_bytes: number | null;
+  running: boolean;
+  /** "windows", "macos"... */
+  platform: string;
+}
+
+/** Streamed over the setup's channel. */
+export type SetupEvent =
+  | { kind: "plan"; steps: SetupStep[] }
+  | { kind: "step_started"; step: SetupStep; total_bytes: number | null }
+  | { kind: "progress"; step: SetupStep; fraction: number | null; done_bytes: number | null; message: string }
+  | { kind: "step_done"; step: SetupStep }
+  | { kind: "log"; line: string };

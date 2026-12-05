@@ -17,9 +17,12 @@ import {
   separateAgain as separateAgainApi,
   setEngineCommand,
   setEngineModel,
+  setupStatus,
   startRun,
 } from "./api";
-import type { EngineStatus, Library, LibraryEntry, RunMessage, RunMeta } from "./contract";
+import type { EngineStatus, Library, LibraryEntry, RunMessage, RunMeta, SetupStatus } from "./contract";
+import { EngineSetup } from "./components/EngineSetup";
+import { setupMode as chooseSetupMode } from "./setupState";
 import { toAppError } from "./contract";
 import { baseName } from "./describe";
 import { errorMessage } from "./errors";
@@ -48,6 +51,15 @@ import type { FixContext } from "./components/FixPanel";
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [status, setStatus] = useState<EngineStatus | null>(null);
+  // The first-launch engine setup (components/EngineSetup.tsx): what it would do, whether the
+  // user asked for it from Settings, put an update off, or just finished it.
+  const [setup, setSetup] = useState<SetupStatus | null>(null);
+  const [setupAsked, setSetupAsked] = useState(false);
+  const [updateLater, setUpdateLater] = useState(false);
+  const [setupJustDone, setSetupJustDone] = useState(false);
+  // Where the focus goes once the setup screen gives way to the start screen.
+  const [focusAfterSetup, setFocusAfterSetup] = useState<"done" | "start" | null>(null);
+  const setupDoneRef = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [anotherModelOpen, setAnotherModelOpen] = useState(false);
@@ -75,6 +87,16 @@ export function App() {
     engineStatus().then(setStatus, (e) => console.error("engine_status failed", e));
   }, [tauri]);
   useEffect(refreshStatus, [refreshStatus]);
+
+  const refreshSetup = useCallback(() => {
+    if (!tauri) return;
+    setupStatus().then(setSetup, (e) => console.error("setup_status failed", e));
+  }, [tauri]);
+  useEffect(refreshSetup, [refreshSetup]);
+  // The "engine is ready" note is for the start screen right after the setup only.
+  useEffect(() => {
+    if (state.phase !== "idle") setSetupJustDone(false);
+  }, [state.phase]);
 
   const showLibrary = useCallback((l: Library) => setLibrary({ status: "ready", library: l }), []);
   const refreshLibrary = useCallback(() => {
@@ -631,6 +653,25 @@ export function App() {
     />
   );
 
+  const setupScreen = tauri
+    ? chooseSetupMode({
+        setup,
+        engineFound: status ? status.found : null,
+        engineSource: status?.source ?? null,
+        idle: state.phase === "idle",
+        asked: setupAsked,
+        updateLater,
+      })
+    : null;
+
+  // The setup screen unmounts with the focus in it: put the focus on what replaces it.
+  useEffect(() => {
+    if (setupScreen || !focusAfterSetup) return;
+    if (focusAfterSetup === "done") setupDoneRef.current?.focus();
+    else document.querySelector<HTMLButtonElement>(".dropzone .btn-primary")?.focus();
+    setFocusAfterSetup(null);
+  }, [setupScreen, focusAfterSetup]);
+
   return (
     <div className={`app${dragging ? " app-dragging" : ""}`}>
       <header className="topbar">
@@ -691,7 +732,48 @@ export function App() {
           </div>
         ))}
 
-        {state.phase === "idle" && (
+        {state.phase === "idle" && setupScreen ? (
+          <EngineSetup
+            key={setupScreen}
+            status={setup!}
+            mode={setupScreen}
+            onDone={() => {
+              setSetupAsked(false);
+              setSetupJustDone(true);
+              setFocusAfterSetup("done");
+              refreshStatus();
+              refreshSetup();
+            }}
+            onOpenSettings={() => {
+              refreshStatus();
+              setSettingsOpen(true);
+            }}
+            // Opened from Settings over a working engine: going back keeps it. An update can wait.
+            onLater={
+              setupScreen === "update"
+                ? () => {
+                    setUpdateLater(true);
+                    setFocusAfterSetup("start");
+                  }
+                : setupAsked && status?.found
+                  ? () => {
+                      setSetupAsked(false);
+                      setFocusAfterSetup("start");
+                      refreshStatus();
+                    }
+                  : null
+            }
+            laterLabel={setupScreen === "update" ? "Update later" : "Back to the start screen"}
+            focusOnMount={setupAsked}
+          />
+        ) : null}
+        {state.phase === "idle" && !setupScreen && setupJustDone && (
+          <div className="sketch alert alert-success setup-done" role="status" data-testid="setup-done" tabIndex={-1} ref={setupDoneRef}>
+            <Icon name="tick" />
+            <p>The engine is ready. Drop a file, paste a link or search for a song to separate it.</p>
+          </div>
+        )}
+        {state.phase === "idle" && !setupScreen && (
           <>
             <DropZone
               onChoose={choose}
@@ -827,6 +909,14 @@ export function App() {
             setLetterShortcuts(on);
             writeLetterShortcuts(on);
           }}
+          onSetUpEngine={
+            setup?.available && state.phase === "idle"
+              ? () => {
+                  setSettingsOpen(false);
+                  setSetupAsked(true);
+                }
+              : null
+          }
         />
       )}
     </div>

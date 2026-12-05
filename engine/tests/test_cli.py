@@ -115,7 +115,7 @@ def test_models_default_follows_the_machine(monkeypatch):
     assert check_models({**without, "default_cpu": "nope"}) != []
     assert "HT Demucs" in without["note"] and "BS-RoFormer SW" in without["note"]
     assert {m["name"] for m in without["models"]} == {m["name"] for m in with_gpu["models"]}
-    assert check_models({**without, "accelerator": "mps"}) != [] and check_models({**without, "note": 3}) != []
+    assert check_models({**without, "accelerator": "rocm"}) != [] and check_models({**without, "note": 3}) != []
 
 
 def test_a_broken_separator_is_still_listed(monkeypatch):
