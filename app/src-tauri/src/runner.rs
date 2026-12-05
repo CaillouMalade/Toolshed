@@ -29,7 +29,7 @@ use crate::error::{AppError, ErrorKind};
 pub const STDERR_TAIL: usize = 40;
 
 #[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Messages streamed to the UI during a run (src/contract.ts `RunMessage`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -376,7 +376,7 @@ fn spawn_error(program: &str, e: std::io::Error) -> AppError {
 }
 
 /// Blocking `kill_tree` for a process id (used while the app is closing).
-fn kill_pid_tree_blocking(pid: u32) {
+pub(crate) fn kill_pid_tree_blocking(pid: u32) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -399,7 +399,7 @@ fn kill_pid_tree_blocking(pid: u32) {
 }
 
 /// Kill the child and everything it started.
-async fn kill_tree(child: &mut Child) {
+pub(crate) async fn kill_tree(child: &mut Child) {
     if let Some(pid) = child.id() {
         #[cfg(windows)]
         {

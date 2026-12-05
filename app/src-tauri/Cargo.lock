@@ -1878,6 +1878,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -1885,6 +1886,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "which",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

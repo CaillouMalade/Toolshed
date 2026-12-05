@@ -26,6 +26,8 @@ pub enum ErrorKind {
     InvalidInput,
     /// Local file-system problem.
     Io,
+    /// The first-launch engine setup failed; `reason` says why (setup.rs `explain`).
+    SetupFailed,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, thiserror::Error)]
