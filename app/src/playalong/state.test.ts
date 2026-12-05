@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StemInfo } from "../contract";
-import { asSentence, defaultPart, initialPlayAlong, playAlongError, playAlongReducer, tabStem, transposeAdvice, type PlayAlongAction, type PlayAlongState } from "./state";
+import { asSentence, defaultPart, initialPlayAlong, playAlongError, playAlongReducer, runningWords, tabStem, transposeAdvice, type PlayAlongAction, type PlayAlongState } from "./state";
 import type { SavedPlayAlong } from "./types";
 
 const stem = (name: string, present = true) => ({ name, present }) as StemInfo;
@@ -76,5 +76,14 @@ describe("words for the player's transpose and for failures", () => {
     const model = playAlongError("lyrics", { kind: "engine_failed", message: "download failed", engine_error_type: "model" });
     expect(model.hint).toContain("speech model");
     expect(playAlongError("tab_bass", { kind: "engine_not_found", message: "not found" }).hint).toContain("Settings");
+  });
+});
+
+describe("the progress line", () => {
+  it("says the job, then the engine's words unless they only repeat it", () => {
+    expect(runningWords("lyrics", "Getting the lyrics")).toBe("Getting the lyrics");
+    expect(runningWords("lyrics", "getting the lyrics…")).toBe("Getting the lyrics");
+    expect(runningWords("chords", "")).toBe("Finding the chords");
+    expect(runningWords("lyrics", "Transcribing the vocal part")).toBe("Getting the lyrics: Transcribing the vocal part");
   });
 });

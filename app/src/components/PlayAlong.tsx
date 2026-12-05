@@ -13,6 +13,7 @@ import {
   jobWords,
   playAlongError,
   playAlongReducer,
+  runningWords,
   tabStem,
   transposeAdvice,
   type PlayAlongState,
@@ -140,7 +141,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial }: Props)
         </p>
       </div>
       <p className="visually-hidden" role="status">
-        {state.running ? `${jobWords(state.running.job)}: ${state.running.message}` : announce}
+        {state.running ? runningWords(state.running.job, state.running.message) : announce}
       </p>
 
       {/* ---------- Chords ---------- */}
@@ -226,7 +227,7 @@ function JobArea({ job, state, onStop, onRetry }: { job: Job; state: PlayAlongSt
           </button>
         </div>
         <p className="hint" aria-hidden="true">
-          {jobWords(job)}: {state.running.message}
+          {runningWords(job, state.running.message)}
         </p>
       </div>
     );

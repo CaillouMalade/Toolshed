@@ -124,6 +124,16 @@ export function defaultPart(stems: readonly StemInfo[]): "guitar" | "bass" {
 
 export const jobForPart = (part: "guitar" | "bass"): Job => (part === "guitar" ? "tab_guitar" : "tab_bass");
 
+/**
+ * The progress line: the job, then what the engine says it is doing, unless the engine's words
+ * only repeat the job's ("Getting the lyrics: Getting the lyrics").
+ */
+export function runningWords(job: Job, message: string): string {
+  const words = jobWords(job);
+  const said = message.trim().replace(/[.…]+$/, "");
+  return said === "" || said.toLowerCase() === words.toLowerCase() ? words : `${words}: ${said}`;
+}
+
 /** Words for the job in progress ("Building the guitar tab"). */
 export function jobWords(job: Job): string {
   switch (job) {
