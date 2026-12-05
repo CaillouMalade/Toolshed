@@ -125,10 +125,11 @@ describe("settings: where the engine comes from", () => {
   });
 
   it("says how to install the engine, and where it goes, only when it is not found", () => {
-    const where = "C:\Users\me\AppData\Local\dev.musicencoder.app\engine\Scripts\music-encoder-engine.exe";
+    const where = String.raw`C:\Users\me\AppData\Local\dev.musicencoder.app\engine\Scripts\music-encoder-engine.exe`;
     const missing = settings(one, null, { found: false, resolved_program: null, installed_engine: where });
     expect(missing).toContain('data-testid="install-engine"');
     expect(missing).toContain("engine/scripts/install-for-app.ps1");
+    expect(missing).toContain("engine/scripts/install-for-app.sh");
     expect(missing).toContain(where);
     expect(settings(one)).not.toContain('data-testid="install-engine"');
   });

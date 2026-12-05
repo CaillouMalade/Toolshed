@@ -2101,6 +2101,11 @@ kbd {
     background-image: linear-gradient(Highlight, Highlight), linear-gradient(Highlight, Highlight), none;
   }
 
+  /* Loop off: the points stay, greyed, as on the waveform's dashed band. */
+  .slider.seek-loop-off {
+    background-image: linear-gradient(GrayText, GrayText), linear-gradient(GrayText, GrayText);
+  }
+
   /* A waveform is a pencil drawing on a canvas, which no theme recolours: it keeps its own
      piece of paper under it so that it stays readable on a dark theme. */
   .waveform-wrap,

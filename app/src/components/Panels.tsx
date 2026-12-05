@@ -382,7 +382,7 @@ export function SettingsPanel({
       {status && !status.found && (
         <Notice tone="info" testId="install-engine">
           To install the engine for this app, run <code>engine/scripts/install-for-app.ps1</code> (Windows) or{" "}
-          <code>install-for-app.sh</code> from the project. It goes to{" "}
+          <code>engine/scripts/install-for-app.sh</code> (macOS, Linux) from the project. It goes to{" "}
           {status.installed_engine ? <code>{status.installed_engine}</code> : "the app's data folder"}, where the app finds it by itself.
         </Notice>
       )}

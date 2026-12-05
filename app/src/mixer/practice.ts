@@ -22,9 +22,14 @@ export function pitchRatio(speed: number, keepPitch: boolean, semitones: number)
   return undoSpeed * Math.pow(2, clampSemitones(semitones) / 12);
 }
 
-/** "+2", "-3", "0": the value next to the transpose buttons. */
+/** "+2", "-3", "0": ASCII, for file names. */
 export function formatSemitones(n: number): string {
   return n > 0 ? `+${n}` : String(n);
+}
+
+/** "+2", "−3", "0": the value shown next to the transpose buttons, with a true minus sign. */
+export function displaySemitones(n: number): string {
+  return n < 0 ? `\u2212${-n}` : formatSemitones(n);
 }
 
 /** "1 semitone", "3 semitones" (English plural rules). */

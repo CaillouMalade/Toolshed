@@ -4,7 +4,7 @@ import { stemLabel, stemStyle } from "../describe";
 import { presetMatches, presetsFor, selectModeFor, type Preset } from "../mixer/backing";
 import { formatTime } from "../mixer/clock";
 import { formatDb, isAudible, MAX_DB, MAX_SPEED, MIN_DB, MIN_SPEED } from "../mixer/gains";
-import { COUNT_IN_BEATS, countInBeatSeconds, formatLoopTime, formatSemitones, MAX_SEMITONES, MIN_SEMITONES, semitoneWords } from "../mixer/practice";
+import { COUNT_IN_BEATS, countInBeatSeconds, displaySemitones, formatLoopTime, MAX_SEMITONES, MIN_SEMITONES, semitoneWords } from "../mixer/practice";
 import { SHORTCUT_HELP } from "../mixer/shortcuts";
 import type { Action, MixerState } from "../state";
 import type { Player } from "../usePlayer";
@@ -262,16 +262,22 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
         <span className="speed-value">{mixer.speed.toFixed(2)}x</span>
         <label
           className="check keep-pitch"
-          title={shifter ? "Correct the pitch so slower/faster playback stays in tune (some smearing)" : "Pitch correction could not start; speed changes the pitch"}
+          title={shifter ? "Correct the pitch so slower/faster playback stays in tune (some smearing)" : undefined}
         >
           <input
             type="checkbox"
             checked={mixer.keepPitch && shifter}
             disabled={!shifter}
+            aria-describedby={shifter ? undefined : "shifter-why"}
             onChange={(e) => dispatch({ type: "set_keep_pitch", keepPitch: e.target.checked })}
           />
           Keep pitch
         </label>
+        {!shifter && (
+          <span id="shifter-why" className="soft hint-inline">
+            pitch correction could not start, so speed changes the pitch and transpose is off
+          </span>
+        )}
       </div>
 
       <div className="practice-group transpose" role="group" aria-labelledby="transpose-label">
@@ -284,18 +290,22 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
           aria-label="Down a semitone"
           title="Down a semitone"
           disabled={!shifter || mixer.transpose <= MIN_SEMITONES}
+          aria-describedby={shifter ? undefined : "shifter-why"}
           onClick={() => dispatch({ type: "set_transpose", semitones: mixer.transpose - 1 })}
         >
           <Icon name="minus" size={18} />
         </button>
+        {/* An <output> announces its own text when it changes: the words are for the screen
+            reader, the number for the eye. */}
         <output
           className="transpose-value"
-          aria-live="polite"
-          aria-label={mixer.transpose === 0 ? "Original key" : `${mixer.transpose > 0 ? "Up" : "Down"} ${semitoneWords(mixer.transpose)}`}
           title="Semitones; double-click to go back to the original key"
           onDoubleClick={() => dispatch({ type: "set_transpose", semitones: 0 })}
         >
-          {formatSemitones(mixer.transpose)}
+          <span aria-hidden>{displaySemitones(mixer.transpose)}</span>
+          <span className="visually-hidden">
+            {mixer.transpose === 0 ? "Original key" : `${mixer.transpose > 0 ? "Up" : "Down"} ${semitoneWords(mixer.transpose)}`}
+          </span>
         </output>
         <button
           type="button"
@@ -303,6 +313,7 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
           aria-label="Up a semitone"
           title="Up a semitone"
           disabled={!shifter || mixer.transpose >= MAX_SEMITONES}
+          aria-describedby={shifter ? undefined : "shifter-why"}
           onClick={() => dispatch({ type: "set_transpose", semitones: mixer.transpose + 1 })}
         >
           <Icon name="plus" size={18} />
@@ -351,7 +362,7 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
           <Icon name="loop" size={18} />
           Loop
         </button>
-        <button type="button" className="link" disabled={a === null} onClick={() => dispatch({ type: "clear_loop" })}>
+        <button type="button" className="btn btn-sm btn-ghost" disabled={a === null} onClick={() => dispatch({ type: "clear_loop" })}>
           Clear
         </button>
       </div>
@@ -423,7 +434,7 @@ function Backing({ mixer, dispatch }: Pick<Props, "mixer" | "dispatch">) {
             : `${partsWords(count)} selected.`}
         </span>
         {count > 0 && (
-          <button type="button" className="link" onClick={() => dispatch({ type: "select_none" })}>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => dispatch({ type: "select_none" })}>
             Select none
           </button>
         )}

@@ -77,11 +77,15 @@ describe("mixer: practice", () => {
   it("names the transpose buttons and value, and disables them at the ends or without the shifter", () => {
     let html = render(ready([{ type: "set_transpose", semitones: 12 }]));
     expect(html).toMatch(/aria-label="Up a semitone"[^>]*disabled/);
-    expect(html).toContain('aria-label="Up 12 semitones"');
-    expect(html).toContain(">+12</output>");
+    expect(html).toContain('<span aria-hidden="true">+12</span><span class="visually-hidden">Up 12 semitones</span></output>');
+    expect(render(ready([{ type: "set_transpose", semitones: -3 }]))).toContain(">\u22123</span>");
     html = render(ready(), { pitchCorrectionAvailable: false });
     expect(html).toMatch(/aria-label="Down a semitone"[^>]*disabled/);
-    expect(render(ready())).toContain('aria-label="Original key"');
+    expect(html).toMatch(/aria-label="Down a semitone"[^>]*aria-describedby="shifter-why"/);
+    expect(html).toContain('id="shifter-why"');
+    expect(html).toContain("transpose is off");
+    expect(render(ready())).not.toContain("shifter-why");
+    expect(render(ready())).toContain('<span class="visually-hidden">Original key</span>');
   });
 
   it("shows the loop points with tenths, the loop toggle pressed, and the band on the seek line", () => {

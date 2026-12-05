@@ -6,6 +6,7 @@ import {
   countInBeatSeconds,
   countInSchedule,
   formatLoopTime,
+  displaySemitones,
   formatSemitones,
   loopRegion,
   NO_LOOP,
@@ -50,6 +51,8 @@ describe("transpose", () => {
     expect(clampSemitones(-1.6)).toBe(-2);
     expect(clampSemitones(NaN)).toBe(0);
     expect([formatSemitones(2), formatSemitones(-3), formatSemitones(0)]).toEqual(["+2", "-3", "0"]);
+    // On screen a true minus sign; file names keep the ASCII hyphen.
+    expect([displaySemitones(2), displaySemitones(-3), displaySemitones(0)]).toEqual(["+2", "\u22123", "0"]);
     expect([semitoneWords(1), semitoneWords(-1), semitoneWords(5)]).toEqual(["1 semitone", "1 semitone", "5 semitones"]);
   });
 });
