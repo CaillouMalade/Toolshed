@@ -125,7 +125,10 @@ def test_a_broken_separator_is_still_listed(monkeypatch):
     def broken():
         raise RuntimeError("weights file missing")
 
-    monkeypatch.setitem(cli.REGISTRY, "broken-model", broken)
+    # cli imports the registry lazily (so that `resolve` does not load PyTorch): patch it at its source.
+    from music_encoder_engine.separation import REGISTRY
+
+    monkeypatch.setitem(REGISTRY, "broken-model", broken)
     listing = cli.list_models()
     assert check_models(listing) == []
     entry = {m["name"]: m for m in listing["models"]}["broken-model"]

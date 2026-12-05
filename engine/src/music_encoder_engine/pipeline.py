@@ -1,4 +1,7 @@
-"""decode -> separate -> write stems -> describe -> result.json."""
+"""[fetch ->] decode -> separate -> write stems -> describe -> result.json.
+
+`fetch` only runs when the input is a link (links/fetch.py): the audio is downloaded into a
+temporary folder, decoded, and deleted as soon as it has been decoded, whatever happens next."""
 
 from __future__ import annotations
 
@@ -16,6 +19,7 @@ from . import __version__
 from .decode import CHANNELS, decode_to_wav, load_wav, probe, write_wav
 from .describe import describe, warm_up
 from .errors import EngineError
+from .links.urls import looks_like_link, normalize
 from .progress import Reporter
 from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL, Separator, default_model, get_separator
 
@@ -88,19 +92,22 @@ def _separate(separator: Separator, mix, device: str, requested: str, reporter: 
     return attempt(separator, "cpu"), "cpu", separator
 
 
-def process(input_path: Path, out_dir: Path, requested_device: str, model: str | None,
-            reporter: Reporter) -> Path:
-    """`model=None` means "the default for this device" (see `separation.default_model`)."""
+def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: str | None,
+            reporter: Reporter, fetcher=None) -> Path:
+    """`input_ref` is a file path or a link (see links/). `model=None` means "the default for
+    this device" (see `separation.default_model`). `fetcher` replaces links.fetch.fetch in tests."""
     t_start = time.perf_counter()
     timings: dict[str, float] = {}
-    input_path = input_path.resolve()
+    is_link = isinstance(input_ref, str) and looks_like_link(input_ref)
+    link_url = normalize(input_ref) if is_link else None
+    input_path = None if is_link else Path(input_ref).resolve()
     out_dir = out_dir.resolve()
     stems_dir = out_dir / "stems"
     try:
         stems_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise EngineError(f"cannot create output directory: {exc}", "io", "start") from exc
-    reporter.update("start", 0.0, f"Processing {input_path.name}")
+    reporter.update("start", 0.0, f"Processing {link_url if is_link else input_path.name}")
 
     # Load the analysis libraries in the background while decoding and separation run, so the
     # describe stage does not pay their start-up cost (see describe.warm_up).
@@ -116,14 +123,24 @@ def process(input_path: Path, out_dir: Path, requested_device: str, model: str |
                                           f"because {DEFAULT_MODEL} is very slow on a processor")
     separator = get_separator(model)
 
-    # 1. decode
-    t = time.perf_counter()
-    reporter.update("decode", 0.0, "Reading input with ffmpeg")
-    info = probe(input_path)
-    with tempfile.TemporaryDirectory(prefix="music-encoder-") as tmp:
-        wav_path = Path(tmp) / "mix.wav"
-        decode_to_wav(input_path, wav_path, separator.sample_rate, CHANNELS, info.channels)
-        mix, sr = load_wav(wav_path)
+    # 0. fetch (links only) and 1. decode. The fetched file lives in its own temporary folder,
+    # removed when decoding is over, on success or failure: only the stems are kept.
+    link = None
+    with tempfile.TemporaryDirectory(prefix="music-encoder-fetch-", ignore_cleanup_errors=True) as fetch_dir:
+        if is_link:
+            t = time.perf_counter()
+            if fetcher is None:
+                from .links.fetch import fetch as fetcher
+            input_path, link = fetcher(link_url, Path(fetch_dir),
+                                       lambda fraction, message: reporter.update("fetch", fraction, message))
+            timings["fetch_s"] = time.perf_counter() - t
+        t = time.perf_counter()
+        reporter.update("decode", 0.0, "Reading input with ffmpeg")
+        info = probe(input_path)
+        with tempfile.TemporaryDirectory(prefix="music-encoder-") as tmp:
+            wav_path = Path(tmp) / "mix.wav"
+            decode_to_wav(input_path, wav_path, separator.sample_rate, CHANNELS, info.channels)
+            mix, sr = load_wav(wav_path)
     if mix.shape[1] == 0:
         raise EngineError("the input's audio stream is empty", "decode", "decode")
     duration = mix.shape[1] / sr
@@ -194,11 +211,12 @@ def process(input_path: Path, out_dir: Path, requested_device: str, model: str |
         "schema_version": SCHEMA_VERSION,
         "engine": {"name": "music-encoder-engine", "version": __version__},
         "input": {
-            "path": str(input_path),
+            "path": link_url if is_link else str(input_path),
             "container": info.container,
             "audio_codec": info.audio_codec,
             "original_sample_rate": info.sample_rate,
             "original_channels": info.channels,
+            **({"link": link} if link else {}),
         },
         "audio": {"sample_rate": sr, "channels": int(mix.shape[0]), "sample_format": "float32",
                   "duration_s": round(duration, 2), "num_samples": int(mix.shape[1])},

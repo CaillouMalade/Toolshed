@@ -1,5 +1,11 @@
-"""Command line: `music-encoder-engine process <input> --out <dir> [--device ...] [--json]`
-and `music-encoder-engine models [--json]` (see CONTRACT.md)."""
+"""Command line (see CONTRACT.md):
+
+    music-encoder-engine process <file-or-link> --out <dir> [--device ...] [--model ...] [--json]
+    music-encoder-engine models [--json]
+    music-encoder-engine resolve <link> [--json] [--no-thumbnails]
+    music-encoder-engine version [--json]
+
+`resolve` and `version` never import PyTorch, so they answer in about a second."""
 
 from __future__ import annotations
 
@@ -15,22 +21,36 @@ from pathlib import Path
 from . import __version__
 from .errors import EngineError
 from .progress import Reporter
-from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL, REGISTRY, cuda_available
+
+# The separation package imports PyTorch (about 2 s): only `process` and `models` load it.
+_SEPARATION_COMMANDS = ("process", "models")
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser(with_models: bool = True) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="music-encoder-engine",
                                      description="Separate a track into stems and describe it.")
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("process", help="decode, separate, describe")
-    p.add_argument("input", type=Path, help="audio or video file ffmpeg can read")
+    p = sub.add_parser("process", help="[fetch,] decode, separate, describe")
+    p.add_argument("input", help="audio or video file ffmpeg can read, or a link (YouTube, Deezer, SoundCloud...)")
     p.add_argument("--out", type=Path, required=True, help="output directory")
     p.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
-    p.add_argument("--model", choices=sorted(REGISTRY), default=None,
-                   help=f"separator (default: {DEFAULT_MODEL} with CUDA, {CPU_DEFAULT_MODEL} on the CPU)")
+    if with_models:
+        from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL, REGISTRY
+
+        p.add_argument("--model", choices=sorted(REGISTRY), default=None,
+                       help=f"separator (default: {DEFAULT_MODEL} with CUDA, {CPU_DEFAULT_MODEL} on the CPU)")
+    else:
+        p.add_argument("--model", default=None, help="separator (see the models command)")
     p.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
     m = sub.add_parser("models", help="list the separators this engine can run")
     m.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    r = sub.add_parser("resolve", help="what a link would fetch (title, artist, duration, matched page), "
+                                       "without downloading")
+    r.add_argument("link", help="a Deezer, YouTube, YouTube Music, SoundCloud or Bandcamp link (or any page yt-dlp reads)")
+    r.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    r.add_argument("--no-thumbnails", action="store_true", help="do not embed thumbnails as data: URIs")
+    v = sub.add_parser("version", help="versions of the engine and of yt-dlp")
+    v.add_argument("--json", action="store_true", help="one JSON object on stdout")
     return parser
 
 
@@ -46,7 +66,15 @@ def _display_info() -> dict:
     return info if isinstance(info, dict) else {}
 
 
+def cuda_available() -> bool:
+    from .separation import cuda_available as check
+
+    return check()
+
+
 def list_models() -> dict:
+    from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL, REGISTRY
+
     """What `models --json` prints. Built from the separator registry, so a separator added
     there appears here (and in the app's model list) with no other change."""
     models = []
@@ -87,6 +115,7 @@ def list_models() -> dict:
 
 def _cpu_default_note(display: dict) -> str:
     """Why the default is not DEFAULT_MODEL on this machine; shown as is by the app."""
+    from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL
 
     def shown(name: str) -> str:
         meta = display.get(name)
@@ -127,8 +156,86 @@ def _reserve_stdout_for_events():
     return os.fdopen(events_fd, "w", encoding="utf-8", newline="\n", buffering=1)
 
 
+def version_info() -> dict:
+    """What `version --json` prints. Imports neither PyTorch nor the separators."""
+    from .links import ytdlp
+
+    return {"schema_version": 1, "engine": {"name": "music-encoder-engine", "version": __version__},
+            "python": sys.version.split()[0],
+            "yt_dlp": {"version": ytdlp.version(), "ejs_version": ytdlp.ejs_version(),
+                       "js_runtimes": ytdlp.found_js_runtimes(),
+                       "update": "cd engine && uv lock --upgrade-package yt-dlp --upgrade-package yt-dlp-ejs && uv sync"}}
+
+
+def print_version(as_json: bool) -> int:
+    info = version_info()
+    if as_json:
+        print(json.dumps(info, ensure_ascii=True))
+    else:
+        y = info["yt_dlp"]
+        runtimes = ", ".join(y["js_runtimes"]) or "none found (YouTube needs Deno, Node or Bun)"
+        print(f"music-encoder-engine {__version__} (Python {info['python']})")
+        print(f"yt-dlp {y['version'] or 'not installed'}, yt-dlp-ejs {y['ejs_version'] or 'not installed'}, "
+              f"JavaScript runtimes: {runtimes}")
+        print(f"update yt-dlp: {y['update']}")
+    return 0
+
+
+def run_resolve(link: str, as_json: bool, thumbnails: bool) -> int:
+    """`resolve`: exactly one JSON object on stdout; exit 0 when resolved, 1 when not."""
+    from .links import LinkError
+    from .links.resolve import error_object, resolve
+
+    stream = _reserve_stdout_for_events() if as_json else sys.stdout
+    try:
+        try:
+            out, code = resolve(link, thumbnails=thumbnails), 0
+        except LinkError as exc:
+            out, code = error_object(exc), 1
+        except Exception as exc:  # still one JSON object, never a traceback on stdout
+            logging.exception("resolve failed")
+            out, code = {"schema_version": 1, "ok": False, "error_type": "internal", "reason": None,
+                         "message": f"internal error: {exc}"}, 1
+        if as_json:
+            print(json.dumps(out, ensure_ascii=True), file=stream)
+        elif out["ok"]:
+            _print_resolved(out, stream)
+        else:
+            print(f"error ({out.get('reason') or out['error_type']}): {out['message']}", file=stream)
+        stream.flush()
+        return code
+    finally:
+        if as_json:
+            stream.close()
+
+
+def _print_resolved(out: dict, stream) -> None:
+    def mmss(s):
+        return f"{int(s) // 60}:{int(s) % 60:02d}" if s else "?"
+
+    if out["kind"] == "choose_track":
+        c = out["collection"]
+        print(f"{out['source']['name']} {c['type']}: {c['title']} ({c['total']} tracks). Pick one:", file=stream)
+        for t in c["tracks"]:
+            print(f"  {t['index'] + 1:3d}. {t.get('artist') or ''} - {t['title']} [{mmss(t.get('duration_s'))}] {t['url']}",
+                  file=stream)
+        return
+    print(f"{out.get('artist') or '?'} - {out['title']} [{mmss(out.get('duration_s'))}] from {out['source']['name']}",
+          file=stream)
+    match = out.get("match")
+    if match:
+        b = match["best"]
+        print(f"Matched on YouTube ({b['confidence']} confidence): {b['title']} | {b['channel']} "
+              f"[{mmss(b.get('duration_s'))}] {b['url']}", file=stream)
+        for a in match["alternatives"]:
+            print(f"  or: {a['title']} | {a['channel']} [{mmss(a.get('duration_s'))}] {a['url']}", file=stream)
+    print(f"Would fetch: {out['page_url']}", file=stream)
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)  # exits with code 2 on bad usage
+    argv = list(sys.argv[1:] if argv is None else argv)
+    command = next((a for a in argv if not a.startswith("-")), None)
+    args = build_parser(with_models=command in _SEPARATION_COMMANDS).parse_args(argv)  # exit 2 on bad usage
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(levelname)s %(name)s: %(message)s")
     warnings.simplefilter("default")
     if not args.json and hasattr(sys.stdout, "reconfigure"):
@@ -137,6 +244,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(errors="backslashreplace")
     if args.command == "models":
         return print_models(args.json)
+    if args.command == "version":
+        return print_version(args.json)
+    if args.command == "resolve":
+        return run_resolve(args.link, args.json, not args.no_thumbnails)
     if args.device == "cpu":
         # Set before torch is imported: a CPU run then never creates a CUDA context (the
         # vendored attention code would query the GPU), so it also works with a broken driver.
@@ -149,9 +260,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from .pipeline import process  # inside the try: a broken install still ends with an error event
 
-        result_path = process(args.input, args.out, args.device, args.model, reporter)
+        from .links import looks_like_link
+
+        source = args.input if looks_like_link(args.input) else Path(args.input)
+        result_path = process(source, args.out, args.device, args.model, reporter)
     except EngineError as exc:
-        reporter.error(exc.stage or reporter.stage, exc.message, exc.error_type)
+        reporter.error(exc.stage or reporter.stage, exc.message, exc.error_type, exc.reason)
         print(f"error: {exc.message}", file=sys.stderr)
         return 1
     except Exception as exc:  # anything unexpected still ends the stream with an error event
