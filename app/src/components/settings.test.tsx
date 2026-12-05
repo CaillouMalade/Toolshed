@@ -47,8 +47,8 @@ describe("letter-key shortcuts in Settings", () => {
 describe("model picker in Settings", () => {
   it("with a graphics card, names bs_roformer_sw as the engine default and shows its download and licence", () => {
     const html = settings({ default: "bs_roformer_sw", models: [{ ...sw, default: true }, demucs] });
-    expect(html).toContain("Engine default (bs_roformer_sw)");
-    expect(html).toContain("BS-RoFormer SW (6 stems, best quality) - bs_roformer_sw (6 parts:");
+    expect(html).toContain("Engine default: BS-RoFormer SW (6 stems, best quality)");
+    expect(html).toContain("BS-RoFormer SW (6 stems, best quality): drums, bass, other, vocals, guitar, piano");
     expect(html).toContain("Downloads about 699 MB the first time it is used. Licence: No licence declared: non-commercial, personal use only.");
     expect(html).not.toContain("model-list-note");
   });
@@ -56,7 +56,7 @@ describe("model picker in Settings", () => {
   it("without CUDA, names htdemucs_6s as the engine default and shows the engine's reason", () => {
     const note = "No CUDA graphics card was found, so the default is HT Demucs (6 stems, fast).";
     const html = settings({ default: "htdemucs_6s", note, models: [{ ...demucs, default: true }, sw] });
-    expect(html).toContain("Engine default (htdemucs_6s)");
+    expect(html).toContain("Engine default: HT Demucs (6 stems, fast)");
     expect(html).toContain(`data-testid="model-list-note">${note}</p>`);
     // The notes under the list describe the model that will run: the default one.
     expect(html).toContain("Downloads about 55 MB the first time it is used. Licence: Likely CC BY-NC.");
@@ -69,12 +69,12 @@ describe("model picker in Settings", () => {
   it("when the extra options force the processor, names the model the engine will really use", () => {
     for (const extra_args of [["--device", "cpu"], ["--device=cpu"]]) {
       const html = settings(withGpu, null, { extra_args, saved_extra_args: extra_args.join(" ") });
-      expect(html).toContain("Engine default (htdemucs_6s)");
+      expect(html).toContain("Engine default: HT Demucs (6 stems, fast)");
       expect(html).toContain('data-testid="model-cpu-note"');
       expect(html).toContain("Downloads about 55 MB the first time it is used.");
     }
     const html = settings(withGpu, null, { extra_args: ["--device", "cuda"] });
-    expect(html).toContain("Engine default (bs_roformer_sw)");
+    expect(html).toContain("Engine default: BS-RoFormer SW (6 stems, best quality)");
     expect(html).not.toContain("model-cpu-note");
   });
 

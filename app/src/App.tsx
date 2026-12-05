@@ -807,6 +807,7 @@ export function App() {
             cancelling={cancelling}
             stderrTail={state.stderrTail}
             estimate={progressEstimate}
+            models={modelList}
           />
         )}
 

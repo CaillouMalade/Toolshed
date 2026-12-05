@@ -48,7 +48,7 @@ describe("progress", () => {
     expect(html).toMatch(/<li class="stage stage-active" aria-current="step">.*?Separating parts<\/span><span class="visually-hidden">, in progress<\/span>/);
     expect(html).toContain(", not started</span>");
     // The message is announced; the percentage beside the bar is not repeated to a screen reader on every tick.
-    expect(html).toContain('<p class="progress-message" role="status"><strong>Separating parts</strong> - chunk 2/4</p>');
+    expect(html).toContain('<p class="progress-message" role="status"><strong>Separating parts</strong> - 2 of 4 pieces</p>');
   });
 
   it("counts the parts while they load into the mixer", () => {
@@ -83,6 +83,23 @@ describe("description panel", () => {
     expect(html).toContain('role="img" aria-label="Drums active 0:00–1:35, 1:41–3:03"');
     expect(html).toContain('<li class="part part-absent" style="--wash:var(--stem-piano);--hatch:var(--stem-piano-hatch)">');
     expect(html).toContain("not detected");
+  });
+
+  it("lists every section of a part behind a +N more button, not only in a tooltip", () => {
+    const result = sampleResult();
+    const ranges: [number, number][] = Array.from({ length: 12 }, (_, i) => [i * 15, i * 15 + 10]);
+    result.stems[0] = { ...result.stems[0], active_ranges: ranges };
+    const many = renderToStaticMarkup(<DescriptionPanel result={result} />);
+    expect(many).toContain('<span class="part-ranges-text">0:00–0:10, 0:15–0:25</span>');
+    expect(many).toMatch(/<button type="button" class="link part-more" aria-expanded="false" aria-controls="([^"]+)">\+10 more<span class="visually-hidden"> sections of the drums<\/span><\/button>/);
+    const id = many.match(/aria-controls="([^"]+)"/)![1];
+    expect(many).toContain(`<span id="${id}" class="part-all" hidden="">0:00–0:10, 0:15–0:25, 0:30–0:40`);
+    expect(many).toContain("2:45–2:55</span>");
+    expect(many).not.toContain('class="part-ranges" title=');
+    // The timeline reads every section out, however many there are.
+    expect(many).toContain("Drums active 0:00–0:10, 0:15–0:25, 0:30–0:40, 0:45–0:55, 1:00–1:10, 1:15–1:25, 1:30–1:40, 1:45–1:55, 2:00–2:10, 2:15–2:25, 2:30–2:40, 2:45–2:55\"");
+    // Two sections or fewer: no button.
+    expect(html).not.toContain("part-more");
   });
 
   it("sets the technical details apart from the musical facts", () => {

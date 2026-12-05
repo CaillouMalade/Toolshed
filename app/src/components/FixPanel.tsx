@@ -17,6 +17,7 @@ import {
   missingFinder,
   modelName,
   partWords,
+  progressWords,
   redoModels,
   reworkErrorView,
   specialistTarget,
@@ -340,7 +341,7 @@ export function ReworkStatus({
       <div className="fix-status" data-testid="rework-running">
         <p className="fix-status-line">
           <strong>{changeWords(rework.change, models)}…</strong>
-          {rework.message ? <span className="soft"> {rework.message}</span> : null}
+          {rework.message ? <span className="soft"> {progressWords(models, rework.message)}</span> : null}
         </p>
         <div className="progress-row">
           <ProgressBar fraction={rework.percent / 100} label={changeWords(rework.change, models)} />

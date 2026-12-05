@@ -13,12 +13,12 @@ const model = (over: Partial<EngineModel>): EngineModel => ({
 });
 
 describe("model picker", () => {
-  it("labels a model by its name and parts, and by the engine's readable name when there is one", () => {
-    expect(modelOptionLabel(model({ name: "htdemucs_ft" }))).toBe("htdemucs_ft (2 parts: Vocals, Other)");
+  it("labels a model by the engine's readable name (its technical name only without one) and its parts", () => {
+    expect(modelOptionLabel(model({ name: "htdemucs_ft" }))).toBe("htdemucs_ft: vocals, other");
     expect(modelOptionLabel(model({ name: "melband_guitar", label: "Guitar only", sources: ["guitar", "other"] }))).toBe(
-      "Guitar only - melband_guitar (2 parts: Guitar, Other)",
+      "Guitar only: guitar, other",
     );
-    expect(modelOptionLabel(model({ sources: null, development_only: true }))).toBe("m (parts unknown) [development]");
+    expect(modelOptionLabel(model({ sources: null, development_only: true }))).toBe("m: parts unknown [development]");
   });
 
   it("mentions the first-use download only when the engine gives a size above zero", () => {

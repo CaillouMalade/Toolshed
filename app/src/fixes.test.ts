@@ -11,6 +11,7 @@ import {
   isSpecialist,
   modelName,
   partWords,
+  progressWords,
   redoModels,
   reworkErrorView,
   specialistTarget,
@@ -136,5 +137,29 @@ describe("finding the piano and the guitar inside Other (4-part runs)", () => {
     expect(doneWords(split, sampleModels(), [{ name: "guitar", share: 0 }, { name: "piano", share: 0.001 }])).toBe(
       "Done, but BS-RoFormer SW found next to nothing of the guitar and the piano in Other: the new parts are nearly silent. Undo the change to remove them.",
     );
+  });
+});
+
+describe("the engine's progress in plain words", () => {
+  const list = sampleModels();
+  it("names models and devices for people", () => {
+    expect(progressWords(list, "Loading bs_roformer_sw on cuda")).toBe("BS-RoFormer SW, on the graphics card");
+    expect(progressWords(list, "Loading melband_guitar on cpu")).toBe("the guitar model, on the processor");
+    expect(progressWords(list, "bs_roformer_sw ready")).toBe("BS-RoFormer SW is ready");
+    expect(progressWords(list, "Separating on cuda")).toBe("on the graphics card");
+    expect(progressWords(list, "Separating (cuda): chunk 3/10")).toBe("on the graphics card: 3 of 10 pieces");
+    expect(progressWords(list, "Separating (cpu): htdemucs_ft (1/2): chunk 4/9")).toBe("on the processor: HT Demucs FT (1 of 2): 4 of 9 pieces");
+  });
+  it("says what was read and saved", () => {
+    expect(progressWords(list, "Reading input with ffmpeg")).toBe("reading the audio");
+    expect(progressWords(list, "Wrote stems/vocals.wav")).toBe("saved the vocals part");
+    expect(progressWords(list, "Wrote mix.wav")).toBe("saved the mix");
+  });
+  it("keeps what it does not know, with ids still replaced, and works without a model list", () => {
+    expect(progressWords(list, "No CUDA graphics card for this run: using htdemucs_6s, because bs_roformer_sw is very slow on a processor")).toBe(
+      "No CUDA graphics card for this run: using HT Demucs 6, because BS-RoFormer SW is very slow on a processor",
+    );
+    expect(progressWords(list, "Decoded 40.0 s of audio")).toBe("Decoded 40.0 s of audio");
+    expect(progressWords(null, "Loading bs_roformer_sw on cuda")).toBe("bs_roformer_sw, on the graphics card");
   });
 });

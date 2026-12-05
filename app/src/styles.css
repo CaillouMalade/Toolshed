@@ -1035,7 +1035,8 @@ main > .alert {
   grid-template-columns: 16px auto minmax(0, 1fr) auto;
   grid-template-areas:
     "sw name rg share"
-    "tl tl tl tl";
+    "tl tl tl tl"
+    "all all all all";
   column-gap: var(--space-2);
   row-gap: 2px;
   align-items: baseline;
@@ -1085,13 +1086,40 @@ main > .alert {
 .part-ranges {
   grid-area: rg;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: end;
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: var(--space-1);
   font-size: var(--text-xs);
   color: var(--color-ink-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.part-ranges-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.part-more {
+  flex: none;
+  font-size: inherit;
+  /* A 24 px target without moving the line. */
+  padding-block: 5px;
+  margin-block: -5px;
+}
+
+/* Every section of a part, when "+N more" is open: wraps under the part's timeline. */
+.part-all {
+  grid-area: all;
+  font-size: var(--text-xs);
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.part-all[hidden] {
+  display: none;
 }
 
 /* ---------- Mixer ---------- */

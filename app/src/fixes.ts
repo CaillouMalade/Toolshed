@@ -223,3 +223,33 @@ export function reworkErrorView(error: AppError): { title: string; hint: string 
       return { title: "The change did not finish", hint: `Try again. ${unchanged}` };
   }
 }
+
+const DEVICE_WORDS: Record<string, string> = { cuda: "the graphics card", cpu: "the processor", mps: "the Apple GPU" };
+
+/**
+ * The engine's progress message in a musician's words: model names instead of their ids, "the
+ * graphics card" instead of "cuda", "3 of 10 pieces" instead of "chunk 3/10", "Saved the bass
+ * part" instead of "Wrote stems/bass.wav". A message it does not recognise is kept, with any model
+ * id or device in it still replaced. The engine log keeps the engine's own words.
+ */
+export function progressWords(models: ModelList | null, message: string): string {
+  const ids = new Set(models?.models.map((m) => m.name) ?? []);
+  const model = (id: string) => {
+    const name = modelName(models, id);
+    return name === "another model" ? id : name;
+  };
+  const device = (d: string) => DEVICE_WORDS[d.toLowerCase()] ?? d;
+  let m: RegExpMatchArray | null;
+  if ((m = message.match(/^Loading (\S+) on (\w+)$/))) return `${model(m[1])}, on ${device(m[2])}`;
+  if ((m = message.match(/^(\S+) ready$/)) && ids.has(m[1])) return `${model(m[1])} is ready`;
+  if ((m = message.match(/^Separating on (\w+)$/))) return `on ${device(m[1])}`;
+  if (message === "Reading input with ffmpeg") return "reading the audio";
+  if ((m = message.match(/^Wrote stems\/(.+)\.wav$/))) return `saved the ${stemLabel(m[1]).toLowerCase()} part`;
+  if (/^Wrote [^/\s]*mix\.wav$/.test(message)) return "saved the mix";
+  let text = message.replace(/^Separating \((\w+)\): /, (_, d: string) => `on ${device(d)}: `);
+  text = text.replace(/\bchunk (\d+)\/(\d+)/g, "$1 of $2 pieces");
+  text = text.replace(/\((\d+)\/(\d+)\)/g, "($1 of $2)");
+  text = text.replace(/\bon (cuda|cpu|mps)\b/gi, (_, d: string) => `on ${device(d)}`);
+  text = text.replace(/[A-Za-z0-9_.-]+/g, (word) => (ids.has(word) ? model(word) : word));
+  return text;
+}

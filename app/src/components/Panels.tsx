@@ -3,6 +3,7 @@ import type { AppError, EngineModel, EngineStatus, ModelList } from "../contract
 import { stemLabel } from "../describe";
 import { effectiveDefault, optionValue } from "../engineArgs";
 import { errorMessage, explainError } from "../errors";
+import { modelName } from "../fixes";
 import { FileToPartsDoodle, Icon, type IconName } from "./Icon";
 import { Modal } from "./Modal";
 
@@ -167,10 +168,10 @@ export function offeredModels(list: ModelList, current: string | null, devBuild:
 }
 
 export function modelOptionLabel(m: EngineModel): string {
-  const parts = m.sources ? `${m.sources.length} parts: ${m.sources.map(stemLabel).join(", ")}` : "parts unknown";
+  const parts = m.sources ? m.sources.map((s) => stemLabel(s).toLowerCase()).join(", ") : "parts unknown";
   const dev = m.development_only ? " [development]" : "";
-  // With a readable name from the engine, the technical name follows it; the parts are listed either way.
-  return m.label ? `${m.label} - ${m.name} (${parts})${dev}` : `${m.name} (${parts})${dev}`;
+  // The readable name from the engine when it has one (its technical name only otherwise); the parts either way.
+  return `${m.label?.trim() || m.name}: ${parts}${dev}`;
 }
 
 /** "667 MB", "1.2 GB": a model's download. */
@@ -245,7 +246,7 @@ function ModelField({
       {list && (
         <>
           <select id="model-select" className="select" value={current ?? ""} disabled={saving} onChange={(e) => void choose(e.target.value)}>
-            <option value="">Engine default{engineDefault ? ` (${engineDefault})` : ""}</option>
+            <option value="">Engine default{engineDefault ? `: ${modelName(list, engineDefault)}` : ""}</option>
             {!known && current && <option value={current}>{current} (not offered by this engine)</option>}
             {offered.map((m) => (
               <option key={m.name} value={m.name} disabled={m.sources === null}>
@@ -260,8 +261,8 @@ function ModelField({
           )}
           {forcedOntoCpu && (
             <p className="hint" data-testid="model-cpu-note">
-              The extra engine options below force the processor (--device cpu), where the engine's default is {engineDefault}{" "}
-              instead of {list.default}.
+              The extra engine options below force the processor (--device cpu), where the engine's default is{" "}
+              {modelName(list, engineDefault)} instead of {modelName(list, list.default)}.
             </p>
           )}
           {chosen?.description && <p className="hint">{chosen.description}</p>}
