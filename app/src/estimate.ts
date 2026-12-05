@@ -1,0 +1,101 @@
+// How long a run will take, said before it starts. Learned from this machine's own past runs
+// (the timings every result.json keeps, read through the library); until there are some, from
+// the speeds measured on the development laptop (docs/justification/engine.md, section 11.4).
+// An estimate is a range of a few seconds' honesty, not a promise: it is rounded and worded
+// "about".
+
+import type { LibraryEntry } from "./contract";
+
+/**
+ * Seconds of separation per second of music, measured on an RTX 4050 Laptop GPU and a Ryzen 9
+ * 8945HS with a 2:57 file (engine.md 11.4 and 11.7). Models not measured on a device give no
+ * estimate there.
+ */
+export const MEASURED_SPEED: Record<string, Partial<Record<"cuda" | "cpu", number>>> = {
+  bs_roformer_sw: { cuda: 42.4 / 177, cpu: 777 / 177 },
+  htdemucs_6s: { cuda: 6.5 / 177, cpu: 50 / 177 },
+  htdemucs_ft: { cuda: 25.7 / 177 },
+  scnet_xl_ihf: { cuda: 32.4 / 177 },
+  bs_roformer_4stems_ft: { cuda: 40.6 / 177 },
+  melband_vocals_kj: { cuda: 32.9 / 177 },
+  melband_guitar: { cuda: 17.5 / 177 },
+};
+
+/** Everything but the separation in a whole run (decode, load, write, describe), when no past run says. */
+export const DEFAULT_OVERHEAD_S = 8;
+
+export type Device = "cuda" | "cpu";
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+function pastRuns(entries: LibraryEntry[], model: string, device: Device): LibraryEntry[] {
+  return entries.filter((e) => e.model === model && e.device === device && e.duration_s > 1 && (e.timings?.separate_s ?? 0) > 0);
+}
+
+/** Seconds of separation per second of music for `model` on `device`, or null when unknown. */
+export function speedOf(model: string, device: Device, entries: LibraryEntry[]): number | null {
+  const own = median(pastRuns(entries, model, device).map((e) => e.timings.separate_s / e.duration_s));
+  return own ?? MEASURED_SPEED[model]?.[device] ?? null;
+}
+
+/** The time a whole run takes besides separating (and fetching), from past runs on this device. */
+export function overheadOf(device: Device, entries: LibraryEntry[]): number {
+  const own = median(
+    entries
+      .filter((e) => e.device === device && (e.timings?.total_s ?? 0) > 0)
+      .map((e) => e.timings.total_s - (e.timings.separate_s ?? 0) - (e.timings.fetch_s ?? 0)),
+  );
+  return own !== null && own > 0 ? own : DEFAULT_OVERHEAD_S;
+}
+
+/**
+ * The device the next run will use: the CPU when Settings forces it, else the one the latest
+ * runs used, else the graphics card when the engine's default model is the GPU one.
+ */
+export function likelyDevice(extraArgs: string[], entries: LibraryEntry[], defaultModel: string | null): Device {
+  const i = extraArgs.indexOf("--device");
+  const forced = i >= 0 ? extraArgs[i + 1] : extraArgs.find((a) => a.startsWith("--device="))?.slice(9);
+  if (forced === "cpu" || forced === "cuda") return forced;
+  const latest = entries.find((e) => e.device === "cuda" || e.device === "cpu");
+  if (latest) return latest.device as Device;
+  return defaultModel === "htdemucs_6s" ? "cpu" : "cuda";
+}
+
+/** A whole separation of `durationS` seconds of music, or null when the model's speed is unknown. */
+export function estimateRun(model: string, device: Device, durationS: number, entries: LibraryEntry[]): number | null {
+  const speed = speedOf(model, device, entries);
+  if (speed === null || !(durationS > 0)) return null;
+  return speed * durationS + overheadOf(device, entries);
+}
+
+/**
+ * A change to the parts (`rework`): a model run on the mix or on one part, plus reading and
+ * writing the parts; a bleed change is arithmetic only (measured about 1 s per 20 s of music
+ * plus Python's start).
+ */
+export function estimateChange(kind: "model" | "bleed", model: string | null, device: Device, durationS: number, entries: LibraryEntry[]): number | null {
+  if (!(durationS > 0)) return null;
+  if (kind === "bleed") return 4 + durationS / 20;
+  const speed = model ? speedOf(model, device, entries) : null;
+  return speed === null ? null : speed * durationS + 6 + durationS / 20;
+}
+
+/** "about 45 s", "about 2 min", "about 2.5 min": rounded so the words do not promise precision. */
+export function formatEstimate(seconds: number): string {
+  if (seconds < 10) return "a few seconds";
+  if (seconds < 60) return `about ${Math.max(10, Math.round(seconds / 5) * 5)} s`;
+  const minutes = Math.round(seconds / 30) / 2;
+  return `about ${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(minutes)} min`;
+}
+
+/** What is left of an estimate after `elapsed` seconds: words, or null once it is overdue. */
+export function remainingWords(estimate: number, elapsed: number): string | null {
+  const left = estimate - elapsed;
+  if (left <= 3) return null;
+  return `${formatEstimate(left)} left`;
+}

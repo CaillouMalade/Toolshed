@@ -20,6 +20,8 @@ export interface Player {
   duration: number;
   peaks: Record<string, Float32Array>;
   pitchCorrectionAvailable: boolean;
+  /** The run kept its original track, so the A/B plays the real thing (else the parts at full volume). */
+  hasOriginal: boolean;
   /** Stems decoded so far while loading (for the loading message). */
   loaded: number;
   toggle: () => void;
@@ -37,6 +39,9 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({});
   const [pitchOk, setPitchOk] = useState(true);
   const [loaded, setLoaded] = useState(0);
+  const [hasOriginal, setHasOriginal] = useState(false);
+  /** The file each part was loaded from: after a change to the parts, only new files are read. */
+  const loadedPaths = useRef<Record<string, string>>({});
 
   // Load stems once the engine result arrives; tear down when leaving the mixer.
   const result = state.result;
@@ -61,6 +66,19 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
           setLoaded(++count);
         }
         if (cancelled) return;
+        // The original, for the A/B. Optional: without it the A/B plays the parts at full volume.
+        let original = false;
+        if (result.mix?.path) {
+          try {
+            await engine.setOriginal(await readStem(result.mix.path));
+            original = true;
+          } catch (err) {
+            console.warn("The original track could not be loaded; the A/B will use the parts:", err);
+          }
+        }
+        if (cancelled) return;
+        loadedPaths.current = Object.fromEntries(result.stems.map((s) => [s.name, s.path]));
+        setHasOriginal(original);
         engineRef.current = engine;
         if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__musicEncoderEngine = engine;
         setPeaks(newPeaks);
@@ -93,11 +111,56 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
       setPosition(0);
       setPeaks({});
       setLoaded(0);
+      setHasOriginal(false);
+      loadedPaths.current = {};
     }
   }, [hasMixer, state.phase]);
 
+  // The parts changed (rework): read the files that are new, drop parts that are gone, and swap
+  // them in without stopping playback.
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!hasMixer || !engine || !result) return;
+    const before = loadedPaths.current;
+    const changed = result.stems.filter((s) => before[s.name] !== s.path);
+    const removed = Object.keys(before).filter((name) => !result.stems.some((s) => s.name === name));
+    if (changed.length === 0 && removed.length === 0) return;
+    loadedPaths.current = Object.fromEntries(result.stems.map((s) => [s.name, s.path]));
+    let cancelled = false;
+    (async () => {
+      try {
+        const files = [];
+        for (const stem of changed) files.push({ name: stem.name, bytes: await readStem(stem.path) });
+        if (cancelled) return;
+        const decoded = await engine.swapStems(files, removed);
+        setPeaks((old) => {
+          const next: Record<string, Float32Array> = {};
+          for (const stem of result.stems) {
+            const buffer = decoded[stem.name];
+            next[stem.name] = buffer
+              ? normalizePeaks(computePeaks(Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i)), WAVEFORM_BUCKETS))
+              : old[stem.name];
+          }
+          return next;
+        });
+        setPosition(engine.position);
+        setPlaying(engine.playing);
+      } catch (err) {
+        console.error("Could not load the changed parts:", err);
+        if (!cancelled) {
+          // The mixer still plays the parts it had; say so rather than pretend.
+          loadedPaths.current = before;
+          dispatch({ type: "audio_failed", error: { ...toAppError(err), message: `Could not load the changed parts: ${toAppError(err).message}` } });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [result, hasMixer, dispatch]);
+
   // Mixer state -> audio graph.
-  const { channels, speed, keepPitch, transpose, loop, countIn } = state.mixer;
+  const { channels, speed, keepPitch, transpose, loop, countIn, listen } = state.mixer;
   const tempo = result?.description.tempo_bpm ?? null;
   useEffect(() => {
     engineRef.current?.setGains(effectiveGains(channels));
@@ -105,6 +168,9 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
   useEffect(() => {
     engineRef.current?.setRate(speed);
   }, [speed, hasMixer]);
+  useEffect(() => {
+    engineRef.current?.setListenOriginal(listen === "original");
+  }, [listen, hasMixer]);
   useEffect(() => {
     engineRef.current?.setKeepPitch(keepPitch);
   }, [keepPitch, hasMixer]);
@@ -186,5 +252,5 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
     return engine ? { stems: engine.stemAudio(), sampleRate: engine.sampleRate } : null;
   }, []);
 
-  return { playing, position, duration, peaks, pitchCorrectionAvailable: pitchOk, loaded, toggle, seek, stop, audioForExport };
+  return { playing, position, duration, peaks, pitchCorrectionAvailable: pitchOk, hasOriginal, loaded, toggle, seek, stop, audioForExport };
 }

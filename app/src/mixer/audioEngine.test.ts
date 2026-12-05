@@ -41,7 +41,16 @@ class FakeContext {
     return {
       connect() {},
       disconnect() {},
-      gain: { value: 1, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} },
+      // A smoothed change lands on its target here: the tests read where each gain is going.
+      gain: {
+        value: 1,
+        setTargetAtTime(v: number) {
+          this.value = v;
+        },
+        setValueAtTime() {},
+        linearRampToValueAtTime() {},
+        exponentialRampToValueAtTime() {},
+      },
     };
   }
   createBufferSource() {
@@ -228,5 +237,62 @@ describe("AudioEngine loop and count-in", () => {
     expect(engine.playing).toBe(true);
     expect(engine.position).toBeGreaterThanOrEqual(9);
     expect(engine.position).toBeLessThan(10);
+  });
+});
+
+describe("AudioEngine: the original next to the parts, and changed parts", () => {
+  beforeEach(() => {
+    vi.stubGlobal("AudioContext", FakeContext);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const gains = (engine: AudioEngine) => {
+    const snap = engine.debugSnapshot() as unknown as { tracks: Record<string, { gain: number }>; original: { gain: number } | null };
+    return { ...Object.fromEntries(Object.entries(snap.tracks).map(([k, v]) => [k, v.gain])), original: snap.original?.gain ?? null };
+  };
+
+  it("plays the original alone in sync with the parts, and the mix again on the way back", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    await engine.setOriginal(new ArrayBuffer(8));
+    expect(engine.hasOriginal).toBe(true);
+    engine.setGains({ drums: 0.5, bass: 0 });
+    expect(gains(engine)).toEqual({ drums: 0.5, bass: 0, original: 0 });
+    ctx.state = "running";
+    await engine.play();
+    expect(ctx.started).toBe(3); // the original starts with the parts, so a switch is instant
+    expect(new Set(ctx.sources.map((s) => s.startedWith?.offset))).toEqual(new Set([0]));
+    engine.setListenOriginal(true);
+    expect(gains(engine)).toEqual({ drums: 0, bass: 0, original: 1 });
+    engine.setGains({ drums: 1, bass: 1 }); // the mixer moves meanwhile: still the original
+    expect(gains(engine)).toEqual({ drums: 0, bass: 0, original: 1 });
+    engine.setListenOriginal(false);
+    expect(gains(engine)).toEqual({ drums: 1, bass: 1, original: 0 });
+  });
+
+  it("without a kept original, plays every part at full volume as the original", async () => {
+    const { engine } = await engineWithTwoStems();
+    engine.setGains({ drums: 0, bass: 0.2 });
+    engine.setListenOriginal(true);
+    expect(gains(engine)).toEqual({ drums: 1, bass: 1, original: null });
+  });
+
+  it("swaps changed parts in while playing, from the same point, adding and removing parts", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    engine.setGains({ drums: 1, bass: 0.5 });
+    ctx.state = "running";
+    await engine.play();
+    ctx.currentTime = 2;
+    const at = engine.position;
+    const decoded = await engine.swapStems([{ name: "bass", bytes: new ArrayBuffer(8) }, { name: "guitar", bytes: new ArrayBuffer(8) }], ["drums"]);
+    expect(Object.keys(decoded)).toEqual(["bass", "guitar"]);
+    expect(engine.playing).toBe(true);
+    const restarted = ctx.sources.slice(-2);
+    expect(restarted.map((s) => s.startedWith?.offset)).toEqual([at, at]);
+    // The bass keeps its volume; a new part plays at full volume until the mixer says otherwise.
+    expect(gains(engine)).toEqual({ bass: 0.5, guitar: 1, original: null });
   });
 });

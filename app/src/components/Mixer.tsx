@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type Dispatch, type MouseEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type Dispatch, type MouseEvent } from "react";
 import type { StemInfo } from "../contract";
 import { stemLabel, stemStyle } from "../describe";
 import { presetMatches, presetsFor, selectModeFor, type Preset } from "../mixer/backing";
@@ -8,6 +8,7 @@ import { COUNT_IN_BEATS, countInBeatSeconds, displaySemitones, formatLoopTime, M
 import { SHORTCUT_HELP } from "../mixer/shortcuts";
 import type { Action, MixerState } from "../state";
 import type { Player } from "../usePlayer";
+import { FixPanel, reworkAnnouncement, ReworkStatus, type FixContext } from "./FixPanel";
 import { Icon } from "./Icon";
 import { Waveform } from "./Waveform";
 
@@ -19,6 +20,10 @@ interface Props {
   onExport: () => void;
   /** The track's tempo from the description, for the count-in (null = not found). */
   tempoBpm: number | null;
+  /** Fixing parts (`rework`); null where it cannot run (a plain browser). */
+  fix: FixContext | null;
+  /** Opens the dialog that separates the whole track again with another model. */
+  onTryAnotherModel: (() => void) | null;
 }
 
 /** Where a value sits on its slider, 0..1: places the drawn reference tick (0 dB, 1.00x). */
@@ -43,12 +48,22 @@ function onRowSurface(e: MouseEvent): boolean {
   return !(e.target instanceof Element && e.target.closest("button, input, label, .waveform-wrap"));
 }
 
-export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm }: Props) {
+export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix, onTryAnotherModel }: Props) {
   const anySolo = mixer.channels.some((c) => c.solo);
   const progress = player.duration > 0 ? player.position / player.duration : 0;
   const info = new Map(stems.map((s) => [s.name, s]));
   const selected = new Set(mixer.selection.selected);
   const loop = loopFractions(mixer, player.duration);
+
+  // The part whose "Fix" panel is open (one at a time, under its row).
+  const [fixing, setFixing] = useState<string | null>(null);
+  const fixButtons = useRef(new Map<string, HTMLButtonElement>());
+  const openFix = fix && fixing !== null && mixer.channels.some((c) => c.name === fixing) ? fixing : null;
+  const closeFix = () => {
+    const part = openFix;
+    setFixing(null);
+    if (part) fixButtons.current.get(part)?.focus();
+  };
 
   // When the arrow keys move the highlight while a row itself has the keyboard
   // focus, move the focus with it, so Tab continues from the highlighted row.
@@ -69,13 +84,19 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm }: Pr
             Clear solo
           </button>
         )}
+        {onTryAnotherModel && (
+          <button type="button" className="btn btn-sm btn-ghost" data-testid="try-another-model" onClick={onTryAnotherModel}>
+            <Icon name="retry" size={18} />
+            Try another model…
+          </button>
+        )}
         <button type="button" className="btn btn-sm btn-secondary mixer-export" data-testid="open-export" onClick={onExport}>
           <Icon name="export" size={18} />
           Export…
         </button>
       </div>
 
-      <Transport mixer={mixer} player={player} loop={loop} />
+      <Transport mixer={mixer} player={player} loop={loop} dispatch={dispatch} />
       <Practice mixer={mixer} player={player} dispatch={dispatch} tempoBpm={tempoBpm} />
       <Backing mixer={mixer} dispatch={dispatch} />
 
@@ -91,16 +112,25 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm }: Pr
         </p>
       </details>
 
-      <ul className="channels" ref={listRef}>
+      {/* Always there, so screen readers hear each change start, end or fail. */}
+      <p className="visually-hidden" role="status" data-testid="rework-announcement">
+        {fix ? reworkAnnouncement(fix.rework, fix.models.status === "ready" ? fix.models.list : null) : ""}
+      </p>
+      {fix && openFix === null && fix.rework.status !== "idle" && (
+        <ReworkStatus rework={fix.rework} models={fix.models.status === "ready" ? fix.models.list : null} onCancel={fix.onCancel} onDismiss={fix.onDismiss} />
+      )}
+
+      <ul className={`channels${mixer.listen === "original" ? " channels-original" : ""}`} ref={listRef}>
         {mixer.channels.map((c) => {
           const stem = info.get(c.name);
           const audible = isAudible(c, anySolo);
           const focused = mixer.focused === c.name;
           const isSelected = selected.has(c.name);
           const label = stemLabel(c.name);
+          const panelId = `fix-${c.name}`;
           return (
+            <Fragment key={c.name}>
             <li
-              key={c.name}
               className={`channel${audible ? "" : " channel-silent"}${focused ? " channel-focused" : ""}${isSelected ? " channel-selected" : ""}`}
               data-stem={c.name}
               style={stemStyle(c.name) as CSSProperties}
@@ -172,6 +202,32 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm }: Pr
                 onDoubleClick={() => dispatch({ type: "set_volume", name: c.name, db: 0 })}
               />
               <span className="db">{formatDb(c.volumeDb)}</span>
+              {fix ? (
+                <button
+                  type="button"
+                  ref={(el) => {
+                    if (el) fixButtons.current.set(c.name, el);
+                    else fixButtons.current.delete(c.name);
+                  }}
+                  className={`btn btn-sm btn-ghost fix-toggle${openFix === c.name ? " on" : ""}`}
+                  aria-expanded={openFix === c.name}
+                  aria-controls={openFix === c.name ? panelId : undefined}
+                  aria-label={`Fix the ${label.toLowerCase()}`}
+                  title="Compare with the original, change the bleed, or redo this part"
+                  onClick={() => {
+                    if (openFix === c.name) closeFix();
+                    else {
+                      fix.onOpen();
+                      setFixing(c.name);
+                    }
+                  }}
+                >
+                  <Icon name="wrench" size={18} />
+                  Fix
+                </button>
+              ) : (
+                <span aria-hidden />
+              )}
               <Waveform
                 peaks={player.peaks[c.name]}
                 progress={progress}
@@ -181,6 +237,22 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm }: Pr
                 onSeekFraction={(f) => player.seek(f * player.duration)}
               />
             </li>
+            {fix && openFix === c.name && (
+              <li
+                className="fix-row"
+                // The part's colour for the panel's edge only: --wash itself would colour its buttons.
+                style={{ "--part-wash": stemStyle(c.name)["--wash"] } as CSSProperties}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    closeFix();
+                  }
+                }}
+              >
+                <FixPanel part={c.name} id={panelId} mixer={mixer} dispatch={dispatch} fix={fix} onClose={closeFix} />
+              </li>
+            )}
+            </Fragment>
           );
         })}
       </ul>
@@ -188,7 +260,8 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm }: Pr
   );
 }
 
-function Transport({ mixer, player, loop }: Pick<Props, "mixer" | "player"> & { loop: ReturnType<typeof loopFractions> }) {
+function Transport({ mixer, player, loop, dispatch }: Pick<Props, "mixer" | "player" | "dispatch"> & { loop: ReturnType<typeof loopFractions> }) {
+  const original = mixer.listen === "original";
   const position = Math.min(player.position, player.duration);
   const band =
     loop && loop.b !== null
@@ -229,6 +302,21 @@ function Transport({ mixer, player, loop }: Pick<Props, "mixer" | "player"> & { 
         aria-valuetext={`${formatTime(position)} of ${formatTime(player.duration)}`}
         onChange={(e) => player.seek(Number(e.target.value))}
       />
+      <button
+        type="button"
+        className={`btn btn-sm btn-toggle-text listen-original${original ? " on" : ""}`}
+        aria-pressed={original}
+        aria-describedby="listen-why"
+        title="Hear the original track instead of the parts (O)"
+        data-testid="listen-original"
+        onClick={() => dispatch({ type: "set_listen", listen: original ? "parts" : "original" })}
+      >
+        <Icon name="compare" size={18} />
+        Original
+      </button>
+      <span id="listen-why" className="soft hint-inline listen-note">
+        {original ? (player.hasOriginal ? "Playing the original track" : "Playing every part at full volume") : "Playing the parts"}
+      </span>
     </div>
   );
 }

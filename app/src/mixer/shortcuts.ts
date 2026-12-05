@@ -8,6 +8,7 @@
 //   Enter        add the highlighted row to the selection, or take it out
 //   Ctrl+A, Esc  select every part / select none
 //   [ ]  L       set the loop's start / end, loop on or off
+//   O            hear the original track instead of the parts, and back (the A/B)
 //
 // A shortcut never steals a key from a control that needs it: typing in a text
 // field, Space on a button or checkbox, arrows on a slider or a list.
@@ -25,7 +26,8 @@ export type Shortcut =
   | "select_none"
   | "loop_a"
   | "loop_b"
-  | "toggle_loop";
+  | "toggle_loop"
+  | "toggle_original";
 
 export interface KeyPress {
   key: string;
@@ -48,6 +50,7 @@ export const SHORTCUT_HELP: { keys: string; action: string }[] = [
   { keys: "Shift ↑ ↓", action: "select more" },
   { keys: "[ ]", action: "loop start / end" },
   { keys: "L", action: "loop on / off" },
+  { keys: "O", action: "original / parts" },
 ];
 
 /** Input types that do not take typed text (so letter shortcuts still work on them). */
@@ -88,6 +91,7 @@ export function shortcutFor(press: KeyPress): Shortcut | null {
   if (key === "m") return press.repeat ? null : "mute";
   if (key === "s") return press.repeat ? null : "solo";
   if (key === "l") return press.repeat ? null : "toggle_loop";
+  if (key === "o") return press.repeat ? null : "toggle_original";
   if (key === "[") return press.repeat ? null : "loop_a";
   if (key === "]") return press.repeat ? null : "loop_b";
   if (key === "ArrowUp" || key === "ArrowDown") {

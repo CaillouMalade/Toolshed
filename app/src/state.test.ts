@@ -132,6 +132,7 @@ describe("mixer actions", () => {
       transpose: 0,
       loop: { a: null, b: null, on: false },
       countIn: false,
+      listen: "parts",
     });
   });
 
@@ -283,5 +284,81 @@ describe("keyboard focus on mixer rows", () => {
     expect(s).toMatchObject({ phase: "running", inputLabel: "Paper Lanterns - Sea Glass", inputIsLink: true });
     const file = reducer(s, { type: "run_requested", inputPath: "C:/a.mp4" });
     expect(file).toMatchObject({ inputLabel: null, inputIsLink: false });
+  });
+});
+
+describe("fixing parts (rework) and the A/B", () => {
+  const readyState = () =>
+    apply([
+      { type: "run_requested", inputPath: "x" },
+      { type: "run_succeeded", outcome: { run_dir: "d", result: sampleResult() } },
+      { type: "audio_loaded" },
+    ]);
+
+  it("switches between the original and the parts, and starts each track on the parts", () => {
+    let s = reducer(readyState(), { type: "set_listen", listen: "original" });
+    expect(s.mixer.listen).toBe("original");
+    expect(reducer(s, { type: "set_listen", listen: "original" })).toBe(s);
+    s = reducer(s, { type: "run_requested", inputPath: "y" });
+    expect(s.mixer.listen).toBe("parts");
+  });
+
+  it("hears one part alone: solo it only, unmute it, back to the parts", () => {
+    let s = apply([{ type: "toggle_mute", name: "bass" }, { type: "toggle_solo", name: "drums" }, { type: "set_listen", listen: "original" }], readyState());
+    s = reducer(s, { type: "hear_alone", name: "bass" });
+    expect(s.mixer.channels.map((c) => [c.name, c.solo, c.muted])).toEqual([
+      ["drums", false, false],
+      ["bass", true, false],
+      ["piano", false, false],
+    ]);
+    expect(s.mixer.listen).toBe("parts");
+    expect(s.mixer.focused).toBe("bass");
+    expect(reducer(s, { type: "hear_alone", name: "kazoo" })).toBe(s);
+  });
+
+  it("runs a change while the mixer stays, keeping volumes and adding a new part at 0 dB", () => {
+    let s = apply([{ type: "set_volume", name: "bass", db: -6 }, { type: "select", name: "piano", mode: "only" }], readyState());
+    const change = { action: "split" as const, part: "piano", model: "melband_guitar" };
+    s = reducer(s, { type: "rework_started", change });
+    expect(s.rework).toMatchObject({ status: "running", percent: 0 });
+    expect(reducer(s, { type: "rework_started", change })).toBe(s);
+    s = reducer(s, { type: "rework_event", event: { event: "progress", stage: "separate", percent: 40, message: "chunk 2/5" } });
+    s = reducer(s, { type: "rework_event", event: { event: "progress", stage: "write", percent: 30, message: "" } });
+    expect(s.rework).toMatchObject({ percent: 40 });
+    const result = sampleResult();
+    result.stems = [result.stems[0], result.stems[1], { ...result.stems[0], name: "guitar", path: "C:\\runs\\1\\stems\\guitar.e1.wav" }];
+    result.edits = [{ id: 1, action: "split", part: "piano", model: "melband_guitar", label: "", changed: ["guitar"] }];
+    s = reducer(s, { type: "rework_succeeded", outcome: { run_dir: "d", result } });
+    expect(s.rework).toEqual({ status: "idle", done: change });
+    expect(s.result?.edits).toHaveLength(1);
+    expect(s.mixer.channels).toEqual([
+      { name: "drums", volumeDb: 0, muted: false, solo: false },
+      { name: "bass", volumeDb: -6, muted: false, solo: false },
+      { name: "guitar", volumeDb: 0, muted: false, solo: false },
+    ]);
+    expect(s.mixer.selection.selected).toEqual([]);
+    expect(s.phase).toBe("ready");
+  });
+
+  it("says a failure until dismissed, and a stop says nothing", () => {
+    const running = reducer(readyState(), { type: "rework_started", change: { action: "undo" } });
+    const failed = reducer(running, { type: "rework_failed", error: { kind: "engine_failed", message: "boom", engine_error_type: "model" } });
+    expect(failed.rework).toMatchObject({ status: "error", change: { action: "undo" } });
+    expect(reducer(failed, { type: "rework_dismissed" }).rework).toEqual({ status: "idle" });
+    const stopped = reducer(reducer(running, { type: "rework_cancelling" }), { type: "rework_failed", error: { kind: "cancelled", message: "" } });
+    expect(stopped.rework).toEqual({ status: "idle" });
+  });
+
+  it("never starts a change outside the mixer", () => {
+    const s = apply([{ type: "run_requested", inputPath: "x" }]);
+    expect(reducer(s, { type: "rework_started", change: { action: "undo" } })).toBe(s);
+  });
+
+  it("keeps the track's length once the engine says it", () => {
+    let s = apply([{ type: "run_requested", inputPath: "x" }]);
+    expect(s.progress.durationS).toBeNull();
+    s = reducer(s, { type: "engine_event", event: { event: "progress", stage: "decode", percent: 3, message: "", duration_s: 183.4 } });
+    s = reducer(s, ev("separate", 10));
+    expect(s.progress.durationS).toBe(183.4);
   });
 });

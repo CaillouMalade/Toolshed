@@ -11,6 +11,7 @@ const player = (over: Partial<Player> = {}): Player => ({
   duration: 183.42,
   peaks: {},
   pitchCorrectionAvailable: true,
+  hasOriginal: true,
   loaded: 3,
   toggle: () => {},
   seek: () => {},
@@ -29,7 +30,7 @@ function ready(actions: Action[] = []): AppState {
 }
 
 const render = (s: AppState, p: Partial<Player> = {}, tempo: number | null = 120) =>
-  renderToStaticMarkup(<Mixer stems={s.result!.stems} mixer={s.mixer} player={player(p)} dispatch={() => {}} onExport={() => {}} tempoBpm={tempo} />);
+  renderToStaticMarkup(<Mixer stems={s.result!.stems} mixer={s.mixer} player={player(p)} dispatch={() => {}} onExport={() => {}} tempoBpm={tempo} fix={null} onTryAnotherModel={null} />);
 
 /** The opening tag of the first button whose text is `text`. */
 function buttonTag(html: string, text: string): string {

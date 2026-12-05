@@ -17,6 +17,7 @@ import type {
   StemsExported,
 } from "./contract";
 import { toAppError } from "./contract";
+import type { ReworkChange } from "./fixes";
 
 async function call<T>(cmd: string, args?: Record<string, unknown> | Uint8Array): Promise<T> {
   try {
@@ -48,10 +49,33 @@ export function engineModels(): Promise<ModelList> {
  * Run the engine on a file path or an http(s) link. `title` names a link's run folder; `meta`
  * (a link's title, artist, picture) is kept with the run for the library.
  */
-export function startRun(input: string, onMessage: (m: RunMessage) => void, title?: string | null, meta?: RunMeta | null): Promise<RunOutcome> {
+export function startRun(
+  input: string,
+  onMessage: (m: RunMessage) => void,
+  title?: string | null,
+  meta?: RunMeta | null,
+  model?: string | null,
+): Promise<RunOutcome> {
   const channel = new Channel<RunMessage>();
   channel.onmessage = onMessage;
-  return call("start_run", { input, title: title ?? null, meta: meta ?? null, onEvent: channel });
+  return call("start_run", { input, title: title ?? null, meta: meta ?? null, model: model ?? null, onEvent: channel });
+}
+
+/**
+ * Separate a library track again with `model` (null = the one chosen in Settings), from the
+ * original it kept: nothing is fetched again. The first separation stays in the library.
+ */
+export function separateAgain(id: string, model: string | null, onMessage: (m: RunMessage) => void): Promise<RunOutcome> {
+  const channel = new Channel<RunMessage>();
+  channel.onmessage = onMessage;
+  return call("separate_again", { id, model, onEvent: channel });
+}
+
+/** Change the parts of a library track (redo, split, bleed, undo, reset); resolves with its new result. */
+export function reworkTrack(id: string, change: ReworkChange, onMessage: (m: RunMessage) => void): Promise<RunOutcome> {
+  const channel = new Channel<RunMessage>();
+  channel.onmessage = onMessage;
+  return call("rework_track", { id, change, onEvent: channel });
 }
 
 /** Songs by artist or title (`<engine> search`; Deezer, about a second, needs the network). */

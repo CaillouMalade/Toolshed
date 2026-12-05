@@ -31,6 +31,8 @@ export interface EngineEvent {
   error_type?: string;
   /** Link failures only: a finer cause (engine/CONTRACT.md, "Links"). */
   reason?: string;
+  /** The track's length, on the event that ends `decode` (engines since 2026-12-05). */
+  duration_s?: number;
 }
 
 export interface KeyEstimate {
@@ -95,6 +97,26 @@ export interface EngineResult {
   description: TrackDescription;
   timings?: Record<string, number>;
   resources?: { peak_vram_mb: number | null };
+  /** The decoded original kept next to the parts (absolute path), for the A/B; absent in older runs. */
+  mix?: { path: string } | null;
+  /** Changes made to the parts after the separation, oldest first (`rework`). */
+  edits?: EditInfo[];
+}
+
+/** One change `rework` made to the parts (engine/CONTRACT.md, "rework"). */
+export interface EditInfo {
+  id: number;
+  action: "redo" | "split" | "bleed" | string;
+  part: string;
+  /** The model that ran (redo, split); null for a bleed change. */
+  model?: string | null;
+  /** The bleed setting, -1 (less bleed) to 1 (more complete); null otherwise. */
+  amount?: number | null;
+  /** Safe to display. */
+  label: string;
+  /** The parts this change wrote. */
+  changed: string[];
+  seconds?: number | null;
 }
 
 /** Messages streamed from the Rust core over the run's Tauri channel. */
@@ -307,6 +329,12 @@ export interface LibraryEntry {
   key: string | null;
   /** The separator that made the parts. */
   model: string;
+  /** Where it ran: "cuda" or "cpu". */
+  device: string;
+  /** Seconds per stage (decode_s, separate_s, total_s...): what time estimates learn from. */
+  timings: Record<string, number>;
+  /** Changes made to the parts since the separation. */
+  edits: number;
   parts: string[];
   /** Size of its folder on disk. */
   bytes: number;

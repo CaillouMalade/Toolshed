@@ -7,6 +7,7 @@ import { SUPPORTED_SCHEMA_VERSION } from "./contract";
 import { applyPreset, EMPTY_SELECTION, playAllExcept, playOnly, PRESETS, rangeBetween, select, selectAll, type PresetId, type Selection, type SelectMode } from "./mixer/backing";
 import { ChannelState, clampDb, clampSpeed } from "./mixer/gains";
 import { clampSemitones, NO_LOOP, setLoopPoint, toggleLoop, type LoopState } from "./mixer/practice";
+import type { ReworkChange } from "./fixes";
 
 export type Phase =
   | "idle" // waiting for a file
@@ -21,7 +22,16 @@ export interface Progress {
   message: string;
   /** Stages seen so far, in order, for the stage list. */
   stages: string[];
+  /** The track's length once the engine has decoded it (for the time left); null before. */
+  durationS: number | null;
 }
+
+/** A change to the loaded track's parts (`rework`): the mixer keeps playing meanwhile. */
+export type ReworkState =
+  /** `done`: the last change that finished, said until the next one starts. */
+  | { status: "idle"; done?: ReworkChange }
+  | { status: "running"; change: ReworkChange; percent: number; message: string; cancelling: boolean }
+  | { status: "error"; change: ReworkChange; error: AppError };
 
 export interface MixerState {
   channels: ChannelState[];
@@ -37,6 +47,8 @@ export interface MixerState {
   loop: LoopState;
   /** Count in one bar before the music when play is pressed; a preference kept across tracks. */
   countIn: boolean;
+  /** What plays: the parts as mixed, or the original track (the A/B). Belongs to the track. */
+  listen: "parts" | "original";
 }
 
 export interface AppState {
@@ -58,6 +70,7 @@ export interface AppState {
   warnings: string[];
   /** The track was opened from the library instead of being separated now. */
   fromLibrary: LibraryEntry | null;
+  rework: ReworkState;
 }
 
 export type Action =
@@ -92,11 +105,20 @@ export type Action =
   | { type: "set_count_in"; on: boolean }
   | { type: "toggle_focused"; what: "mute" | "solo" }
   | { type: "set_speed"; speed: number }
-  | { type: "set_keep_pitch"; keepPitch: boolean };
+  | { type: "set_keep_pitch"; keepPitch: boolean }
+  | { type: "set_listen"; listen: "parts" | "original" }
+  /** Hear one part alone: solo it and nothing else, and switch from the original to the parts. */
+  | { type: "hear_alone"; name: string }
+  | { type: "rework_started"; change: ReworkChange }
+  | { type: "rework_event"; event: EngineEvent }
+  | { type: "rework_cancelling" }
+  | { type: "rework_succeeded"; outcome: RunOutcome }
+  | { type: "rework_failed"; error: AppError }
+  | { type: "rework_dismissed" };
 
 export const STDERR_TAIL_LINES = 40;
 
-const emptyProgress: Progress = { stage: "start", percent: 0, message: "", stages: [] };
+const emptyProgress: Progress = { stage: "start", percent: 0, message: "", stages: [], durationS: null };
 
 export const initialState: AppState = {
   phase: "idle",
@@ -108,9 +130,10 @@ export const initialState: AppState = {
   result: null,
   error: null,
   stderrTail: [],
-  mixer: { channels: [], speed: 1, keepPitch: true, focused: null, selection: EMPTY_SELECTION, transpose: 0, loop: NO_LOOP, countIn: false },
+  mixer: { channels: [], speed: 1, keepPitch: true, focused: null, selection: EMPTY_SELECTION, transpose: 0, loop: NO_LOOP, countIn: false, listen: "parts" },
   warnings: [],
   fromLibrary: null,
+  rework: { status: "idle" },
 };
 
 function schemaWarnings(result: EngineResult): string[] {
@@ -124,6 +147,14 @@ function schemaWarnings(result: EngineResult): string[] {
 /** Default mixer: every stem at 0 dB, nothing muted or soloed. */
 export function channelsFor(result: EngineResult): ChannelState[] {
   return result.stems.map((s) => ({ name: s.name, volumeDb: 0, muted: false, solo: false }));
+}
+
+/**
+ * The mixer after the parts changed (`rework`): each part that is still there keeps its volume,
+ * mute and solo; a new part comes in at 0 dB; a part that is gone leaves the selection too.
+ */
+export function channelsAfterChange(old: ChannelState[], result: EngineResult): ChannelState[] {
+  return result.stems.map((s) => old.find((c) => c.name === s.name) ?? { name: s.name, volumeDb: 0, muted: false, solo: false });
 }
 
 /** What a new track keeps from the last one: the listener's preferences, not the track's settings. */
@@ -173,7 +204,8 @@ export function reducer(state: AppState, action: Action): AppState {
       const stages = state.progress.stages.includes(ev.stage)
         ? state.progress.stages
         : [...state.progress.stages, ev.stage];
-      return { ...state, progress: { stage: ev.stage, percent, message: ev.message, stages } };
+      const durationS = typeof ev.duration_s === "number" && ev.duration_s > 0 ? ev.duration_s : state.progress.durationS;
+      return { ...state, progress: { stage: ev.stage, percent, message: ev.message, stages, durationS } };
     }
 
     case "stderr": {
@@ -225,7 +257,10 @@ export function reducer(state: AppState, action: Action): AppState {
       return state.phase === "loading_audio" ? { ...state, phase: "ready" } : state;
 
     case "audio_failed":
-      return state.phase === "loading_audio" ? { ...state, phase: "error", error: action.error } : state;
+      if (state.phase === "loading_audio") return { ...state, phase: "error", error: action.error };
+      // In the mixer (changed parts that could not be read): the track plays on; say so.
+      if (state.phase === "ready" && !state.warnings.includes(action.error.message)) return { ...state, warnings: [...state.warnings, action.error.message] };
+      return state;
 
     case "reset":
       return { ...initialState, mixer: keptPreferences(state.mixer) };
@@ -322,5 +357,55 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "set_keep_pitch":
       return { ...state, mixer: { ...state.mixer, keepPitch: action.keepPitch } };
+
+    case "set_listen":
+      return state.mixer.listen === action.listen ? state : withMixer(state, { listen: action.listen });
+
+    case "hear_alone": {
+      if (!state.mixer.channels.some((c) => c.name === action.name)) return state;
+      const channels = state.mixer.channels.map((c) => ({ ...c, solo: c.name === action.name, muted: c.name === action.name ? false : c.muted }));
+      return withMixer(state, { channels, listen: "parts", focused: action.name });
+    }
+
+    case "rework_started":
+      if (state.phase !== "ready" || state.rework.status === "running") return state;
+      return { ...state, rework: { status: "running", change: action.change, percent: 0, message: "", cancelling: false } };
+
+    case "rework_event": {
+      if (state.rework.status !== "running") return state;
+      const percent = Math.min(100, Math.max(state.rework.percent, Number(action.event.percent) || 0));
+      return { ...state, rework: { ...state.rework, percent, message: action.event.message } };
+    }
+
+    case "rework_cancelling":
+      return state.rework.status === "running" ? { ...state, rework: { ...state.rework, cancelling: true } } : state;
+
+    case "rework_succeeded": {
+      if (state.rework.status !== "running" || state.phase !== "ready") return state;
+      const { result } = action.outcome;
+      const channels = channelsAfterChange(state.mixer.channels, result);
+      const names = channels.map((c) => c.name);
+      const selected = state.mixer.selection.selected.filter((n) => names.includes(n));
+      return {
+        ...state,
+        result,
+        rework: { status: "idle", done: state.rework.change },
+        mixer: {
+          ...state.mixer,
+          channels,
+          focused: state.mixer.focused && names.includes(state.mixer.focused) ? state.mixer.focused : (names[0] ?? null),
+          selection: selected.length === state.mixer.selection.selected.length ? state.mixer.selection : { selected, anchor: null },
+        },
+      };
+    }
+
+    case "rework_failed":
+      if (state.rework.status !== "running") return state;
+      // Stopped by the user: nothing changed, nothing to say.
+      if (action.error.kind === "cancelled") return { ...state, rework: { status: "idle" } };
+      return { ...state, rework: { status: "error", change: state.rework.change, error: action.error } };
+
+    case "rework_dismissed":
+      return state.rework.status === "error" ? { ...state, rework: { status: "idle" } } : state;
   }
 }

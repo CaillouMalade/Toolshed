@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { baseName, stageChecklist, stageLabel } from "../describe";
+import { formatEstimate, remainingWords } from "../estimate";
 import type { Progress } from "../state";
 import { Icon, type IconName } from "./Icon";
 
@@ -12,6 +14,8 @@ interface Props {
   onCancel: () => void;
   cancelling: boolean;
   stderrTail: string[];
+  /** How long the run should take (seconds) and when that clock started (ms); null when unknown. */
+  estimate?: { seconds: number; since: number } | null;
 }
 
 const STAGE_ICONS: Record<"done" | "active" | "todo", IconName> = { done: "tick", active: "dot", todo: "ring" };
@@ -28,7 +32,22 @@ export function ProgressBar({ fraction, label }: { fraction: number; label: stri
   );
 }
 
-export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCancel, cancelling, stderrTail }: Props) {
+/** "About 2 min left", counted down once a second; nothing once the estimate is overdue. */
+function TimeLeft({ seconds, since }: { seconds: number; since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  const left = remainingWords(seconds, (now - since) / 1000);
+  return (
+    <p className="progress-time soft" data-testid="time-left" title={`Estimated from this machine's earlier runs: ${formatEstimate(seconds)} in all`}>
+      {left ? `${left[0].toUpperCase()}${left.slice(1)}` : "Nearly there, or taking longer than usual"}
+    </p>
+  );
+}
+
+export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCancel, cancelling, stderrTail, estimate }: Props) {
   const pct = Math.round(progress.percent);
   const name = inputLabel ?? (inputPath ? baseName(inputPath) : null);
   return (
@@ -38,6 +57,7 @@ export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCance
         <ProgressBar fraction={progress.percent / 100} label="Processing progress" />
         <span className="progress-pct">{pct}%</span>
       </div>
+      {estimate && <TimeLeft seconds={estimate.seconds} since={estimate.since} />}
       <p className="progress-message" role="status">
         <strong>{stageLabel(progress.stage)}</strong>
         {progress.message ? ` - ${progress.message}` : ""}

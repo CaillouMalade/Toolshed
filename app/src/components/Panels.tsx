@@ -96,6 +96,7 @@ export function ErrorPanel({
   onNewFile,
   onOpenSettings,
   onBackToLink,
+  alternative,
 }: {
   error: AppError;
   onRetry: (() => void) | null;
@@ -103,6 +104,8 @@ export function ErrorPanel({
   onOpenSettings: () => void;
   /** A link run failed: back to its card (to pick another upload, or another link). */
   onBackToLink?: (() => void) | null;
+  /** Another way to the same parts, such as a lighter model after the graphics card ran out of memory. */
+  alternative?: { label: string; why: string; run: () => void } | null;
 }) {
   const view = explainError(error);
   const retry = view.canRetry ? onRetry : null;
@@ -120,11 +123,17 @@ export function ErrorPanel({
       </div>
       <p className="error-message">{error.message}</p>
       {view.hint && <p className="error-hint">{view.hint}</p>}
+      {alternative && <p className="error-hint">{alternative.why}</p>}
       <div className="actions">
         {retry && (
           <button type="button" className="btn btn-primary" onClick={retry}>
             <Icon name="retry" size={18} />
             Try again
+          </button>
+        )}
+        {alternative && (
+          <button type="button" className={retry ? "btn" : "btn btn-primary"} onClick={alternative.run} data-testid="error-alternative">
+            {alternative.label}
           </button>
         )}
         {onBackToLink && (

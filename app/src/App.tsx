@@ -12,7 +12,9 @@ import {
   libraryOpen,
   linkFromShortcut,
   resolveLink,
+  reworkTrack,
   searchTracks,
+  separateAgain as separateAgainApi,
   setEngineCommand,
   setEngineModel,
   startRun,
@@ -21,6 +23,8 @@ import type { EngineStatus, Library, LibraryEntry, RunMessage, RunMeta } from ".
 import { toAppError } from "./contract";
 import { baseName } from "./describe";
 import { errorMessage } from "./errors";
+import { estimateChange, estimateRun, likelyDevice } from "./estimate";
+import type { ReworkChange } from "./fixes";
 import { entryLabel, entryMeta, formatCreated } from "./library";
 import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
@@ -36,12 +40,15 @@ import { ACCEPTED_EXTENSIONS, DropZone, ErrorPanel, SettingsPanel, type ModelsSt
 import { LinkCard, LinkField } from "./components/LinkPanel";
 import { LibraryPanel, type LibraryState } from "./components/Library";
 import { Modal } from "./components/Modal";
+import { AnotherModelDialog } from "./components/AnotherModel";
+import type { FixContext } from "./components/FixPanel";
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [status, setStatus] = useState<EngineStatus | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [anotherModelOpen, setAnotherModelOpen] = useState(false);
   const [models, setModels] = useState<ModelsState>({ status: "idle" });
   const [dragging, setDragging] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -96,8 +103,12 @@ export function App() {
     [tauri, commandKey, status],
   );
   useEffect(() => {
-    if (settingsOpen) loadModels();
-  }, [settingsOpen, loadModels]);
+    if (settingsOpen || anotherModelOpen) loadModels();
+  }, [settingsOpen, anotherModelOpen, loadModels]);
+
+  // When the engine said how long the track is: the time left counts from there.
+  const runStartedAt = useRef<number | null>(null);
+  const runModel = useRef<string | null>(null);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -107,6 +118,8 @@ export function App() {
   libraryRef.current = library;
   const statusRef = useRef(status);
   statusRef.current = status;
+  const modelsRef = useRef(models);
+  modelsRef.current = models;
 
   // A track opened from the library: the Open button that was clicked is gone, so the focus
   // goes to the notice that says what happened (only if it was lost, never taken from elsewhere).
@@ -117,7 +130,8 @@ export function App() {
     if (!active || active === document.body) fromLibraryRef.current?.focus();
   }, [state.phase, state.fromLibrary]);
 
-  const busy = state.phase === "running" || state.phase === "loading_audio";
+  // A change to the parts runs the engine too: one engine run at a time.
+  const busy = state.phase === "running" || state.phase === "loading_audio" || state.rework.status === "running";
   const busyRef = useRef(busy);
   busyRef.current = busy;
 
@@ -142,7 +156,19 @@ export function App() {
    * Run the engine on a file path or a link (`label` names a link's run, `meta` is kept with it).
    * A file already in the library opens from there at once, unless `force` (separate again).
    */
-  const processInput = useCallback(async (input: string, opts: { label?: string | null; isLink?: boolean; meta?: RunMeta | null; force?: boolean } = {}) => {
+  const processInput = useCallback(async (
+    input: string,
+    opts: {
+      label?: string | null;
+      isLink?: boolean;
+      meta?: RunMeta | null;
+      force?: boolean;
+      /** Separate with this model instead of the one chosen in Settings. */
+      model?: string | null;
+      /** Separate this library track again from the original it kept (nothing is fetched). */
+      fromRun?: string | null;
+    } = {},
+  ) => {
     if (busyRef.current) return;
     // A link's card has already offered the library's copy: starting it means separating again.
     // A model chosen in Settings since the track was separated is a reason to separate it again.
@@ -155,6 +181,9 @@ export function App() {
     setLibraryProblem(null);
     setCancelling(false);
     setLinkDialogOpen(false);
+    setAnotherModelOpen(false);
+    runStartedAt.current = null;
+    runModel.current = opts.model ?? null;
     dispatch({ type: "run_requested", inputPath: input, label: opts.label ?? null, isLink: opts.isLink ?? false });
     const onMessage = (m: RunMessage) => {
       if (m.kind === "started") dispatch({ type: "run_started", runDir: m.run_dir });
@@ -162,7 +191,9 @@ export function App() {
       else dispatch({ type: "stderr", line: m.line });
     };
     try {
-      const outcome = await startRun(input, onMessage, opts.isLink ? opts.label : null, opts.isLink ? opts.meta : null);
+      const outcome = opts.fromRun
+        ? await separateAgainApi(opts.fromRun, opts.model ?? null, onMessage)
+        : await startRun(input, onMessage, opts.isLink ? opts.label : null, opts.isLink ? opts.meta : null, opts.model ?? null);
       dispatch({ type: "run_succeeded", outcome });
     } catch (err) {
       dispatch({ type: "run_failed", error: toAppError(err) });
@@ -246,6 +277,57 @@ export function App() {
     const upload = chosenUpload(linkRef.current);
     if (upload) void processInput(upload.url, { label: upload.title, isLink: true, meta: chosenMeta(linkRef.current), force: true });
   }, [processInput]);
+
+  /** The library folder of the track in the mixer (its id). */
+  const currentRunId = () => {
+    const dir = stateRef.current.runDir;
+    return dir ? (dir.split(/[\\/]/).filter(Boolean).pop() ?? null) : null;
+  };
+
+  /** Change the loaded track's parts; the mixer keeps playing and swaps in what changed. */
+  const rework = useCallback(
+    async (change: ReworkChange) => {
+      const id = currentRunId();
+      if (!id || busyRef.current) return;
+      busyRef.current = true;
+      dispatch({ type: "rework_started", change });
+      const onMessage = (m: RunMessage) => {
+        if (m.kind === "engine") dispatch({ type: "rework_event", event: m.event });
+      };
+      try {
+        const outcome = await reworkTrack(id, change, onMessage);
+        dispatch({ type: "rework_succeeded", outcome });
+      } catch (err) {
+        dispatch({ type: "rework_failed", error: toAppError(err) });
+      } finally {
+        refreshLibrary();
+      }
+    },
+    [refreshLibrary],
+  );
+
+  const cancelRework = useCallback(() => {
+    dispatch({ type: "rework_cancelling" });
+    cancelRun().catch((e) => console.error("cancel failed", e));
+  }, []);
+
+  /** Separate the whole loaded track again with `model`, from the original it kept. */
+  const separateWith = useCallback(
+    (model: string) => {
+      const s = stateRef.current;
+      const id = currentRunId();
+      if (!s.inputPath || !id) return;
+      void processInput(s.inputPath, {
+        label: s.inputLabel,
+        isLink: s.inputIsLink,
+        meta: s.fromLibrary ? entryMeta(s.fromLibrary) : null,
+        force: true,
+        model,
+        fromRun: id,
+      });
+    },
+    [processInput],
+  );
 
   /** The mixer's track came from the library: separate it again now. */
   const separateAgain = useCallback(() => {
@@ -352,7 +434,7 @@ export function App() {
   }, [openLink, settingsOpen, exportOpen]);
 
   // Mixer keyboard shortcuts (the rules are in mixer/shortcuts.ts). Off while a dialog is open.
-  const dialogOpen = settingsOpen || exportOpen || linkDialogOpen;
+  const dialogOpen = settingsOpen || exportOpen || linkDialogOpen || anotherModelOpen;
   useEffect(() => {
     if (state.phase !== "ready" || dialogOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -396,6 +478,8 @@ export function App() {
           });
         case "toggle_loop":
           return dispatch({ type: "toggle_loop" });
+        case "toggle_original":
+          return dispatch({ type: "set_listen", listen: stateRef.current.mixer.listen === "original" ? "parts" : "original" });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -404,7 +488,10 @@ export function App() {
 
   // The export dialog belongs to the loaded track: close it when the track goes away.
   useEffect(() => {
-    if (state.phase !== "ready") setExportOpen(false);
+    if (state.phase !== "ready") {
+      setExportOpen(false);
+      setAnotherModelOpen(false);
+    }
   }, [state.phase]);
 
   // Test hook for automated end-to-end checks in development builds only:
@@ -434,8 +521,69 @@ export function App() {
       },
       dispatch,
       reloadModels: () => loadModels(true),
+      models: () => modelsRef.current,
+      rework: (change: ReworkChange) => rework(change),
+      separateWith: (model: string) => separateWith(model),
     };
-  }, [processFile, processInput, loadModels, openLink, startLink, search, openEntry, refreshLibrary]);
+  }, [processFile, processInput, loadModels, openLink, startLink, search, openEntry, refreshLibrary, rework, separateWith]);
+
+  // ---------- how long things take (estimate.ts) ----------
+  const entries = library.status === "ready" ? library.library.entries : [];
+  const modelList = models.status === "ready" ? models.list : null;
+  const device = likelyDevice(status?.extra_args ?? [], entries, modelList?.default ?? null);
+  /** The model a new run will use: the one asked for, else Settings', else the engine's default, else the latest run's. */
+  const nextModel = (asked: string | null) =>
+    asked ?? status?.model ?? (modelList ? (device === "cpu" ? (modelList.default_cpu ?? modelList.default) : modelList.default) : null) ?? entries[0]?.model ?? null;
+  const runEstimate = (durationS: number, model: string | null = null) => {
+    const m = nextModel(model);
+    return m ? estimateRun(m, device, durationS, entries) : null;
+  };
+  // The clock of the time left starts when the engine says how long the track is.
+  const durationKnown = state.phase === "running" ? state.progress.durationS : null;
+  useEffect(() => {
+    if (durationKnown !== null && runStartedAt.current === null) runStartedAt.current = Date.now();
+  }, [durationKnown]);
+  const progressSeconds = durationKnown !== null ? runEstimate(durationKnown, runModel.current) : null;
+  const progressEstimate = progressSeconds !== null && runStartedAt.current !== null ? { seconds: progressSeconds, since: runStartedAt.current } : null;
+
+  const trackS = state.result?.audio.duration_s ?? 0;
+  const fixContext: FixContext | null =
+    tauri && state.result && state.runDir
+      ? {
+          result: state.result,
+          models,
+          rework: state.rework,
+          estimate: (kind, model) => estimateChange(kind, model, device, trackS, entries),
+          onChange: (change) => void rework(change),
+          onCancel: cancelRework,
+          onDismiss: () => dispatch({ type: "rework_dismissed" }),
+          onReloadModels: () => loadModels(true),
+          onOpen: () => loadModels(),
+          hasOriginal: player.hasOriginal,
+        }
+      : null;
+
+  // A run that failed in the model or the graphics card: the lighter model is one click away.
+  const LIGHTER = "htdemucs_6s";
+  const failedModel = state.phase === "error" ? nextModel(runModel.current) : null;
+  const lighterRetry =
+    state.phase === "error" &&
+    state.inputPath &&
+    ["separation", "model", "device"].includes(state.error?.engine_error_type ?? "") &&
+    failedModel !== LIGHTER
+      ? {
+          label: "Try the lighter model",
+          why: `HT Demucs 6 needs much less graphics memory and runs on any processor; its parts are a little less clean.`,
+          run: () =>
+            void processInput(state.inputPath!, {
+              label: state.inputLabel,
+              isLink: state.inputIsLink,
+              meta: state.inputIsLink ? chosenMeta(link) : null,
+              force: true,
+              model: LIGHTER,
+            }),
+        }
+      : null;
 
   const linkField = (label?: string) => (
     <LinkField
@@ -458,6 +606,7 @@ export function App() {
         onPickTrack={(url) => lookUp(url, { fromCollection: true })}
         onBackToCollection={() => linkDispatch({ type: "back_to_collection" })}
         onClear={() => linkDispatch({ type: "clear" })}
+        estimateFor={(d) => runEstimate(d)}
       />
     ) : null;
 
@@ -562,6 +711,7 @@ export function App() {
             onCancel={cancel}
             cancelling={cancelling}
             stderrTail={state.stderrTail}
+            estimate={progressEstimate}
           />
         )}
 
@@ -590,6 +740,8 @@ export function App() {
               dispatch={dispatch}
               onExport={() => setExportOpen(true)}
               tempoBpm={state.result.description.tempo_bpm}
+              fix={fixContext}
+              onTryAnotherModel={tauri && state.rework.status !== "running" ? () => setAnotherModelOpen(true) : null}
             />
           </div>
         )}
@@ -611,6 +763,7 @@ export function App() {
             onNewFile={newFile}
             onOpenSettings={() => setSettingsOpen(true)}
             onBackToLink={state.inputIsLink && link.lookup.status !== "empty" ? () => dispatch({ type: "reset" }) : null}
+            alternative={lighterRetry}
           />
         )}
       </main>
@@ -623,6 +776,17 @@ export function App() {
 
       {exportOpen && state.phase === "ready" && state.result && (
         <ExportPanel result={state.result} inputPath={state.inputPath} mixer={state.mixer} player={player} onClose={() => setExportOpen(false)} />
+      )}
+
+      {anotherModelOpen && state.phase === "ready" && state.result && (
+        <AnotherModelDialog
+          models={models}
+          current={state.result.separator.name}
+          estimate={(model) => estimateRun(model, device, trackS, entries)}
+          onReload={() => loadModels(true)}
+          onStart={separateWith}
+          onClose={() => setAnotherModelOpen(false)}
+        />
       )}
 
       {linkDialogOpen && (

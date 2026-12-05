@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import type { EditInfo } from "./contract";
+import {
+  bleedWords,
+  changeWords,
+  currentBleed,
+  doneWords,
+  editLabel,
+  isSpecialist,
+  modelName,
+  partWords,
+  redoModels,
+  reworkErrorView,
+  specialistTarget,
+  splitModels,
+} from "./fixes";
+import { sampleModels } from "./test/modelFixtures";
+
+const SIX = ["vocals", "drums", "bass", "guitar", "piano", "other"];
+const edit = (over: Partial<EditInfo>): EditInfo => ({ id: 1, action: "bleed", part: "bass", label: "", changed: ["bass", "drums"], ...over });
+
+describe("what the fix panel offers", () => {
+  it("redoes a part with any other model that makes it, specialists only for their own instrument", () => {
+    const list = sampleModels();
+    expect(redoModels(list, "bass", SIX, "bs_roformer_sw").map((m) => m.name)).toEqual(["htdemucs_6s", "htdemucs_ft"]);
+    expect(redoModels(list, "guitar", SIX, "bs_roformer_sw").map((m) => m.name)).toEqual(["htdemucs_6s", "melband_guitar"]);
+    // A 4-part model's "other" holds the guitar and piano a 6-part run has: not a redo of "other".
+    expect(redoModels(list, "other", SIX, "bs_roformer_sw").map((m) => m.name)).toEqual(["htdemucs_6s"]);
+    expect(redoModels(list, "piano", SIX, "htdemucs_6s").map((m) => m.name)).toEqual(["bs_roformer_sw"]);
+    expect(redoModels(null, "bass", SIX, "x")).toEqual([]);
+  });
+
+  it("never offers test helpers or models the engine could not read", () => {
+    const names = redoModels(sampleModels(), "drums", ["drums", "other"], "x").map((m) => m.name);
+    expect(names).not.toContain("mock-duo");
+    expect(names).not.toContain("broken");
+  });
+
+  it("lets a specialist look inside any part but its own", () => {
+    const list = sampleModels();
+    expect(splitModels(list, "other").map((m) => m.name)).toEqual(["melband_guitar"]);
+    expect(splitModels(list, "guitar")).toEqual([]);
+    const guitar = list.models.find((m) => m.name === "melband_guitar")!;
+    expect(isSpecialist(guitar)).toBe(true);
+    expect(specialistTarget(guitar)).toBe("guitar");
+    expect(isSpecialist(list.models[2])).toBe(false);
+  });
+});
+
+describe("the words", () => {
+  it("names parts and models for people", () => {
+    expect(partWords("other")).toBe("the rest");
+    expect(partWords("bass")).toBe("the bass");
+    expect(modelName(sampleModels(), "htdemucs_ft")).toBe("HT Demucs FT");
+    expect(modelName(sampleModels(), "unknown_model")).toBe("unknown_model");
+    expect(modelName(null, null)).toBe("another model");
+  });
+
+  it("reads the bleed in force from the last change only", () => {
+    expect(currentBleed([], "bass")).toBe(0);
+    expect(currentBleed([edit({ amount: -0.5 })], "bass")).toBe(-0.5);
+    expect(currentBleed([edit({ amount: -0.5 })], "drums")).toBe(0);
+    expect(currentBleed([edit({ amount: -0.5 }), edit({ id: 2, action: "redo", model: "htdemucs_ft" })], "bass")).toBe(0);
+  });
+
+  it("says a bleed amount in words", () => {
+    expect(bleedWords(0)).toBe("Off");
+    expect(bleedWords(-0.5)).toBe("Less bleed, 50%");
+    expect(bleedWords(0.25)).toBe("More complete, 25%");
+  });
+
+  it("labels each change, with what a specialist found", () => {
+    const list = sampleModels();
+    expect(editLabel(edit({ amount: -1 }), list)).toBe("The bass: less bleed, 100%");
+    expect(editLabel(edit({ action: "redo", part: "other", model: "htdemucs_6s" }), list)).toBe("The rest redone with HT Demucs 6");
+    expect(editLabel(edit({ action: "split", part: "other", model: "melband_guitar", changed: ["other", "guitar"] }), list)).toBe(
+      "Guitar taken out of the rest by Mel-Band guitar",
+    );
+    expect(editLabel(edit({ action: "future", label: "Something new" }), list)).toBe("Something new");
+  });
+
+  it("says what is running and what was done", () => {
+    const list = sampleModels();
+    expect(changeWords({ action: "redo", part: "bass", model: "htdemucs_ft" }, list)).toBe("Redoing the bass with HT Demucs FT");
+    expect(changeWords({ action: "split", part: "other", model: "melband_guitar" }, list)).toBe("Looking inside the rest with Mel-Band guitar");
+    expect(changeWords({ action: "reset" }, list)).toBe("Going back to the first separation");
+    expect(doneWords({ action: "bleed", part: "drums", amount: -0.25 }, list)).toBe("Applied to the drums: less bleed, 25%.");
+    expect(doneWords({ action: "redo", part: "bass", model: "htdemucs_ft" }, list)).toMatch(/^Done: the bass redone with HT Demucs FT\. Listen, and undo/);
+    expect(doneWords({ action: "undo" }, list)).toBe("The last change was undone.");
+  });
+
+  it("says what to do after a failed change, and that nothing changed", () => {
+    const model = reworkErrorView({ kind: "engine_failed", message: "x", engine_error_type: "model" });
+    expect(model.title).toBe("The model could not be loaded");
+    expect(model.hint).toMatch(/internet connection.*The parts are as they were\./);
+    expect(reworkErrorView({ kind: "engine_failed", message: "x", engine_error_type: "separation" }).hint).toMatch(/lighter model/);
+    expect(reworkErrorView({ kind: "busy", message: "x" }).title).toBe("Another track is being separated");
+    expect(reworkErrorView({ kind: "engine_failed", message: "x" }).hint).toBe("Try again. The parts are as they were.");
+  });
+});

@@ -28,6 +28,10 @@ describe("shortcutFor", () => {
     expect(shortcutFor(press("Enter", { target: on("BUTTON") }))).toBeNull(); // presses the button
     expect(shortcutFor(press("Enter", { repeat: true }))).toBeNull();
     expect(shortcutFor(press("["))).toBe("loop_a");
+    expect(shortcutFor(press("o"))).toBe("toggle_original");
+    expect(shortcutFor(press("O", { target: on("BUTTON") }))).toBe("toggle_original");
+    expect(shortcutFor(press("o", { repeat: true }))).toBeNull();
+    expect(shortcutFor(press("o", { target: on("INPUT", "text") }))).toBeNull();
     expect(shortcutFor(press("]", { target: on("INPUT", "range") }))).toBe("loop_b");
     expect(shortcutFor(press("l"))).toBe("toggle_loop");
     expect(shortcutFor(press("L", { repeat: true }))).toBeNull();

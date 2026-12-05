@@ -1356,7 +1356,7 @@ kbd {
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: minmax(128px, 160px) var(--size-control-xs) var(--size-control-xs) minmax(88px, 120px) 7ch minmax(0, 1fr);
+  grid-template-columns: minmax(128px, 160px) var(--size-control-xs) var(--size-control-xs) minmax(88px, 120px) 7ch auto minmax(0, 1fr);
   gap: var(--space-3);
   align-items: center;
   min-height: var(--size-row);
@@ -1544,7 +1544,11 @@ kbd {
 /* Narrow window: the waveform takes its own line under the controls. */
 @media (max-width: 760px) {
   .channel {
-    grid-template-columns: minmax(0, 1fr) var(--size-control-xs) var(--size-control-xs) minmax(80px, 120px) 7ch;
+    grid-template-columns: minmax(0, 1fr) var(--size-control-xs) var(--size-control-xs) minmax(80px, 120px) 7ch auto;
+  }
+
+  .fix-groups {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .waveform-wrap {
@@ -2319,4 +2323,216 @@ kbd {
   .channel:last-child {
     border-bottom: 0;
   }
+}
+
+/* ---------- Fixing a part: the A/B, the bleed, another model, the changes ----------
+   The panel opens under its row, inside the mixer's list: a sunken well with the part's
+   colour as a drawn edge on the leading side, so it reads as belonging to that row. */
+.fix-toggle {
+  gap: var(--space-1);
+}
+
+.fix-toggle.on {
+  --wash: var(--color-selection);
+  font-weight: var(--weight-bold);
+}
+
+.fix-row {
+  padding: var(--space-2) 0 var(--space-4) var(--space-6);
+  background: var(--tex-stroke) no-repeat bottom / 100% 6px;
+}
+
+.fix-row:last-child {
+  background: none;
+}
+
+.fix-panel {
+  position: relative;
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
+  border-radius: var(--radius-wash);
+  background: var(--color-paper-sunken) var(--tex-tooth);
+}
+
+/* The part's colour, as a thick wobbly stroke down the leading edge. */
+.fix-panel::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--space-3);
+  inset-inline-start: var(--space-2);
+  width: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--part-wash, var(--color-line-faint));
+  box-shadow: inset 0 0 0 var(--line-thin) var(--color-line);
+}
+
+.fix-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.fix-head h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  margin-inline-end: auto;
+  font-size: var(--text-md);
+}
+
+.fix-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-5) var(--space-6);
+}
+
+.fix-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.fix-group h4,
+.fix-changes h4 {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.fix-group .hint,
+.fix-changes .hint {
+  max-width: 60ch;
+}
+
+.fix-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.bleed-end {
+  font-size: var(--text-xs);
+}
+
+.slider.bleed {
+  width: 120px;
+}
+
+.select.select-sm {
+  width: auto;
+  max-width: 100%;
+  min-height: var(--size-control-sm, var(--size-control-md));
+  padding-block: var(--space-1) calc(var(--space-1) + 2px);
+  font-size: var(--text-sm);
+}
+
+.fix-status {
+  margin-top: var(--space-4);
+}
+
+.fix-status p {
+  margin: 0 0 var(--space-2);
+}
+
+.fix-status .progress-row {
+  margin-top: var(--space-2);
+}
+
+.fix-status-line {
+  font-size: var(--text-sm);
+}
+
+/* Above the list (a change running with its panel closed): the same distance as the rows. */
+.mixer > .fix-status {
+  margin: var(--space-4) 0 0;
+}
+
+.fix-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  background: var(--tex-stroke) no-repeat top / 100% 6px;
+}
+
+.change-list {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+/* The A/B in the transport: what plays is said in words next to the toggle. */
+.listen-note {
+  min-width: 12ch;
+}
+
+/* Hearing the original: the rows fade back, their controls still work for the next switch. */
+.channels-original .channel-label,
+.channels-original .db {
+  color: var(--color-ink-muted);
+}
+
+/* ---------- Separating the whole track again with another model ---------- */
+.another-model {
+  width: min(92vw, 620px);
+}
+
+.model-choices {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.model-choices legend {
+  margin-bottom: var(--space-2);
+}
+
+.model-choice {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-wash);
+  cursor: pointer;
+}
+
+.model-choice:has(input:checked) {
+  background: var(--color-selection) var(--tex-tooth);
+}
+
+.model-choice > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.model-choice-name {
+  font-variation-settings: var(--vary-ui);
+  font-weight: var(--weight-semibold);
+}
+
+.progress-time {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.model-choice input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  accent-color: var(--color-line);
+}
+
+.model-choice input:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
 }

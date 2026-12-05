@@ -12,6 +12,7 @@ import { candidateSummary, confidenceNote, formatDuration, looksLikeLink } from 
 import { backLabel, type LinkState } from "../linkState";
 import { Icon } from "./Icon";
 import { Notice } from "./Panels";
+import { formatEstimate } from "../estimate";
 
 export const TERMS_NOTE =
   "Downloading from YouTube and other sites may go against their terms of use. This is for personal use, with music you have the right to use.";
@@ -92,6 +93,8 @@ interface CardProps {
   onClear: () => void;
   /** Where focus goes when a lookup ends: the card's main button. */
   autoFocus?: boolean;
+  /** Seconds separating `durationS` seconds of music takes on this machine, or null when unknown. */
+  estimateFor?: (durationS: number) => number | null;
 }
 
 /** What the lookup found, or that it is under way, or why it failed. Nothing when the field is empty. */
@@ -184,7 +187,7 @@ function HitCard({ hit, onOpenHit, onClear, autoFocus }: CardProps & { hit: Libr
   );
 }
 
-function TrackCard({ resolved: r, chosen, link, onChoose, onStart, onOpenHit, onBackToCollection, onClear, autoFocus }: CardProps & { resolved: ResolvedTrack; chosen: string }) {
+function TrackCard({ resolved: r, chosen, link, onChoose, onStart, onOpenHit, onBackToCollection, onClear, autoFocus, estimateFor }: CardProps & { resolved: ResolvedTrack; chosen: string }) {
   const start = useRef<HTMLButtonElement>(null);
   const hit = link.hit;
   // Once per lookup: choosing another upload or a late library answer must not move the focus.
@@ -198,6 +201,11 @@ function TrackCard({ resolved: r, chosen, link, onChoose, onStart, onOpenHit, on
   }, [autoFocus, hit]);
   const match = r.match;
   const duration = formatDuration(r.duration_s);
+  // The length of what will really be fetched: the chosen upload's when it says.
+  const fetchedS = [r.match ? [r.match.best, ...r.match.alternatives].find((c) => c.url === chosen)?.duration_s : null, r.duration_s].find(
+    (d): d is number => typeof d === "number" && d > 0,
+  );
+  const takes = fetchedS && estimateFor ? estimateFor(fetchedS) : null;
   const candidates = match ? [match.best, ...match.alternatives] : [];
   const picked = candidates.find((c) => c.url === chosen) ?? match?.best;
   const isBest = !match || chosen === match.best.url;
@@ -275,6 +283,7 @@ function TrackCard({ resolved: r, chosen, link, onChoose, onStart, onOpenHit, on
       </div>
       <p className="hint link-page">
         Will fetch <span className="link-url">{chosen}</span>
+        {takes !== null && !hit ? `, then separating takes ${formatEstimate(takes)}.` : null}
       </p>
     </section>
   );

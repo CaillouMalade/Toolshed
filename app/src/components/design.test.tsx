@@ -41,7 +41,7 @@ describe("progress", () => {
 
   it("says each stage's state in words, not by icon and colour alone", () => {
     const html = renderToStaticMarkup(
-      <ProgressPanel inputPath="C:\a\song.mp4" progress={{ stage: "separate", percent: 40, message: "chunk 2/4", stages: ["decode", "load_model", "separate"] }} onCancel={() => {}} cancelling={false} stderrTail={[]} />,
+      <ProgressPanel inputPath="C:\a\song.mp4" progress={{ stage: "separate", percent: 40, message: "chunk 2/4", stages: ["decode", "load_model", "separate"], durationS: null }} onCancel={() => {}} cancelling={false} stderrTail={[]} />,
     );
     expect(html).toContain("Processing <span class=\"filename\">song.mp4</span>");
     expect(html).toMatch(/<li class="stage stage-done"><svg[^>]*>.*?<\/svg><span class="stage-label">Decoding audio<\/span><span class="visually-hidden">, done<\/span>/);

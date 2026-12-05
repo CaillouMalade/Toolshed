@@ -10,6 +10,10 @@
 // Graph: source -> stem gain -> mix bus -> pitch corrector (worklet) -> master -> speakers
 //        count-in clicks -> master (never pitch-shifted)
 //
+// The original track (mix.wav) is one more source, started with the stems at the same sample:
+// the A/B only moves gains (15 ms smoothing), so switching never jumps or clicks. Without a kept
+// original, "the original" is every part at full volume, which is the track as separated.
+//
 // A-B loop: each stem gets a copy of the loop with a crossfaded seam (practice.ts), played
 // by a looping source. All copies have the same length, so the stems wrap together, on the
 // audio thread, at the same sample.
@@ -44,6 +48,12 @@ export class AudioEngine {
   private readonly master: GainNode;
   private corrector: AudioWorkletNode | null = null;
   private readonly tracks = new Map<string, Track>();
+  /** The original track, when the run kept one; not a part (never exported, never mixed by gains). */
+  private original: Track | null = null;
+  /** Hear the original instead of the parts. */
+  private listenOriginal = false;
+  /** The parts' gains as last set by the mixer. */
+  private stemGains: Record<string, number> = {};
   private anchor: ClockAnchor = stoppedAt(0);
   private keepPitch = true;
   private semitones = 0;
@@ -122,6 +132,69 @@ export class AudioEngine {
     return buffer;
   }
 
+  /** Decode the original track and add it, silent until `setListenOriginal(true)`. */
+  async setOriginal(bytes: ArrayBuffer): Promise<void> {
+    const buffer = await this.ctx.decodeAudioData(bytes);
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(this.mixBus);
+    this.original = { buffer, loopBuffer: null, gain, source: null, scheduled: null };
+    this.duration = Math.max(this.duration, buffer.duration);
+  }
+
+  /** Whether the run kept its original (else "the original" is the parts at full volume). */
+  get hasOriginal(): boolean {
+    return this.original !== null;
+  }
+
+  /** Hear the original track instead of the parts (true), or the parts as mixed (false). */
+  setListenOriginal(on: boolean): void {
+    this.listenOriginal = on;
+    this.applyGains();
+  }
+
+  /**
+   * Put changed parts in place of the old ones, add new parts and drop removed ones, without
+   * stopping: playback goes on from the same point with every part aligned. Returns the
+   * decoded buffers by name, for the waveforms.
+   */
+  async swapStems(changed: { name: string; bytes: ArrayBuffer }[], removed: string[]): Promise<Record<string, AudioBuffer>> {
+    // Decode everything first: the swap itself is then instant.
+    const decoded: Record<string, AudioBuffer> = {};
+    for (const c of changed) decoded[c.name] = await this.ctx.decodeAudioData(c.bytes);
+    const wasPlaying = this.anchor.playing;
+    const pos = this.position;
+    this.transport++;
+    this.stopSources();
+    for (const name of removed) {
+      this.tracks.get(name)?.gain.disconnect();
+      this.tracks.delete(name);
+    }
+    for (const [name, buffer] of Object.entries(decoded)) {
+      const track = this.tracks.get(name);
+      if (track) {
+        track.buffer = buffer;
+      } else {
+        const gain = this.ctx.createGain();
+        gain.gain.value = this.listenOriginal ? 0 : (this.stemGains[name] ?? 1);
+        gain.connect(this.mixBus);
+        this.tracks.set(name, { buffer, loopBuffer: null, gain, source: null, scheduled: null });
+      }
+    }
+    // The loop copies are made from the new samples.
+    const loop = this.requestedLoop;
+    if (loop) {
+      this.requestedLoop = null;
+      this.loop = null;
+      this.anchor = stoppedAt(pos, this.anchor.rate);
+      this.setLoop(loop);
+    }
+    this.anchor = stoppedAt(pos, this.anchor.rate);
+    this.applyGains();
+    if (wasPlaying) await this.play();
+    return decoded;
+  }
+
   /** The decoded samples of every stem, in load order, for the offline export (no copy is made). */
   stemAudio(): StemAudio[] {
     return Array.from(this.tracks, ([name, track]) => ({
@@ -171,7 +244,7 @@ export class AudioEngine {
   /** One source per stem, all with the same `when` and `offset`: the audio thread aligns them to the sample. */
   private startSources(when: number, offset: number, rate: number): void {
     const loop = this.loop;
-    for (const track of this.tracks.values()) {
+    for (const track of this.allTracks()) {
       const source = this.ctx.createBufferSource();
       let trackOffset: number;
       if (loop && track.loopBuffer) {
@@ -240,7 +313,7 @@ export class AudioEngine {
     if (sameRegion(this.requestedLoop, next)) return;
     this.requestedLoop = next;
     let played: LoopRegion | null = null;
-    for (const track of this.tracks.values()) {
+    for (const track of this.allTracks()) {
       if (!next) {
         track.loopBuffer = null;
         continue;
@@ -280,7 +353,7 @@ export class AudioEngine {
   /** Change speed for all stems at one shared context time. */
   setRate(rate: number): void {
     const now = this.ctx.currentTime;
-    for (const track of this.tracks.values()) {
+    for (const track of this.allTracks()) {
       track.source?.playbackRate.setValueAtTime(rate, now);
     }
     this.anchor = withRate(this.anchor, now, rate, this.duration);
@@ -300,11 +373,25 @@ export class AudioEngine {
 
   /** Linear gains by stem name (see gains.ts for the mute/solo rules). */
   setGains(gains: Record<string, number>): void {
+    this.stemGains = { ...gains };
+    this.applyGains();
+  }
+
+  /** The parts as mixed, or the original alone (A/B); smoothed, so a switch never clicks. */
+  private applyGains(): void {
     const now = this.ctx.currentTime;
+    const original = this.listenOriginal && this.original !== null;
     for (const [name, track] of this.tracks) {
-      const g = gains[name] ?? 1;
+      // Without a kept original, "the original" is every part at full volume.
+      const g = this.listenOriginal ? (original ? 0 : 1) : (this.stemGains[name] ?? 1);
       track.gain.gain.setTargetAtTime(g, now, GAIN_SMOOTHING_S);
     }
+    this.original?.gain.gain.setTargetAtTime(original ? 1 : 0, now, GAIN_SMOOTHING_S);
+  }
+
+  private *allTracks(): IterableIterator<Track> {
+    yield* this.tracks.values();
+    if (this.original) yield this.original;
   }
 
   /**
@@ -347,6 +434,10 @@ export class AudioEngine {
       semitones: this.semitones,
       loop: this.loop,
       countInBeat: this.countInBeat,
+      listenOriginal: this.listenOriginal,
+      original: this.original
+        ? { gain: this.original.gain.gain.value, scheduled: this.original.scheduled, length: this.original.buffer.length, loopLength: this.original.loopBuffer?.length ?? null }
+        : null,
       countingIn: this.countingIn,
       correctorRatio: this.corrector?.parameters.get("ratio")?.value ?? null,
       tracks,
@@ -373,7 +464,7 @@ export class AudioEngine {
         // already stopped
       }
     }
-    for (const track of this.tracks.values()) {
+    for (const track of this.allTracks()) {
       if (track.source) {
         try {
           track.source.stop();

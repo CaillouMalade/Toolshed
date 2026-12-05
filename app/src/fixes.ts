@@ -1,0 +1,167 @@
+// What the "Fix this part" panel offers for one part, as pure functions: which models can redo
+// it, which specialists can look inside it, and how a change is named. The engine does the
+// work (`rework`, engine/CONTRACT.md); this only decides what to offer and how to say it.
+
+import type { AppError, EditInfo, EngineModel, ModelList } from "./contract";
+import { stemLabel } from "./describe";
+
+/** A change the user asks for (src-tauri `ReworkAction`). */
+export type ReworkChange =
+  | { action: "redo" | "split"; part: string; model: string }
+  | { action: "bleed"; part: string; amount: number }
+  | { action: "undo" | "reset" };
+
+/** Steps of the bleed setting: from "less bleed" (-1) to "more complete" (+1). */
+export const BLEED_STEP = 0.25;
+
+/** "the guitar", "the rest" for `other`. */
+export function partWords(part: string): string {
+  return part === "other" ? "the rest" : `the ${stemLabel(part).toLowerCase()}`;
+}
+
+/** A model's name for people: its label from the engine, else its technical name. */
+export function modelName(models: ModelList | null, name: string | null | undefined): string {
+  if (!name) return "another model";
+  const m = models?.models.find((x) => x.name === name);
+  return m?.label?.trim() || name;
+}
+
+function usable(m: EngineModel): boolean {
+  return !m.development_only && Array.isArray(m.sources) && m.sources.length > 0;
+}
+
+/** Two parts, one of them `other`: a model that takes one instrument out of a track. */
+export function isSpecialist(m: EngineModel): boolean {
+  return Array.isArray(m.sources) && m.sources.length === 2 && m.sources.includes("other");
+}
+
+/**
+ * Models that can make `part` again from the original. A model must output that part. For
+ * `other`, only a model with exactly the run's parts: a 4-part model's "other" holds the guitar
+ * and piano a 6-part run already has. Specialists only redo their own instrument (their
+ * `other` is everything else). The model that made the parts is left out: it would give the
+ * same parts back.
+ */
+export function redoModels(list: ModelList | null, part: string, runParts: string[], current: string): EngineModel[] {
+  if (!list) return [];
+  return list.models.filter((m) => {
+    if (!usable(m) || m.name === current || !m.sources!.includes(part)) return false;
+    if (isSpecialist(m)) return part !== "other";
+    if (part === "other") return sameSet(m.sources!, runParts);
+    return true;
+  });
+}
+
+/**
+ * Specialists that can look inside `part` for their instrument: the instrument found moves to
+ * its own part (added when the run has none). Not offered on the specialist's own part.
+ */
+export function splitModels(list: ModelList | null, part: string): EngineModel[] {
+  if (!list) return [];
+  return list.models.filter((m) => usable(m) && isSpecialist(m) && specialistTarget(m) !== part);
+}
+
+/** The instrument a specialist finds ("guitar" for guitar / other). */
+export function specialistTarget(m: EngineModel): string {
+  return m.sources?.find((s) => s !== "other") ?? m.name;
+}
+
+function sameSet(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((x) => b.includes(x));
+}
+
+/** The bleed setting in force for `part`: the amount of its last change if that was a bleed change, else 0. */
+export function currentBleed(edits: EditInfo[], part: string): number {
+  const last = edits[edits.length - 1];
+  return last && last.action === "bleed" && last.part === part && typeof last.amount === "number" ? last.amount : 0;
+}
+
+/** Words for a bleed amount: "Off", "Less bleed, 50 %", "More complete, 25 %". */
+export function bleedWords(amount: number): string {
+  if (Math.abs(amount) < 1e-9) return "Off";
+  const pct = new Intl.NumberFormat("en", { style: "percent" }).format(Math.abs(amount));
+  return amount < 0 ? `Less bleed, ${pct}` : `More complete, ${pct}`;
+}
+
+/** One line per change, for the list of changes. */
+export function editLabel(edit: EditInfo, models: ModelList | null): string {
+  const part = partWords(edit.part);
+  const Part = part[0].toUpperCase() + part.slice(1);
+  switch (edit.action) {
+    case "bleed":
+      return `${Part}: ${bleedWords(edit.amount ?? 0).toLowerCase()}`;
+    case "redo":
+      return `${Part} redone with ${modelName(models, edit.model)}`;
+    case "split": {
+      const found = edit.changed.filter((p) => p !== edit.part).map((p) => stemLabel(p).toLowerCase());
+      const what = found.length ? found.join(" and ") : "parts";
+      return `${what[0].toUpperCase()}${what.slice(1)} taken out of ${part} by ${modelName(models, edit.model)}`;
+    }
+    default:
+      return edit.label || `${Part} changed`;
+  }
+}
+
+/** Words for the progress line while a change runs. */
+export function changeWords(change: ReworkChange, models: ModelList | null): string {
+  switch (change.action) {
+    case "bleed":
+      return `Setting ${partWords(change.part)} to ${bleedWords(change.amount).toLowerCase()}`;
+    case "redo":
+      return `Redoing ${partWords(change.part)} with ${modelName(models, change.model)}`;
+    case "split":
+      return `Looking inside ${partWords(change.part)} with ${modelName(models, change.model)}`;
+    case "undo":
+      return "Undoing the last change";
+    case "reset":
+      return "Going back to the first separation";
+  }
+}
+
+/** Words once a change is done (said in the panel and to screen readers). */
+export function doneWords(change: ReworkChange, models: ModelList | null): string {
+  switch (change.action) {
+    case "bleed":
+      return `Applied to ${partWords(change.part)}: ${bleedWords(change.amount).toLowerCase()}.`;
+    case "redo":
+      return `Done: ${partWords(change.part)} redone with ${modelName(models, change.model)}. Listen, and undo it if it was better before.`;
+    case "split":
+      return `Done looking inside ${partWords(change.part)} with ${modelName(models, change.model)}: what it found is its own part now.`;
+    case "undo":
+      return "The last change was undone.";
+    case "reset":
+      return "The parts are back to the first separation.";
+  }
+}
+
+/**
+ * A change that failed: what went wrong and what to do next. A failed change leaves the parts
+ * exactly as they were (the engine writes the new result only once everything worked), so the
+ * words say so.
+ */
+export function reworkErrorView(error: AppError): { title: string; hint: string } {
+  const unchanged = "The parts are as they were.";
+  if (error.kind === "busy") return { title: "Another track is being separated", hint: `Wait for it to finish, then try again. ${unchanged}` };
+  if (error.kind === "engine_not_found" || error.kind === "spawn_failed") {
+    return { title: "The engine could not be started", hint: "Check the engine in Settings, then try again." };
+  }
+  switch (error.engine_error_type) {
+    case "model":
+      return {
+        title: "The model could not be loaded",
+        hint: `The first use of a model downloads it: check the internet connection and try again. ${unchanged}`,
+      };
+    case "separation":
+    case "device":
+      return {
+        title: "The model stopped part-way",
+        hint: `If the graphics card ran out of memory, close other programs that use it and try again, or pick a lighter model. ${unchanged}`,
+      };
+    case "io":
+      return { title: "The new parts could not be saved", hint: `Check the free disk space and try again. ${unchanged}` };
+    case "input":
+      return { title: "This change cannot be made", hint: unchanged };
+    default:
+      return { title: "The change did not finish", hint: `Try again. ${unchanged}` };
+  }
+}
