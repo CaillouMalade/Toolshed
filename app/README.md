@@ -1,7 +1,7 @@
 # Music Encoder desktop app
 
-Tauri 2 app (Rust core in `src-tauri/`, React + TypeScript UI in `src/`). You drop in a video or
-audio file. The app runs the engine (`engine/`, see `engine/CONTRACT.md`) and then shows a
+Tauri 2 app (Rust core in `src-tauri/`, React + TypeScript UI in `src/`). You search for a song,
+paste a link, or drop in a video or audio file. The app runs the engine (`engine/`, see `engine/CONTRACT.md`) and then shows a
 description of the track and a mixer with every separated part. Design decisions:
 [`docs/justification/app.md`](../docs/justification/app.md).
 
@@ -31,6 +31,18 @@ What it does:
   the loaded track stays until the new run starts. Pictures arrive from the engine as `data:`
   URIs: the window itself still loads nothing from the network. Downloading from YouTube and
   other sites may go against their terms of use; the app says so under the field.
+- **Search:** words in the same field ("Search" instead of "Look up") list the matching songs
+  from Deezer (`music-encoder-engine search`); picking one looks up its Deezer link, so the
+  YouTube match and its alternatives are shown as for a pasted Deezer link. "Back to the
+  results" returns to the list.
+- **Library:** every finished run (`%APPDATA%\dev.musicencoder.app\runs\<run>`, with a
+  `track.json` saying what it was) is a track in "Your library", on the start screen and in the
+  "Open a track" dialog over the mixer: picture, title, artist, length, tempo, key, date, size.
+  The words in the field narrow it. A file separated before opens from the library at once
+  (unless Settings names a different model); a link separated before shows "Already in your
+  library" with "Open from your library" and "Separate again". Tracks are deleted only by the
+  user, one at a time, after a confirmation; the run in progress and the track in the mixer
+  cannot be. Runs that did not finish are listed apart, with a button to remove them.
 
 ## Design
 
@@ -96,7 +108,7 @@ $env:MUSIC_ENCODER_ENGINE = "C:\path\to\repo\engine\.venv\Scripts\music-encoder-
 npm run tauri dev
 ```
 
-Runs are stored in `%APPDATA%\dev.musicencoder.app\runs\` (the 5 most recent are kept).
+Runs are stored in `%APPDATA%\dev.musicencoder.app\runs\` (all of them are kept: they are the library, and only the user deletes one).
 
 ## Commands
 
@@ -175,6 +187,17 @@ a link:
 ```sh
 node scripts/practice-check.mjs package.json --port 9222 --out screenshots/practice-mock --export-dir <dir>
 node scripts/practice-check.mjs <CC-licensed link> --port 9222 --out screenshots/practice-link --export-dir <dir>
+```
+
+The library and the search have their own script. It separates the file, opens it again and a
+moved copy of it from the library, filters the list, removes an unfinished run (a folder it
+makes), searches, separates a link and opens it again from the library, checks the keyboard and
+the focus, shows a track whose folder went away, and deletes everything it made through the
+interface (it never touches the run folders that were there before):
+
+```sh
+node scripts/library-check.mjs <file> --search "sea glass" --link https://soundcloud.com/mock/night-drive --port 9222 --out screenshots/library-mock
+node scripts/library-check.mjs <file> --search "<artist and title>" --link <CC-licensed link> --port 9222 --out screenshots/library-real
 ```
 
 The link flow has its own script. It checks the card's states, the window's paste handler, the

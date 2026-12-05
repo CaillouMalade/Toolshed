@@ -73,13 +73,14 @@ engine. Until then the command is configurable (section 3).
   "Engine not found" on the start screen and a Settings button on the error panel. Tests:
   `config::tests::finds_programs_by_path_or_name`, `runner::tests::missing_program_is_engine_not_found`.
 - **Output folder:** each run gets `<app data>/runs/<UTC YYYYMMDD-HHMMSS>-<sanitised file name>`
-  (Windows: `%APPDATA%\dev.musicencoder.app\runs`). V1 has no saved sessions, so the app keeps the
-  last 5 runs and deletes older ones when a new run starts. It only deletes folders whose names
-  match its own pattern (test: `prunes_only_old_run_folders`). A run is about 0.35 MB per second
-  per stem by contract, so about 500 MB per 4-minute song: an unbounded history would fill the disk.
-  A cancelled run's folder is deleted. A failed run's folder is kept and its path is shown in the
-  error details, for debugging. Known and left as is: pruning is not aware of a second running
-  instance of the app.
+  (Windows: `%APPDATA%\dev.musicencoder.app\runs`). Until cycle 2 (2026-12-05) the app kept the
+  last 5 runs and deleted older ones without asking when a new run started; that is gone. Every
+  finished run is now a track in the library (section 23), and a run folder is only ever deleted
+  because the user asked. A run is about 0.35 MB per second per stem by contract, so about 500 MB
+  per 4-minute song: the library shows each track's size and the total, so the user can see what
+  the disk holds. A cancelled run's folder is deleted. A failed run's folder is kept and its path
+  is shown in the error details, for debugging; the library lists it apart as a run that did not
+  finish, with a button to remove it.
 - **Cancel:** kills the whole process tree (`taskkill /T /F` on Windows, a process-group kill on
   Unix). The reason: a Python console-script `.exe` on Windows is a launcher that starts
   `python.exe` as a child. Killing only the launcher could leave the separator running on the GPU
@@ -1292,3 +1293,198 @@ rights, and Settings can show it.
 **Not verified.** `install-for-app.sh` on macOS or Linux (only its shell syntax was checked); the
 "not found" notice in the running release build (checked in the markup tests only); the NSIS
 installer itself (it was built, not installed).
+
+# Library and search (2026-12-05, improvement loop cycle 2, branch `loop-2`)
+
+## 23. A local library of separated tracks
+
+### 23.1 Every finished run is a track, and only the user deletes one
+
+**Decision.** The run folders the app already writes (section 3) are the library. A new file,
+`track.json`, is written next to `result.json` when a run starts: the file or link the engine
+was given, the link the user looked up when it differs (a Deezer track matched on YouTube),
+title, artist, the site's name, the picture as a `data:` URL (kept only under 160,000
+characters), and for a file its name, size and modification time. The listing reads
+`track.json` and `result.json` (length, tempo, key, model, parts) and the folder's size. Runs
+from before this change have no `track.json`; they are listed from `result.json` alone (the
+file name, or the link's title and artist). A folder without a readable `result.json`, or
+whose result names a stem that is missing, is a run that did not finish and is listed apart.
+The run in progress is neither. Nothing is deleted except by the user: the "keep the 5
+newest" pruning was removed, with its test.
+
+**Why.** The stems are already on disk in a folder per run; opening a track again is reading
+`result.json` and decoding the stems, which is what the end of a run does anyway. No copy, no
+database to keep in step with the folders, and no migration: the older runs simply appear.
+Pruning deleted a musician's earlier work without asking (cycle 1 open item 1).
+
+**Alternatives considered.** A SQLite index (faster for thousands of tracks, but one more
+thing to keep in step with folders a user may delete by hand; a scan of 4 folders is not
+measurably slow, and the scan is only run when the list is shown or changes); a size cap
+with deletion of the oldest (the same silent loss, later).
+
+### 23.2 Recognising a track that was separated before
+
+- **A file** is its name, size and modification time. That survives the file being moved or
+  copied to another folder (copying keeps the time on Windows), and an edited file is a
+  different track. Reading the whole file to hash it would cost seconds on a long video for
+  the rare case of two different files with the same name, size and time.
+- **A link** is a key that ignores how it was written: `youtu.be/ID`,
+  `music.youtube.com/watch?v=ID&si=...` and `www.youtube.com/watch?v=ID` are all `youtube:ID`;
+  `deezer.com/en/track/1` is `deezer:track:1`; any other link is its host and path without
+  `www.`, the query or the fragment. A run is found by the link that was fetched and by the
+  link that was looked up, so a Deezer link pasted again finds its YouTube run.
+- The newest matching run wins.
+
+Tests: `link_keys_ignore_spelling_and_tracking`,
+`finds_a_file_by_name_size_and_date_even_after_it_moved`,
+`finds_a_link_by_what_was_fetched_or_what_was_looked_up_newest_first` (`library.rs`).
+
+### 23.3 When the library answers
+
+- **A file** dropped or chosen opens from the library at once, with a notice over the mixer:
+  "Opened from your library, separated <date>. Separate it again". It is separated anyway
+  when Settings names a model other than the one that made the stored parts: choosing a model
+  is a request for that model's parts.
+- **A link** is checked against the library as soon as Enter is pressed, before the lookup
+  answers, and again with the page the lookup found. The card then says "Already in your
+  library: separated <date>", its main button becomes "Open from your library" and the second
+  "Separate again". A link always has a card before anything runs, so the choice is shown
+  rather than made for the user. A library answer that comes after a newer lookup started is
+  ignored (the reducers' sequence number, section 18.4), and a miss never hides a hit.
+- "Try again" after a failed run, and "Separate again", always separate.
+
+### 23.4 The list
+
+**Where.** On the start screen, under the field. Over the mixer, the two buttons "Open
+another file" and "Open a link" became one, "Open a track", which opens a dialog with the
+field, a "Choose a file..." button and the library: getting a track in is one place, whatever
+form the track takes.
+
+**Each row:** the picture (a folder icon for a file), the title, then artist, length, tempo
+and key, then the date and the size; an Open button and a Delete button, each named with the
+track ("Open Sea Glass", "Delete Sea Glass"). When two tracks have the same title (a track
+separated again keeps the earlier copy), both rows show the time as well as the date, and the
+buttons' names carry it ("Delete Sea Glass, separated 4 Dec 2026, 15:30"). The track in the mixer says "Open now" and has no
+Delete, so the player's files cannot be removed from under it; the run in progress cannot be
+deleted either (the Rust command refuses it, `delete` returns `Busy`). The header gives the
+count and the space on disk.
+
+**Filter.** Words typed in the field (not a link) narrow the list as they are typed: every
+word has to appear in the title, artist or file name, ignoring case and accents. The count
+("1 of 2 match “take”.") is in a status region that is always in the page, so a screen
+reader hears it change; it is updated once the typing pauses for half a second, so it is read
+once rather than at every letter.
+
+**Deleting** asks first, in a native dialog: "Delete “<title>”?", the size it frees, "Delete
+track" in the danger style and Cancel. Escape closes only that dialog, not the "Open a track"
+dialog under it (the nested `<dialog>`'s cancel event no longer reaches the outer one). The
+unfinished runs are one line ("1 run that did not finish takes 340 MB. Remove it") with the
+same confirmation. After a delete the focus goes to the next track's Open button (the previous
+one after the last row), or to the library's heading when the list is empty, never to the page.
+The Rust side only deletes a folder whose name is a run folder's, directly inside the runs
+folder (`opens_and_deletes_only_run_folders_inside_the_library`).
+
+**Opening.** The clicked Open button goes away with the start screen or the dialog, so the
+focus moves to the "Opened from your library" notice (a status region), only when it would
+otherwise be lost. A track that cannot be opened (its folder moved or deleted outside the app)
+says so inside the library, where the click was, as an alert: "“X” could not be opened: its
+folder was moved or deleted outside the app." The list is then read again.
+
+## 24. Search by artist or title, in the same field
+
+**Decision.** The field is labelled "Search for a song, or paste a link". When its text is a
+link the button reads "Look up" (as before); otherwise "Search". Words go to the engine's
+`search` (engine.md 14.9), which lists Deezer songs with their covers, album and length. The
+results card says where they come from ("Songs on Deezer") and what happens next ("Pick a
+song: the app then finds the same recording on YouTube."). Picking one resolves its Deezer
+link, so the card that follows is the Deezer track card of section 18, with its YouTube match,
+its confidence and "Not the right recording? Choose another upload", and a "Back to the
+results" button. The focus moves to the first song when the list arrives.
+
+**Why one field.** `IMPROVEMENT_LOOP.md` item 1 asks for it, and it is what a musician does
+anyway: type the song's name. The button's word tells which of the two will happen before
+Enter is pressed. The Rust command trims the words and refuses an empty or over-long search
+before starting the engine.
+
+**Why Deezer first, then YouTube.** engine.md 14.9.
+
+## 25. How the library and search were verified
+
+**Tests.** Engine: 3 new (search); 172 pass. Rust: 9 new in `library.rs` and `config.rs` (the
+folder name test) and 1 in `runner.rs` (the words go after `--`); 64 pass. App: new
+`library.test.ts` (formatting, the time for repeated titles, the filter),
+`components/library.test.tsx` (9: rows, names, names of repeated titles, "Open now", filter and
+its count, empty and error states, unfinished runs, the reason an open failed), and new cases in
+`linkState.test.ts` (search, results, back to results, library hits that arrive late or after a
+newer lookup), `state.test.ts` (opening from the library, refused during a run) and
+`linkPanel.test.tsx` (search button and card, hit card); 247 pass, `tsc` clean. The mock engine
+answers `search` with invented songs, and can fail with any `reason` or behave like an engine
+too old to search.
+
+**In the running app** (`scripts/library-check.mjs`, debug desktop build, driven through the
+WebView2 DevTools protocol with real clicks, typing and keys, 1440 by 900). On the mock engine:
+37 of 37 checks. On the real engine, with a generated 30 s WAV, the live Deezer search and a
+Creative Commons link (Naan Moons, "Rainy Day", CC BY, SoundCloud): 37 of 37 checks, on the
+final code. Measured there:
+
+| what | result |
+|---|---|
+| the file separated | 18.4 s to the mixer |
+| the same file again | opened from the library in 0.85 s, no new run started |
+| a copy of the file in another folder | opened from the library |
+| "daft punk harder better faster" and Enter | 10 songs in 0.77 s, focus on the first |
+| picking the first song | "Matched on YouTube" 1.98 s later |
+| the CC link separated | 49.1 s |
+| the same link pasted again | "Already in your library" 0.17 s after Enter at most |
+| "Open from your library" | 3.58 s from the click to the mixer (decoding the 2:21 song's parts); focus on the notice |
+| Tab from the field | reaches a track's Open button; Enter opens it; focus on the notice |
+| a track whose folder was deleted behind the app's back | the reason shown in the library, the app stays on the start screen |
+| deleting both tracks through the interface | their folders gone; focus on the next track, then on the heading; every folder that was there before untouched |
+| 400 px wide | no sideways scrolling (0 px) |
+
+`scripts/e2e-cdp.mjs` on the real engine with a generated 40 s WAV, final code: all checks pass
+(19.5 s to the mixer; the export at unity within 6.96e-8 of the stems' sum; cancel in 432 ms).
+The scripts that time or cancel a run now call a test hook that always separates, since the
+same file would otherwise open from the library.
+
+**Release build.** `npm run tauri build` passes (program 4.5 MB, NSIS installer 2.06 MiB). With
+the engine installed by `install-for-app.ps1`, no `MUSIC_ENCODER_ENGINE`, an empty settings
+file and no engine on `PATH`, the release program used the installed engine, had no test hook,
+listed 10 songs for a search in 0.85 s, separated the CC link in 61.5 s from the click to the
+mixer (`bs_roformer_sw` on CUDA; the first run of a fresh install), offered it from the
+library 0.17 s after it was pasted again, and opened it from there in 3.51 s. Driven by a
+scratch script that only types, presses and clicks (not committed). The installed engine and
+the run were deleted afterwards.
+
+Screenshots (git-ignored): `app/screenshots/library-mock/`, `app/screenshots/library-real/`,
+`app/screenshots/e2e-real/`, `app/screenshots/release-library/`.
+
+### 25.1 Interface review, and what it changed
+
+A separate reviewer read the change and the screenshots against the `interface-review` and
+`better-accessibility` skills: "approve with changes", 2 high, 4 medium, 6 low. Fixed:
+
+- High: a failed Open from the dialog showed its reason behind the modal; now it shows in the
+  library (23.4). The focus fell to the page after a delete; now it goes to the next track.
+- Medium: the focus was lost after opening a track (now on the notice, which is a status
+  region); the match count was read at every letter (now after a pause); the link card took the
+  focus back when a late library answer or a new upload choice changed it (now once per lookup,
+  and after a library answer only if the focus was lost); two copies of a track looked the same
+  (now told apart by the time, in their names too).
+- Low: Cancel left an old error in the next confirmation; the card said "In your library"
+  twice (tag removed) and its status text was there from the start (now filled after the card
+  shows, so it is read); the placeholder read like a half-typed search (now "Artist and song,
+  or a link"); "Remove it" said nothing out of context (now "Remove the unfinished run"); two
+  scrollbars in the dialog (the list no longer scrolls on its own there).
+- Left as is: the danger button's red text on the rose wash. It measures about 5.6:1, so it
+  passes, but the tokens say text on a wash is ink; kept, because a delete button that looks
+  like every other button is the bigger risk. Arthur may decide otherwise.
+
+No fresh review was run after these fixes; the checks above ran on the fixed code.
+
+**Not verified.** A screen reader on the new controls (names, alerts and status regions are
+checked in the markup and the focus through the DevTools protocol only); a library of hundreds
+of tracks (the scan reads every folder's `result.json` and sizes every folder each time the list
+is shown); two copies of the app at once (one could delete a run the other has open); a file
+whose modification time changes without its content (it would be separated again); forced
+colours and 200 % zoom rendered; touch input; the NSIS installer installed; macOS.

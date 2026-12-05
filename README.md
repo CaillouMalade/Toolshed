@@ -30,6 +30,11 @@ uses other people's pretrained models (see [Licences](#licences-and-what-you-may
    The downloaded audio is deleted once it is decoded; only the separated parts are kept.
    Downloading from YouTube and other sites may go against their terms of use: this is for
    personal use, with music you have the right to use.
+8. Or type an artist and a song's name in the same field: the app lists the songs Deezer knows,
+   and the one you pick is matched on YouTube as above.
+9. Every separated track is kept in a library on your computer, with its size. A file or a link
+   you separated before opens from there at once instead of being separated again. Nothing is
+   deleted unless you delete it.
 
 Two programs do this. The **engine** ([engine/](engine/README.md), Python and PyTorch) does the
 audio work from the command line. The **desktop app** ([app/](app/README.md), Tauri: Rust and

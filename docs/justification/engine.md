@@ -1360,6 +1360,51 @@ any site, keep the downloaded audio after decoding, or fetch more than one track
 - Match quality beyond one real track (14.4).
 - Behaviour behind a proxy or a firewall that blocks YouTube.
 
+### 14.9 Search by artist or title (2026-12-05, branch `loop-2`)
+
+**Decision.** `music-encoder-engine search --json [--limit N] -- <words>` asks Deezer's public
+search (`api.deezer.com/search/track?q=<words>&limit=N`, no key) and returns the songs as
+`kind: "search"`: title, artist, album, length, the Deezer track link and the cover as a
+`data:` URL (engine/CONTRACT.md, "Search"). It does not touch YouTube. When the user picks a
+song, the app sends its Deezer link to `resolve`, so the YouTube match is the one of 14.3 and
+14.4, with its confidence and alternatives, and nothing about matching is duplicated.
+
+The words are trimmed and their spaces collapsed; an empty search is refused with
+`reason: "unsupported"` before any request. The limit is clamped to 1 to 25 (default 10), and
+the words are cut to 200 characters. Songs Deezer marks `readable: false` (not available in the
+user's country) are left out, since their details can be wrong or missing. Errors come back
+through the same mapping as a Deezer link (14.6).
+
+**Why Deezer for the search.** It is the source the link path already trusts for a song's
+details (title, artist, length, album), it needs no key or sign-in, and it answers in well
+under a second. Searching YouTube directly would list uploads, not songs: covers, live
+versions and lyric videos mixed in with the record, which is the problem the ranking of 14.4
+exists to solve. Searching Deezer first and then matching gives the musician a list of songs
+to recognise, and the match a known length to compare against.
+
+**Alternatives considered.** MusicBrainz (free and open, but limited to one request a second
+per client, and no cover without a second service; its result order was not tried); the YouTube
+Music search through yt-dlp (no stable search for songs, and a second scraping dependency on
+a site that changes); Spotify's search (needs an application key).
+
+**Evidence (measured).**
+- Tests: `test_search_lists_deezer_tracks_with_covers_and_never_touches_youtube`,
+  `test_search_limits_and_errors` (`tests/test_links_resolve.py`, a fake Deezer with no
+  network) and `test_search_json_prints_one_object_and_refuses_an_empty_query`
+  (`tests/test_links_pipeline.py`, the command line end to end, and the check that `search`
+  imports no PyTorch).
+- Live, this PC: `search --json --limit 5 -- daft punk harder better` printed 5 songs with
+  covers, of 39 Deezer knows. Run again without `--json` (no covers): 1.96 s wall clock
+  including the Python start-up; the first song was Daft Punk, "Harder, Better, Faster,
+  Stronger", 3:46, `deezer.com/track/3135556`, the same track as in 14.5.
+- Live, from the desktop app (app.md 25): "daft punk harder better faster" listed 10 songs
+  in 0.67 s and 0.77 s on two runs (0.85 s in the release build); picking the first gave the
+  same YouTube match as the Deezer link in 14.5 (`yydNF8tuVmU`, "Official Audio", shown as
+  the same recording) 2.05 s and 1.98 s later.
+
+**Not verified.** Searches in other languages and scripts beyond the accent-folding the app
+does for its own library filter; Deezer's search results from another country.
+
 ## Reproducing the numbers
 
 From `engine/`:
@@ -1385,6 +1430,7 @@ uv run music-encoder-engine models --json
 # 14: links (needs the network; delete the run folder afterwards)
 uv run music-encoder-engine version --json
 uv run music-encoder-engine resolve https://www.deezer.com/track/3135556 --json
+uv run music-encoder-engine search --json --limit 5 -- daft punk harder better
 uv run music-encoder-engine process https://soundcloud.com/naanmoons/rainy-day-free-download-creative-commons-attribution-copyleft --out <dir outside the repo> --json
 ```
 
