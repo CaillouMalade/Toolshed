@@ -562,7 +562,7 @@ code {
 
 /* ---------- Dialog: a pencil box on a white wash, over a dimmed page ---------- */
 .dialog {
-  width: min(92vw, 660px);
+  width: min(92%, 660px);
   max-width: none;
   max-height: none;
   padding: var(--space-6) var(--space-5) var(--space-5);
@@ -2080,7 +2080,7 @@ kbd {
 
 /* Over the mixer, the same field and card inside a dialog. */
 .link-dialog {
-  width: min(92vw, 760px);
+  width: min(92%, 760px);
 }
 
 .link-dialog .link-form,
@@ -2289,6 +2289,39 @@ kbd {
   }
 }
 
+/* Up to 480 px: a found track's picture goes above its words (beside them, the words had 0 to
+   41 px), and a search result's length goes under its words. */
+@media (max-width: 480px) {
+  .link-card-main {
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .thumb-video {
+    width: 100%;
+    max-width: 176px;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+
+  .result-text .track-artist {
+    overflow-wrap: anywhere;
+  }
+
+  /* A result's cover is a decoration: the words take the row. */
+  .result-pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .result-pick .thumb {
+    display: none;
+  }
+
+  .result-pick .track-time {
+    grid-column: 1;
+  }
+}
+
 /* 320 px (a 1280 px window at 400 % zoom): the name gets a line of its own, or the volume's
    value and Fix, which share its columns, squeeze it under the M button. Then M, S and the
    volume; its value and Fix; the waveform (cycle 6, fourth accessibility review). */
@@ -2310,17 +2343,37 @@ kbd {
     justify-self: start;
   }
 
-  /* The Fix panel: its long button labels ("Find the guitar in the drums") and the bleed scale
-     wrap instead of pushing the page sideways. */
-  .fix-panel {
-    padding-inline: var(--space-3);
-  }
-
-  .fix-panel .btn {
+  /* Long button labels ("Find the guitar in the drums", "Save 5 parts to a folder…") wrap
+     instead of pushing the page sideways; the Fix panel's padding narrows, its bleed scale wraps. */
+  .btn {
     white-space: normal;
     line-height: var(--leading-snug);
     padding-block: var(--space-1);
     text-align: center;
+  }
+
+  .fix-panel {
+    padding-inline: var(--space-3);
+  }
+
+  /* The page's and the cards' margins narrow, leaving the words the width. */
+  main {
+    padding-inline: var(--space-4);
+  }
+
+  .card {
+    padding-inline: var(--space-4);
+  }
+
+  /* The open track's name gets a line of its own instead of "My…", and a part's times wrap. */
+  .current-file {
+    flex-basis: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .part-ranges-text {
+    white-space: normal;
   }
 
   .bleed-scale {
@@ -2349,7 +2402,7 @@ kbd {
 }
 
 .confirm-dialog {
-  width: min(92vw, 520px);
+  width: min(92%, 520px);
 }
 
 .confirm-dialog p {
@@ -2680,7 +2733,7 @@ kbd {
 
 /* ---------- Separating the whole track again with another model ---------- */
 .another-model {
-  width: min(92vw, 620px);
+  width: min(92%, 620px);
 }
 
 .model-choices {

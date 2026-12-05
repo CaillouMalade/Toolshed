@@ -3037,3 +3037,26 @@ bleed scale wrap; no sideways scroll is left on the mixer with the Fix panel ope
 Lows fixed: the mixer gives its title the focus only when the control the user was on there went
 away (a click on the Play along strips also leaves the focus on the page, and the page must not
 scroll back to the mixer); a change the user stops says "Stopped.", as a stopped separation does.
+
+**Round 5** (one new agent, interface and accessibility together). Round 4's medium confirmed
+fixed. **1 high, 1 medium**, 2 low, all at 320 px in places round 4 had not reached: a found
+link's card put its picture beside the words, which had 0 to 41 px (in the "Open a track"
+dialog the title was clipped and the button read "Separate this tra"), and search results printed
+the length over the artist; long button labels did not wrap ("Save 5 parts to a folder…" pushed
+the Export dialog sideways). Fixed: under 480 px a card's picture goes above its words and a
+result drops its cover and puts its length under its words; under 420 px every button label
+wraps, the page's and the cards' margins narrow, the open track's name takes its own line instead
+of "My…", a part's times wrap; dialogs are sized as a share of the window without its scrollbar.
+`scripts/narrow-check.mjs` now checks, in the running app at 320 px, the start screen, a found
+link's card, search results, the mixer page and the Export dialog: no sideways scroll, nothing
+past the edge, no clipped text in a card or dialog (all pass; `screenshots/cycle6/r5-narrow`).
+The reviewer also noted that the browser preview (`?preview=`, development only) crashes: its
+stand-in lacks the library, search, link and Play along commands (left for cycle 7).
+
+## 49. Release build (cycle 6)
+
+`npx tauri build` on the final commit (it regenerates the licence list first): builds; the NSIS
+installer is 2.37 MiB (2,480,785 bytes), with the reworded strings of section 46 compiled in
+(`windows/English.nsh`, checked by `nsisStrings.test.mjs`). Not run this cycle: installing it and
+walking the installer and uninstaller dialogs on screen (the reworded ones need the app open or
+an older version installed), and the release exe itself (the dev build ran every check).
