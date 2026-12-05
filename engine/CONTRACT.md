@@ -563,3 +563,112 @@ One JSON line, exit 0, nothing heavy imported (about 0.6 s):
 one to read YouTube pages. An empty list means YouTube links will fail (`site_changed`).
 Sites change often, and yt-dlp follows them with frequent releases: `update` is the command
 that brings the engine's copy up to date (see `engine/README.md`).
+
+## Play along
+
+Added 2026-12-05 (branch `play-along`; additive: `process`, `result.json` and the other
+commands are unchanged, schema stays 1).
+
+```
+music-encoder-engine chords <run-dir> [--json]
+music-encoder-engine tab <run-dir> --part guitar|bass [--json]
+music-encoder-engine lyrics <run-dir> [--artist <name>] [--title <title>] [--source auto|lrclib|transcribe] [--device auto|cuda|cpu] [--json]
+```
+
+`<run-dir>` is a folder `process` has finished (its `result.json` and every stem it lists must
+be there). Each command writes **one file** in `<run-dir>/playalong/` and nothing else:
+`chords.json`, `tab-guitar.json` / `tab-bass.json`, `lyrics.json`. Running a command again
+replaces its file (written to a temporary name first, then renamed, so a reader never sees half
+a file). Deleting the run folder deletes them with it. An app reopening a track reads these
+files directly; there is nothing to run again.
+
+**Progress.** With `--json`, stdout is the same newline-delimited event stream as `process`
+(`progress`, then exactly one `done` with `result_path`, or one `error` with `error_type`),
+with these stages:
+
+| stage | percent | what happens |
+|---|---|---|
+| `start` | 0 | arguments accepted, run folder read |
+| `fetch` | 0 to 10 | `lyrics` only: the lrclib.net lookup |
+| `load_model` | 10 to 25 | `tab` and `lyrics`: the model loaded (downloaded on first use) |
+| `analyse` | 25 to 95 | the work itself |
+| `write` | 95 to 99 | the result file written |
+| `done` | 100 | final event |
+
+Exit codes as for `process`: 0 success, 1 failure (with an `error` event), 2 usage. Error
+types: `input` (not a finished run; no such part in this track: no vocals for `lyrics`, no
+`bass` stem for `--part bass`), `model` (download or load failed), `device`, `io`, `network`
+and `source` (`lyrics --source lrclib` only; `auto` falls back to transcription), `internal`.
+
+**Timing** (development laptop, RTX 4050, a 3:11 song separated by `bs_roformer_sw`):
+`chords` 12.7 s, `tab --part guitar` 11.8 s, `tab --part bass` 8.3 s (CPU only, the model is
+230 KB), `lyrics` by transcription 26.5 s on CUDA including the first download of the speech
+model (486 MB). All three run on the CPU without CUDA; Whisper uses int8 there.
+
+### `chords.json`
+
+```json
+{"schema_version": 1, "kind": "chords", "engine": {"name": "music-encoder-engine", "version": "0.1.0"},
+ "method": "chroma-templates-hmm", "vocabulary": "major-minor",
+ "stems": ["bass", "guitar", "piano", "other"], "bass_stem": "bass",
+ "key": {"tonic": "F#", "mode": "major", "label": "F# major"}, "spelling": "sharps",
+ "beats": [0.51, 1.02], "tempo_bpm": 118.1, "duration_s": 190.76,
+ "chords": [{"start": 0.0, "end": 0.51, "root": null, "quality": null, "label": "N"},
+            {"start": 0.51, "end": 4.6, "root": 6, "quality": "maj", "label": "F#"}],
+ "timings": {"analyse_s": 11.27}}
+```
+
+- `chords`: sorted, contiguous segments covering the track. `root` is a pitch class (0 = C,
+  ... 11 = B), `quality` `maj` or `min`; both `null` and `label` `"N"` where the harmonic parts
+  are near silent. `label` is spelled with sharps or flats as `spelling` says (flats in flat
+  keys: F, Bb, Eb, Ab, Db major; D, G, C, F, Bb, Eb minor). An app that transposes recomputes
+  the name from `root` and `quality`.
+- `key`: the key `process` detected (`description.key`), or `null`. `stems`: the stems that
+  were listened to (every stem but drums and vocals). `beats`: beat times in seconds.
+
+### `tab-<part>.json`
+
+```json
+{"schema_version": 1, "kind": "tab", "part": "guitar", "stem": "guitar", "draft": true,
+ "instrument": {"name": "guitar", "tuning": [40, 45, 50, 55, 59, 64], "string_names": ["E", "A", "D", "G", "B", "e"],
+                "frets": 22, "tuning_name": "standard"},
+ "transcriber": {"name": "basic-pitch", "version": "v0.4.0", "licence": "Apache-2.0"},
+ "notes": [{"start": 1.23, "end": 1.6, "midi": 52, "string": 1, "fret": 7, "velocity": 0.61}],
+ "beats": [0.51, 1.02], "tempo_bpm": 118.1, "duration_s": 190.76,
+ "stats": {"notes": 1537, "dropped": 5, "hand_travel_frets": 1130.0, "highest_fret": 21, "raw_notes": 1547},
+ "timings": {"load_model_s": 0.34, "analyse_s": 8.85}}
+```
+
+- `stem`: the stem transcribed: the part's own, or `other` for a guitar tab of a four-stem run.
+- `notes`: sorted by `start`. `string` 0 is the lowest string; `tuning[string] + fret == midi`
+  always. `velocity` is the transcriber's amplitude, 0 to 1. Standard tuning only.
+- `draft` is always true: the notes are a transcription (it misses and adds notes) and the
+  fingering one playable choice. Show it as a draft to correct.
+- `stats.dropped`: notes left out because they were outside the instrument's range or could
+  not be played at the same time.
+
+### `lyrics.json`
+
+```json
+{"schema_version": 1, "kind": "lyrics", "artist": "Josh Woodward", "title": "Too Many Valleys", "duration_s": 190.76,
+ "source": "transcribed", "instrumental": false, "note": null,
+ "lrclib": null,
+ "transcriber": {"name": "faster-whisper", "model": "small", "device": "cuda", "language": "en", "language_probability": 0.996},
+ "lines": [{"start": 23.38, "end": 26.16, "text": "...", "words": [{"start": 23.38, "end": 23.6, "text": "..."}]}],
+ "timings": {"total_s": 26.45}}
+```
+
+- `source`: `lrclib` (synced lyrics from lrclib.net, used as published; `words` is `null`),
+  `lrclib_timed` (lrclib.net had the text without times: each word was given the time
+  Whisper heard it at; `aligned_share` is the share of words matched), or `transcribed`
+  (Whisper's own words, from the vocal stem).
+- `lrclib`: `{id, artist, title, album, duration_s, synced}` of the entry used, or `null`.
+  `instrumental: true` (with no lines) when lrclib.net says the song has no lyrics.
+- `note`: a sentence to show as is when something did not go as asked (lrclib.net could not be
+  reached; its lyrics did not match the singing), else `null`.
+- Artist and title: from `--artist` / `--title`, else from what `process` recorded for a link
+  (`input.link`, or the Deezer track it was matched from). Without both, nothing is looked up.
+- Network: only lrclib.net (`/api/get`, then `/api/search`), with the user agent
+  `music-encoder-engine/<version>`, and the first download of the speech model from Hugging
+  Face (`Systran/faster-whisper-small` at a pinned revision, into `HF_HOME`). The Basic Pitch
+  weights (230 KB) are fetched once from GitHub into `MUSIC_ENCODER_CACHE`, pinned by SHA-256.

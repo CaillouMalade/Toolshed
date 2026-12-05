@@ -1,0 +1,97 @@
+// The play-along files the engine writes in `<run>/playalong/` (engine/CONTRACT.md,
+// "Play along"), as the app reads them. Fields the app does not use are left out.
+
+export interface ChordSegment {
+  start: number;
+  end: number;
+  /** Pitch class 0 (C) to 11 (B); null for "N" (no chord). */
+  root: number | null;
+  quality: "maj" | "min" | null;
+  label: string;
+}
+
+export interface KeyInfo {
+  tonic: string;
+  mode: "major" | "minor";
+  label: string;
+}
+
+export interface ChordsResult {
+  schema_version: 1;
+  kind: "chords";
+  key: KeyInfo | null;
+  spelling: "sharps" | "flats";
+  beats: number[];
+  tempo_bpm: number | null;
+  duration_s: number;
+  stems: string[];
+  chords: ChordSegment[];
+}
+
+export interface TabNote {
+  start: number;
+  end: number;
+  midi: number;
+  /** 0 = the lowest string. */
+  string: number;
+  fret: number;
+  velocity: number;
+}
+
+export interface TabResult {
+  schema_version: 1;
+  kind: "tab";
+  part: "guitar" | "bass";
+  stem: string;
+  draft: true;
+  instrument: { name: string; tuning: number[]; string_names: string[]; frets: number; tuning_name: string };
+  notes: TabNote[];
+  beats: number[];
+  tempo_bpm: number | null;
+  duration_s: number;
+  stats: { notes: number; dropped: number; highest_fret: number | null };
+}
+
+export interface LyricWord {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface LyricLine {
+  start: number;
+  end: number;
+  text: string;
+  words: LyricWord[] | null;
+}
+
+export interface LyricsResult {
+  schema_version: 1;
+  kind: "lyrics";
+  source: "lrclib" | "lrclib_timed" | "transcribed";
+  instrumental: boolean;
+  note: string | null;
+  artist: string | null;
+  title: string | null;
+  lrclib: { id: number; artist: string; title: string; synced: boolean } | null;
+  transcriber: { name: string; model: string; device: string; language: string } | null;
+  lines: LyricLine[];
+}
+
+/** What `playalong_load` returns: whatever was made before, and the song's names if known. */
+export interface SavedPlayAlong {
+  chords: ChordsResult | null;
+  tab_guitar: TabResult | null;
+  tab_bass: TabResult | null;
+  lyrics: LyricsResult | null;
+  artist: string | null;
+  title: string | null;
+}
+
+export type Job = "chords" | "tab_guitar" | "tab_bass" | "lyrics";
+
+export interface LyricsQuery {
+  artist?: string | null;
+  title?: string | null;
+  source?: "auto" | "lrclib" | "transcribe";
+}

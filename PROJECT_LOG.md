@@ -774,3 +774,114 @@ npm run tauri build
 7. A screen-reader pass (NVDA) over the mixer, the Fix panel and the dialogs, and a fresh
    interface review of cycles 2 and 3 together.
 8. macOS (item 8): needs Arthur before the code goes to the Mac.
+
+## 2026-12-05: play along (branch `play-along`, from `loop-2`)
+
+Local only: nothing pushed, tagged or published. Target: `IMPROVEMENT_LOOP.md` item 7 only. Other
+threads work in parallel on item 5 and on packaging, so the change lives in new modules
+(`engine/src/music_encoder_engine/playalong/`, `app/src-tauri/src/playalong.rs`,
+`app/src/playalong/`, `app/src/components/PlayAlong.tsx`) with narrow hooks (`cli.py`,
+`lib.rs`, `runner.rs`, one line in `App.tsx`).
+
+**Baseline before any change.** Engine `uv run pytest`: 172 pass. App `npm test`: 247 pass;
+`tsc` clean. `cargo test`: 64 pass.
+
+**What was built.**
+- Engine, three new commands in the contract (additive): `chords <run>` (CQT chroma, 24 major
+  and minor templates, a bass and a key bonus from the key the engine already detects, Viterbi
+  smoothing), `tab <run> --part guitar|bass` (Basic Pitch's ONNX model on the stem through
+  onnxruntime, its post-processing vendored, an overtone filter, then frets in standard tuning
+  chosen by a Viterbi pass that keeps the hand in a 4-fret window and minimises its movement),
+  `lyrics <run> [--artist A --title T]` (lrclib.net synced lyrics, else faster-whisper `small`
+  on the vocal stem: float16 on CUDA, int8 on the CPU). Results are saved in the run folder and
+  read back by the app, so a track reopens with them at once. engine.md 16 to 18.
+- App: a "Play along" card under the mixer. Chords: a strip that scrolls with the player, "now /
+  next", the list of every chord. Tab: Guitar or Bass, a strip with string names, beats and
+  ringing bands, a notice that it is a draft to correct, a transpose notice (capo, higher, tune
+  down), copy and show as text. Lyrics: each line with its chords above it, the current line
+  marked and followed, artist and title fields for lrclib.net (with what is sent), "Transcribe
+  the singing". Everything is drawn from the player's time, so speed, the A-B loop and seeking
+  follow; reduced motion pages instead of scrolling. One job at a time, Stop, actionable errors.
+  app.md 29.
+- An interface review (separate reviewer, the five UI skills): request changes, 1 high, 2
+  medium, 5 low; all fixed (app.md 29.2).
+- THIRD_PARTY_NOTICES.md: the vendored Basic Pitch code and weights (Apache-2.0), Whisper small
+  (MIT), onnxruntime, faster-whisper, CTranslate2, tokenizers, PyAV and its FFmpeg, lrclib.net.
+
+**Verified state (final code).**
+- Engine `uv run pytest -q`: 200 pass (28 new). Separation code and default unchanged, so SDR
+  was not re-measured.
+- App `npm test`: 279 pass (32 new); `npx tsc --noEmit` clean. `cargo test`: 71 pass (7 new).
+- `eval/eval_playalong.py`, generated songs with known chords and notes, 20 per set
+  (`engine/eval/results/playalong-2026-12-05.json`): chords, major/minor median 0.975 on
+  triads, 0.969 on sevenths, 0.982 with 15 % bleed from other parts. Note F1: 1.0 single
+  guitar line, 0.994 guitar chords, 0.966 bass riff, 0.977 and 0.944 for guitar and bass in a
+  band mix; 0.582 and 0.843 with heavy bleed. Hand movement, median frets moved per note:
+  guitar 0.144 against 0.384 for the lowest-fret choice; bass 0.043 against 0.044 (means 0.068
+  against 0.156).
+- A real CC track, Josh Woodward, "Too Many Valleys" (CC BY 4.0), separated with
+  `bs_roformer_sw`: 78 chord segments in F# major; a guitar tab of 1,475 notes and a bass tab of
+  591 notes (hand travel 302 frets, 882 before the hand window); lrclib.net has no entry, so
+  the lyrics were transcribed: 36 lines in 13.2 s on CUDA, 35 lines in 19.9 s and 19.6 s on the
+  CPU. The lrclib.net lookup itself, run on its own for a well-known song: synced lyrics in
+  0.17 s (nothing of it kept).
+- `scripts/playalong-check.mjs` (debug desktop build, real clicks and keys through CDP): mock
+  engine 24 of 24; real engine, the CC track, 26 of 26 on the final code. Chords 8.3 s, guitar
+  tab 9.0 s, lyrics 12.2 s from the click; the chord "now", the tab and the lyric line match the
+  player's time in every sampled frame at 1x, 0.5x and in a 4 s A-B loop; keyboard seek from the
+  lyrics without moving the mixer's row; transpose +2; reduced motion; reopened from the library
+  with everything shown 52 ms after the mixer, no job run; 400 px wide without sideways
+  scrolling.
+- `npm run tauri build`: passes on the final code (NSIS installer 2.08 MiB). Driven before the
+  review fixes, with this branch's engine installed by `install-for-app.ps1 -Target <scratch
+  folder>`: saved results shown 63 ms after the card, the chords made in 25.5 s. The scratch
+  install was deleted.
+- Screenshots at 1440 by 900 in the git-ignored `app/screenshots/`: `playalong-mock`,
+  `playalong-real`, `playalong-release`.
+
+**Not verified.** A screen reader on the card; forced colours and 200 % zoom rendered; touch;
+macOS and Apple Silicon (faster-whisper's CPU path is the one Apple Silicon would use; not run
+there); a song with lyrics on lrclib.net through the app; accuracy on real music against a
+reference (the real track was checked by running it, not scored); the clipboard copy in the
+app; a fresh interface review after the fixes; the release build driven on the final code. One
+CPU lyrics run stopped after 3.3 s with only its start event; two runs afterwards finished, the
+cause is unknown.
+
+**Clean-up.** The run folder this work made for the CC track (stems, saved lyrics), the
+downloaded song, the WebView2 profile and the scratch engine install were deleted. Other
+threads' run folders and the installed engine under `%LOCALAPPDATA%\dev.musicencoder.app` were
+left untouched.
+
+**Commands.**
+```sh
+cd engine
+uv run pytest -q --basetemp <temp folder>
+uv run python eval/eval_playalong.py --out <file> --songs 20      # about 8 minutes on this PC
+uv run music-encoder-engine chords <run folder> --json
+uv run music-encoder-engine tab <run folder> --part guitar --json
+uv run music-encoder-engine lyrics <run folder> --artist "<artist>" --title "<title>" --json
+cd ../app
+npm test && npx tsc --noEmit
+cd src-tauri && cargo test && cd ..
+npx vite --port 1447 --strictPort           # 1420, 1441 and 9222 were taken by other checkouts
+npx tauri dev --config <port.json>          # devUrl 1447; WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9247
+node scripts/playalong-check.mjs package.json --port 9247 --out screenshots/playalong-mock              # MUSIC_ENCODER_ENGINE = mock engine
+node scripts/playalong-check.mjs <a CC-licensed song file> --artist "<artist>" --title "<title>" --port 9247 --out screenshots/playalong-real
+npm run tauri build
+```
+
+**Against item 7.** Tab for guitar or bass from Basic Pitch with a hand-movement DP, synced,
+following speed, loop and seek, marked as a draft: met. Chords from chroma templates with the
+detected key, synced: met. Lyrics from lrclib.net, else faster-whisper `small` (fits the 6 GB
+RTX 4050; runs on the CPU), synced, chords above the lines: met, lrclib.net in the app not run
+end to end. Stored with the track and reopened at once: met. Measured on generated audio and
+one real CC track, licences recorded: met.
+
+**Open items.**
+1. PyAV's wheel bundles FFmpeg built with libx264 and libx265 (GPL projects); FFmpeg itself
+   reports LGPL 3. Packaging should decide whether to ship it as is or use a build without them
+   (THIRD_PARTY_NOTICES.md).
+2. The chords took 25.5 s on the first run of a fresh install against 8 s in development; not
+   investigated (likely first-load caches).
+3. Accuracy on real recordings with reference chords and tabs, if a CC set with annotations can
+   be found.

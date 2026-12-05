@@ -1670,3 +1670,126 @@ touch input; macOS.
 
 Screenshots (git-ignored): `app/screenshots/fix-real/`, `app/screenshots/fix-link/`,
 `app/screenshots/e2e-real/`, `app/screenshots/release-fix/`.
+## 29. Play along: chords, a tab and the lyrics in step with the player (2026-12-05, branch `play-along`)
+
+**What the musician gets.** Under the mixer of an open track, a "Play along" card with three
+sections, each made on request by the engine (engine.md 15 to 17) and saved in the track's run
+folder (`<run>/playalong/`), so a track opened again from the library shows them at once:
+
+- **Chords**: the chord now (large) and the next one, a strip of chord boxes moving under a
+  fixed playhead, and every chord as a list. Names follow the mixer's transpose and are spelled
+  for the transposed key (A minor up 1 is Bb minor: F becomes Gb), and the key is named.
+- **Tab** (guitar or bass): the strings as lines, fret numbers where notes start, a band of the
+  part's colour for how long each rings, faint beat lines, the note sounding now outlined. A
+  notice says first that it is **a draft to correct**. When the player is transposed, a second
+  notice says what to do with a tab written in the recorded key (a capo on fret n; tune down n
+  semitones). "Copy the tab as text" gives the usual six-line text tab, headed by the same
+  warning; "Show the tab as text" shows it.
+- **Lyrics**: the line being sung marked (a wash, an arrow and `aria-current`) and kept a third
+  of the way down its own scrolling list, with the chords over the words they change on (the
+  word sung nearest the change, as a chord sheet puts it). Where the words come from is said
+  under the heading. Artist and title fields, prefilled from what the run knows, say that
+  looking the song up sends them to lrclib.net; "Transcribe the singing" skips the lookup.
+
+**One clock.** Everything is drawn from the player's time (`player.position`, updated every
+frame) and nothing else: the strips are positioned from it, the current chord and line are
+looked up in it. Speed, the A-B loop and seeking therefore need no code of their own, and
+cannot drift from the audio. Clicking a strip, or choosing a line or a chord in a list, seeks
+the player.
+
+**Jobs.** One at a time (the Rust core refuses a second one, `busy`). The section of the running
+job shows the progress bar and Stop; the other sections keep their button, disabled, with the
+reason ("Finding the chords first: this can start once that is done"). A stop is not an error.
+A failure shows the job's title, the engine's own sentence, what to check, and "Try again"
+unless the track itself is the reason (no vocal part, no bass part). A job of the previous
+track is stopped when another track opens.
+
+**Motion and the keyboard.**
+- The strips move by a `transform` set each frame, with no transition. With reduced motion they
+  **turn pages** instead: the page stays still while the playhead crosses it, then the next
+  page replaces it, keeping the last second of the old one. The lyrics scroll smoothly, or jump
+  with reduced motion.
+- Scrolling content needs a way to stop it (WCAG 2.2.2): pausing playback stops everything,
+  and "Follow the music" (on by default) stops the lyrics from scrolling themselves. They never
+  scroll while the keyboard is inside the list, and only the list scrolls, never the page.
+- The lists of lines and chords are one tab stop each (roving tabindex on the current item);
+  Up, Down, Home, End, Page Up and Page Down move inside them and are stopped there, so they do
+  not also move the mixer's highlighted row (the window-level shortcuts of section 14). Enter
+  or Space on an item plays from it.
+- The strips are pictures for the eye (`aria-hidden`); their content is in the lists and in
+  the text tab. "No chord" is read out as "none". The progress line and "ready" messages go
+  through one polite status region rendered before it is filled.
+
+**Kept apart for the merge.** The card is new files (`components/PlayAlong.tsx`,
+`playalong/` with its own stylesheet); `App.tsx` gains one import and one element; the mixer is
+untouched. The Rust side is a new module (`playalong.rs`); `runner.rs` only opens a few helpers
+to the crate, and `lib.rs` registers three commands.
+
+### 29.1 How it was verified
+
+**Tests.** Engine: 28 new (`tests/test_playalong.py`); 200 pass. Rust: 7 new in `playalong.rs`
+(the run folder must be inside the runs root, saved files of the wrong kind are ignored, the
+mock's stream, failure and cancel, one job at a time); 71 pass. App: 32 new
+(`playalong/timeline.test.ts` 12, `playalong/state.test.ts` 7, `components/playalong.test.tsx`
+13); 279 pass, `tsc` clean.
+
+**In the running app** (`scripts/playalong-check.mjs`, debug desktop build, WebView2 DevTools
+protocol, real clicks and keys, 1440 by 900). On the mock engine: 24 of 24 checks (before the
+two focus checks were added). On the real engine with Josh Woodward, "Too Many Valleys" (CC BY
+4.0, from the artist's site, 3:10, separated with `bs_roformer_sw`): 24 of 24, then 26 of 26 on
+the final code after the review fixes of 29.2. Measured on the final run:
+
+| what | result |
+|---|---|
+| Stop while the chords are found | no error, the button back, nothing written |
+| the focus | on Stop while the chords were found, then on the "Chords" heading |
+| the chords | 8.3 s from the click (8.0 s on the first run); 78 segments in F# major |
+| the guitar tab | 9.0 s (9.2 s); 1,475 notes |
+| the lyrics (lrclib.net has no entry for this song) | 12.2 s (14.6 s), transcribed on the RTX 4050; 36 lines |
+| at 1x, at 0.5x, in a 4 s A-B loop: the chord named "now", the tab's position and the lyric line marked current against the player's time | the same in every sampled frame (12, 8 and 10 frames); the tab moves 140.0 px per second of music at both speeds |
+| the A-B loop | the time stayed inside the loop in 20 of 20 samples |
+| Down in the lyrics, then Enter | focus on the next line, the mixer's highlighted row unchanged, playing from that line's time (33.62 s) |
+| transpose +2 | C# shown as Eb, "Key: Ab major (transposed)", the capo on fret 2 |
+| reduced motion (emulated) | one page position while the playhead moved |
+| the track opened again from the library | tab, chords and lyrics shown 52 ms after the mixer (186 ms on the first run), no job run |
+| 400 px wide | no sideways scrolling (0 px) |
+
+**Release build.** `npm run tauri build` passes (NSIS installer 2.07 MiB). The engine of this
+branch was installed with `install-for-app.ps1 -Target <scratch folder>` (the default folder
+held another branch's install, left untouched) and passed through `MUSIC_ENCODER_ENGINE`. Driven
+by a scratch script that only clicks (not committed): the track opened from the library showed
+its saved tab and lyrics 63 ms after the card appeared, and "Find the chords" made the chords
+with the installed engine in 25.5 s (the dev engine took 8.0 s; the first run of a fresh install
+is slower, not investigated). The scratch install was deleted afterwards. That build was made
+before the review fixes of 29.2; the build was run again on the final code and passed (installer
+2.08 MiB; it was not driven again).
+
+Screenshots (git-ignored): `app/screenshots/playalong-mock/`, `app/screenshots/playalong-real/`,
+`app/screenshots/playalong-release/`.
+
+### 29.2 Interface review, and what it changed
+
+A separate reviewer read the change and the screenshots against the `interface-review`,
+`better-accessibility`, `better-layout`, `better-writing` and `better-motion` skills: "request
+changes", 1 high, 2 medium, 5 low. All eight were fixed, and checked by tests and the run above:
+
+- High: the chosen Guitar/Bass radio was a mint dot on white, 1.24:1, so the two looked the same
+  (WCAG 1.4.11). It is now an ink dot (9.1:1).
+- Medium: the button that starts a job disappears, and the focus fell to the page (2.4.3). Now
+  Stop takes it, and when the job ends it goes to "Try again" or the section's heading, unless
+  the user had moved it elsewhere. A chord box too short for its name cut it ("A#m" read as
+  "A"); it now shows "…", and the name is in the "now / next" line and the list.
+- Low: fret numbers close together on one string overlapped ("13" and "3"); the later one now
+  moves right just enough, its ringing band staying at its true time. "1 notes", and "Click the
+  tab" under a tab with no notes. The reason "Transcribe the singing" is off was missing in the
+  folded copies of the form. In the chord list, laid out in columns, Up and Down moved one item
+  (now a row; Left and Right an item). A second copy was not announced again.
+
+Not changed: the strips stay `aria-hidden` (their content is in the lists and the text tab),
+and the chords inside a lyric line's name are read with its words.
+
+**Not verified.** A screen reader on the card (names, `aria-current` and the status region are
+checked in the markup only); forced colours and 200 % zoom rendered; touch; macOS and Apple
+Silicon; a song with lyrics on lrclib.net through the app (the lookup was run for real on its
+own, engine.md 17); the clipboard copy in the app (the text is unit-tested; the copy itself was
+not run); a fresh interface review after the fixes of 29.2.

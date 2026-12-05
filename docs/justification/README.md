@@ -7,8 +7,8 @@ considered and why it lost, and what evidence there is.
 
 | document | covers |
 |---|---|
-| [engine.md](engine.md) | the Python program that does the audio work: decoding, separation, the description (tempo, key, loudness, which parts play when), its speed, the list of models, links and the search by artist or title (section 14), the kept original and changing a run's parts afterwards (`rework`, section 15) |
-| [app.md](app.md) | the desktop program: how it runs the engine, progress and errors, synchronised playback, speed and pitch, export, the model picker, keyboard shortcuts, the backing track and the practice tools (sections 19 to 21), how a release build finds its engine (section 22), the library of separated tracks and the search by artist or title (sections 23 to 25), the A/B with the original, fixing a part or the whole track, and time estimates (sections 26 to 28) |
+| [engine.md](engine.md) | the Python program that does the audio work: decoding, separation, the description (tempo, key, loudness, which parts play when), its speed, the list of models, links and the search by artist or title (section 14), the kept original and changing a run's parts afterwards (`rework`, section 15), and play along: the draft tab, the chords and the lyrics (sections 16 to 18) |
+| [app.md](app.md) | the desktop program: how it runs the engine, progress and errors, synchronised playback, speed and pitch, export, the model picker, keyboard shortcuts, the backing track and the practice tools (sections 19 to 21), how a release build finds its engine (section 22), the library of separated tracks and the search by artist or title (sections 23 to 25), the A/B with the original, fixing a part or the whole track, and time estimates (sections 26 to 28), and the Play along card (section 29) |
 | [../../engine/CONTRACT.md](../../engine/CONTRACT.md) | the agreement between the two: command line, progress lines, `result.json` |
 
 ## The whole thing in one picture
@@ -90,6 +90,9 @@ with known answers and is the main open item.
 | Release build with no engine variable, engine installed by `install-for-app.ps1`: a CC BY link from paste to mixer | 56.8 s, `bs_roformer_sw` on CUDA | app.md section 22 |
 | Fixing a part of the 2:21 CC BY track in the running app (real engine, CUDA): less bleed / redo with another model / the guitar specialist on Other | 11.0 s / 48.2 s / 26.6 s, the parts always adding up to what they did | app.md section 28, engine.md section 15 |
 | Time to save a 3-minute mix | 1.7 to 1.8 s (3.4 to 3.6 s with pitch kept at 0.8x) | app.md section 9 |
+| Play along on generated songs with known answers (20 per set): chords right (major/minor, by time) | 0.975 median on triads, 0.969 with sevenths, 0.982 with 15 % bleed | engine.md section 17 |
+| Play along: notes of the tab, F1 (exact pitch, onset within 50 ms) | 0.994 to 1.0 guitar riffs, 0.966 bass riff, 0.977 / 0.944 guitar / bass of a band song; 0.582 / 0.843 with 15 % bleed from the other parts | engine.md section 16.4 |
+| Play along in the app on a real CC BY song: chord, tab position and lyric line against the player's time at 1x, 0.5x and in an A-B loop | the same in every sampled frame | app.md section 29.1 |
 | Automated checks | engine 103 tests, app 100 tests (TypeScript) and 47 (Rust); 62 end-to-end checks on the desktop app with the real engine, passed once with `htdemucs_6s` before the two V2 branches were merged and once with the default `bs_roformer_sw` after | app.md section 16 |
 
 ## What is not verified yet
@@ -100,6 +103,9 @@ with known answers and is the main open item.
 - The release build and installer of the desktop app, and the build with Microsoft's compiler:
   V2 was verified on a debug build made with the GNU Rust toolchain
   ([app.md section 16](app.md)).
+- Play along on real music: the tab and the chords of the one real song were not compared
+  with a tab or chord sheet a musician wrote, and the transcribed lyrics were not compared with
+  the published words (engine.md sections 16 to 18).
 - The native open, save and folder dialogs and drag-and-drop, which automation cannot drive.
 - macOS.
 - A first-run download of the default model's 699 MB from the app (the weights were already

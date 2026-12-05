@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vitest";
+import { activeAt, chordName, chordsOverLine, inWindow, indexAt, keyName, keyUsesFlats, lineEnds, nowAndNext, stripView, tabAsText, timeAtX } from "./timeline";
+import type { ChordSegment, KeyInfo, LyricLine, TabResult } from "./types";
+
+const seg = (start: number, end: number, root: number | null, quality: "maj" | "min" | null, label: string): ChordSegment => ({ start, end, root, quality, label });
+const AM: KeyInfo = { tonic: "A", mode: "minor", label: "A minor" };
+const F_MAJOR: KeyInfo = { tonic: "F", mode: "major", label: "F major" };
+
+const chords = [seg(0, 2, null, null, "N"), seg(2, 4, 9, "min", "Am"), seg(4, 6, 5, "maj", "F"), seg(6, 8, 0, "maj", "C")];
+
+describe("finding what plays at a time", () => {
+  it("binary-searches sorted items", () => {
+    expect(indexAt(chords, -1)).toBe(-1);
+    expect(indexAt(chords, 0)).toBe(0);
+    expect(indexAt(chords, 3.99)).toBe(1);
+    expect(indexAt(chords, 4)).toBe(2);
+    expect(indexAt(chords, 100)).toBe(3);
+    expect(activeAt(chords, 7.5)?.label).toBe("C");
+    expect(activeAt(chords, 8)).toBeNull();
+  });
+
+  it("gives the chord now and the next real chord", () => {
+    expect(nowAndNext(chords, 1)).toMatchObject({ now: { label: "N" }, next: { label: "Am" } });
+    expect(nowAndNext(chords, 5)).toMatchObject({ now: { label: "F" }, next: { label: "C" } });
+    expect(nowAndNext(chords, 7).next).toBeNull();
+    expect(nowAndNext(chords, -1)).toMatchObject({ now: null, next: { label: "Am" } });
+  });
+
+  it("keeps only what overlaps a window, including long items that began before it", () => {
+    const notes = [{ start: 0, end: 30 }, { start: 5, end: 6 }, { start: 10, end: 11 }, { start: 20, end: 21 }];
+    expect(inWindow(notes, 9, 12)).toEqual([notes[0], notes[2]]);
+  });
+});
+
+describe("chord names after a transpose", () => {
+  it("keeps the engine's spelling when not transposed", () => {
+    expect(chordName(seg(0, 1, 10, "maj", "Bb"), 0, F_MAJOR)).toBe("Bb");
+  });
+
+  it("spells for the transposed key", () => {
+    // A minor up 1 is Bb minor (flats): Am -> Bbm, F -> Gb.
+    expect(keyName(AM, 1)).toBe("Bb minor");
+    expect(chordName(chords[1], 1, AM)).toBe("Bbm");
+    expect(chordName(chords[2], 1, AM)).toBe("Gb");
+    // A minor up 2 is B minor (sharps): F -> G, C -> D.
+    expect(chordName(chords[2], 2, AM)).toBe("G");
+    expect(chordName(chords[1], -2, AM)).toBe("Gm"); // G minor takes flats, still Gm
+    expect(chordName(chords[0], 3, AM)).toBe("N");
+    expect(keyUsesFlats(F_MAJOR)).toBe(true);
+    expect(keyName(F_MAJOR, 1)).toBe("F# major");
+    expect(keyName(null, 1)).toBeNull();
+  });
+
+  it("wraps around the octave both ways", () => {
+    expect(chordName(seg(0, 1, 11, "maj", "B"), 1, null)).toBe("C");
+    expect(chordName(seg(0, 1, 0, "min", "Cm"), -1, null)).toBe("Bm");
+  });
+});
+
+describe("chords over lyric lines", () => {
+  const name = (c: ChordSegment) => c.label;
+
+  it("puts each change on the word sung when it happens, and the chord in force on the first word", () => {
+    const line: LyricLine = {
+      start: 3, end: 7, text: "one two three four",
+      words: [{ start: 3, end: 3.5, text: "one" }, { start: 4.2, end: 4.6, text: "two" }, { start: 5, end: 5.5, text: "three" }, { start: 6.1, end: 6.8, text: "four" }],
+    };
+    expect(chordsOverLine(line, 7, chords, name)).toEqual([
+      { text: "one", chord: "Am", start: 3 },
+      { text: "two", chord: "F", start: 4.2 }, // F at 4.0: "two" starts 0.2 s later, "one" 1 s before
+      { text: "three", chord: null, start: 5 },
+      { text: "four", chord: "C", start: 6.1 }, // C at 6.0, "four" at 6.1
+    ]);
+  });
+
+  it("spreads a line without word times over its words", () => {
+    const line: LyricLine = { start: 2, end: 6, text: "aaaa bbbb cccc dddd", words: null };
+    const out = chordsOverLine(line, 6, chords, name);
+    expect(out.map((w) => w.text)).toEqual(["aaaa", "bbbb", "cccc", "dddd"]);
+    expect(out[0].chord).toBe("Am");
+    expect(out[2].chord).toBe("F"); // F at 4.0, the middle of the line
+  });
+
+  it("works with no chords and ends lines at the next one", () => {
+    const lines: LyricLine[] = [{ start: 0, end: 1, text: "a", words: null }, { start: 3, end: 4, text: "b", words: null }];
+    expect(chordsOverLine(lines[0], 3, [], name)).toEqual([{ text: "a", chord: null, start: 0 }]);
+    expect(lineEnds(lines)).toEqual([3, 4]);
+  });
+});
+
+describe("a strip that follows the playhead", () => {
+  it("scrolls the music under a fixed playhead", () => {
+    const v = stripView(10, 100, 800, 200, false);
+    expect(v.playheadX).toBe(200);
+    expect(v.shift).toBe(800); // the note at 10 s (x = 1000) is drawn at 1000 - 800 = 200
+    expect(v.from).toBeLessThanOrEqual(8);
+    expect(v.to).toBeGreaterThanOrEqual(16);
+    expect(timeAtX(200, v, 100)).toBeCloseTo(10);
+  });
+
+  it("turns pages with reduced motion, keeping a little of the last page", () => {
+    // 8 s on screen: pages advance by 7 s and keep the last second of the page before.
+    const a = stripView(3, 100, 800, 200, true);
+    expect(a.shift).toBe(0);
+    expect(a.playheadX).toBe(300);
+    const b = stripView(7.5, 100, 800, 200, true);
+    expect(b.shift).toBe(600); // page 1 starts at 7 - 1 = 6 s
+    expect(b.playheadX).toBeCloseTo(150);
+    // The playhead never leaves the page.
+    for (let t = 0; t < 60; t += 0.37) {
+      const v = stripView(t, 100, 800, 200, true);
+      expect(v.playheadX).toBeGreaterThanOrEqual(0);
+      expect(v.playheadX).toBeLessThanOrEqual(800);
+    }
+  });
+});
+
+describe("the tab as text", () => {
+  const tab: TabResult = {
+    schema_version: 1, kind: "tab", part: "guitar", stem: "guitar", draft: true,
+    instrument: { name: "guitar", tuning: [40, 45, 50, 55, 59, 64], string_names: ["E", "A", "D", "G", "B", "e"], frets: 22, tuning_name: "standard" },
+    notes: [
+      { start: 0.5, end: 1, midi: 45, string: 1, fret: 0, velocity: 1 },
+      { start: 1.0, end: 1.5, midi: 57, string: 3, fret: 2, velocity: 1 },
+      { start: 1.01, end: 1.5, midi: 64, string: 5, fret: 0, velocity: 1 },
+      { start: 1.5, end: 2, midi: 62, string: 2, fret: 12, velocity: 1 },
+    ],
+    beats: [], tempo_bpm: null, duration_s: 2, stats: { notes: 4, dropped: 0, highest_fret: 12 },
+  };
+
+  it("writes one line per string, highest first, notes starting together in one column", () => {
+    const text = tabAsText(tab);
+    expect(text).toContain("A draft");
+    const block = text.split("0:00\n")[1].trim().split("\n");
+    expect(block).toEqual([
+      "e|---0----|",
+      "B|--------|",
+      "G|---2----|",
+      "D|-----12-|",
+      "A|-0------|",
+      "E|--------|",
+    ]);
+  });
+});

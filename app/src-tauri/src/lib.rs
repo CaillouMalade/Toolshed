@@ -17,6 +17,8 @@
 //! - `export_begin` / `export_chunk` / `export_finish` / `export_abort`: save the
 //!   mix rendered by the webview to a file the user picks in a native dialog.
 //! - `export_stems`: copy chosen stem files into a folder the user picks.
+//! - `playalong_load` / `playalong_run` / `playalong_cancel`: chords, a draft tab and lyrics
+//!   for the track in the mixer (playalong.rs).
 
 pub mod config;
 pub mod contract;
@@ -24,6 +26,7 @@ pub mod error;
 pub mod export;
 pub mod library;
 pub mod links;
+pub mod playalong;
 pub mod runner;
 
 use std::path::{Path, PathBuf};
@@ -658,6 +661,9 @@ fn kill_running_engine(app: &AppHandle) {
             token.kill_now();
         }
     }
+    if let Some(state) = app.try_state::<playalong::PlayAlongState>() {
+        state.kill_now();
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -666,6 +672,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(RunState::default())
         .manage(ExportState::default())
+        .manage(playalong::PlayAlongState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 kill_running_engine(window.app_handle());
@@ -692,7 +699,10 @@ pub fn run() {
             export_chunk,
             export_finish,
             export_abort,
-            export_stems
+            export_stems,
+            playalong::playalong_load,
+            playalong::playalong_run,
+            playalong::playalong_cancel
         ])
         .build(tauri::generate_context!())
         .expect("error while running the Music Encoder app")

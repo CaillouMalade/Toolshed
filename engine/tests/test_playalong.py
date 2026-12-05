@@ -1,0 +1,361 @@
+"""Play along: fretting, chords, lyrics helpers, and the three commands end to end on generated
+songs. No network: LRCLIB is a fake, Whisper is replaced where a test needs words. The tab
+tests need the Basic Pitch weights (230 KB) in the model cache and are skipped without them."""
+
+from __future__ import annotations
+
+import io
+import json
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+
+from music_encoder_engine.errors import EngineError
+from music_encoder_engine.links.errors import LinkError
+from music_encoder_engine.playalong import checks, common, testsignals as ts
+from music_encoder_engine.playalong import chords as ch
+from music_encoder_engine.playalong import fretting as fr
+from music_encoder_engine.playalong import lrc
+from music_encoder_engine.playalong import lyrics as ly
+from music_encoder_engine.separation.weights import is_cached
+
+needs_basic_pitch = pytest.mark.skipif(
+    not is_cached(__import__("music_encoder_engine.playalong.transcribe", fromlist=["x"]).BASIC_PITCH_ONNX),
+    reason="Basic Pitch weights not downloaded (run `music-encoder-engine tab` once)")
+
+
+def reporter():
+    return common.make_reporter(io.StringIO(), True)
+
+
+# --- fretting -------------------------------------------------------------------------
+
+def test_every_position_of_a_note_plays_it():
+    for midi in range(40, 87):
+        for s, f in fr.positions(midi, fr.GUITAR):
+            assert fr.GUITAR.tuning[s] + f == midi
+    assert fr.positions(64, fr.GUITAR) == [(1, 19), (2, 14), (3, 9), (4, 5), (5, 0)]
+    assert fr.positions(39, fr.GUITAR) == []  # below the low E
+
+
+def test_a_high_melody_stays_in_one_position_where_lowest_fret_jumps():
+    # E5 D5 C5 B4 high on the neck, each answered by D4: at its lowest fret D4 is the third
+    # fret of the B string, nine frets away; the D string's twelfth fret is under the hand.
+    midis = [76, 62, 74, 62, 72, 62, 71, 62]
+    notes = [fr.Note(i * 0.25, i * 0.25 + 0.2, m) for i, m in enumerate(midis)]
+    placed, dropped = fr.assign(notes, fr.GUITAR)
+    assert dropped == 0
+    assert [p.midi for p in placed] == midis
+    for p in placed:
+        assert fr.GUITAR.tuning[p.string] + p.fret == p.midi
+    hands = [p.fret for p in placed if p.fret > 0]
+    assert max(hands) - min(hands) <= 5  # one hand position
+    assert fr.hand_travel(placed) * 4 < fr.hand_travel(fr.lowest_fret_baseline(notes, fr.GUITAR))
+
+
+def test_an_open_position_scale_stays_open():
+    midis = [45, 47, 49, 50, 52, 54, 56, 57]  # A major from the open A string
+    placed, _ = fr.assign([fr.Note(i * 0.25, i * 0.25 + 0.2, m) for i, m in enumerate(midis)], fr.GUITAR)
+    assert max(p.fret for p in placed) <= 4
+
+
+def test_a_chord_goes_on_different_strings_within_reach():
+    # G major, open position: G2 B2 D3 G3 B3 G4.
+    notes = [fr.Note(0.0, 1.0, m) for m in (43, 47, 50, 55, 59, 67)]
+    placed, dropped = fr.assign(notes, fr.GUITAR)
+    assert dropped == 0
+    assert len({p.string for p in placed}) == 6
+    assert fr.stretch(tuple(p.fret for p in placed)) <= fr.MAX_STRETCH
+
+
+def test_unplayable_notes_are_dropped_and_counted():
+    notes = [fr.Note(0.0, 1.0, m) for m in (30, 40, 41, 42, 43, 44, 45, 46)]  # one too low, seven in a cluster
+    placed, dropped = fr.assign(notes, fr.GUITAR)
+    assert dropped >= 2
+    assert len({p.string for p in placed}) == len(placed)
+
+
+def test_bass_uses_four_strings():
+    notes = [fr.Note(i * 0.5, i * 0.5 + 0.4, m) for i, m in enumerate((28, 33, 38, 43, 45, 40))]
+    placed, _ = fr.assign(notes, fr.BASS)
+    assert {p.string for p in placed} <= {0, 1, 2, 3}
+    assert all(fr.BASS.tuning[p.string] + p.fret == p.midi for p in placed)
+
+
+# --- chords ---------------------------------------------------------------------------
+
+def test_templates_and_names():
+    t, labels = ch.templates()
+    assert t.shape == (24, 12)
+    assert np.allclose(np.linalg.norm(t, axis=1), 1)
+    assert labels[0] == (0, "maj") and labels[12] == (0, "min")
+    assert ch.chord_label(10, "maj", flats=True) == "Bb"
+    assert ch.chord_label(10, "maj", flats=False) == "A#"
+    assert ch.chord_label(9, "min", flats=False) == "Am"
+    assert ch.uses_flats({"tonic": "F", "mode": "major"})
+    assert not ch.uses_flats({"tonic": "A", "mode": "minor"})
+    assert (7, "maj") in ch.diatonic({"tonic": "C", "mode": "major"})
+    assert (7, "maj") in ch.diatonic({"tonic": "A", "mode": "minor"})  # E major: the harmonic-minor V
+
+
+def test_recognise_from_ideal_chroma_with_a_silent_gap():
+    # C, C, G, G, (silence), Am, Am, F, F on a one-second grid.
+    def chroma_of(root, q):
+        v = np.zeros(12)
+        for iv in ((0, 4, 7) if q == "maj" else (0, 3, 7)):
+            v[(root + iv) % 12] = 1
+        return v
+
+    seq = [(0, "maj")] * 2 + [(7, "maj")] * 2 + [None] + [(9, "min")] * 2 + [(5, "maj")] * 2
+    chroma = np.stack([chroma_of(*c) if c else np.zeros(12) for c in seq], axis=1)
+    level = np.array([0.0 if c is None else 0.1 for c in seq])
+    edges = np.arange(len(seq) + 1, dtype=float)
+    segs = ch.recognise(chroma, level, edges, None, {"tonic": "C", "mode": "major"})
+    assert [s["label"] for s in segs] == ["C", "G", "N", "Am", "F"]
+    assert segs[0]["start"] == 0 and segs[-1]["end"] == len(seq)
+
+
+def test_change_penalty_ignores_a_one_beat_blip():
+    chroma = np.zeros((12, 5))
+    chroma[[0, 4, 7], :] = 1  # C major on every beat...
+    chroma[9, 2] = 1.0  # ...and an added A on the middle one: Am fits it a little better
+    chroma[7, 2] = 0.7
+    s, labels = ch.scores(chroma, None, None)
+    am, c = labels.index((9, "min")), labels.index((0, "maj"))
+    assert 0 < s[am, 2] - s[c, 2] < 2 * ch.CHANGE_PENALTY  # better, but not worth two changes
+    segs = ch.recognise(chroma, np.full(5, 0.1), np.arange(6.0), None, None)
+    assert [s["label"] for s in segs] == ["C"]
+
+
+def test_chords_command_on_a_generated_band(tmp_path):
+    song = ts.chord_song(7, duration=16.0)
+    run = ts.write_run(song, tmp_path / "run")
+    path = ch.run_chords(run, reporter())
+    assert path == (run / "playalong" / "chords.json").resolve()
+    out = json.loads(path.read_text(encoding="utf-8"))
+    assert checks.check_chords(out) == []
+    assert out["stems"] == ["bass", "guitar", "piano"]  # not drums, not vocals
+    assert out["key"]["label"] == f"{song.key[0]} {song.key[1]}"
+    grid = np.arange(0, song.duration, 0.05)
+    hits = 0
+    for t in grid:
+        ref = next(c for c in song.chords if c[0] <= t < c[1]) if any(c[0] <= t < c[1] for c in song.chords) else None
+        est = next((c for c in out["chords"] if c["start"] <= t < c["end"]), None)
+        hits += bool(ref and est and est["root"] == ref[2] and est["quality"] == ref[3])
+    assert hits / len(grid) > 0.85
+
+
+def test_a_folder_that_is_not_a_run_is_an_input_error(tmp_path):
+    with pytest.raises(EngineError) as e:
+        ch.run_chords(tmp_path, reporter())
+    assert e.value.error_type == "input"
+
+
+# --- tab ------------------------------------------------------------------------------
+
+@needs_basic_pitch
+def test_tab_command_transcribes_a_generated_riff(tmp_path):
+    from music_encoder_engine.playalong.tab import run_tab
+
+    song = ts.riff_song(11, duration=10.0, part="guitar")
+    run = ts.write_run(song, tmp_path / "run")
+    out = json.loads(run_tab(run, "guitar", reporter()).read_text(encoding="utf-8"))
+    assert checks.check_tab(out) == []
+    assert out["stem"] == "guitar" and out["draft"] is True
+    truth = song.notes["guitar"]
+    found = {(round(n["start"], 1), n["midi"]) for n in out["notes"]}
+    hit = sum(any(abs(n["start"] - s) <= 0.05 and n["midi"] == m for n in out["notes"]) for s, _, m in truth)
+    assert hit / len(truth) > 0.9
+    assert len(found) <= len(truth) * 1.2
+
+
+@needs_basic_pitch
+def test_a_guitar_tab_on_a_four_stem_run_uses_other(tmp_path):
+    from music_encoder_engine.playalong.tab import run_tab
+
+    song = ts.riff_song(12, duration=6.0, part="guitar")
+    song.parts = {"other": song.parts["guitar"], "drums": np.zeros_like(song.parts["guitar"])}
+    run = ts.write_run(song, tmp_path / "run")
+    out = json.loads(run_tab(run, "guitar", reporter()).read_text(encoding="utf-8"))
+    assert out["stem"] == "other"
+
+
+def test_overtones_of_a_louder_note_are_dropped():
+    from music_encoder_engine.playalong.tab import drop_overtones
+
+    notes = [fr.Note(0.0, 1.0, 40, 0.8), fr.Note(0.01, 1.0, 52, 0.4), fr.Note(0.0, 1.0, 47, 0.7),
+             fr.Note(1.0, 2.0, 45, 0.6), fr.Note(1.0, 2.0, 57, 0.6)]  # a played octave stays
+    kept = drop_overtones(notes)
+    assert sorted(n.midi for n in kept) == [40, 45, 47, 57]
+
+
+def test_no_bass_part_is_an_input_error(tmp_path):
+    from music_encoder_engine.playalong.tab import run_tab
+
+    song = ts.riff_song(13, duration=4.0, part="guitar")
+    run = ts.write_run(song, tmp_path / "run")
+    with pytest.raises(EngineError) as e:
+        run_tab(run, "bass", reporter())
+    assert e.value.error_type == "input"
+
+
+# --- lyrics helpers -------------------------------------------------------------------
+
+def test_parse_lrc_with_offset_repeats_and_tags():
+    text = "[ar:Someone]\n[offset:+500]\n[00:01.50]First line\n[00:04.00][00:20.25]Chorus\n[00:08.00]\n[00:09.1]Last"
+    lines = lrc.parse_lrc(text)
+    assert [(l["start"], l["text"]) for l in lines] == [(1.0, "First line"), (3.5, "Chorus"), (8.6, "Last"),
+                                                        (19.75, "Chorus")]
+    assert lines[1]["end"] == 7.5  # up to the empty-line marker
+
+
+def test_align_plain_takes_the_times_of_the_heard_words():
+    plain = ["Hello there my friend", "See you soon"]
+    heard = [{"start": 1.0, "end": 1.3, "text": "Hello"}, {"start": 1.4, "end": 1.6, "text": "their"},
+             {"start": 1.7, "end": 1.9, "text": "my"}, {"start": 2.0, "end": 2.5, "text": "friend!"},
+             {"start": 5.0, "end": 5.2, "text": "see"}, {"start": 5.3, "end": 5.5, "text": "you"},
+             {"start": 5.6, "end": 6.0, "text": "soon"}]
+    lines, share = lrc.align_plain(plain, heard, 10.0)
+    assert share == pytest.approx(6 / 7, abs=1e-3)
+    assert lines[0]["start"] == 1.0 and lines[1]["start"] == 5.0
+    assert lines[0]["words"][1]["text"] == "there"
+    assert 1.0 < lines[0]["words"][1]["start"] < 1.7  # placed between its neighbours
+    assert lines[0]["text"] == "Hello there my friend"
+
+
+def test_long_segments_become_short_lines():
+    words = [{"start": float(i), "end": i + 0.5, "text": f"w{i}"} for i in range(12)]
+    lines = lrc.lines_from_segments([{"start": 0.0, "end": 12.0, "text": "", "words": words}])
+    assert [len(l["words"]) for l in lines] == [8, 4]
+    assert lines[1]["start"] == 8.0
+
+
+def test_lrclib_pick_prefers_synced_and_close_length():
+    entries = [
+        {"id": 1, "artistName": "The Band", "trackName": "Song", "duration": 200, "plainLyrics": "a", "syncedLyrics": None},
+        {"id": 2, "artistName": "The Band", "trackName": "Song", "duration": 205, "plainLyrics": "a", "syncedLyrics": "[00:01.00]a"},
+        {"id": 3, "artistName": "The Band", "trackName": "Song (Live)", "duration": 300, "syncedLyrics": "[00:01.00]a"},
+        {"id": 4, "artistName": "Other", "trackName": "Song", "duration": 200, "syncedLyrics": "[00:01.00]a"},
+    ]
+    assert ly.pick_entry(entries, "The Band", "Song", 201)["id"] == 2
+    assert ly.pick_entry(entries, "The Band", "Song", 260) is None
+
+
+# --- lyrics command (fake LRCLIB, fake Whisper) ----------------------------------------
+
+def vocal_run(tmp_path):
+    song = ts.chord_song(21, duration=8.0)
+    return ts.write_run(song, tmp_path / "run")
+
+
+def test_synced_lyrics_from_lrclib_need_no_model(tmp_path, monkeypatch):
+    run = vocal_run(tmp_path)
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        return {"id": 9, "artistName": "The Band", "trackName": "Song", "albumName": None, "duration": 8.0,
+                "instrumental": False, "plainLyrics": "One\nTwo", "syncedLyrics": "[00:01.00]One\n[00:03.00]Two"}
+
+    monkeypatch.setattr(ly, "load_whisper", lambda *a: pytest.fail("Whisper must not load"))
+    out = json.loads(ly.run_lyrics(run, reporter(), "The Band", "Song", get=get).read_text(encoding="utf-8"))
+    assert checks.check_lyrics(out) == []
+    assert out["source"] == "lrclib" and out["lrclib"]["id"] == 9
+    assert [l["text"] for l in out["lines"]] == ["One", "Two"]
+    assert "artist_name=The+Band" in asked[0] and "duration=8" in asked[0]
+
+
+def test_plain_lyrics_are_timed_with_the_words_heard(tmp_path, monkeypatch):
+    run = vocal_run(tmp_path)
+
+    def get(url):
+        if "/api/get" in url:
+            raise LinkError("not found", "not_found")
+        return [{"id": 5, "artistName": "The Band", "trackName": "Song", "duration": 8.0,
+                 "plainLyrics": "Hello world\nGood night", "syncedLyrics": None}]
+
+    heard = [{"start": 1.0, "end": 1.4, "text": "Hello", "words": None}]
+    segments = [{"start": 1.0, "end": 6.0, "text": "hello world good night",
+                 "words": [{"start": 1.0, "end": 1.4, "text": "hello"}, {"start": 1.5, "end": 2.0, "text": "world"},
+                           {"start": 4.0, "end": 4.4, "text": "good"}, {"start": 4.5, "end": 5.0, "text": "night"}]}]
+    del heard
+    monkeypatch.setattr(ly, "whisper_device", lambda d: "cpu")
+    monkeypatch.setattr(ly, "load_whisper", lambda dev, progress: object())
+    monkeypatch.setattr(ly, "transcribe_vocals", lambda model, audio, duration, progress: (segments, {"language": "en", "language_probability": 1.0}))
+    out = json.loads(ly.run_lyrics(run, reporter(), "The Band", "Song", get=get).read_text(encoding="utf-8"))
+    assert checks.check_lyrics(out) == []
+    assert out["source"] == "lrclib_timed"
+    assert [(l["start"], l["text"]) for l in out["lines"]] == [(1.0, "Hello world"), (4.0, "Good night")]
+    assert out["transcriber"]["model"] == "small"
+
+
+def test_without_artist_the_vocals_are_transcribed(tmp_path, monkeypatch):
+    run = vocal_run(tmp_path)
+    segments = [{"start": 1.0, "end": 2.0, "text": "la la", "words": [{"start": 1.0, "end": 1.4, "text": "la"},
+                                                                       {"start": 1.5, "end": 2.0, "text": "la"}]}]
+    monkeypatch.setattr(ly, "whisper_device", lambda d: "cpu")
+    monkeypatch.setattr(ly, "load_whisper", lambda dev, progress: object())
+    monkeypatch.setattr(ly, "transcribe_vocals", lambda *a: (segments, {"language": "en", "language_probability": 0.9}))
+    out = json.loads(ly.run_lyrics(run, reporter(), get=lambda u: pytest.fail("no lookup")).read_text(encoding="utf-8"))
+    assert out["source"] == "transcribed" and out["lrclib"] is None
+    assert out["lines"][0]["text"] == "la la"
+
+
+def test_lrclib_unreachable_falls_back_to_transcription_with_a_note(tmp_path, monkeypatch):
+    run = vocal_run(tmp_path)
+
+    def get(url):
+        raise LinkError("No connection to lrclib.net", "network")
+
+    monkeypatch.setattr(ly, "whisper_device", lambda d: "cpu")
+    monkeypatch.setattr(ly, "load_whisper", lambda dev, progress: object())
+    monkeypatch.setattr(ly, "transcribe_vocals", lambda *a: ([], {"language": "en", "language_probability": 0.5}))
+    out = json.loads(ly.run_lyrics(run, reporter(), "A", "B", get=get).read_text(encoding="utf-8"))
+    assert out["source"] == "transcribed"
+    assert "could not be reached" in out["note"]
+
+
+def test_no_vocal_part_is_an_input_error(tmp_path):
+    song = ts.riff_song(30, duration=4.0, part="guitar")
+    run = ts.write_run(song, tmp_path / "run")
+    with pytest.raises(EngineError) as e:
+        ly.run_lyrics(run, reporter(), get=lambda u: pytest.fail("no lookup"))
+    assert e.value.error_type == "input"
+
+
+def test_known_song_prefers_the_deezer_names(tmp_path):
+    run = common.Run(tmp_path, {"input": {"link": {"title": "Song (Official Video)", "artist": "Band VEVO",
+                                                   "matched_from": {"deezer": {"artist": "Band", "title_short": "Song"}}}}})
+    assert ly.known_song(run, None, None) == ("Band", "Song")
+    assert ly.known_song(run, "X", "Y") == ("X", "Y")
+
+
+# --- the command line -----------------------------------------------------------------
+
+def test_chords_cli_json_stream(tmp_path):
+    run = ts.write_run(ts.chord_song(3, duration=8.0), tmp_path / "run dir")
+    proc = subprocess.run([sys.executable, "-m", "music_encoder_engine", "chords", str(run), "--json"],
+                          capture_output=True, text=True, encoding="utf-8", timeout=300)
+    assert proc.returncode == 0, proc.stderr
+    lines = proc.stdout.splitlines()
+    assert checks.check_events(lines) == []
+    done = json.loads(lines[-1])
+    assert done["event"] == "done" and done["result_path"].endswith("chords.json")
+
+
+def test_cli_error_event_for_a_missing_run(tmp_path):
+    proc = subprocess.run([sys.executable, "-m", "music_encoder_engine", "tab", str(tmp_path), "--part", "bass", "--json"],
+                          capture_output=True, text=True, encoding="utf-8", timeout=300)
+    assert proc.returncode == 1
+    lines = proc.stdout.splitlines()
+    assert checks.check_events(lines) == []
+    last = json.loads(lines[-1])
+    assert last["event"] == "error" and last["error_type"] == "input"
+
+
+def test_tab_cli_rejects_an_unknown_part(tmp_path):
+    proc = subprocess.run([sys.executable, "-m", "music_encoder_engine", "tab", str(tmp_path), "--part", "drums"],
+                          capture_output=True, text=True, encoding="utf-8", timeout=300)
+    assert proc.returncode == 2

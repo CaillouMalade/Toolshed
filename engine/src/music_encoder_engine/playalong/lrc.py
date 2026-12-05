@@ -1,0 +1,145 @@
+"""Lyric text helpers: LRC parsing, word normalisation, and timing plain lyrics with the words
+a transcription heard. Pure functions, no network and no model."""
+
+from __future__ import annotations
+
+import difflib
+import re
+import unicodedata
+
+_TIME = re.compile(r"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]")
+_TAG = re.compile(r"^\[[a-zA-Z]+:.*\]$")  # [ar:...], [ti:...], [offset:...]
+_OFFSET = re.compile(r"^\[offset:\s*([+-]?\d+)\]$", re.IGNORECASE)
+
+MIN_ALIGNED_SHARE = 0.3  # below this share of matched words, plain lyrics are not used
+
+
+def parse_lrc(text: str) -> list[dict]:
+    """LRC text to lines [{start, end, text}] sorted by time. A line with several time tags
+    is repeated at each. `end` is the next line's start (the last line ends 5 s later, or at
+    an empty-line marker). The `[offset:ms]` tag is applied (positive = earlier)."""
+    stamped: list[tuple[float, str]] = []
+    offset = 0.0
+    for raw in text.splitlines():
+        raw = raw.strip()
+        if not raw:
+            continue
+        if m := _OFFSET.match(raw):
+            offset = int(m.group(1)) / 1000
+            continue
+        times = list(_TIME.finditer(raw))
+        if not times:
+            continue
+        words = raw[times[-1].end():].strip()
+        for m in times:
+            frac = m.group(3) or "0"
+            seconds = int(m.group(1)) * 60 + int(m.group(2)) + int(frac) / (10 ** len(frac))
+            stamped.append((max(0.0, seconds - offset), words))
+    stamped.sort(key=lambda x: x[0])
+    lines = []
+    for i, (start, words) in enumerate(stamped):
+        end = stamped[i + 1][0] if i + 1 < len(stamped) else start + 5.0
+        if words:
+            lines.append({"start": round(start, 3), "end": round(max(end, start), 3), "text": words, "words": None})
+    return lines
+
+
+def plain_lines(text: str) -> list[str]:
+    return [ln.strip() for ln in text.splitlines() if ln.strip() and not _TAG.match(ln.strip())]
+
+
+def norm_word(word: str) -> str:
+    """Lower case, accents and punctuation removed: what two spellings of a sung word share."""
+    w = unicodedata.normalize("NFKD", word.lower())
+    w = "".join(c for c in w if not unicodedata.combining(c))
+    return re.sub(r"[^\w]", "", w)
+
+
+def tokens(line: str) -> list[str]:
+    return [t for t in line.split() if norm_word(t)]
+
+
+def align_plain(lines: list[str], heard: list[dict], duration: float) -> tuple[list[dict], float]:
+    """Time plain lyric lines with transcribed words [{start, end, text}].
+
+    The two word sequences are matched (difflib, on normalised words); matched lyric words take
+    the heard word's time, the others are placed linearly between their matched neighbours.
+    Returns (lines [{start, end, text, words}], share of lyric words matched)."""
+    lyric = [(li, t) for li, line in enumerate(lines) for t in tokens(line)]
+    if not lyric:
+        return [], 0.0
+    a = [norm_word(t) for _, t in lyric]
+    b = [norm_word(w["text"]) for w in heard]
+    times: list[tuple[float, float] | None] = [None] * len(a)
+    matched = 0
+    if b:
+        sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
+        for block in sm.get_matching_blocks():
+            for k in range(block.size):
+                w = heard[block.b + k]
+                times[block.a + k] = (float(w["start"]), float(w["end"]))
+                matched += 1
+    share = matched / len(a)
+    # Fill the gaps linearly between anchors (by word index); before the first and after the
+    # last anchor, words are spread at 0.4 s each.
+    anchors = [i for i, t in enumerate(times) if t is not None]
+    starts = [0.0] * len(a)
+    if not anchors:
+        step = duration / max(len(a), 1)
+        starts = [i * step for i in range(len(a))]
+    else:
+        for i in range(len(a)):
+            if times[i] is not None:
+                starts[i] = times[i][0]
+                continue
+            prev = max((j for j in anchors if j < i), default=None)
+            nxt = min((j for j in anchors if j > i), default=None)
+            if prev is not None and nxt is not None:
+                f = (i - prev) / (nxt - prev)
+                starts[i] = times[prev][0] + f * (times[nxt][0] - times[prev][0])
+            elif prev is not None:
+                starts[i] = min(duration, times[prev][1] + 0.4 * (i - prev - 1))
+            else:
+                starts[i] = max(0.0, times[nxt][0] - 0.4 * (nxt - i))
+    # Keep the sequence non-decreasing (a stray match must not send a word back in time).
+    for i in range(1, len(starts)):
+        starts[i] = max(starts[i], starts[i - 1])
+    out: list[dict] = []
+    for li, line in enumerate(lines):
+        idx = [i for i, (l2, _) in enumerate(lyric) if l2 == li]
+        if not idx:
+            continue
+        words = []
+        for n, i in enumerate(idx):
+            end = times[i][1] if times[i] is not None else (starts[idx[n + 1]] if n + 1 < len(idx) else starts[i] + 0.4)
+            words.append({"start": round(starts[i], 3), "end": round(max(end, starts[i]), 3), "text": lyric[i][1]})
+        out.append({"start": words[0]["start"], "end": words[-1]["end"], "text": line, "words": words})
+    for i in range(len(out) - 1):
+        out[i]["end"] = round(max(out[i]["end"], min(out[i + 1]["start"], out[i]["end"] + 2.0)), 3)
+    return out, round(share, 3)
+
+
+def lines_from_segments(segments: list[dict]) -> list[dict]:
+    """Transcribed segments [{start, end, text, words}] to display lines (a long segment is
+    cut at about 8 words so a line fits on screen)."""
+    out = []
+    for seg in segments:
+        words = seg.get("words") or []
+        if not words:
+            if seg["text"].strip():
+                out.append({"start": seg["start"], "end": seg["end"], "text": seg["text"].strip(), "words": None})
+            continue
+        chunk: list[dict] = []
+        for w in words:
+            chunk.append(w)
+            if len(chunk) >= 8 or (len(chunk) >= 4 and w["text"].rstrip().endswith((",", ".", "?", "!"))):
+                out.append(_line(chunk))
+                chunk = []
+        if chunk:
+            out.append(_line(chunk))
+    return out
+
+
+def _line(words: list[dict]) -> dict:
+    return {"start": words[0]["start"], "end": words[-1]["end"],
+            "text": " ".join(w["text"].strip() for w in words).strip(), "words": words}

@@ -11,6 +11,9 @@ uv run music-encoder-engine process "https://www.youtube.com/watch?v=..." --out 
 uv run music-encoder-engine resolve "https://www.deezer.com/track/..."   # what a link would fetch
 uv run music-encoder-engine search -- daft punk harder better            # songs on Deezer, by artist or title
 uv run music-encoder-engine rework out/ --bleed bass --amount -0.5 --json   # change a finished run's parts
+uv run music-encoder-engine chords out/<run>                     # play along: the chords of a finished run
+uv run music-encoder-engine tab out/<run> --part guitar          # a draft tab (guitar or bass)
+uv run music-encoder-engine lyrics out/<run> --artist A --title T   # lyrics: lrclib.net, else transcribed
 uv run music-encoder-engine models          # which separators --model accepts
 uv run music-encoder-engine version         # engine and yt-dlp versions
 ```
@@ -129,11 +132,20 @@ src/music_encoder_engine/
     ytdlp.py        yt-dlp calls and the mapping of its errors
     resolve.py      `resolve`: what a link would fetch; `search`: songs by artist or title
     fetch.py        the `fetch` stage of `process <link>`
+  playalong/        chords, tabs and lyrics of a finished run (`chords`, `tab`, `lyrics`)
+    chords.py       chroma templates + HMM, spelled for the run's key
+    transcribe.py   Basic Pitch's ONNX model through onnxruntime (weights pinned, downloaded)
+    tab.py          notes of the guitar or bass stem, overtone filter, then fretting
+    fretting.py     string and fret per note: Viterbi with a four-fret hand window
+    lyrics.py, lrc.py   lrclib.net lookup, LRC parsing, faster-whisper on the vocal part
+    testsignals.py  generated songs with known chords and notes (tests and eval)
+    vendor/basic_pitch/  Basic Pitch's note post-processing (Apache-2.0)
   contract.py       checks events and result.json against CONTRACT.md
   synth.py          synthetic test signals (no real recordings anywhere)
 tests/              pytest, synthetic audio only
 scripts/e2e.py      generate a synthetic MP4 and run the full CLI on it
 scripts/bench_describe.py   time the describe stage part by part on a generated track
+eval/eval_playalong.py   chord and note accuracy on generated songs (results in eval/results/)
 eval/               quality, speed and memory measurements on MUSDB18 and GuitarSet
                     (scripts only; the datasets stay outside the repository)
 ```

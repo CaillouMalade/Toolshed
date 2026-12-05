@@ -19,6 +19,7 @@
 // `edits` with the stem list before each change, undo and reset, the parts' sum kept) with plain
 // arithmetic instead of models: a redo keeps 80 % of the part, a split moves 40 % of the part to
 // the specialist's target, a bleed setting moves up to 30 % between the part and the others.
+//        node mock-engine.mjs chords|tab|lyrics <run-dir> [...] [--json]   (play along: playalong.mjs)
 //
 // Links (engine/CONTRACT.md, "Links"): nothing is fetched and no network is used. `resolve`
 // answers from invented metadata: a Deezer track link gets a "Matched on YouTube" answer with
@@ -50,6 +51,7 @@
 
 import { mkdirSync, writeFileSync, existsSync, statSync, readFileSync, readdirSync, renameSync, unlinkSync } from "node:fs";
 import { resolve, join } from "node:path";
+import { playAlongCommand } from "./playalong.mjs";
 
 const SR = 44100;
 const BPM = 120;
@@ -241,6 +243,7 @@ function parseArgs(argv) {
   if (argv[0] === "resolve") return { resolve: argv.slice(1) };
   if (argv[0] === "search") return { search: argv.slice(1) };
   if (argv[0] === "rework") return parseRework(argv.slice(1));
+  if (["chords", "tab", "lyrics"].includes(argv[0])) return { playAlong: argv };
   if (argv[0] !== "process") usage("expected the 'process' or 'models' command");
   const opts = { input: null, out: null, device: "auto", model: null, json: false };
   for (let i = 1; i < argv.length; i++) {
@@ -288,6 +291,7 @@ function parseRework(argv) {
 const opts = parseArgs(process.argv.slice(2));
 if (opts.resolve) await resolveCommand(opts.resolve);
 if (opts.search) await searchCommand(opts.search);
+if (opts.playAlong) await playAlongCommand(opts.playAlong);
 // The device a real engine would report: the graphics card unless told otherwise or absent.
 const usesAccelerator = opts.rework ? true : MODELS.find((m) => m.name === opts.model).uses_accelerator;
 const runDevice = usesAccelerator && (opts.device === "cuda" || (opts.device === "auto" && !NO_CUDA)) ? "cuda" : "cpu";

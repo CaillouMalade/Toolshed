@@ -35,6 +35,7 @@ import { usePlayer } from "./usePlayer";
 import { DescriptionPanel } from "./components/DescriptionPanel";
 import { ExportPanel } from "./components/ExportPanel";
 import { Mixer } from "./components/Mixer";
+import { PlayAlong } from "./components/PlayAlong";
 import { Icon } from "./components/Icon";
 import { LoadingPanel, ProgressPanel } from "./components/ProgressPanel";
 import { ACCEPTED_EXTENSIONS, DropZone, ErrorPanel, SettingsPanel, type ModelsState } from "./components/Panels";
@@ -745,6 +746,7 @@ export function App() {
               fix={fixContext}
               onTryAnotherModel={tauri && state.rework.status !== "running" ? () => setAnotherModelOpen(true) : null}
             />
+            {state.runDir && <PlayAlong runDir={state.runDir} result={state.result} player={player} transpose={state.mixer.transpose} />}
           </div>
         )}
 

@@ -1,0 +1,217 @@
+// Pure helpers for the play-along views: what is playing at a time, chord names after a
+// transpose, chords placed over lyric words, what a scrolling strip shows, and a text tab.
+// No React and no audio, so all of it is unit-tested.
+
+import type { ChordSegment, KeyInfo, LyricLine, TabNote, TabResult } from "./types";
+
+const SHARPS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const FLATS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+/** Keys written with flats (as in the engine, chords.py FLAT_KEYS). */
+const FLAT_MAJOR = new Set([5, 10, 3, 8, 1]); // F Bb Eb Ab Db
+const FLAT_MINOR = new Set([2, 7, 0, 5, 10, 3]); // D G C F Bb Eb
+
+const mod12 = (n: number) => ((n % 12) + 12) % 12;
+
+/** Index of the last item starting at or before `t` (items sorted by start), or -1. */
+export function indexAt(items: readonly { start: number }[], t: number): number {
+  let lo = 0;
+  let hi = items.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (items[mid].start <= t) {
+      found = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return found;
+}
+
+/** The item playing at `t`: started and not yet ended. */
+export function activeAt<T extends { start: number; end: number }>(items: readonly T[], t: number): T | null {
+  const i = indexAt(items, t);
+  return i >= 0 && t < items[i].end ? items[i] : null;
+}
+
+/** The key's tonic as a pitch class, or null. */
+function tonicPc(key: KeyInfo | null): number | null {
+  if (!key) return null;
+  const i = SHARPS.indexOf(key.tonic);
+  return i >= 0 ? i : FLATS.indexOf(key.tonic) >= 0 ? FLATS.indexOf(key.tonic) : null;
+}
+
+/** Whether a key, moved by `semitones`, is written with flats. */
+export function keyUsesFlats(key: KeyInfo | null, semitones = 0): boolean {
+  const pc = tonicPc(key);
+  if (pc === null || !key) return false;
+  const moved = mod12(pc + semitones);
+  return key.mode === "major" ? FLAT_MAJOR.has(moved) : FLAT_MINOR.has(moved);
+}
+
+/** The key's name after a transpose ("F# major" up 1 is "G major"; Bb when the key takes flats). */
+export function keyName(key: KeyInfo | null, semitones = 0): string | null {
+  const pc = tonicPc(key);
+  if (pc === null || !key) return null;
+  const flats = keyUsesFlats(key, semitones);
+  return `${(flats ? FLATS : SHARPS)[mod12(pc + semitones)]} ${key.mode}`;
+}
+
+/** A chord's name after a transpose, spelled for the transposed key. "N" stays "N". */
+export function chordName(chord: Pick<ChordSegment, "root" | "quality" | "label">, semitones: number, key: KeyInfo | null): string {
+  if (chord.root === null || chord.quality === null) return "N";
+  if (semitones === 0 && chord.label) return chord.label;
+  const flats = key ? keyUsesFlats(key, semitones) : false;
+  return (flats ? FLATS : SHARPS)[mod12(chord.root + semitones)] + (chord.quality === "min" ? "m" : "");
+}
+
+/** The chord in force and the next different one, for the "now / next" display. */
+export function nowAndNext(chords: readonly ChordSegment[], t: number): { now: ChordSegment | null; next: ChordSegment | null } {
+  const i = indexAt(chords, t);
+  const now = i >= 0 && t < chords[i].end ? chords[i] : null;
+  let next: ChordSegment | null = null;
+  for (let j = Math.max(0, i + 1); j < chords.length; j++) {
+    if (chords[j].label !== "N") {
+      next = chords[j];
+      break;
+    }
+  }
+  return { now, next };
+}
+
+/** Items overlapping [from, to], for drawing only what is on screen. */
+export function inWindow<T extends { start: number; end: number }>(items: readonly T[], from: number, to: number): T[] {
+  // Items are sorted by start; their ends are not, so look back a little for long items.
+  const first = Math.max(0, indexAt(items, from) - 8);
+  const out: T[] = [];
+  for (let i = first; i < items.length && items[i].start <= to; i++) {
+    if (items[i].end >= from) out.push(items[i]);
+  }
+  return out;
+}
+
+export interface WordWithChord {
+  text: string;
+  chord: string | null;
+  /** When the word is sung (spread over the line when the lyrics have no word times). */
+  start: number;
+}
+
+/**
+ * The words of a lyric line with the chord that changes on each (or null). The chord in
+ * force when the line starts goes on its first word. Lines without word times (synced
+ * lyrics from lrclib.net) spread the line's time over its words by their length.
+ */
+export function chordsOverLine(line: LyricLine, lineEnd: number, chords: readonly ChordSegment[], name: (c: ChordSegment) => string): WordWithChord[] {
+  const words = line.words && line.words.length > 0 ? line.words : spreadWords(line, lineEnd);
+  const out: WordWithChord[] = words.map((w) => ({ text: w.text, chord: null, start: w.start }));
+  if (out.length === 0 || chords.length === 0) return out;
+  const atStart = activeAt(chords, line.start);
+  if (atStart && atStart.label !== "N") out[0].chord = name(atStart);
+  for (let i = indexAt(chords, line.start) + 1; i < chords.length && chords[i].start < lineEnd; i++) {
+    const c = chords[i];
+    if (c.label === "N") continue;
+    // The word sung nearest the change (a chord sheet puts it over that syllable).
+    let w = Math.max(0, indexAt(words, c.start));
+    if (w + 1 < words.length && Math.abs(words[w + 1].start - c.start) < Math.abs(c.start - words[w].start)) w += 1;
+    out[w].chord = name(c);
+  }
+  return out;
+}
+
+function spreadWords(line: LyricLine, lineEnd: number): { start: number; end: number; text: string }[] {
+  const texts = line.text.split(/\s+/).filter(Boolean);
+  const total = texts.reduce((n, w) => n + w.length + 1, 0);
+  const span = Math.max(0.5, Math.min(lineEnd, line.end > line.start ? line.end : lineEnd) - line.start);
+  let at = 0;
+  return texts.map((text) => {
+    const start = line.start + (at / total) * span;
+    at += text.length + 1;
+    return { start, end: line.start + (at / total) * span, text };
+  });
+}
+
+/** Where each line ends for chord placement: the next line's start, or the line's own end. */
+export function lineEnds(lines: readonly LyricLine[]): number[] {
+  return lines.map((l, i) => (i + 1 < lines.length ? Math.max(l.end, lines[i + 1].start) : l.end));
+}
+
+/** "m:ss" for a time in seconds. */
+export function clock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/**
+ * The tab as plain text, the usual way tabs are shared: one line per string (highest
+ * first), a column per note event, bars of `columnsPerLine` events. Times are kept at the
+ * start of each block so it can be lined up with the music.
+ */
+export function tabAsText(tab: TabResult, columnsPerLine = 32): string {
+  const names = tab.instrument.string_names;
+  const strings = names.length;
+  // Notes starting together (within 50 ms) share a column.
+  const columns: { t: number; notes: TabNote[] }[] = [];
+  for (const n of tab.notes) {
+    const last = columns[columns.length - 1];
+    if (last && n.start - last.t <= 0.05) last.notes.push(n);
+    else columns.push({ t: n.start, notes: [n] });
+  }
+  const pad = Math.max(...names.map((n) => n.length));
+  const header = [
+    `${tab.part === "bass" ? "Bass" : "Guitar"} tab, standard tuning (${names.join(" ")}).`,
+    "A draft made by a program from the separated part: expect wrong and missing notes.",
+    "",
+  ];
+  const blocks: string[] = [];
+  for (let c0 = 0; c0 < columns.length; c0 += columnsPerLine) {
+    const slice = columns.slice(c0, c0 + columnsPerLine);
+    const rows: string[] = [];
+    for (let s = strings - 1; s >= 0; s--) {
+      let row = names[s].padEnd(pad) + "|-";
+      for (const col of slice) {
+        const n = col.notes.find((x) => x.string === s);
+        const cell = n ? String(n.fret) : "";
+        const width = Math.max(...col.notes.map((x) => String(x.fret).length));
+        row += cell.padEnd(width, "-") + "-";
+      }
+      rows.push(row + "|");
+    }
+    blocks.push(`${clock(slice[0].t)}\n${rows.join("\n")}`);
+  }
+  return header.join("\n") + blocks.join("\n\n") + "\n";
+}
+
+export interface StripView {
+  /** How far the content (drawn at `start * pxPerSecond`) is moved to the left, in px. */
+  shift: number;
+  /** Where the playhead is drawn, in px from the strip's start edge. */
+  playheadX: number;
+  /** The time span on screen, a little wider than the strip, for picking what to draw. */
+  from: number;
+  to: number;
+}
+
+/**
+ * What a horizontal strip shows at time `t`. Scrolling: the playhead stays `lead` px in and
+ * the music moves under it. Paged (reduced motion): the page stays still while the playhead
+ * crosses it, then the next page replaces it, with the last quarter-second of the old page
+ * kept at its start so the eye does not lose its place.
+ */
+export function stripView(t: number, pxPerSecond: number, width: number, lead: number, paged: boolean): StripView {
+  const span = Math.max(1, width / pxPerSecond);
+  if (paged) {
+    const overlap = Math.min(0.25 * span, 1);
+    const step = Math.max(0.5, span - overlap);
+    const pageStart = Math.max(0, Math.floor(Math.max(0, t) / step) * step - (t >= step ? overlap : 0));
+    return { shift: pageStart * pxPerSecond, playheadX: (t - pageStart) * pxPerSecond, from: pageStart - 1, to: pageStart + span + 1 };
+  }
+  const leadS = lead / pxPerSecond;
+  return { shift: t * pxPerSecond - lead, playheadX: lead, from: t - leadS - 1, to: t - leadS + span + 1 };
+}
+
+/** The time under a point `x` px from a strip's start edge (where a click seeks to). */
+export function timeAtX(x: number, view: Pick<StripView, "shift">, pxPerSecond: number): number {
+  return Math.max(0, (x + view.shift) / pxPerSecond);
+}

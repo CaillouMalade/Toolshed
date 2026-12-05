@@ -1,0 +1,186 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { EngineResult, StemInfo } from "../contract";
+import { initialPlayAlong, type PlayAlongState } from "../playalong/state";
+import type { ChordsResult, LyricsResult, TabResult } from "../playalong/types";
+import { sampleResult } from "../test/fixtures";
+import { PlayAlong } from "./PlayAlong";
+
+const stem = (name: string, present = true): StemInfo => ({
+  name, path: `C:\\runs\\1\\stems\\${name}.wav`, present, energy_share: 0.2, rms_dbfs: -20, active_seconds: 100, active_ranges: [[0, 100]],
+});
+
+/** A band track: vocals, drums, bass, guitar (the fixture has no guitar and no vocals). */
+function bandResult(): EngineResult {
+  const r = sampleResult();
+  return { ...r, stems: [stem("vocals"), stem("drums"), stem("bass"), stem("guitar")] };
+}
+
+const player = { position: 5, duration: 183.42, playing: false, toggle: () => {}, seek: () => {} };
+
+const CHORDS: ChordsResult = {
+  schema_version: 1, kind: "chords", key: { tonic: "A", mode: "minor", label: "A minor" }, spelling: "sharps",
+  beats: [], tempo_bpm: 120, duration_s: 16, stems: ["bass", "guitar"],
+  chords: [
+    { start: 0, end: 4, root: 9, quality: "min", label: "Am" },
+    { start: 4, end: 8, root: 5, quality: "maj", label: "F" },
+    { start: 8, end: 12, root: 0, quality: "maj", label: "C" },
+  ],
+};
+
+const TAB: TabResult = {
+  schema_version: 1, kind: "tab", part: "guitar", stem: "guitar", draft: true,
+  instrument: { name: "guitar", tuning: [40, 45, 50, 55, 59, 64], string_names: ["E", "A", "D", "G", "B", "e"], frets: 22, tuning_name: "standard" },
+  notes: [
+    { start: 4.5, end: 5.5, midi: 57, string: 3, fret: 2, velocity: 0.9 },
+    { start: 5.2, end: 6, midi: 69, string: 5, fret: 5, velocity: 0.8 },
+  ],
+  beats: [4, 4.5, 5, 5.5, 6], tempo_bpm: 120, duration_s: 16, stats: { notes: 2, dropped: 0, highest_fret: 5 },
+};
+
+const LYRICS: LyricsResult = {
+  schema_version: 1, kind: "lyrics", source: "transcribed", instrumental: false, note: null, artist: null, title: null, lrclib: null,
+  transcriber: { name: "faster-whisper", model: "small", device: "cpu", language: "en" },
+  lines: [
+    { start: 1, end: 3, text: "la la", words: [{ start: 1, end: 1.5, text: "la" }, { start: 2, end: 2.5, text: "la" }] },
+    { start: 4.1, end: 6, text: "da da da", words: [{ start: 4.1, end: 4.5, text: "da" }, { start: 4.8, end: 5.2, text: "da" }, { start: 5.5, end: 6, text: "da" }] },
+  ],
+};
+
+const state = (over: Partial<PlayAlongState> = {}): PlayAlongState => ({ ...initialPlayAlong, runDir: "d", loaded: true, ...over });
+
+const render = (s: PlayAlongState, opts: { result?: EngineResult; transpose?: number; position?: number } = {}) =>
+  renderToStaticMarkup(
+    <PlayAlong runDir="d" result={opts.result ?? bandResult()} player={{ ...player, position: opts.position ?? player.position }} transpose={opts.transpose ?? 0} initial={s} />,
+  );
+
+function buttonTag(html: string, text: string): string {
+  const at = html.indexOf(`>${text}</button>`);
+  expect(at, `button "${text}"`).toBeGreaterThan(-1);
+  return html.slice(html.lastIndexOf("<button", at), at + 1);
+}
+
+describe("play along: before anything is made", () => {
+  it("offers one button per result, enabled once the saved results have been read", () => {
+    let html = render(state({ loaded: false }));
+    expect(buttonTag(html, "Find the chords")).toContain("disabled");
+    html = render(state());
+    expect(buttonTag(html, "Find the chords")).not.toContain("disabled");
+    expect(buttonTag(html, "Build the guitar tab")).not.toContain("disabled");
+    expect(buttonTag(html, "Get the lyrics")).not.toContain("disabled");
+    expect(html).toContain("sends its artist and title to lrclib.net");
+  });
+
+  it("says what a track without the part cannot have, and offers no button for it", () => {
+    const html = render(state({ part: "bass" }), { result: { ...sampleResult(), stems: [stem("drums"), stem("piano")] } });
+    expect(html).toContain("This track has no bass part, so there is no bass tab.");
+    expect(html).toContain("This track has no vocal part");
+    expect(html).not.toContain(">Get the lyrics</button>");
+  });
+
+  it("makes the guitar tab from the Other part when there is no guitar part", () => {
+    const html = render(state(), { result: { ...sampleResult(), stems: [stem("vocals"), stem("other")] } });
+    expect(html).toContain("The notes of the other part");
+    expect(html).toContain(">Build the guitar tab</button>");
+  });
+});
+
+describe("play along: while a job runs", () => {
+  it("shows progress and Stop in its section, and holds the other buttons with the reason", () => {
+    const html = render(state({ running: { job: "tab_guitar", percent: 40, message: "Picking out the notes", cancelling: false } }));
+    expect(html).toContain('data-testid="progress-tab_guitar"');
+    expect(html).toContain('aria-valuenow="40"');
+    expect(buttonTag(html, "Stop")).not.toContain("disabled");
+    expect(buttonTag(html, "Find the chords")).toContain("disabled");
+    expect(html).toContain("Building the guitar tab first: this can start once that is done.");
+    // The polite status line carries the step, rendered before it changes.
+    expect(html).toContain('role="status">Building the guitar tab: Picking out the notes</p>');
+  });
+});
+
+describe("play along: errors", () => {
+  it("offers Try again when another attempt could work, with what to check", () => {
+    const html = render(state({ errors: { lyrics: { kind: "engine_failed", message: "lrclib.net could not be reached", engine_error_type: "source" } } }));
+    expect(html).toContain("The lyrics could not be made.</strong> lrclib.net could not be reached.");
+    expect(html).toContain("Check the artist and the title");
+    expect(html).toContain(">Try again</button>");
+    expect(html).toContain("Change the artist and title");
+  });
+
+  it("does not offer Try again when the track itself is the reason", () => {
+    const html = render(state({ errors: { chords: { kind: "engine_failed", message: "this track has no harmonic part", engine_error_type: "input" } } }));
+    expect(html).toContain("This track has no harmonic part.");
+    expect(html).not.toContain(">Try again</button>");
+  });
+});
+
+describe("play along: results follow the player", () => {
+  it("names the chord now and next, transposed with the mixer", () => {
+    let html = render(state({ chords: CHORDS }), { position: 5 });
+    expect(html).toMatch(/data-testid="chord-now">F</);
+    expect(html).toContain('class="chord-next">C<');
+    expect(html).toContain("Key: A minor");
+    html = render(state({ chords: CHORDS }), { position: 5, transpose: 1 });
+    expect(html).toMatch(/data-testid="chord-now">Gb</); // Bb minor is written with flats
+    expect(html).toContain("Key: Bb minor (transposed)");
+    expect(html).toContain("Every chord, in order (3)");
+  });
+
+  it("shows the tab as a draft, the note sounding now, and the capo when transposed", () => {
+    let html = render(state({ tabs: { guitar: TAB, bass: null } }), { position: 5 });
+    expect(html).toContain('data-testid="tab-draft"');
+    expect(html).toContain("A draft to correct.");
+    expect(html).toMatch(/tab-note tab-note-on"[^>]*>.*?<span class="tab-fret">2</);
+    expect(html).not.toContain('data-testid="tab-transpose"');
+    expect(html).toContain(">Copy the tab as text</button>");
+    html = render(state({ tabs: { guitar: TAB, bass: null } }), { transpose: 2 });
+    expect(html).toContain("put a capo on fret 2");
+  });
+
+  it("marks the line being sung, with the chords over its words", () => {
+    const html = render(state({ chords: CHORDS, lyrics: LYRICS }), { position: 4.9 });
+    expect(html).toContain("Heard by a speech model from the vocal part");
+    const current = html.slice(html.indexOf('aria-current="true"'));
+    expect(current).toContain("0:04");
+    // F changes at 4.0 s, over the first "da" (4.1 s); the line before starts on Am.
+    expect(html).toMatch(/<span class="lyric-chord">F<\/span><span>da<\/span>/);
+    expect(html).toMatch(/<span class="lyric-chord">Am<\/span><span>la<\/span>/);
+    // One tab stop for the list: the current line.
+    const list = html.slice(html.indexOf('class="seek-list lyric-list'));
+    expect(list.match(/data-index="\d+" tabindex="0"/g)).toHaveLength(1);
+    expect(html).toContain("Follow the music");
+  });
+});
+
+describe("play along: after the interface review", () => {
+  it("counts one note in the singular, and offers no click on a tab with no notes", () => {
+    const one = { ...TAB, notes: TAB.notes.slice(0, 1), stats: { ...TAB.stats, notes: 1 } };
+    let html = render(state({ tabs: { guitar: one, bass: null } }));
+    expect(html).toContain("1 note in standard tuning");
+    const none = { ...TAB, notes: [], stats: { notes: 0, dropped: 0, highest_fret: null } };
+    html = render(state({ tabs: { guitar: none, bass: null } }));
+    expect(html).toContain("No notes were found");
+    expect(html).not.toContain("Click the tab");
+  });
+
+  it("never cuts a chord name: a box too short for it shows an ellipsis", () => {
+    const chords = { ...CHORDS, chords: [{ start: 0, end: 4, root: 9, quality: "min" as const, label: "Am" }, { start: 4, end: 4.3, root: 10, quality: "min" as const, label: "A#m" }, { start: 4.3, end: 8, root: 5, quality: "maj" as const, label: "F" }] };
+    const html = render(state({ chords }), { position: 3 });
+    const strip = html.slice(html.indexOf('data-testid="chord-strip"'), html.indexOf("Every chord"));
+    expect(strip).toContain(">…</span>");
+    expect(strip).not.toContain(">A#m</span>");
+    expect(html).toContain("A#m</button>"); // the list still names it
+  });
+
+  it("says why the singing cannot be transcribed, next to the disabled button", () => {
+    const result = bandResult();
+    const html = render(state(), { result: { ...result, stems: result.stems.map((s) => (s.name === "vocals" ? { ...s, present: false } : s)) } });
+    expect(buttonTag(html, "Transcribe the singing")).toContain("disabled");
+    expect(html).toContain("No singing was heard in the vocal part, so there is nothing to transcribe");
+  });
+
+  it("marks the section headings as places the focus can be put", () => {
+    const html = render(state());
+    for (const id of ["pa-chords-title", "pa-tab-title", "pa-lyrics-title"]) expect(html).toContain(`id="${id}" tabindex="-1"`);
+  });
+});

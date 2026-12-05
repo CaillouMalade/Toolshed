@@ -1,0 +1,253 @@
+{
+ "date": "2026-12-05",
+ "songs_per_set": 20,
+ "onset_tolerance_s": 0.05,
+ "chords": {
+  "triads_clean": {
+   "majmin": {
+    "median": 0.975,
+    "mean": 0.977,
+    "min": 0.968,
+    "max": 0.988,
+    "n": 20
+   },
+   "root": {
+    "median": 0.975,
+    "mean": 0.977,
+    "min": 0.968,
+    "max": 0.988,
+    "n": 20
+   }
+  },
+  "sevenths_clean": {
+   "majmin": {
+    "median": 0.969,
+    "mean": 0.965,
+    "min": 0.915,
+    "max": 0.989,
+    "n": 20
+   },
+   "root": {
+    "median": 0.97,
+    "mean": 0.968,
+    "min": 0.915,
+    "max": 0.989,
+    "n": 20
+   }
+  },
+  "triads_bleed15": {
+   "majmin": {
+    "median": 0.982,
+    "mean": 0.976,
+    "min": 0.918,
+    "max": 0.989,
+    "n": 20
+   },
+   "root": {
+    "median": 0.982,
+    "mean": 0.976,
+    "min": 0.918,
+    "max": 0.989,
+    "n": 20
+   }
+  }
+ },
+ "notes": {
+  "guitar_riff_mono": {
+   "precision": {
+    "median": 1.0,
+    "mean": 0.986,
+    "min": 0.927,
+    "max": 1.0,
+    "n": 20
+   },
+   "recall": {
+    "median": 1.0,
+    "mean": 1.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 20
+   },
+   "f1": {
+    "median": 1.0,
+    "mean": 0.993,
+    "min": 0.962,
+    "max": 1.0,
+    "n": 20
+   }
+  },
+  "guitar_riff_chords": {
+   "precision": {
+    "median": 0.989,
+    "mean": 0.984,
+    "min": 0.922,
+    "max": 1.0,
+    "n": 20
+   },
+   "recall": {
+    "median": 1.0,
+    "mean": 0.991,
+    "min": 0.912,
+    "max": 1.0,
+    "n": 20
+   },
+   "f1": {
+    "median": 0.994,
+    "mean": 0.988,
+    "min": 0.917,
+    "max": 1.0,
+    "n": 20
+   }
+  },
+  "bass_riff": {
+   "precision": {
+    "median": 0.934,
+    "mean": 0.932,
+    "min": 0.836,
+    "max": 1.0,
+    "n": 20
+   },
+   "recall": {
+    "median": 1.0,
+    "mean": 0.984,
+    "min": 0.917,
+    "max": 1.0,
+    "n": 20
+   },
+   "f1": {
+    "median": 0.966,
+    "mean": 0.957,
+    "min": 0.885,
+    "max": 1.0,
+    "n": 20
+   }
+  },
+  "band_guitar_strums": {
+   "precision": {
+    "median": 0.955,
+    "mean": 0.946,
+    "min": 0.9,
+    "max": 0.981,
+    "n": 20
+   },
+   "recall": {
+    "median": 1.0,
+    "mean": 1.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 20
+   },
+   "f1": {
+    "median": 0.977,
+    "mean": 0.972,
+    "min": 0.947,
+    "max": 0.99,
+    "n": 20
+   }
+  },
+  "band_bass": {
+   "precision": {
+    "median": 0.924,
+    "mean": 0.915,
+    "min": 0.767,
+    "max": 0.981,
+    "n": 20
+   },
+   "recall": {
+    "median": 0.97,
+    "mean": 0.969,
+    "min": 0.885,
+    "max": 1.0,
+    "n": 20
+   },
+   "f1": {
+    "median": 0.944,
+    "mean": 0.941,
+    "min": 0.821,
+    "max": 0.99,
+    "n": 20
+   }
+  },
+  "band_guitar_strums_bleed15": {
+   "precision": {
+    "median": 0.455,
+    "mean": 0.454,
+    "min": 0.394,
+    "max": 0.537,
+    "n": 20
+   },
+   "recall": {
+    "median": 0.833,
+    "mean": 0.827,
+    "min": 0.731,
+    "max": 0.925,
+    "n": 20
+   },
+   "f1": {
+    "median": 0.582,
+    "mean": 0.586,
+    "min": 0.518,
+    "max": 0.68,
+    "n": 20
+   }
+  },
+  "band_bass_bleed15": {
+   "precision": {
+    "median": 0.769,
+    "mean": 0.758,
+    "min": 0.635,
+    "max": 0.882,
+    "n": 20
+   },
+   "recall": {
+    "median": 0.942,
+    "mean": 0.936,
+    "min": 0.851,
+    "max": 1.0,
+    "n": 20
+   },
+   "f1": {
+    "median": 0.843,
+    "mean": 0.837,
+    "min": 0.746,
+    "max": 0.909,
+    "n": 20
+   }
+  }
+ },
+ "fretting": {
+  "guitar": {
+   "dp_frets_moved_per_note": {
+    "median": 0.144,
+    "mean": 0.15,
+    "min": 0.017,
+    "max": 0.397,
+    "n": 60
+   },
+   "lowest_fret_frets_moved_per_note": {
+    "median": 0.384,
+    "mean": 0.383,
+    "min": 0.0,
+    "max": 1.154,
+    "n": 60
+   }
+  },
+  "bass": {
+   "dp_frets_moved_per_note": {
+    "median": 0.043,
+    "mean": 0.068,
+    "min": 0.0,
+    "max": 0.261,
+    "n": 40
+   },
+   "lowest_fret_frets_moved_per_note": {
+    "median": 0.044,
+    "mean": 0.156,
+    "min": 0.0,
+    "max": 0.787,
+    "n": 40
+   }
+  }
+ },
+ "elapsed_s": 485.4
+}

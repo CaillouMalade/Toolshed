@@ -7,8 +7,12 @@
     music-encoder-engine resolve <link> [--json] [--no-thumbnails]
     music-encoder-engine search <artist or title> [--json] [--limit N] [--no-thumbnails]
     music-encoder-engine version [--json]
+    music-encoder-engine chords <run-dir> [--json]
+    music-encoder-engine tab <run-dir> --part guitar|bass [--json]
+    music-encoder-engine lyrics <run-dir> [--artist A] [--title T] [--source auto|lrclib|transcribe] [--device ...] [--json]
 
-`resolve`, `search` and `version` never import PyTorch, so they answer in about a second."""
+`resolve`, `search` and `version` never import PyTorch, so they answer in about a second.
+`chords`, `tab` and `lyrics` (play along) work on a folder `process` has finished."""
 
 from __future__ import annotations
 
@@ -77,7 +81,68 @@ def build_parser(with_models: bool = True) -> argparse.ArgumentParser:
     s.add_argument("--no-thumbnails", action="store_true", help="do not embed album covers as data: URIs")
     v = sub.add_parser("version", help="versions of the engine and of yt-dlp")
     v.add_argument("--json", action="store_true", help="one JSON object on stdout")
+    add_playalong_commands(sub)
     return parser
+
+
+def add_playalong_commands(sub) -> None:
+    """`chords`, `tab` and `lyrics`: play-along results for a finished run (CONTRACT.md)."""
+    c = sub.add_parser("chords", help="the chords of a separated track, synced to it")
+    c.add_argument("run_dir", type=Path, help="a folder `process` has finished")
+    c.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
+    t = sub.add_parser("tab", help="a draft tab of the guitar or bass part of a separated track")
+    t.add_argument("run_dir", type=Path, help="a folder `process` has finished")
+    t.add_argument("--part", choices=["guitar", "bass"], required=True)
+    t.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
+    ly = sub.add_parser("lyrics", help="lyrics synced to a separated track (lrclib.net, else transcribed)")
+    ly.add_argument("run_dir", type=Path, help="a folder `process` has finished")
+    ly.add_argument("--artist", default=None, help="the artist, to look the lyrics up")
+    ly.add_argument("--title", default=None, help="the title, to look the lyrics up")
+    ly.add_argument("--source", choices=["auto", "lrclib", "transcribe"], default="auto",
+                    help="auto: lrclib.net when artist and title are known, else transcribe the vocals")
+    ly.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
+    ly.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
+
+
+_PLAYALONG_COMMANDS = ("chords", "tab", "lyrics")
+
+
+def run_playalong(args) -> int:
+    """One play-along command, with the same event stream as `process` (its own stages)."""
+    stream = _reserve_stdout_for_events() if args.json else sys.stdout
+    from .playalong.common import make_reporter
+
+    reporter = make_reporter(stream, args.json)
+    t0 = time.perf_counter()
+    try:
+        if args.command == "chords":
+            from .playalong.chords import run_chords
+
+            path = run_chords(args.run_dir, reporter)
+        elif args.command == "tab":
+            from .playalong.tab import run_tab
+
+            path = run_tab(args.run_dir, args.part, reporter)
+        else:
+            if args.device == "cpu":
+                os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
+            from .playalong.lyrics import run_lyrics
+
+            path = run_lyrics(args.run_dir, reporter, args.artist, args.title, args.source, args.device)
+    except EngineError as exc:
+        reporter.error(exc.stage or reporter.stage, exc.message, exc.error_type, exc.reason)
+        print(f"error: {exc.message}", file=sys.stderr)
+        return 1
+    except Exception as exc:
+        logging.exception("unexpected failure")
+        reporter.error(reporter.stage, f"internal error: {exc}", "internal")
+        return 1
+    else:
+        reporter.done(str(path), f"Finished in {time.perf_counter() - t0:.1f} s")
+        return 0
+    finally:
+        if args.json:
+            stream.close()
 
 
 # Optional display fields copied from `separation.MODEL_INFO` when the engine has that table
@@ -290,6 +355,8 @@ def main(argv: list[str] | None = None) -> int:
         build_parser().error("--redo and --split need --model")
     if args.command == "rework" and args.bleed and (args.amount is None or not -1 <= args.amount <= 1):
         build_parser().error("--bleed needs --amount between -1 and 1")
+    if args.command in _PLAYALONG_COMMANDS:
+        return run_playalong(args)
     if args.device == "cpu":
         # Set before torch is imported: a CPU run then never creates a CUDA context (the
         # vendored attention code would query the GPU), so it also works with a broken driver.
