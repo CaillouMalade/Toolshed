@@ -35,6 +35,13 @@ uses other people's pretrained models (see [Licences](#licences-and-what-you-may
 9. Every separated track is kept in a library on your computer, with its size. A file or a link
    you separated before opens from there at once instead of being separated again. Nothing is
    deleted unless you delete it.
+10. Play along: under the mixer, the track's chords (a line that moves with the music, in the
+    track's key, renamed when you transpose), a draft tab for the guitar or the bass (standard
+    tuning, frets chosen to keep the hand still), and the lyrics with the chords above the
+    words, the line being sung kept in view. All three follow the player, its speed, the loop
+    and where you jump to, and are saved with the track. The tab says it is a draft to correct.
+    Lyrics come from lrclib.net when you give the artist and title, otherwise a speech model
+    transcribes the vocal part on your computer.
 
 Two programs do this. The **engine** ([engine/](engine/README.md), Python and PyTorch) does the
 audio work from the command line. The **desktop app** ([app/](app/README.md), Tauri: Rust and
@@ -49,6 +56,8 @@ On the development laptop (Windows 11, RTX 4050 Laptop GPU with 6 GB, Ryzen 9 89
 |---|---|
 | Separation quality of the default model `bs_roformer_sw`, median SDR over 50 MUSDB18 test excerpts (higher is better) | vocals 12.13 dB, drums 11.28, bass 10.17, other 8.00. The first version's model, `htdemucs_6s`, scores 8.78, 9.07, 8.37 and 5.01 on the same excerpts |
 | Time for a 3-minute file with the default model on the GPU | about 50 s in all, 40 s of it separation |
+| Play along on generated songs with known answers | chords right 97 to 98 % of the time; tab notes F1 0.94 to 1.0 on clean parts, 0.58 (guitar) and 0.84 (bass) when 15 % of the other parts leaks in |
+| Play along on a real 3-minute song, through the app | chords 8 s, guitar tab 9 s, transcribed lyrics 15 s (graphics card) |
 | Same file without a graphics card | about 60 s: the engine then uses `htdemucs_6s`, because `bs_roformer_sw` takes about 13 minutes on this processor |
 
 Not measured: how good the tempo, key and "which parts are present" are on real music, and
@@ -108,6 +117,11 @@ The [research folder](research/README.md) starts with a [source-separation guide
 Take a selected melody, including one originally played by another instrument, and find playable string/fret positions in standard tuning. Some melodies may need octave shifts to fit the guitar's range.
 
 Treat the possible positions as a graph. Compare a greedy baseline using weighted Manhattan movement costs with dynamic programming across the whole phrase, accounting for timing, stretches and string changes. Visualise the alternative routes on the fretboard.
+
+A first piece of this exists: the draft tab of Play along places each note by dynamic
+programming over the whole piece, with the hand modelled as a four-fret window
+([engine.md section 15.2](docs/justification/engine.md)). Melodies from other instruments, octave
+shifts, the greedy comparison and the fretboard view are still to do.
 
 Then investigate whether learned fingering preferences improve on search alone. A CNN is one candidate to evaluate, with comfort assessed through movement costs and actual playing. Piano fingering, choosing fingers and potentially hands, is a later extension.
 

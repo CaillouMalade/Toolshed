@@ -137,6 +137,11 @@ node mock-engine/mock-engine.mjs process https://www.youtube.com/watch?v=x --out
 #        a link with mock-error=<reason> fails with that reason (e.g. ...watch?v=x&mock-error=private)
 #        MOCK_ENGINE_RESOLVE_MS=500 (how long resolve takes)  MOCK_ENGINE_NO_RESOLVE=1 (an engine older than resolve)
 #        MOCK_ENGINE_FAIL=fetch (a link run that fails while fetching)
+# play along on a finished mock run (Am F C G at 120 BPM, placeholder words, never a real song's):
+node mock-engine/mock-engine.mjs chords mock-output/run1 --json
+node mock-engine/mock-engine.mjs tab mock-output/run1 --part bass --json
+node mock-engine/mock-engine.mjs lyrics mock-output/run1 --json
+#        MOCK_PLAYALONG_STEP_MS=120 (delay between its events)  MOCK_PLAYALONG_FAIL=1 (fail with an input error)
 ```
 
 ## Automated end-to-end check
@@ -199,6 +204,21 @@ interface (it never touches the run folders that were there before):
 node scripts/library-check.mjs <file> --search "sea glass" --link https://soundcloud.com/mock/night-drive --port 9222 --out screenshots/library-mock
 node scripts/library-check.mjs <file> --search "<artist and title>" --link <CC-licensed link> --port 9222 --out screenshots/library-real
 ```
+
+Play along has its own script. It stops a job part-way, makes the chords, a tab and the lyrics,
+then plays the track at 1x, at 0.5x and in an A-B loop and reads the chord named "now", the tab
+strip's position and the current lyric line against the files the engine wrote; it also checks
+the keyboard in the lyrics, the transpose, reduced motion, the track opened again from the
+library, and 400 px wide. With the mock engine, start the app with `MOCK_PLAYALONG_STEP_MS=500`
+so there is time to press Stop:
+
+```sh
+node scripts/playalong-check.mjs package.json --port 9222 --out screenshots/playalong-mock
+node scripts/playalong-check.mjs <a CC-licensed song file> --artist "<artist>" --title "<title>" --port 9222 --out screenshots/playalong-real
+```
+
+The results stay in the track's run folder. After a real run, delete the run folder: it holds
+the stems, and the lyrics, of someone's song.
 
 The link flow has its own script. It checks the card's states, the window's paste handler, the
 focus after a lookup and the dialog over the mixer, and takes the screenshots at 1440x900:

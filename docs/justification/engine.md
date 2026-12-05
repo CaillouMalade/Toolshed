@@ -1405,6 +1405,237 @@ a site that changes); Spotify's search (needs an application key).
 **Not verified.** Searches in other languages and scripts beyond the accent-folding the app
 does for its own library filter; Deezer's search results from another country.
 
+## 15. Play along: a draft tab for the guitar or the bass (2026-12-05, branch `play-along`)
+
+`music-encoder-engine tab <run> --part guitar|bass --json` works on a finished run folder and
+writes `<run>/playalong/tab-<part>.json` (engine/CONTRACT.md, "Play along"). Three steps:
+notes from the part's stem (15.1), a filter for what is not a played note (15.3), and a string
+and fret for each note (15.2). The result says `draft: true`, and the app says it in words: a
+transcription of a separated part is a starting point to correct, not a tab to trust.
+
+The part's stem is its own (`guitar`, `bass`) when the model made one. A four-stem model puts
+the guitar in `other`, so the guitar tab falls back to it; the bass never falls back.
+
+### 15.1 Notes: Basic Pitch, run without its package
+
+**Decision.** Spotify's Basic Pitch (ICASSP 2022) gives the notes: a small polyphonic,
+instrument-agnostic model (the ONNX file is 0.2 MB) that returns note events with an onset,
+an offset, a pitch and an amplitude. Code and weights are Apache-2.0 (*cited*: the repository's
+`LICENSE`, at the pinned commit `9991303`; THIRD_PARTY_NOTICES.md section 2).
+
+**How it runs here.** The `basic-pitch` package (0.4.0) lists Python 3.8 to 3.11 and, on
+Windows with Python 3.11 and later, requires TensorFlow below 2.15.1, which has no build for
+Python 3.12 (*cited*: the wheel's `METADATA`), so it cannot be a dependency of this engine. The engine instead downloads the model's own
+`nmp.onnx` from the repository at that commit (SHA-256 checked, through the same `fetch` as
+the separators' weights) and runs it with onnxruntime on the processor. The audio windowing
+and the post-processing that turns the model's three outputs (notes, onsets, contour) into note
+events are copied from the package, unchanged except for one divide-by-zero guard, in
+`playalong/vendor/basic_pitch/` with Apache-2.0 notices (its README maps every function to its
+source). The pitch range is limited to the instrument (guitar E2 to the 22nd fret of the first
+string, bass E1 to the 20th fret of the G string), and the stem is normalised to a peak of 0.9
+first, because Basic Pitch's thresholds are absolute.
+
+**Not compared.** Other transcription models (MT3, Omnizart, guitar-specific models) were not
+tried; Basic Pitch was the candidate the task named, and its licence and size fit (*unmeasured*
+whether another would do better on separated guitar).
+
+### 15.2 Frets: the hand moves as little as possible
+
+**Decision.** A pitch can be played in up to five places on a guitar. The tab chooses for the
+whole piece at once, by dynamic programming (Viterbi) over candidate fingerings
+(`playalong/fretting.py`):
+
+1. Notes starting within 50 ms of each other are one event (`CHORD_WINDOW_S`).
+2. Each way to put an event's notes on distinct strings with at most 4 frets between the
+   lowest and highest fretted note (`MAX_STRETCH`) is a candidate (the 48 cheapest are kept).
+3. A candidate costs 0.08 per fret of hand height (`W_HEIGHT`: low positions are easier and
+   more common) and 0.6 per fret of stretch (`W_STRETCH`); an open string is 0.1 cheaper than
+   the same note fretted (`OPEN_BONUS`) and needs no hand.
+4. Moving costs 1.0 per fret the hand moves (`W_MOVE`), plus 1.5 per fret beyond 4
+   (`W_BIG_JUMP`, `JUMP_FREE`), halved after a rest of a second or more (`REST_DISCOUNT_S`).
+5. **The hand is a window of four frets** (`HAND_SPAN = 3`: the index finger's fret and the
+   three above). A note inside the window costs no movement; one outside shifts the window
+   just enough to reach it. The state carried from event to event is that window, not the
+   last fret, so a scale played in one position stays there.
+
+The weights were set by reasoning about the cost of a movement against a stretch, then checked
+on the tests below; they were not fitted to data (*unmeasured* against tabs people wrote).
+
+**Why the window.** The first version counted every fret change as movement. An open-position
+scale then drifted up to frets 6 and 7, because moving one fret looked as costly as moving a
+hand (*measured*: `test_an_open_position_scale_stays_open` failed). Modelling the hand as a
+window fixed it, and on the real track of 15.4 cut the bass hand travel from 882 to 302 frets.
+
+**Evidence (measured).**
+- `test_a_high_melody_stays_in_one_position_where_lowest_fret_jumps`: a melody high on the
+  neck that keeps coming back to D4 needs 4 times less travel with the rule than with "lowest
+  fret".
+- `test_an_open_position_scale_stays_open` (frets 0 to 4), plus tests that every position is
+  playable (`tuning[string] + fret == midi`, distinct strings, stretch within 4).
+- On the true notes of the evaluation songs (`eval/eval_playalong.py`, so transcription errors
+  do not count), median hand travel per note: guitar **0.144 frets** with the rule against
+  **0.384** for "every note at its lowest fret" (60 songs; mean 0.150 against 0.383); bass
+  0.043 against 0.044 (median; mean 0.068 against 0.156; 40 songs). Bass lines mostly sit in
+  one position already, so the rule changes little there.
+
+### 15.3 Filtering what is not a played note
+
+On a separated stem, Basic Pitch also hears the other parts' bleed and the instrument's own
+overtones. The engine drops:
+
+- notes shorter than 60 ms (`MIN_NOTE_S`) or quieter than 0.25 (guitar) / 0.3 (bass) of Basic
+  Pitch's amplitude (`MIN_VELOCITY`);
+- on the bass, all but the 2 loudest notes of an event (`MAX_POLYPHONY`);
+- **overtones**: a note 12, 19, 24 or 28 semitones (harmonics 2 to 5) above a note starting
+  within 50 ms, and below 0.7 of its amplitude (`HARMONIC_INTERVALS`, `HARMONIC_GHOST_RATIO`).
+
+**Why the overtone rule (measured).** On generated riffs with tuning seeds (9000 and up, not the
+seeds reported in 15.4), precision was about 0.9 on guitar and 0.64 to 0.77 on bass, and most
+false notes were 12 or 19 semitones above a real note at about 0.55 of its amplitude, while real
+octaves in the riffs had about the same amplitude as the note below. With the rule, precision on
+those seeds rose to 0.94 to 0.99 with recall unchanged. The 0.7 threshold sits between the two.
+
+### 15.4 Accuracy
+
+**On generated songs with known notes (measured, `eval/eval_playalong.py`, 20 songs per set,
+`eval/results/playalong-2026-12-05.json`).** A note is right when its pitch is exact and its
+onset within 50 ms of a true note (one-to-one matching).
+
+| set | precision | recall | F1 |
+|---|---|---|---|
+| guitar riff, one note at a time | 1.000 | 1.000 | **1.000** |
+| guitar riff with 2-3 note chords | 0.989 | 1.000 | **0.994** |
+| bass riff | 0.934 | 1.000 | **0.966** |
+| strummed guitar of a band song (its own clean stem) | 0.955 | 1.000 | **0.977** |
+| bass of a band song (clean stem) | 0.924 | 0.970 | **0.944** |
+| strummed guitar, 15 % of the other parts bled in | 0.455 | 0.833 | **0.582** |
+| bass, 15 % bleed | 0.769 | 0.942 | **0.843** |
+
+The instruments are plucked-string syntheses (Karplus-Strong), not recordings: real guitars,
+distortion, slides and bends are harder. The bleed rows are the honest warning: with an
+imperfect separation the guitar tab invents about one note for every right one. That is why
+the tab is called a draft.
+
+**On a real recording (measured, through the desktop app, app.md 26).** Josh Woodward, "Too
+Many Valleys" (CC BY 4.0, downloaded from the artist's site and deleted afterwards), separated
+with `bs_roformer_sw`: guitar tab 1,475 notes (1,547 heard, 2 unplayable) in 9.2 s through the
+app (6.7 s of analysis), up to fret 21, the hand moving 185 frets in all; bass tab 591 notes
+(648 heard) in 8.1 s of analysis, 302 frets of travel. Nobody with a guitar has checked these
+tabs against the recording (*unmeasured*), so there is no accuracy number for real music.
+
+### 15.5 Not verified
+
+Accuracy on real recordings; tunings other than standard (no option); a tab's rhythm (the tab
+shows where notes start in time, not note values); slides, bends, hammer-ons, palm mutes; a
+capo detected from the recording.
+
+## 16. Play along: the chords (2026-12-05, branch `play-along`)
+
+`music-encoder-engine chords <run> --json` writes `<run>/playalong/chords.json`: one chord
+per beat at most, as segments with a root, a quality and a label.
+
+**Decision.** Chroma templates and a hidden Markov model, in the engine's own code
+(`playalong/chords.py`), no model to download:
+
+1. The harmonic parts are summed: every stem but drums and vocals. Drums smear the pitch
+   picture; a sung melody adds notes that are not in the chord.
+2. Constant-Q chroma (36 bins per octave over 7 octaves from C1, folded to 12 pitch classes),
+   averaged over each beat; beats from librosa on the whole mix (0.5 s frames if none). The
+   bass stem gives a second chroma, for the root.
+3. Each beat is scored against 24 templates, the 12 major and 12 minor triads, each with the
+   harmonics a real note adds (4 harmonics, weight 0.6 per step, `HARMONIC_DECAY`), by cosine
+   similarity; plus 0.25 times the bass chroma on the chord's root (`BASS_WEIGHT`), plus 0.04
+   for a chord of the key the run already detected (`KEY_BONUS`; in a minor key the major V
+   counts too).
+4. Viterbi over the beats with a cost of 0.12 for changing chord (`CHANGE_PENALTY`): a chord is
+   kept unless another is clearly better, so one odd beat does not flicker the chord line.
+5. A beat more than 30 dB under the track's median harmonic level is "N", no chord.
+6. Labels are spelled for the key: flats in F, Bb, Eb, Ab, Db major and D, G, C, F, Bb, Eb
+   minor, sharps otherwise. The app respells them after a transpose (app.md 26).
+
+**Vocabulary.** Major and minor triads only. A seventh comes out as its triad (C7 as C), as the
+evaluation scores it; a suspended or diminished chord as its nearest triad. The app says so.
+
+**Alternatives considered (cited).** madmom's deep chroma chord recogniser: its code is BSD
+but its model files are CC BY-NC-SA 4.0 (madmom `README.rst`, "License"), so not permissive.
+Chordino / NNLS Chroma: GPL-2.0-or-later (`c4dm/nnls-chroma` README), a Vamp plugin in C++.
+Neither fits the task's "permissive licence" rule; templates need no licence and no download.
+
+**Evidence (measured, `eval/eval_playalong.py`, 20 songs per set).** Generated band songs
+(bass on the roots, a strummed guitar with random inversions, a pad, drums, a voice) in random
+keys, run through `chords` exactly as a separated track. Score: the share of the song's time
+with the right root and major/minor quality (MIREX "majmin").
+
+| set | majmin median | mean | lowest song |
+|---|---|---|---|
+| triads, clean stems | **0.975** | 0.977 | 0.968 |
+| half the chords sevenths (scored as their triad) | **0.969** | 0.965 | 0.915 |
+| triads, 15 % of the other parts bled into every stem | **0.982** | 0.976 | 0.918 |
+
+The missing 2 to 3 % is mostly at the changes: the chord line changes on a beat, the
+generated songs change exactly on the bar. Tests: templates, the bass bonus, a one-beat blip
+the HMM keeps out, silence as "N", flat spelling, and the command end to end (over 85 % on a
+generated song).
+
+**On the real recording of 15.4 (measured):** 78 segments in F# major (F#, D#m, A#m, B, C#,
+G#m and others), in 5.9 s of analysis (8.0 s through the app). Not checked against a chord
+sheet (*unmeasured*).
+
+**Not verified.** Real songs with known chords (no annotated dataset was used); songs that
+change key; jazz harmony, which the vocabulary cannot express.
+
+## 17. Play along: the lyrics (2026-12-05, branch `play-along`)
+
+`music-encoder-engine lyrics <run> [--artist A --title T] [--source auto|lrclib|transcribe]
+[--device auto|cuda|cpu] --json` writes `<run>/playalong/lyrics.json`: lines with a start and an
+end, and word times when they are known.
+
+**Decision, in order:**
+
+1. **lrclib.net, when the artist and title are known.** Its free API (`/api/get` with artist,
+   title and length within 2 s, then `/api/search`) returns community-made lyrics, often
+   synced line by line (LRC). An entry is taken only with the same artist and title (after
+   folding case, accents and punctuation; one may contain the other, as a title with
+   "(Remastered)" does) and a length within 10 s; a synced one is preferred. The engine
+   identifies itself with the plain user agent `music-encoder-engine/<version>` and honours
+   `Retry-After`. The names come from the user (the app's two fields), prefilled from what the
+   run already knows (a link's Deezer match, or "Artist - Title" in the file name).
+2. **Plain lyrics from lrclib.net, timed by listening.** When the entry has words but no times,
+   Whisper transcribes the vocal part and the plain lines are aligned to the words it heard
+   (`difflib` on normalised words). Used only when at least 30 % of the words align
+   (`MIN_ALIGNED_SHARE`); otherwise the entry is probably another version, and the transcription
+   is shown with a note saying so.
+3. **Otherwise, transcription** with faster-whisper on the vocal part (MIT; *cited* in
+   THIRD_PARTY_NOTICES.md): voice-activity filter on, word timestamps on, no conditioning on
+   the previous text (it makes Whisper repeat itself on music). Lines are cut at 8 words, or at
+   punctuation after 4.
+
+**Model size: `small`.** 486 MB (Systran/faster-whisper-small, pinned revision `536b066`). On
+CUDA it runs in float16, on the processor in int8 (CTranslate2), and `--device auto` falls back
+to the processor if the graphics card cannot load it or fails part-way. `medium` (1.5 GB) and
+`large-v3` (3 GB) would fit a 6 GB card in float16 too but take longer on the processor, where
+the app must also work; `base` and `tiny` mishear sung words more (*unmeasured* here: the
+choice follows the model sizes, not a comparison on songs).
+
+**Evidence (measured).**
+- Tests with a fake lrclib.net and a fake Whisper: synced, plain-and-timed, not found,
+  unreachable (the note says so), instrumental, no vocal part, no singing heard; LRC parsing
+  (offsets, repeated time tags, empty lines); the alignment; line cutting.
+- Real lrclib.net, this PC: a lookup of a well-known song returned synced lyrics in 0.17 s,
+  50 lines from 0.15 s to 342.78 s (only counts were printed; no lyrics are stored). The song of
+  15.4 has no entry, which the same lookup reported.
+- Real transcription of that song's vocal part (3:10): 36 lines in 13.2 s on the RTX 4050
+  (float16), 35 lines in 19.9 s and 19.6 s on the processor (int8, two runs; one earlier run on
+  the processor stopped after 3.3 s with its error output hidden, and did not happen again). The
+  lines read as sensible English and the title line is heard right, but some words are
+  clearly misheard; nobody compared them with the published words (*unmeasured* word error
+  rate). No lyrics are quoted here or stored in the repository. The first use downloads the model: 26.5 s in all on the first run.
+
+**Not verified.** Apple Silicon (faster-whisper has no Metal back end: it would run on the
+processor, int8, which is expected to work but was not run); lyrics in other languages; the
+lrclib.net path through the whole app with a song it knows (only the lookup was run for real,
+and the full path with a fake service); its rate limits under heavy use.
+
 ## Reproducing the numbers
 
 From `engine/`:
@@ -1432,6 +1663,15 @@ uv run music-encoder-engine version --json
 uv run music-encoder-engine resolve https://www.deezer.com/track/3135556 --json
 uv run music-encoder-engine search --json --limit 5 -- daft punk harder better
 uv run music-encoder-engine process https://soundcloud.com/naanmoons/rainy-day-free-download-creative-commons-attribution-copyleft --out <dir outside the repo> --json
+```
+
+Play along (sections 15 to 17; the run folder is any finished run):
+
+```
+uv run python eval/eval_playalong.py --out <file> --songs 20      # about 8 minutes on this PC
+uv run music-encoder-engine chords <run folder> --json
+uv run music-encoder-engine tab <run folder> --part guitar --json
+uv run music-encoder-engine lyrics <run folder> --artist "<artist>" --title "<title>" --json
 ```
 
 `bench_describe.py` prints the per-part timings of section 12 and, with `--out`, the values
