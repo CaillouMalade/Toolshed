@@ -1,0 +1,217 @@
+// State of the play-along panel as one pure reducer: what was made for the track, the job
+// running, errors per result, the tab's part and the names used to look the lyrics up.
+
+import type { AppError, EngineEvent, StemInfo } from "../contract";
+import type { ChordsResult, Job, LyricsResult, SavedPlayAlong, TabResult } from "./types";
+
+export interface JobProgress {
+  job: Job;
+  percent: number;
+  message: string;
+  cancelling: boolean;
+}
+
+export interface PlayAlongState {
+  runDir: string | null;
+  /** False until the saved results of this track have been read. */
+  loaded: boolean;
+  chords: ChordsResult | null;
+  tabs: { guitar: TabResult | null; bass: TabResult | null };
+  lyrics: LyricsResult | null;
+  /** The job running for this track, if any (one at a time). */
+  running: JobProgress | null;
+  errors: Partial<Record<Job, AppError>>;
+  part: "guitar" | "bass";
+  artist: string;
+  title: string;
+}
+
+export type PlayAlongAction =
+  | { type: "open"; runDir: string | null; part: "guitar" | "bass" }
+  | { type: "loaded"; runDir: string; saved: SavedPlayAlong }
+  | { type: "load_failed"; runDir: string }
+  | { type: "started"; job: Job }
+  | { type: "event"; event: EngineEvent }
+  | { type: "cancelling" }
+  | { type: "finished"; job: Job; value: unknown }
+  | { type: "failed"; job: Job; error: AppError }
+  | { type: "set_part"; part: "guitar" | "bass" }
+  | { type: "set_artist"; artist: string }
+  | { type: "set_title"; title: string };
+
+export const initialPlayAlong: PlayAlongState = {
+  runDir: null,
+  loaded: false,
+  chords: null,
+  tabs: { guitar: null, bass: null },
+  lyrics: null,
+  running: null,
+  errors: {},
+  part: "guitar",
+  artist: "",
+  title: "",
+};
+
+export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction): PlayAlongState {
+  switch (action.type) {
+    case "open":
+      return { ...initialPlayAlong, runDir: action.runDir, part: action.part };
+    case "loaded":
+      if (action.runDir !== state.runDir) return state;
+      return {
+        ...state,
+        loaded: true,
+        chords: action.saved.chords,
+        tabs: { guitar: action.saved.tab_guitar, bass: action.saved.tab_bass },
+        lyrics: action.saved.lyrics,
+        artist: action.saved.artist ?? "",
+        title: action.saved.title ?? "",
+      };
+    case "load_failed":
+      return action.runDir === state.runDir ? { ...state, loaded: true } : state;
+    case "started": {
+      const errors = { ...state.errors };
+      delete errors[action.job];
+      return { ...state, errors, running: { job: action.job, percent: 0, message: "Starting…", cancelling: false } };
+    }
+    case "event":
+      if (!state.running || action.event.event !== "progress") return state;
+      return { ...state, running: { ...state.running, percent: Math.max(state.running.percent, action.event.percent), message: action.event.message } };
+    case "cancelling":
+      return state.running ? { ...state, running: { ...state.running, cancelling: true } } : state;
+    case "finished": {
+      const next = { ...state, running: null };
+      switch (action.job) {
+        case "chords":
+          return { ...next, chords: action.value as ChordsResult };
+        case "tab_guitar":
+          return { ...next, tabs: { ...state.tabs, guitar: action.value as TabResult } };
+        case "tab_bass":
+          return { ...next, tabs: { ...state.tabs, bass: action.value as TabResult } };
+        case "lyrics":
+          return { ...next, lyrics: action.value as LyricsResult };
+      }
+      return next;
+    }
+    case "failed":
+      // A stop asked for by the user is not an error to show.
+      if (action.error.kind === "cancelled") return { ...state, running: null };
+      return { ...state, running: null, errors: { ...state.errors, [action.job]: action.error } };
+    case "set_part":
+      return { ...state, part: action.part };
+    case "set_artist":
+      return { ...state, artist: action.artist };
+    case "set_title":
+      return { ...state, title: action.title };
+  }
+}
+
+/** The stem a tab of `part` would be made from, or null when the track has none. */
+export function tabStem(stems: readonly StemInfo[], part: "guitar" | "bass"): StemInfo | null {
+  const own = stems.find((s) => s.name === part);
+  if (own) return own;
+  return part === "guitar" ? stems.find((s) => s.name === "other") ?? null : null;
+}
+
+/** The part a tab starts on: the guitar when the track has one that was heard, else the bass. */
+export function defaultPart(stems: readonly StemInfo[]): "guitar" | "bass" {
+  const guitar = stems.find((s) => s.name === "guitar");
+  const bass = stems.find((s) => s.name === "bass");
+  if (guitar?.present) return "guitar";
+  if (bass?.present) return "bass";
+  return guitar || !bass ? "guitar" : "bass";
+}
+
+export const jobForPart = (part: "guitar" | "bass"): Job => (part === "guitar" ? "tab_guitar" : "tab_bass");
+
+/** Words for the job in progress ("Building the guitar tab"). */
+export function jobWords(job: Job): string {
+  switch (job) {
+    case "chords":
+      return "Finding the chords";
+    case "tab_guitar":
+      return "Building the guitar tab";
+    case "tab_bass":
+      return "Building the bass tab";
+    case "lyrics":
+      return "Getting the lyrics";
+  }
+}
+
+const PLURAL = new Intl.PluralRules("en");
+const semitoneWords = (n: number) => `${n} ${PLURAL.select(n) === "one" ? "semitone" : "semitones"}`;
+
+/**
+ * What to do with a tab written in the recorded key while the player is transposed, or null
+ * when it is not. Up: a capo (guitar) or every note higher. Down: tune down or play lower.
+ */
+export function transposeAdvice(part: "guitar" | "bass", semitones: number): string | null {
+  if (semitones === 0) return null;
+  const n = Math.abs(semitones);
+  if (semitones > 0) {
+    return part === "guitar"
+      ? `The player is ${semitoneWords(n)} higher than the recording, and the tab is not. To play along as written, put a capo on fret ${n}.`
+      : `The player is ${semitoneWords(n)} higher than the recording, and the tab is not. To play along, play every note ${n} ${n === 1 ? "fret" : "frets"} higher.`;
+  }
+  return `The player is ${semitoneWords(n)} lower than the recording, and the tab is not. To play along as written, tune every string down ${semitoneWords(n)}.`;
+}
+
+export interface PlayAlongErrorView {
+  title: string;
+  /** The engine's or the core's own words, as a sentence. */
+  message: string;
+  hint: string | null;
+  canRetry: boolean;
+}
+
+const FAILED_TITLES: Record<Job, string> = {
+  chords: "The chords could not be found",
+  tab_guitar: "The guitar tab could not be built",
+  tab_bass: "The bass tab could not be built",
+  lyrics: "The lyrics could not be made",
+};
+
+/** "this track has no vocal part" → "This track has no vocal part." (a domain keeps its case). */
+export function asSentence(text: string): string {
+  const t = text.trim();
+  if (!t) return t;
+  const first = /^[a-z0-9-]+\.[a-z]{2,}\b/.test(t) ? t : t[0].toUpperCase() + t.slice(1);
+  return /[.!?)]$/.test(first) ? first : `${first}.`;
+}
+
+/** Title, message and next step for a failed play-along job. */
+export function playAlongError(job: Job, error: AppError): PlayAlongErrorView {
+  const message = asSentence(error.message);
+  const title = FAILED_TITLES[job];
+  switch (error.kind) {
+    case "engine_not_found":
+    case "spawn_failed":
+      return { title, message, hint: "Check the engine command in Settings.", canRetry: true };
+    case "busy":
+      return { title, message, hint: null, canRetry: true };
+    case "bad_result":
+      return { title, message, hint: "The app and engine versions may differ: install the engine that came with this app.", canRetry: true };
+    default:
+      break;
+  }
+  switch (error.engine_error_type) {
+    case "input":
+      // The track itself is the problem (no such part, nothing heard): trying again changes nothing.
+      return { title, message, hint: null, canRetry: false };
+    case "source":
+      return { title, message, hint: "Check the artist and the title, or transcribe the singing instead.", canRetry: true };
+    case "model":
+      return {
+        title,
+        message,
+        hint: job === "lyrics"
+          ? "The first time, the speech model (about 500 MB) is downloaded: check the internet connection and try again."
+          : "The first time, the note model is downloaded: check the internet connection and try again.",
+        canRetry: true,
+      };
+    case "io":
+      return { title, message, hint: "Check the free disk space and try again.", canRetry: true };
+    default:
+      return { title, message, hint: null, canRetry: true };
+  }
+}

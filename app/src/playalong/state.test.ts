@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import type { StemInfo } from "../contract";
+import { asSentence, defaultPart, initialPlayAlong, playAlongError, playAlongReducer, tabStem, transposeAdvice, type PlayAlongAction, type PlayAlongState } from "./state";
+import type { SavedPlayAlong } from "./types";
+
+const stem = (name: string, present = true) => ({ name, present }) as StemInfo;
+const run = (actions: PlayAlongAction[], from: PlayAlongState = initialPlayAlong) => actions.reduce(playAlongReducer, from);
+const saved: SavedPlayAlong = { chords: null, tab_guitar: null, tab_bass: null, lyrics: null, artist: "Some Artist", title: "Some Song" };
+
+describe("play-along state", () => {
+  it("opens a track and takes what was saved for it, ignoring a late answer for another track", () => {
+    let s = run([{ type: "open", runDir: "a", part: "bass" }]);
+    expect(s).toMatchObject({ runDir: "a", loaded: false, part: "bass" });
+    s = run([{ type: "open", runDir: "b", part: "guitar" }, { type: "loaded", runDir: "a", saved }], s);
+    expect(s.loaded).toBe(false); // the answer for "a" arrived after "b" opened
+    s = run([{ type: "loaded", runDir: "b", saved }], s);
+    expect(s).toMatchObject({ loaded: true, artist: "Some Artist", title: "Some Song" });
+  });
+
+  it("runs one job: progress never goes back, a finished job stores its result", () => {
+    let s = run([{ type: "open", runDir: "a", part: "guitar" }, { type: "started", job: "tab_guitar" }]);
+    const ev = (percent: number, message: string) => ({ type: "event", event: { event: "progress", stage: "analyse", percent, message } }) as PlayAlongAction;
+    s = run([ev(30, "Picking out the notes"), ev(20, "late")], s);
+    expect(s.running).toMatchObject({ job: "tab_guitar", percent: 30, message: "late" });
+    s = run([{ type: "finished", job: "tab_guitar", value: { kind: "tab", notes: [] } }], s);
+    expect(s.running).toBeNull();
+    expect(s.tabs.guitar).toMatchObject({ kind: "tab" });
+    expect(s.tabs.bass).toBeNull();
+  });
+
+  it("keeps an error per job, cleared when that job starts again; a stop is not an error", () => {
+    let s = run([
+      { type: "open", runDir: "a", part: "guitar" },
+      { type: "started", job: "lyrics" },
+      { type: "failed", job: "lyrics", error: { kind: "engine_failed", message: "x", engine_error_type: "source" } },
+    ]);
+    expect(s.errors.lyrics?.engine_error_type).toBe("source");
+    s = run([{ type: "started", job: "lyrics" }], s);
+    expect(s.errors.lyrics).toBeUndefined();
+    s = run([{ type: "cancelling" }, { type: "failed", job: "lyrics", error: { kind: "cancelled", message: "Cancelled" } }], s);
+    expect(s.running).toBeNull();
+    expect(s.errors.lyrics).toBeUndefined();
+  });
+});
+
+describe("which part a tab is made from", () => {
+  it("uses the part's own stem, else Other for the guitar, never another for the bass", () => {
+    expect(tabStem([stem("guitar"), stem("other")], "guitar")?.name).toBe("guitar");
+    expect(tabStem([stem("other")], "guitar")?.name).toBe("other");
+    expect(tabStem([stem("other")], "bass")).toBeNull();
+  });
+
+  it("starts on the guitar when one was heard, else on the bass", () => {
+    expect(defaultPart([stem("guitar"), stem("bass")])).toBe("guitar");
+    expect(defaultPart([stem("guitar", false), stem("bass")])).toBe("bass");
+    expect(defaultPart([stem("drums"), stem("bass", false)])).toBe("bass");
+    expect(defaultPart([stem("other")])).toBe("guitar");
+  });
+});
+
+describe("words for the player's transpose and for failures", () => {
+  it("says to use a capo, play higher or tune down", () => {
+    expect(transposeAdvice("guitar", 0)).toBeNull();
+    expect(transposeAdvice("guitar", 3)).toContain("capo on fret 3");
+    expect(transposeAdvice("bass", 1)).toContain("1 semitone higher");
+    expect(transposeAdvice("bass", 1)).toContain("1 fret higher");
+    expect(transposeAdvice("guitar", -2)).toContain("tune every string down 2 semitones");
+  });
+
+  it("turns the engine's words into a sentence and says what to do next", () => {
+    expect(asSentence("no singing was found")).toBe("No singing was found.");
+    expect(asSentence("lrclib.net has no lyrics for X")).toBe("lrclib.net has no lyrics for X.");
+    expect(asSentence("Done.")).toBe("Done.");
+    const input = playAlongError("chords", { kind: "engine_failed", message: "no harmonic part", engine_error_type: "input" });
+    expect(input).toMatchObject({ title: "The chords could not be found", canRetry: false });
+    const model = playAlongError("lyrics", { kind: "engine_failed", message: "download failed", engine_error_type: "model" });
+    expect(model.hint).toContain("speech model");
+    expect(playAlongError("tab_bass", { kind: "engine_not_found", message: "not found" }).hint).toContain("Settings");
+  });
+});
