@@ -3001,3 +3001,25 @@ Interface: 0 high, 2 medium, 7 low; 15 of the 17 earlier findings confirmed fixe
   format option cut off; the key line's words ("likely" and "probably" hard to rank); the library
   as a scroll box inside the page; run warnings that are status regions mounted with their text;
   the export status focused while the parts are saved (it is the live region too).
+
+**Round 3** (two more new agents, same skills, read-only). Interface: **0 high, 0 medium**, 5 low;
+both round-2 mediums confirmed fixed. Accessibility: **0 high, 1 medium**, 6 low; every round-2
+fix confirmed, no aria-disabled control still acts, no region read twice; the medium was two
+places round 2 missed. Fixed after it:
+
+- **Clear solo** went away with the focus on it, and so did **Stop and Dismiss** when they show in
+  the mixer (Fix panel closed): the focus now goes to the mixer's title, and the mixer gives it
+  its title whenever a change ends or takes away the part whose panel was open and the focus fell
+  to the page.
+- Lows: Play along's Stop stays focusable while it stops; a ghost button that cannot be pressed
+  keeps its dashed outline with `aria-disabled` too, and such buttons are GrayText in high
+  contrast; a lookup that fails after a song was picked from a list gives the focus back to the
+  search field; a card that ends its lookup takes the focus only if the user has not moved on;
+  an export error is not an alert inside the live status (read once); the Play along card shows
+  where A and B are ("A 0:02.0 · B not set") in a status line; the search field lets its button
+  go under it at narrow widths; the app's own file errors say "A file could not be read or
+  written" with what to check, instead of "Something went wrong"; the error hints that send to the
+  extra engine options say they are under Engine command.
+- Left (low): the Play along header is not sticky, so the speed buttons are a screen above the
+  lyrics (Space, `[`, `]` and `L` work from anywhere); the waveforms right after an undo were seen
+  blank in one screenshot, probably mid-swap (not reproduced).

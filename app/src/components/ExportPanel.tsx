@@ -237,7 +237,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
           </div>
         )}
         {status.kind === "error" && (
-          <Notice tone="danger" role="alert">
+          <Notice tone="danger">
             {status.message}
           </Notice>
         )}

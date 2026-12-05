@@ -29,7 +29,7 @@ const ENGINE_ERRORS: Record<string, { title: string; hint: string; settings?: bo
   },
   device: {
     title: "The graphics card could not be used",
-    hint: "Remove \"--device cuda\" from the extra engine options in Settings: the engine then falls back to the processor (slower).",
+    hint: "Remove \"--device cuda\" from the extra engine options in Settings (under Engine command): the engine then falls back to the processor (slower).",
     settings: true,
   },
   model: {
@@ -39,7 +39,7 @@ const ENGINE_ERRORS: Record<string, { title: string; hint: string; settings?: bo
   },
   separation: {
     title: "Separation stopped part-way",
-    hint: "If the graphics card ran out of memory, close other programs using it, or add \"--device cpu\" to the extra engine options in Settings.",
+    hint: "If the graphics card ran out of memory, close other programs using it, or add \"--device cpu\" to the extra engine options in Settings (under Engine command).",
     settings: true,
   },
   io: {
@@ -78,7 +78,7 @@ export function explainError(error: AppError): ErrorView {
         return {
           ...base,
           title: "The engine did not accept its options",
-          hint: "Check the model and the extra engine options in Settings. The app and engine versions may also differ.",
+          hint: "Check the model, and the extra engine options in Settings (under Engine command). The app and engine versions may also differ.",
           showSettings: true,
         };
       }
@@ -104,6 +104,12 @@ export function explainError(error: AppError): ErrorView {
     case "cancelled":
       return { ...base, title: "Cancelled", hint: null };
     case "io":
+      // The app's own file work (the runs folder, the library): the engine's io errors come above.
+      return {
+        ...base,
+        title: "A file could not be read or written",
+        hint: "Check the free disk space and that the file is not open in another program, then try again.",
+      };
     default:
       return { ...base, title: "Something went wrong", hint: null };
   }

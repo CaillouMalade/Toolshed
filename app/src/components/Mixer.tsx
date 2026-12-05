@@ -66,6 +66,19 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix,
     if (part) fixButtons.current.get(part)?.focus();
   };
 
+  // A change to the parts ends, is stopped or dismissed, or takes away the part whose Fix panel
+  // was open: its Stop, Dismiss or Undo button goes with it. If the focus fell to the page, the
+  // mixer's title takes it (only on a change: opening a track places the focus itself).
+  const reworkStatus = fix?.rework.status;
+  const before = useRef({ reworkStatus, openFix });
+  useEffect(() => {
+    const was = before.current;
+    before.current = { reworkStatus, openFix };
+    if (was.reworkStatus === reworkStatus && was.openFix === openFix) return;
+    const active = document.activeElement;
+    if (!active || active === document.body) document.getElementById("mixer-title")?.focus();
+  }, [reworkStatus, openFix]);
+
   // When the arrow keys move the highlight while a row itself has the keyboard
   // focus, move the focus with it, so Tab continues from the highlighted row.
   const listRef = useRef<HTMLUListElement>(null);
@@ -81,7 +94,15 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix,
       <div className="mixer-head">
         <h2 id="mixer-title" tabIndex={-1}>Mixer</h2>
         {anySolo && (
-          <button type="button" className="btn btn-sm" onClick={() => dispatch({ type: "clear_solo" })}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              // The button goes away with the solo: the focus goes to the mixer's title.
+              dispatch({ type: "clear_solo" });
+              requestAnimationFrame(() => document.getElementById("mixer-title")?.focus());
+            }}
+          >
             Clear solo
           </button>
         )}
@@ -118,7 +139,12 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix,
         {fix ? reworkAnnouncement(fix.rework, fix.models.status === "ready" ? fix.models.list : null) : ""}
       </p>
       {fix && openFix === null && fix.rework.status !== "idle" && (
-        <ReworkStatus rework={fix.rework} models={fix.models.status === "ready" ? fix.models.list : null} onCancel={fix.onCancel} onDismiss={fix.onDismiss} />
+        <ReworkStatus rework={fix.rework} models={fix.models.status === "ready" ? fix.models.list : null} onCancel={fix.onCancel}
+          onDismiss={() => {
+            fix.onDismiss();
+            requestAnimationFrame(() => document.getElementById("mixer-title")?.focus());
+          }}
+        />
       )}
 
       <ul className={`channels${mixer.listen === "original" ? " channels-original" : ""}`} ref={listRef}>

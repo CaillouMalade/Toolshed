@@ -9,8 +9,9 @@ describe("explainError", () => {
     const kinds: AppErrorKind[] = ["engine_not_found", "spawn_failed", "engine_failed", "cancelled", "bad_result", "busy", "invalid_input", "io"];
     const titles = kinds.map((k) => explainError(err(k)).title);
     expect(titles.every((t) => t.length > 0)).toBe(true);
-    // Only the catch-all kind may fall back to the generic title.
-    expect(titles.filter((t) => t === "Something went wrong")).toHaveLength(1);
+    // No kind falls back to the generic title (it is left for a kind this app does not know yet).
+    expect(titles.filter((t) => t === "Something went wrong")).toHaveLength(0);
+    expect(explainError(err("io"))).toMatchObject({ title: "A file could not be read or written" });
   });
 
   it("sends engine setup problems to Settings", () => {

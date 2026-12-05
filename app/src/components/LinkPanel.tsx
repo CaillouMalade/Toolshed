@@ -118,6 +118,16 @@ interface CardProps {
   modelDownloadMb?: number | null;
 }
 
+/**
+ * A lookup's card may take the focus when it ends, a few seconds after the search: only when the
+ * focus is lost, or still on the search field, its form or a link card, never once the user has
+ * moved on (into the library list, say).
+ */
+function focusIsFree(): boolean {
+  const a = document.activeElement;
+  return !a || a === document.body || !!a.closest(".link-form, .link-card");
+}
+
 /** What the lookup found, or that it is under way, or why it failed. Nothing when the field is empty. */
 export function LinkCard(outer: CardProps) {
   // Clear and "Back to the album" take away the button that was pressed: the focus goes to the
@@ -133,6 +143,11 @@ export function LinkCard(outer: CardProps) {
   };
   const { link } = props;
   const l = link.lookup;
+  // A song picked from the results or an album: its button went with the list. If the lookup
+  // then fails, the focus goes back to the search field, which the error describes.
+  useEffect(() => {
+    if (l.status === "error" && (document.activeElement === document.body || !document.activeElement)) document.getElementById("link-input")?.focus();
+  }, [l.status]);
   if (l.status === "empty") return null;
   if (l.status === "searching") {
     return (
@@ -186,7 +201,7 @@ function hitNote(hit: LibraryEntry): string {
 function HitCard({ hit, onOpenHit, onClear, autoFocus }: CardProps & { hit: LibraryEntry }) {
   const open = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (autoFocus) open.current?.focus();
+    if (autoFocus && focusIsFree()) open.current?.focus();
   }, [autoFocus, hit]);
   // Filled after the card shows, so that a screen reader reads it as news.
   const [still, setStill] = useState("");
@@ -224,7 +239,7 @@ function TrackCard({ resolved: r, chosen, link, onChoose, onStart, onOpenHit, on
   const hit = link.hit;
   // Once per lookup: choosing another upload or a late library answer must not move the focus.
   useEffect(() => {
-    if (autoFocus) start.current?.focus();
+    if (autoFocus && focusIsFree()) start.current?.focus();
   }, [autoFocus, r]);
   // A library answer swaps the main button; only then, and only if the focus was on the old one.
   useEffect(() => {
@@ -347,7 +362,7 @@ function CandidateRow({ c, best }: { c: MatchCandidate; best?: boolean }) {
 function ResultsCard({ found, onPickTrack, onClear, autoFocus }: CardProps & { found: SearchResults }) {
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (autoFocus) first.current?.focus();
+    if (autoFocus && focusIsFree()) first.current?.focus();
   }, [autoFocus, found]);
   const n = found.results.length;
   return (

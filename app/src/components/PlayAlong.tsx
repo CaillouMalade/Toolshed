@@ -24,6 +24,7 @@ import { ChordStrip, SeekList, TabStrip, useFollow, useReducedMotion } from "../
 import "../playalong/playalong.css";
 import type { Player } from "../usePlayer";
 import { MAX_SPEED, MIN_SPEED } from "../mixer/gains";
+import { formatLoopTime } from "../mixer/practice";
 import { Icon } from "./Icon";
 import { Notice } from "./Panels";
 import { ProgressBar } from "./ProgressPanel";
@@ -45,6 +46,9 @@ export interface PracticeControls {
   loopOn: boolean;
   /** Both loop points are set, so the loop can be turned on. */
   loopReady: boolean;
+  /** The loop points (seconds), null while not set. */
+  loopA: number | null;
+  loopB: number | null;
   onSpeed: (speed: number) => void;
   onToggleLoop: () => void;
   /** Loop start or end at the playhead, as the mixer's Set A and Set B. */
@@ -239,7 +243,13 @@ function JobArea({ job, state, onStop, onRetry }: { job: Job; state: PlayAlongSt
           <ProgressBar fraction={state.running.percent / 100} label={jobWords(job)} />
           <span className="progress-pct">{pct}%</span>
           {/* The button that started the job is gone: the focus goes to the one that stops it. */}
-          <button type="button" className="btn btn-sm" onClick={onStop} disabled={state.running.cancelling} autoFocus>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={state.running.cancelling ? undefined : onStop}
+            aria-disabled={state.running.cancelling || undefined}
+            autoFocus
+          >
             {state.running.cancelling ? "Stopping…" : "Stop"}
           </button>
         </div>
@@ -610,7 +620,13 @@ function LyricsSection({
  * scrolling a screen up to the mixer and losing your place (cycle 6 review). The same state as
  * the mixer's controls; the loop points are set there (or with [ and ]).
  */
-function PracticeBar({ speed, loopOn, loopReady, onSpeed, onToggleLoop, onSetPoint }: PracticeControls) {
+/** The line under the loop buttons: what to do, then where the points are. */
+export function loopWords(a: number | null, b: number | null): string {
+  if (a === null && b === null) return "Set A, then B, to loop a passage.";
+  return `A ${a === null ? "not set" : formatLoopTime(a)} · B ${b === null ? "not set" : formatLoopTime(b)}`;
+}
+
+function PracticeBar({ speed, loopOn, loopReady, loopA, loopB, onSpeed, onToggleLoop, onSetPoint }: PracticeControls) {
   // Said once per press: the speed shown is a plain span, since an <output> would also speak at
   // every step of the mixer's own speed slider, which says it already.
   const [said, setSaid] = useState("");
@@ -654,11 +670,10 @@ function PracticeBar({ speed, loopOn, loopReady, onSpeed, onToggleLoop, onSetPoi
         <Icon name="loop" size={18} />
         Loop
       </button>
-      {!loopReady && (
-        <span id="pa-loop-hint" className="soft hint-inline">
-          Set A, then B, to loop a passage.
-        </span>
-      )}
+      {/* Always there, so setting A or B here (or in the mixer) is seen and heard. */}
+      <span id="pa-loop-hint" className="soft hint-inline" role="status" data-testid="pa-loop">
+        {loopWords(loopA, loopB)}
+      </span>
     </div>
   );
 }

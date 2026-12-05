@@ -881,6 +881,8 @@ export function App() {
                   speed: state.mixer.speed,
                   loopOn: state.mixer.loop.on,
                   loopReady: state.mixer.loop.a !== null && state.mixer.loop.b !== null,
+                  loopA: state.mixer.loop.a,
+                  loopB: state.mixer.loop.b,
                   onSpeed: (speed) => dispatch({ type: "set_speed", speed }),
                   onToggleLoop: () => dispatch({ type: "toggle_loop" }),
                   onSetPoint: (which) =>

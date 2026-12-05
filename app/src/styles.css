@@ -287,7 +287,8 @@ code {
 
 /* A ghost button that cannot be pressed gets the dashed outline of the other disabled buttons,
    so "Clear loop" with no loop does not look like a live text button. */
-.btn-ghost:disabled::before {
+.btn-ghost:disabled::before,
+.btn-ghost[aria-disabled="true"]::before {
   display: block;
 }
 
@@ -1806,8 +1807,13 @@ kbd {
 
 .link-row {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-3);
   align-items: center;
+}
+
+.link-row .link-input {
+  flex: 1 1 12rem;
 }
 
 .link-row .btn {
@@ -2419,6 +2425,12 @@ kbd {
 
   .channel:last-child {
     border-bottom: 0;
+  }
+
+  /* A control that cannot be used now is greyed in the theme's own way. */
+  .btn[aria-disabled="true"],
+  .link[aria-disabled="true"] {
+    color: GrayText;
   }
 
   /* The focus ring is drawn in the theme's own highlight colour, never left to a painted one. */

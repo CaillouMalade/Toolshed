@@ -4,7 +4,7 @@ import type { EngineResult, StemInfo } from "../contract";
 import { initialPlayAlong, type PlayAlongState } from "../playalong/state";
 import type { ChordsResult, LyricsResult, TabResult } from "../playalong/types";
 import { sampleResult } from "../test/fixtures";
-import { PlayAlong, type PracticeControls } from "./PlayAlong";
+import { loopWords, PlayAlong, type PracticeControls } from "./PlayAlong";
 
 const stem = (name: string, present = true): StemInfo => ({
   name, path: `C:\\runs\\1\\stems\\${name}.wav`, present, energy_share: 0.2, rms_dbfs: -20, active_seconds: 100, active_ranges: [[0, 100]],
@@ -195,6 +195,8 @@ describe("play along: speed and loop next to the tab", () => {
     speed: 0.75,
     loopOn: false,
     loopReady: false,
+    loopA: null,
+    loopB: null,
     onSpeed: () => {},
     onToggleLoop: () => {},
     onSetPoint: () => {},
@@ -215,7 +217,10 @@ describe("play along: speed and loop next to the tab", () => {
     expect(html).toMatch(/>Set B<\/button>/);
     // No loop points yet: the loop waits for A and B, stays focusable, and says so in view.
     expect(html).toMatch(/aria-pressed="false" aria-disabled="true" aria-describedby="pa-loop-hint"/);
-    expect(html).toContain('<span id="pa-loop-hint" class="soft hint-inline">Set A, then B, to loop a passage.</span>');
+    expect(html).toContain('<span id="pa-loop-hint" class="soft hint-inline" role="status" data-testid="pa-loop">Set A, then B, to loop a passage.</span>');
+    // Once a point is set, the line says where the points are.
+    expect(loopWords(2, null)).toBe("A 0:02.0 · B not set");
+    expect(withPractice(practice({ loopA: 2, loopB: 3.6, loopReady: true }))).toContain(">A 0:02.0 · B 0:03.6</span>");
   });
 
   it("stops at the speed range's ends, and shows the loop pressed when it is on", () => {
