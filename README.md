@@ -66,6 +66,17 @@ npm install
 npm run tauri dev                                                  # the desktop app
 ```
 
+To build the installable app instead, install the engine where it looks for it, then build:
+
+```
+powershell -ExecutionPolicy Bypass -File engine\scripts\install-for-app.ps1
+cd app
+npm run tauri build      # installer in app/src-tauri/target/release/bundle/nsis/
+```
+
+The engine is not inside the installer yet: the installed app uses the one this script puts in
+`%LOCALAPPDATA%\dev.musicencoder.app\engine`.
+
 The first run with a model downloads its weights (699 MB for the default one) into your user
 cache. Details, options and tests: [engine/README.md](engine/README.md) and
 [app/README.md](app/README.md). The state of the work, session by session, with the exact

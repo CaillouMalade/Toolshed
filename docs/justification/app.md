@@ -444,7 +444,8 @@ next run used.
 
 **Decision.** Order of precedence: `MUSIC_ENCODER_ENGINE`, then the Settings field, then, **in
 debug builds only**, `engine/.venv/Scripts/music-encoder-engine.exe` of the checkout the app was
-built from, then `music-encoder-engine` on `PATH`.
+built from, then the engine installed for the app (section 22), then `music-encoder-engine` on
+`PATH`.
 
 **Why.** After `uv sync` in `engine/`, `npm run tauri dev` should just work. The path is derived
 from the source folder at compile time, which is right for a developer's build and wrong for an
@@ -1213,3 +1214,51 @@ still passes in full with the real engine after these changes.
 - Loops of several minutes in the running app (memory), a count-in at 0.5x on a slow song, and
   transpose beyond +2 while playing (the export was checked at +12).
 - Touch input, macOS (Cmd-click is mapped but was not run).
+
+## 22. The release build finds an engine installed for it
+
+**Decision.** `engine/scripts/install-for-app.ps1` (Windows) and `install-for-app.sh` (macOS,
+Linux) install the engine into the app's own data folder, `<app local data>/engine`, which is
+`%LOCALAPPDATA%\dev.musicencoder.app\engine` on Windows. The app looks there after the debug-only
+checkout engine and before `PATH`, so a release build works with nothing set. When no engine is
+found, Settings names the script and the folder, and the error hint says the same.
+
+The script is `uv sync --frozen --no-dev --no-editable` with `UV_PROJECT_ENVIRONMENT` pointed at
+that folder: exactly the versions in `uv.lock`, no test tools, and the engine copied in rather
+than linked to the checkout, so the app keeps working if the checkout moves or is deleted. Running
+it again updates the install in place; deleting the folder uninstalls it. It ends by running
+`version --json` with the installed program.
+
+**Why.** Before this, a release build only ran if `MUSIC_ENCODER_ENGINE` was set or the engine was
+on `PATH`; neither is something a musician should have to do. A fixed per-user folder that Tauri
+already resolves on every platform (`app_local_data_dir`) needs no setting and no administrator
+rights, and Settings can show it.
+
+**Alternatives considered.**
+- *Bundle the engine in the installer* (a frozen Python with PyTorch, as a Tauri sidecar). This is
+  the end state, but the CUDA PyTorch alone is several gigabytes (the installed folder measures
+  4.4 GB) and freezing PyTorch with PyInstaller is its own project. The installed-engine slot is
+  where a bundled or downloaded engine will go, so this step is not thrown away.
+- *Download the engine on first launch from the app.* Needs somewhere to host a multi-gigabyte
+  environment per platform; later.
+- *Look in the folder next to the app's executable.* Program Files is not writable without
+  administrator rights, and the path differs per installer.
+
+**Evidence (measured).**
+- `config::tests::the_installed_engine_comes_after_the_checkout_and_before_path` and
+  `finds_the_engine_installed_for_the_app` (55 Rust tests pass); the Settings notice and source
+  label in `settings.test.tsx` ("settings: where the engine comes from").
+- `install-for-app.ps1` run on this Windows laptop: it installed the engine (4.4 GB, the package
+  as files in `site-packages`, not an editable link) and the installed program answered
+  `version --json`.
+- The release executable (`npm run tauri build`, `target/release/music-encoder.exe`) started with
+  no `MUSIC_ENCODER_ENGINE`, an empty settings file and no engine on `PATH`. Settings showed "In
+  use: ...\dev.musicencoder.app\engine\Scripts\music-encoder-engine.exe (from the engine
+  installed for this app)". A Creative Commons link pasted on the page (Naan Moons, "Rainy Day",
+  CC BY, on SoundCloud) reached the mixer 56.8 s after the paste, separated by `bs_roformer_sw` on
+  CUDA. Driven through the WebView2 DevTools protocol; the release build has no test hook, so the
+  script pasted the link and clicked the buttons as a person would.
+
+**Not verified.** `install-for-app.sh` on macOS or Linux (only its shell syntax was checked); the
+"not found" notice in the running release build (checked in the markup tests only); the NSIS
+installer itself (it was built, not installed).

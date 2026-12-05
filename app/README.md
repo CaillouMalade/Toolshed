@@ -66,10 +66,20 @@ The app runs `<engine command> process <file> --out <run folder> --json [--model
 | model | none | Separation model | the engine's default |
 | extra options | `MUSIC_ENCODER_ENGINE_ARGS` | Extra engine options | none |
 
-Default engine command: in `npm run tauri dev` (debug builds), the engine of this checkout,
-`../engine/.venv/Scripts/music-encoder-engine.exe`, if it exists. So after `uv sync` in `engine/`
-there is nothing to configure. Otherwise, and always in release builds, `music-encoder-engine` on
-`PATH`. Settings shows which command is in use and where it came from.
+Default engine command, first one found:
+
+1. In `npm run tauri dev` (debug builds only), the engine of this checkout,
+   `../engine/.venv/Scripts/music-encoder-engine.exe`. So after `uv sync` in `engine/` there is
+   nothing to configure.
+2. The engine installed for the app, in `<app local data>/engine`
+   (`%LOCALAPPDATA%\dev.musicencoder.app\engine` on Windows). Install it once with
+   `powershell -ExecutionPolicy Bypass -File engine\scripts\install-for-app.ps1` (or
+   `sh engine/scripts/install-for-app.sh` on macOS and Linux). This is how a release build finds
+   its engine.
+3. `music-encoder-engine` on `PATH`.
+
+Settings shows which command is in use and where it came from, and, when there is none, where to
+install it.
 
 Mock engine (generated test tones, no Python needed), PowerShell:
 
