@@ -116,20 +116,30 @@ struct RunOutcome {
     result: EngineResult,
 }
 
+/// The app's folders (config::data_dirs): `MUSIC_ENCODER_DATA_DIR` if set, else per source
+/// checkout in a development build, else the platform's.
+fn data_dirs(app: &AppHandle) -> Result<config::DataDirs, AppError> {
+    let path = app.path();
+    let folder = |r: tauri::Result<PathBuf>, what: &str| r.map_err(|e| AppError::new(ErrorKind::Io, format!("no app {what} folder: {e}")));
+    Ok(config::data_dirs(
+        std::env::var(config::ENV_DATA_DIR).ok().as_deref(),
+        &folder(path.app_data_dir(), "data")?,
+        &folder(path.app_config_dir(), "config")?,
+        &folder(path.app_local_data_dir(), "local data")?,
+        config::dev_checkout().as_deref(),
+    ))
+}
+
 fn runs_root(app: &AppHandle) -> Result<PathBuf, AppError> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| AppError::new(ErrorKind::Io, format!("no app data folder: {e}")))?;
-    Ok(dir.join("runs"))
+    Ok(data_dirs(app)?.runs)
 }
 
 fn settings_path(app: &AppHandle) -> Result<PathBuf, AppError> {
-    let dir = app
-        .path()
-        .app_config_dir()
-        .map_err(|e| AppError::new(ErrorKind::Io, format!("no app config folder: {e}")))?;
-    Ok(dir.join("settings.json"))
+    Ok(data_dirs(app)?.settings)
+}
+
+fn local_data_dir(app: &AppHandle) -> Result<PathBuf, AppError> {
+    Ok(data_dirs(app)?.local)
 }
 
 fn current_command(app: &AppHandle) -> Result<config::EngineCommand, AppError> {
@@ -137,7 +147,7 @@ fn current_command(app: &AppHandle) -> Result<config::EngineCommand, AppError> {
     let env = std::env::var(config::ENV_VAR).ok();
     let env_args = std::env::var(config::ENV_VAR_ARGS).ok();
     let dev_program = config::dev_engine_program();
-    let installed_program = app.path().app_local_data_dir().ok().and_then(|d| config::installed_engine_in(&d));
+    let installed_program = local_data_dir(app).ok().and_then(|d| config::installed_engine_in(&d));
     config::resolve_command(CommandInputs {
         env: env.as_deref(),
         settings: settings.engine_command.as_deref(),
@@ -150,11 +160,7 @@ fn current_command(app: &AppHandle) -> Result<config::EngineCommand, AppError> {
 }
 
 fn setup_layout(app: &AppHandle) -> Result<setup::Layout, AppError> {
-    let dir = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|e| AppError::new(ErrorKind::Io, format!("no app local data folder: {e}")))?;
-    Ok(setup::Layout::new(&dir))
+    Ok(setup::Layout::new(&local_data_dir(app)?))
 }
 
 fn setup_platform() -> Result<setup::Platform, String> {
@@ -194,9 +200,7 @@ fn status(app: &AppHandle) -> Result<EngineStatus, AppError> {
         found: resolved.is_some(),
         resolved_program: resolved.map(|p| p.to_string_lossy().into_owned()),
         runs_dir: runs_root(app)?.to_string_lossy().into_owned(),
-        installed_engine: app
-            .path()
-            .app_local_data_dir()
+        installed_engine: local_data_dir(app)
             .map(|d| config::installed_engine_path(&d).to_string_lossy().into_owned())
             .unwrap_or_default(),
     })

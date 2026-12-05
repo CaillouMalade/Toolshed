@@ -10,20 +10,23 @@
 //   2. "The engine is ready" (time, sizes on disk, the setup log);
 //   3. "Choose a file…": the Windows file dialog is answered with window messages (the path
 //      in its File name box, then OK), the file is separated and the mixer opens;
-//   4. "Open a track", a link typed into the field, Look up, Separate (again), the mixer.
+//   4. "Open a track", a link typed into the field, Look up, Separate (again), the mixer;
+//   5. Play along on that track: Find the chords, Build the guitar tab, Transcribe the singing
+//      (the installed engine's onnxruntime, faster-whisper and their first model downloads).
 //
+// The app gets its own data folder (MUSIC_ENCODER_DATA_DIR, --data, by default next to
+// --cache): the engine it sets up, its settings and its runs go there, so the engine already
+// set up for the user's own copy of the app, and their library, are never touched.
 //   node scripts/fresh-install-check.mjs --installer <setup.exe> --dir <new folder> --cache <new folder>
 //        --file <audio file> --link <url> [--torch cuda|cpu] [--cancel-once] [--port 9223]
-//        [--out screenshots/fresh-install] [--cleanup] [--reuse]
+//        [--data <new folder>] [--out screenshots/fresh-install] [--cleanup] [--reuse]
 //
 // --reuse: the app is already installed in --dir and set up: start it again and do steps 3
 // and 4 only (to finish a check that was interrupted after the setup).
 //
-// --cleanup deletes, at the end, the weights folder given with --cache and the WebView2 data
-// folder the script gave the app. Run folders are listed (with what each was made from) but
-// never deleted here: another copy of the app may be adding its own at the same time, so
-// delete yours by hand. The runs folder's other tracks, the app's settings, and the
-// installed app and engine stay. Windows only.
+// --cleanup deletes, at the end, the weights folder given with --cache, the WebView2 data
+// folder and the data folder the script gave the app (its engine, settings and runs: all of
+// them made by this check). The installed app stays. Windows only.
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -41,6 +44,7 @@ const cancelOnce = args.includes("--cancel-once");
 const cleanup = args.includes("--cleanup");
 const reuse = args.includes("--reuse");
 const port = Number(flag("--port") || 9223);
+const dataRoot = resolve(flag("--data") ?? `${weightsDir}-data`);
 const outDir = resolve(flag("--out") ?? "screenshots/fresh-install");
 if (!installer || !installDir || !weightsDir || !inputFile || !link) {
   console.error("usage: node scripts/fresh-install-check.mjs --installer <setup.exe> --dir <new folder> --cache <new folder> --file <audio> --link <url> [--torch cuda|cpu] [--cancel-once] [--cleanup]");
@@ -48,6 +52,7 @@ if (!installer || !installDir || !weightsDir || !inputFile || !link) {
 }
 if (!reuse && existsSync(installDir)) throw new Error(`${installDir} exists: give a new folder`);
 if (!reuse && existsSync(weightsDir)) throw new Error(`${weightsDir} exists: give a new folder`);
+if (!reuse && existsSync(dataRoot)) throw new Error(`${dataRoot} exists: give a new folder`);
 mkdirSync(outDir, { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -69,8 +74,10 @@ function folderBytes(dir) {
 }
 const mb = (b) => `${(b / 1e6).toFixed(0)} MB`;
 
-const dataDir = join(process.env.LOCALAPPDATA, "dev.musicencoder.app");
-const runsDir = join(process.env.APPDATA, "dev.musicencoder.app", "runs");
+// src-tauri/src/config.rs `data_dirs`: with MUSIC_ENCODER_DATA_DIR, the engine goes to
+// <data>/local and the runs to <data>/runs.
+const dataDir = join(dataRoot, "local");
+const runsDir = join(dataRoot, "runs");
 const runFolders = () => (existsSync(runsDir) ? readdirSync(runsDir).filter((n) => /^\d{8}-\d{6}-/.test(n)) : []);
 const runsBefore = new Set(runFolders());
 
@@ -103,6 +110,7 @@ for (const [k, v] of Object.entries(process.env)) {
 const win = process.env.SystemRoot ?? "C:\\Windows";
 env.PATH = [join(win, "System32"), win, join(win, "System32", "Wbem"), join(win, "System32", "WindowsPowerShell", "v1.0")].join(";");
 env.MUSIC_ENCODER_CACHE = weightsDir;
+env.MUSIC_ENCODER_DATA_DIR = dataRoot;
 // The Demucs models (the default without an NVIDIA card) come through the Hugging Face cache,
 // not MUSIC_ENCODER_CACHE: point it into the same fresh folder, or a model already in the
 // developer's own cache would be used and its first download never tried.
@@ -361,6 +369,25 @@ try {
   check(await evaluate(mixerOpen), "the link was separated and the mixer opened", `${((performance.now() - t0) / 1000).toFixed(1)} s from Separate to the mixer`);
   results.link_seconds = Math.round((performance.now() - t0) / 1000);
   await shot("07-mixer-link.png");
+
+  // ---------- 5. play along on the link's track ----------
+  const PA = '[data-testid="playalong"]';
+  await waitFor(`!!document.querySelector('${PA}')`, 20000, "the Play along card");
+  results.playalong = {};
+  const job = async (button, done, error, label) => {
+    const t = performance.now();
+    await clickButton(button, PA);
+    await waitFor(`!!document.querySelector('${done}') || !!document.querySelector('${error}') || /No notes were found/.test(document.querySelector('${PA}').textContent)`,
+      30 * 60 * 1000, label, async () => log(`${label}:`, await text(`${PA} [role="progressbar"]`)));
+    const seconds = (performance.now() - t) / 1000;
+    const failed = await evaluate(`document.querySelector('${error}')?.innerText ?? null`);
+    check(!failed, `play along: ${label}`, failed ? failed : `${seconds.toFixed(1)} s (includes the model's first download)`);
+    results.playalong[label] = Math.round(seconds * 10) / 10;
+  };
+  await job("Find the chords", '[data-testid="chord-strip"]', '[data-testid="error-chords"]', "the chords");
+  await job("Build the guitar tab", '[data-testid="tab-strip"]', '[data-testid="error-tab_guitar"]', "the guitar tab");
+  await job("Transcribe the singing", '[data-testid="lyrics-source"]', '[data-testid="error-lyrics"]', "the lyrics, transcribed");
+  await shot("08-play-along.png");
 } catch (err) {
   failures++;
   log(`FAIL ${err.message}`);
@@ -377,7 +404,7 @@ try {
     return { name, source };
   });
   results.weights = folderBytes(weightsDir);
-  log(`new run folders (delete yours by hand): ${results.runs_made.map((r) => `${r.name} from ${r.source}`).join("; ") || "none"}; weights downloaded: ${mb(results.weights)}`);
+  log(`new run folders (in the check's own data folder): ${results.runs_made.map((r) => `${r.name} from ${r.source}`).join("; ") || "none"}; weights downloaded: ${mb(results.weights)}`);
   writeFileSync(join(outDir, "results.json"), JSON.stringify(results, null, 2));
   await grabSetupLog().catch(() => {});
   if (lastSetupLog) writeFileSync(join(outDir, "setup-log.txt"), lastSetupLog);
@@ -385,7 +412,7 @@ try {
   spawnSync("taskkill", ["/PID", String(app.pid), "/T", "/F"], { stdio: "ignore" });
   if (cleanup) {
     await sleep(2000); // let WebView2 let go of its folder
-    for (const dir of [weightsDir, webviewDir]) {
+    for (const dir of [weightsDir, webviewDir, dataRoot]) {
       rmSync(dir, { recursive: true, force: true });
       log(`deleted ${dir}`);
     }

@@ -24,6 +24,84 @@ use crate::error::{AppError, ErrorKind};
 pub const ENV_VAR: &str = "MUSIC_ENCODER_ENGINE";
 pub const ENV_VAR_ARGS: &str = "MUSIC_ENCODER_ENGINE_ARGS";
 pub const DEFAULT_PROGRAM: &str = "music-encoder-engine";
+/// Puts all of the app's own folders (runs, settings, the installed engine) under one folder:
+/// for a check that must not touch the user's library or engine.
+pub const ENV_DATA_DIR: &str = "MUSIC_ENCODER_DATA_DIR";
+
+/// Where the app keeps the library of runs, its settings and its installed engine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DataDirs {
+    pub runs: PathBuf,
+    pub settings: PathBuf,
+    /// The app's local data: the engine the setup installs (`engine`, `python`, `tools`...).
+    pub local: PathBuf,
+}
+
+/// The app's folders. `override_dir` (`MUSIC_ENCODER_DATA_DIR`) puts everything under it. A
+/// development build (`dev_checkout` = its source checkout) keeps its runs and settings apart
+/// per checkout, so two checkouts running at once never list, open or delete each other's
+/// runs, nor change each other's settings; it still uses the shared installed engine. A
+/// release build uses the platform's folders as they are.
+pub fn data_dirs(
+    override_dir: Option<&str>,
+    app_data: &Path,
+    app_config: &Path,
+    app_local: &Path,
+    dev_checkout: Option<&Path>,
+) -> DataDirs {
+    if let Some(dir) = override_dir.map(str::trim).filter(|d| !d.is_empty()) {
+        let dir = PathBuf::from(dir);
+        return DataDirs { runs: dir.join("runs"), settings: dir.join("settings.json"), local: dir.join("local") };
+    }
+    match dev_checkout {
+        Some(checkout) => {
+            let id = checkout_id(checkout);
+            DataDirs {
+                runs: app_data.join("dev-runs").join(&id),
+                settings: app_config.join("dev-settings").join(&id).join("settings.json"),
+                local: app_local.to_path_buf(),
+            }
+        }
+        None => DataDirs {
+            runs: app_data.join("runs"),
+            settings: app_config.join("settings.json"),
+            local: app_local.to_path_buf(),
+        },
+    }
+}
+
+/// The source checkout of this development build (`app/src-tauri` is two folders down).
+pub fn dev_checkout() -> Option<PathBuf> {
+    if cfg!(debug_assertions) {
+        Path::new(env!("CARGO_MANIFEST_DIR")).parent().and_then(Path::parent).map(Path::to_path_buf)
+    } else {
+        None
+    }
+}
+
+/// A folder name for a checkout: its own name, readable, then a hash of its whole path (two
+/// checkouts can share a name). Case-insensitive on Windows, where the path's case can vary.
+pub fn checkout_id(checkout: &Path) -> String {
+    let full = checkout.to_string_lossy().replace('\\', "/");
+    let full = if cfg!(windows) { full.to_lowercase() } else { full };
+    let full = full.trim_end_matches('/');
+    // FNV-1a, 32 bits: stable across builds and Rust versions, unlike DefaultHasher.
+    let mut hash: u32 = 0x811c_9dc5;
+    for b in full.bytes() {
+        hash ^= u32::from(b);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    let name: String = full
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .take(40)
+        .collect();
+    let name = if name.is_empty() { "checkout".to_string() } else { name };
+    format!("{name}-{hash:08x}")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -292,6 +370,40 @@ pub fn is_run_dir_name(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn data_dirs_override_dev_and_release() {
+        let (data, conf, local) = (Path::new("/d/app"), Path::new("/c/app"), Path::new("/l/app"));
+        let release = data_dirs(None, data, conf, local, None);
+        assert_eq!(release.runs, data.join("runs"));
+        assert_eq!(release.settings, conf.join("settings.json"));
+        assert_eq!(release.local, local);
+
+        let a = data_dirs(None, data, conf, local, Some(Path::new("/src/loop-4")));
+        let b = data_dirs(None, data, conf, local, Some(Path::new("/other/loop-4")));
+        assert!(a.runs.starts_with(data.join("dev-runs")));
+        assert!(a.settings.starts_with(conf.join("dev-settings")));
+        assert_ne!(a.runs, release.runs);
+        assert_ne!(a.runs, b.runs, "two checkouts with the same name get different folders");
+        assert_ne!(a.settings, b.settings);
+        assert_eq!(a.local, local, "the installed engine stays shared");
+        assert_eq!(a, data_dirs(None, data, conf, local, Some(Path::new("/src/loop-4/"))), "stable");
+
+        let o = data_dirs(Some(" /tmp/check "), data, conf, local, Some(Path::new("/src/loop-4")));
+        assert_eq!(o.runs, Path::new("/tmp/check").join("runs"));
+        assert_eq!(o.settings, Path::new("/tmp/check").join("settings.json"));
+        assert_eq!(o.local, Path::new("/tmp/check").join("local"));
+        assert_eq!(data_dirs(Some(""), data, conf, local, None), release, "an empty override is no override");
+    }
+
+    #[test]
+    fn checkout_ids_are_readable_and_safe() {
+        let id = checkout_id(Path::new("/w/track-to-tabs/loop-4-78ab5de04c393cab"));
+        assert!(id.starts_with("loop-4-78ab5de04c393cab-"), "{id}");
+        assert_eq!(id.len(), "loop-4-78ab5de04c393cab-".len() + 8);
+        let odd = checkout_id(Path::new("/w/my checkout (2)"));
+        assert!(odd.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'), "{odd}");
+    }
+
     use super::*;
     use std::time::Duration;
 

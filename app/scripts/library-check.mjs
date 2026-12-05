@@ -31,7 +31,9 @@ const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : nul
 const input = args.find((a, i) => !a.startsWith("--") && !VALUE_FLAGS.includes(args[i - 1]));
 const port = Number(flag("--port") || 9222) || 9222;
 const outDir = resolve(flag("--out") ?? "screenshots/library");
-const runsDir = resolve(flag("--runs-dir") ?? join(process.env.APPDATA ?? "", "dev.musicencoder.app", "runs"));
+// The runs folder: --runs-dir, else asked of the running app once connected (a development
+// build keeps its runs in its own folder per checkout, src-tauri/src/config.rs `data_dirs`).
+let runsDir = flag("--runs-dir") && resolve(flag("--runs-dir"));
 const link = flag("--link");
 const query = flag("--search");
 if (!input) {
@@ -47,8 +49,6 @@ function check(cond, label, detail = "") {
   if (!cond) failures++;
 }
 const runFolders = () => (existsSync(runsDir) ? readdirSync(runsDir).filter((n) => /^\d{8}-\d{6}-/.test(n)) : []);
-const before = new Set(runFolders());
-console.log(`runs folder ${runsDir}: ${before.size} run folder(s) before; none of them is touched`);
 
 // ---------- CDP plumbing ----------
 async function connect() {
@@ -108,6 +108,10 @@ async function shot(name) {
   console.log(`saved ${file}`);
 }
 const T = "window.__musicEncoderTest";
+await waitFor(`!!${T}`, 30000, "the test hook");
+runsDir ??= resolve(await evaluate(`${T}.runsDir()`));
+const before = new Set(runFolders());
+console.log(`runs folder ${runsDir}: ${before.size} run folder(s) before; none of them is touched`);
 const state = () => evaluate(`${T}.state()`);
 const phase = async () => (await state()).phase;
 const dispatch = (action) => evaluate(`${T}.dispatch(${JSON.stringify(action)})`);

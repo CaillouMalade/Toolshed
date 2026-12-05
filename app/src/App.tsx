@@ -549,6 +549,8 @@ export function App() {
       models: () => modelsRef.current,
       rework: (change: ReworkChange) => rework(change),
       separateWith: (model: string) => separateWith(model),
+      // Where this copy keeps its runs (a development build has its own folder per checkout).
+      runsDir: () => engineStatus().then((s) => s.runs_dir),
     };
   }, [processFile, processInput, loadModels, openLink, startLink, search, openEntry, refreshLibrary, rework, separateWith]);
 
