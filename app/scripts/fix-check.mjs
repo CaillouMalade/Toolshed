@@ -179,7 +179,7 @@ try {
     await evaluate(`${T}.lookUp(${JSON.stringify(link)})`);
     await waitFor(`${T}.link().lookup.status === "track"`, 120000, "the link's lookup");
     const before = await waitFor(`document.querySelector('.link-page')?.textContent`, 5000, "the link card");
-    check(/separating takes (about|a few)/.test(before.value), "the card says how long separating will take, before it starts", before.value);
+    check(/[Ss]eparating (it )?takes (about|a few)/.test(before.value), "the card says how long separating will take, before it starts", before.value);
     await shot("00-link-card.png");
     await evaluate(`${T}.startLink()`);
   } else {

@@ -14,9 +14,9 @@ const model = (over: Partial<EngineModel>): EngineModel => ({
 
 describe("model picker", () => {
   it("labels a model by the engine's readable name (its technical name only without one) and its parts", () => {
-    expect(modelOptionLabel(model({ name: "htdemucs_ft" }))).toBe("htdemucs_ft: vocals, other");
+    expect(modelOptionLabel(model({ name: "htdemucs_ft" }))).toBe("htdemucs_ft: Vocals, Other");
     expect(modelOptionLabel(model({ name: "melband_guitar", label: "Guitar only", sources: ["guitar", "other"] }))).toBe(
-      "Guitar only: guitar, other",
+      "Guitar only: Guitar, Other",
     );
     expect(modelOptionLabel(model({ sources: null, development_only: true }))).toBe("m: parts unknown [development]");
   });

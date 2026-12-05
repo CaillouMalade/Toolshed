@@ -44,7 +44,7 @@ describe("progress", () => {
       <ProgressPanel inputPath="C:\a\song.mp4" progress={{ stage: "separate", percent: 40, message: "chunk 2/4", stages: ["decode", "load_model", "separate"], durationS: null }} onCancel={() => {}} cancelling={false} stderrTail={[]} />,
     );
     expect(html).toContain("Processing <span class=\"filename\">song.mp4</span>");
-    expect(html).toMatch(/<li class="stage stage-done"><svg[^>]*>.*?<\/svg><span class="stage-label">Decoding audio<\/span><span class="visually-hidden">, done<\/span>/);
+    expect(html).toMatch(/<li class="stage stage-done"><svg[^>]*>.*?<\/svg><span class="stage-label">Reading the audio<\/span><span class="visually-hidden">, done<\/span>/);
     expect(html).toMatch(/<li class="stage stage-active" aria-current="step">.*?Separating parts<\/span><span class="visually-hidden">, in progress<\/span>/);
     expect(html).toContain(", not started</span>");
     // The message is announced; the percentage beside the bar is not repeated to a screen reader on every tick.
@@ -90,12 +90,18 @@ describe("description panel", () => {
     const ranges: [number, number][] = Array.from({ length: 12 }, (_, i) => [i * 15, i * 15 + 10]);
     result.stems[0] = { ...result.stems[0], active_ranges: ranges };
     const many = renderToStaticMarkup(<DescriptionPanel result={result} />);
-    expect(many).toContain('<span class="part-ranges-text">0:00–0:10, 0:15–0:25</span>');
-    expect(many).toMatch(/<button type="button" class="link part-more" aria-expanded="false" aria-controls="([^"]+)">\+10 more<span class="visually-hidden"> sections of the drums<\/span><\/button>/);
+    // One section and the button: two were cut off by the button at the panel's usual width.
+    expect(many).toContain('<span class="part-ranges-text">0:00–0:10</span>');
+    expect(many).toMatch(/<button type="button" class="link part-more" aria-expanded="false" aria-controls="([^"]+)">\+11 more<span class="visually-hidden"> sections of the drums<\/span><\/button>/);
     const id = many.match(/aria-controls="([^"]+)"/)![1];
     expect(many).toContain(`<span id="${id}" class="part-all" hidden="">0:00–0:10, 0:15–0:25, 0:30–0:40`);
     expect(many).toContain("2:45–2:55</span>");
     expect(many).not.toContain('class="part-ranges" title=');
+    // Two sections fit without a button.
+    result.stems[0] = { ...result.stems[0], active_ranges: ranges.slice(0, 2) };
+    const two = renderToStaticMarkup(<DescriptionPanel result={result} />);
+    expect(two).toContain('<span class="part-ranges-text">0:00–0:10, 0:15–0:25</span>');
+    expect(two).not.toContain("part-more");
     // The timeline reads every section out, however many there are.
     expect(many).toContain("Drums active 0:00–0:10, 0:15–0:25, 0:30–0:40, 0:45–0:55, 1:00–1:10, 1:15–1:25, 1:30–1:40, 1:45–1:55, 2:00–2:10, 2:15–2:25, 2:30–2:40, 2:45–2:55\"");
     // Two sections or fewer: no button.

@@ -168,7 +168,7 @@ export function offeredModels(list: ModelList, current: string | null, devBuild:
 }
 
 export function modelOptionLabel(m: EngineModel): string {
-  const parts = m.sources ? m.sources.map((s) => stemLabel(s).toLowerCase()).join(", ") : "parts unknown";
+  const parts = m.sources ? m.sources.map((s) => stemLabel(s)).join(", ") : "parts unknown";
   const dev = m.development_only ? " [development]" : "";
   // The readable name from the engine when it has one (its technical name only otherwise); the parts either way.
   return `${m.label?.trim() || m.name}: ${parts}${dev}`;

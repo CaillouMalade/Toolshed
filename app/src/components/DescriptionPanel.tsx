@@ -1,10 +1,12 @@
 import { useId, useState, type CSSProperties } from "react";
 import type { EngineResult } from "../contract";
-import type { StemInfo } from "../contract";
+import type { ModelList, StemInfo } from "../contract";
 import { describeFacts, formatPercent, formatRanges, orderedStems, stemLabel, stemStyle } from "../describe";
+import { modelName, partWords } from "../fixes";
 
-/** Sections shown before "+N more". */
+/** Sections shown when they all fit; with more, one and a "+N more" button (two were cut off). */
 const RANGES_SHOWN = 2;
+const RANGES_SHOWN_WITH_MORE = 1;
 
 /**
  * Where a part plays, as times: the first sections, then a "+N more" button that lists them all
@@ -15,15 +17,16 @@ function PartRanges({ stem }: { stem: StemInfo }) {
   const id = useId();
   if (!stem.present) return <span className="part-ranges" />;
   const ranges = stem.active_ranges;
-  const more = ranges.length - RANGES_SHOWN;
+  const shown = ranges.length > RANGES_SHOWN ? RANGES_SHOWN_WITH_MORE : RANGES_SHOWN;
+  const more = ranges.length - shown;
   return (
     <>
       <span className="part-ranges">
-        <span className="part-ranges-text">{formatRanges(ranges.slice(0, RANGES_SHOWN), RANGES_SHOWN)}</span>
+        <span className="part-ranges-text">{formatRanges(ranges.slice(0, shown), shown)}</span>
         {more > 0 && (
           <button type="button" className="link part-more" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
             {open ? "fewer" : `+${more} more`}
-            <span className="visually-hidden"> sections of the {stemLabel(stem.name).toLowerCase()}</span>
+            <span className="visually-hidden"> sections of {partWords(stem.name)}</span>
           </button>
         )}
       </span>
@@ -37,14 +40,14 @@ function PartRanges({ stem }: { stem: StemInfo }) {
 }
 
 /** Summary sentence, key numbers, and which parts are present and where. */
-export function DescriptionPanel({ result }: { result: EngineResult }) {
+export function DescriptionPanel({ result, models = null }: { result: EngineResult; models?: ModelList | null }) {
   const duration = result.description.duration_s || result.audio.duration_s || 1;
   return (
     <section className="sketch card description" aria-labelledby="desc-title">
       <h2 id="desc-title">About this track</h2>
       <p className="summary">{result.description.summary}</p>
       <dl className="facts">
-        {describeFacts(result).map((f) => (
+        {describeFacts(result, (id) => modelName(models, id)).map((f) => (
           <div className={f.minor ? "fact fact-minor" : "fact"} key={f.label}>
             <dt>{f.label}</dt>
             <dd>{f.value}</dd>

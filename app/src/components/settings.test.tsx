@@ -48,7 +48,7 @@ describe("model picker in Settings", () => {
   it("with a graphics card, names bs_roformer_sw as the engine default and shows its download and licence", () => {
     const html = settings({ default: "bs_roformer_sw", models: [{ ...sw, default: true }, demucs] });
     expect(html).toContain("Engine default: BS-RoFormer SW (6 stems, best quality)");
-    expect(html).toContain("BS-RoFormer SW (6 stems, best quality): drums, bass, other, vocals, guitar, piano");
+    expect(html).toContain("BS-RoFormer SW (6 stems, best quality): Drums, Bass, Other, Vocals, Guitar, Piano");
     expect(html).toContain("Downloads about 699 MB the first time it is used. Licence: No licence declared: non-commercial, personal use only.");
     expect(html).not.toContain("model-list-note");
   });

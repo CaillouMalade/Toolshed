@@ -79,6 +79,7 @@ export function TimeLeft({
 
 export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCancel, cancelling, stderrTail, estimate, models = null }: Props) {
   const pct = Math.round(progress.percent);
+  const words = progress.message ? progressWords(models, progress.message) : "";
   // When the separation started, for the time left from its pace.
   const separationStart = useRef<number | null>(null);
   if (progress.stage === "separate" && separationStart.current === null) separationStart.current = Date.now();
@@ -95,7 +96,7 @@ export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCance
       {estimate && <TimeLeft seconds={estimate.seconds} since={estimate.since} pace={pace} durationS={progress.durationS ?? 0} />}
       <p className="progress-message" role="status">
         <strong>{stageLabel(progress.stage)}</strong>
-        {progress.message ? ` - ${progressWords(models, progress.message)}` : ""}
+        {words ? ` - ${words}` : ""}
       </p>
       <ol className="stage-list">
         {stageChecklist(progress.stage, isLink || progress.stages.includes("fetch")).map((s) => (

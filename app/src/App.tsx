@@ -828,7 +828,7 @@ export function App() {
 
         {state.phase === "ready" && state.result && (
           <div className="results">
-            <DescriptionPanel result={state.result} />
+            <DescriptionPanel result={state.result} models={modelList} />
             <Mixer
               stems={state.result.stems}
               mixer={state.mixer}

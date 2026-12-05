@@ -24,7 +24,7 @@ describe("the uninstaller's custom files", () => {
   });
 
   it("the label of the box says what it deletes", () => {
-    expect(ours).toMatch(/LangString deleteAppData \$\{LANG_ENGLISH\} "Also delete the engine and downloaded models/);
+    expect(ours).toMatch(/LangString deleteAppData \$\{LANG_ENGLISH\} "Also delete the engine, the downloaded models \(1\.4 to 8\.5 GB\) and the settings"/);
   });
 
   it("the hooks never delete the runs without the question, and keep them when silent", () => {

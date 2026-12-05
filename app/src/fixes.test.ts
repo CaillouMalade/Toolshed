@@ -151,8 +151,9 @@ describe("the engine's progress in plain words", () => {
     expect(progressWords(list, "Separating (cpu): htdemucs_ft (1/2): chunk 4/9")).toBe("on the processor: HT Demucs FT (1 of 2): 4 of 9 pieces");
   });
   it("says what was read and saved", () => {
-    expect(progressWords(list, "Reading input with ffmpeg")).toBe("reading the audio");
-    expect(progressWords(list, "Wrote stems/vocals.wav")).toBe("saved the vocals part");
+    expect(progressWords(list, "Reading input with ffmpeg")).toBe("");
+    expect(progressWords(list, "Wrote stems/vocals.wav")).toBe("saved the vocals");
+    expect(progressWords(list, "Wrote stems/other.wav")).toBe("saved Other");
     expect(progressWords(list, "Wrote mix.wav")).toBe("saved the mix");
   });
   it("keeps what it does not know, with ids still replaced, and works without a model list", () => {

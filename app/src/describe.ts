@@ -75,8 +75,18 @@ export interface Fact {
   minor?: boolean;
 }
 
-/** The numbers row of the description panel. Missing values are shown as "-", never invented. */
-export function describeFacts(result: EngineResult): Fact[] {
+/** Compute devices as the engine names them, in a musician's words. */
+export const DEVICE_WORDS: Record<string, string> = { cuda: "the graphics card", cpu: "the processor", mps: "the Apple GPU" };
+
+export function deviceWords(device: string): string {
+  return DEVICE_WORDS[device.toLowerCase()] ?? device;
+}
+
+/**
+ * The numbers row of the description panel. Missing values are shown as "-", never invented.
+ * `modelLabel` turns the separator's id into the name Settings shows (the id when not given).
+ */
+export function describeFacts(result: EngineResult, modelLabel: (id: string) => string = (id) => id): Fact[] {
   const d = result.description;
   const facts: Fact[] = [
     { label: "Duration", value: formatTime(d.duration_s) },
@@ -100,7 +110,7 @@ export function describeFacts(result: EngineResult): Fact[] {
       hint: `peak ${d.peak_dbfs.toFixed(1)} dBFS`,
     },
     { label: "Sample rate", value: `${(d.sample_rate / 1000).toFixed(1)} kHz`, minor: true },
-    { label: "Separator", value: result.separator.name, hint: `on ${result.separator.device}`, minor: true },
+    { label: "Model", value: modelLabel(result.separator.name), hint: `on ${deviceWords(result.separator.device)}`, minor: true },
   ];
   return facts;
 }

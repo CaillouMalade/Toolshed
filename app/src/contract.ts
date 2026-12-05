@@ -9,10 +9,10 @@ export const SUPPORTED_SCHEMA_VERSION = 1;
 export const STAGES = [
   { id: "start", label: "Starting" },
   { id: "fetch", label: "Fetching the audio" },
-  { id: "decode", label: "Decoding audio" },
-  { id: "load_model", label: "Loading separator" },
+  { id: "decode", label: "Reading the audio" },
+  { id: "load_model", label: "Loading the model" },
   { id: "separate", label: "Separating parts" },
-  { id: "write", label: "Writing stems" },
+  { id: "write", label: "Saving the parts" },
   { id: "describe", label: "Describing the track" },
   { id: "done", label: "Done" },
 ] as const;

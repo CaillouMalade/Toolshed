@@ -194,8 +194,9 @@ export function FixPanel({ part, id, mixer, dispatch, fix, onClose }: Props) {
             <span className="soft hint-inline">{bleedWords(bleed)}</span>
           </div>
           <p className="hint" id={`${uid}-bleed-hint`}>
-            Less bleed takes out sound that belongs to the other parts; more complete takes back sound of this part they kept. The parts
-            always add up to the track. {takes(fix.estimate("bleed", null))}
+            Less bleed takes out sound that belongs to the other parts, and the part can sound thinner, so start halfway (less
+            bleed, 50%). More complete takes back sound of this part that the other parts kept, along with some of theirs. The parts always add up to the track.{" "}
+            {takes(fix.estimate("bleed", null))}
           </p>
         </div>
 
@@ -341,7 +342,7 @@ export function ReworkStatus({
       <div className="fix-status" data-testid="rework-running">
         <p className="fix-status-line">
           <strong>{changeWords(rework.change, models)}…</strong>
-          {rework.message ? <span className="soft"> {progressWords(models, rework.message)}</span> : null}
+          {rework.message && progressWords(models, rework.message) ? <span className="soft"> {progressWords(models, rework.message)}</span> : null}
         </p>
         <div className="progress-row">
           <ProgressBar fraction={rework.percent / 100} label={changeWords(rework.change, models)} />

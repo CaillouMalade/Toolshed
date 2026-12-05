@@ -15,7 +15,7 @@ describe("description helpers", () => {
     const missing = Object.fromEntries(describeFacts(r).map((f) => [f.label, f.value]));
     expect(missing).toMatchObject({ Tempo: "-", Key: "-", Loudness: "-" });
     // The technical details are marked, so the panel can set them smaller than the musical ones.
-    expect(facts.filter((f) => f.minor).map((f) => f.label)).toEqual(["Sample rate", "Separator"]);
+    expect(facts.filter((f) => f.minor).map((f) => f.label)).toEqual(["Sample rate", "Model"]);
   });
 
   it("formats active ranges, truncating long lists", () => {
