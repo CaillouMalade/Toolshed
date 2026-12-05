@@ -228,7 +228,7 @@ if (/^https?:\/\//.test(input)) {
   await evaluate("window.__musicEncoderTest.startLink()");
   await waitFor("window.__musicEncoderTest.state().phase !== 'idle'", 10000, "the run to start");
 } else {
-  await evaluate(`void window.__musicEncoderTest.processFile(${JSON.stringify(resolve(input))})`);
+  await evaluate(`void window.__musicEncoderTest.separateFile(${JSON.stringify(resolve(input))})`);
 }
 for (;;) {
   const s = await state();

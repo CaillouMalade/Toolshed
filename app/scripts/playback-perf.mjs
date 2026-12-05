@@ -80,7 +80,7 @@ async function waitFor(expr, timeoutMs, label) {
 await waitFor("!!window.__musicEncoderTest", 30000, "the app's test hook (is this a dev build?)");
 await evaluate("document.fonts.ready.then(() => true)");
 if ((await evaluate("window.__musicEncoderTest.state().phase")) !== "ready") {
-  await evaluate(`void window.__musicEncoderTest.processFile(${JSON.stringify(resolve(input))})`);
+  await evaluate(`void window.__musicEncoderTest.separateFile(${JSON.stringify(resolve(input))})`);
   await waitFor("['ready','error'].includes(window.__musicEncoderTest.state().phase)", 20 * 60_000, "the run to finish");
 }
 if ((await evaluate("window.__musicEncoderTest.state().phase")) !== "ready") throw new Error("the run did not reach the mixer");

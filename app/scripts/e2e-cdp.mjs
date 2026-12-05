@@ -18,7 +18,8 @@
 // processes the file again to check the engine really used it (desktop only).
 //
 // It drives the same code path as a picked/dropped file (the dev-only
-// window.__musicEncoderTest hook calls the same processFile function), checks
+// window.__musicEncoderTest.separateFile hook calls the same function, told to separate
+// even a file already in the library: library-check.mjs covers that case), checks
 // progress, the description, the mixer and playback (play, speed, solo, mute),
 // runs a sample-alignment test of the sync strategy inside WebView2, and saves
 // screenshots. The native file dialog and OS drag-and-drop are not driven here.
@@ -196,7 +197,7 @@ await sleep(300);
 await screenshot("01-idle.png");
 
 const t0 = Date.now();
-await evaluate(`void window.__musicEncoderTest.processFile(${JSON.stringify(resolve(input))})`);
+await evaluate(`void window.__musicEncoderTest.separateFile(${JSON.stringify(resolve(input))})`);
 
 // Progress: sample the state while running.
 const seenStages = new Set();
@@ -595,7 +596,7 @@ if (pickModel && !(await isPreview())) {
   await clickButton("Close");
   await dispatch({ type: "reset" });
   await sleep(200);
-  await evaluate(`void window.__musicEncoderTest.processFile(${JSON.stringify(resolve(input))})`);
+  await evaluate(`void window.__musicEncoderTest.separateFile(${JSON.stringify(resolve(input))})`);
   await waitFor("['ready','error'].includes(window.__musicEncoderTest.state().phase)", 20 * 60_000, `run with model ${pickModel}`);
   s = await state();
   check(s.phase === "ready" && s.result.separator.name === pickModel, `the engine ran the model chosen in Settings (${pickModel})`, s.phase === "ready" ? `${s.result.separator.name}: ${s.result.stems.map((x) => x.name).join(", ")}` : JSON.stringify(s.error));
@@ -610,7 +611,7 @@ if (pickModel && !(await isPreview())) {
 // Cancel: start another run and cancel it mid-way.
 await evaluate("window.__musicEncoderTest.dispatch({type: 'reset'})");
 await sleep(200);
-await evaluate(`void window.__musicEncoderTest.processFile(${JSON.stringify(resolve(input))})`);
+await evaluate(`void window.__musicEncoderTest.separateFile(${JSON.stringify(resolve(input))})`);
 await waitFor("window.__musicEncoderTest.state().progress.percent > 6", 60000, "second run to start");
 const runDir = (await state()).runDir;
 const tc = Date.now();
@@ -620,7 +621,7 @@ check(true, "cancel returns to the drop zone", `${Date.now() - tc} ms`);
 console.log(`cancelled run folder (should be deleted): ${runDir}`);
 
 // Missing input file -> error panel from the Rust side.
-await evaluate(`void window.__musicEncoderTest.processFile(${JSON.stringify(resolve(input) + ".missing")})`);
+await evaluate(`void window.__musicEncoderTest.separateFile(${JSON.stringify(resolve(input) + ".missing")})`);
 await waitFor("window.__musicEncoderTest.state().phase === 'error'", 10000, "error for a missing file");
 s = await state();
 check(s.error.kind === "invalid_input", "missing input shows an error", s.error.message);

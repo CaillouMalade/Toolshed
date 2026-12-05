@@ -106,7 +106,7 @@ await shot("01-empty.png");
 
 // 2. Processing: the engine is separating.
 const t0 = Date.now();
-await evaluate(`void window.__musicEncoderTest.processFile(${JSON.stringify(resolve(input))})`);
+await evaluate(`void window.__musicEncoderTest.separateFile(${JSON.stringify(resolve(input))})`);
 let shotProgress = false;
 for (;;) {
   const s = await state();
@@ -163,7 +163,7 @@ await shot("08-settings.png");
 await clickButton("Close");
 
 // 9. An error: a file that does not exist.
-await evaluate(`void window.__musicEncoderTest.processFile(${JSON.stringify(resolve(input) + ".missing")})`);
+await evaluate(`void window.__musicEncoderTest.separateFile(${JSON.stringify(resolve(input) + ".missing")})`);
 await waitFor("window.__musicEncoderTest.state().phase === 'error'", 30000, "the error panel");
 await shot("09-error.png");
 
