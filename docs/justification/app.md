@@ -999,3 +999,217 @@ warning colour.
 paste event with the text in it), a real drag of a shortcut or a link from a browser, a screen
 reader on the card, the "Back to the link" button in the running app (it is covered by a render
 test only), and the installed app (the release build was made, 18.9 in the project log).
+
+# Backing track and practice tools (2026-12-05, branch `loop-1`)
+
+The improvement loop's target (outside this repository, set by Arthur) puts the backing-track
+workflow and practice controls first: select parts, play only them or everything else, one-click
+presets, then transpose, an A-B loop and a count-in. Sections 19 and 20 are the decisions,
+section 21 the evidence.
+
+## 19. Building a backing track
+
+### 19.1 A backing track is a set of mutes
+
+**Decision.** "Only these", "All except these" and the presets set each part's **mute** and clear
+every **solo**; volumes are never touched (`mixer/backing.ts`).
+
+**Why mute and not solo.** Solo means "these and nothing else, for now"; a second solo on another
+row silently changes what the first meant. Mute is what the rows already show (the name crossed
+out, the waveform dashed and colourless, section 17.6), it survives a later solo for a quick check,
+and it is exactly what the export reads (section 9). Clearing solo is necessary: a part left soloed
+would override the backing track (solo wins over unmuted parts, `gains.ts`). Volumes stay because
+the target asks for it and because a musician who turned the bass down wants it down in every mix.
+
+**Alternatives.** A separate "backing track" layer on top of mute and solo (a third state per row
+to explain, and the export would need to learn it). Saving named mixes (useful, but not before the
+library that would hold them; listed as an open item).
+
+### 19.2 Selecting parts
+
+**Decision.** The selection is its own state (`mixer.selection`: names in row order, plus the
+anchor of a Shift range), separate from the highlighted row that M and S act on (section 14).
+
+- Mouse: a click on a part's name or on the row's empty space selects that part alone; Ctrl-click
+  (Cmd on macOS) adds or removes it; Shift-click selects from the anchor to it. The file-manager
+  rules, so nothing new to learn. Clicks on the row's buttons, slider and waveform keep their own
+  job (`onRowSurface` in `Mixer.tsx`).
+- A checkbox in each row, named "Select Drums" and so on: the accessible way in, and the visible
+  sign of what is selected. Shift-clicking it extends a range too.
+- Keyboard: Enter adds or removes the highlighted row, Shift+Up/Down extends from the anchor, Ctrl+A
+  selects all, Escape selects none. Enter and Escape are left to a focused button or link
+  (`shortcuts.ts`).
+- Shift-click would also select the page's text; the row's mouse-down prevents that only for a
+  Shift-click on the row's own surface.
+
+**Why separate from the highlight.** The highlight must always exist (M and S need a row) and moves
+with every arrow press; a selection can be empty and must not change when the user only walks
+the rows. Merging them would make "walk down to the bass and mute it" destroy a selection.
+
+**Why the two actions are disabled with nothing selected.** They do nothing then; the line next to
+them says how to select ("Select parts below: click, Ctrl-click or Shift-click their names."), in a
+status region that is in the page from the start so the count is announced as it changes.
+
+### 19.3 The presets
+
+**Decision.** Everything, No vocals, No guitar, No drums, No bass, Drums and bass. A preset is shown
+only when every part it names exists in this track's result: a 4-stem model has no guitar, so no
+"No guitar". The preset in force is pressed (`aria-pressed`, the selection wash and a bolder line,
+like mute and solo); pressing it again goes back to Everything, so it behaves as the toggle it
+looks like.
+
+**"Rhythm section" is drums and bass.** Those two are in every band's rhythm section. Guitar and
+piano can be rhythm or lead and the separator cannot tell which, so a preset that guessed would be
+wrong half the time. The button says what it does ("Drums and bass") rather than a term to decode.
+
+**Matching ignores volume.** A preset is "in force" when the same parts are muted and nothing is
+soloed (`presetMatches`); a part turned down 3 dB is still in the preset.
+
+## 20. Practice tools
+
+### 20.1 Transpose
+
+**Decision.** Whole semitones from -12 to +12, with - and + buttons around the value, through the
+same master-bus shifter as "Keep pitch" (section 6). The ratio is
+`(keepPitch ? 1 / speed : 1) * 2^(semitones / 12)` (`pitchRatio` in `practice.ts`), used by playback
+and export alike, so the exported file is what was heard. The file name says it
+(`song-mix-0.75x-+2st.wav`). Transpose belongs to the track (a new track starts at 0); speed and
+keep pitch stay as preferences, as before.
+
+**Why buttons, not a slider.** Twenty-five positions on a 130 px slider are 5 px apart; a click lands
+on the wrong one. Two buttons step exactly, and Enter or Space on them repeats. Double-clicking the
+value goes back to the original key, the same gesture as the speed slider's reset.
+
+**Range.** The worklet's ratio parameter runs from 0.25 to 4; 0.5x with pitch kept and +12 is exactly
+4, so every combination stays inside (tested).
+
+**Trade-off.** It inherits the granular shifter's warble (section 6), now also at 1.00x when
+transposed. A better shifter (phase vocoder or WSOLA) would improve speed and transpose together;
+it is an open item, and "good quality at 0.5x" in the target is **not met** by this cycle.
+
+### 20.2 The A-B loop
+
+**Decision.** Set A and Set B mark the playhead (keys `[` and `]`, so they can be hit in time while
+listening). Setting B turns the loop on; B before A swaps them; B without A loops from 0:00; A moved
+past B clears B. Loops shorter than 0.25 s are refused. L or the Loop button turns it off and on
+again without losing the points. A seek outside the loop (a click on a waveform or the seek line)
+means "play from there": the loop turns off and keeps its points. "Back to start" goes to A while
+looping. The loop is drawn as a wash between two pencil lines on the seek line and on every
+waveform, dashed when off; the points are shown with tenths of a second (`0:32.4`), since two
+points in the same second must not look alike.
+
+**How it loops in sync.** Each stem gets a copy of the loop, `round((B - A) * rate)` frames long
+for every stem, played by an `AudioBufferSourceNode` with `loop = true`. All copies have the same
+length and start with the same `start(when, offset)` (section 5), so the audio thread wraps every
+stem at the same sample, forever, with nothing on the main thread involved. The playhead follows
+with the same arithmetic (`positionAt` wraps inside the loop).
+
+**Why the seam is crossfaded.** Jumping from B back to A joins two unrelated samples, which is heard
+as a click. In the copy, the last 20 ms are crossfaded (equal power, sin/cos) from the audio just
+before B to the audio just before A, so the copy ends on the sample that precedes A and its first
+frame follows on smoothly. For a loop that starts at 0:00 there is nothing before A, so the first
+20 ms are crossfaded from the audio just after B instead (`buildLoopChannels`). Equal power because
+the two sides of a seam are different moments of the music, which add as uncorrelated signals.
+20 ms is long enough to hide a jump and short enough not to smear a drum hit across the seam.
+
+**Alternatives.** `loopStart` and `loopEnd` on the original buffers (no copy, but the click stays);
+scheduling a new source for each pass with gain ramps from the main thread (exact timing then
+depends on a timer and must be redone on every speed change); modifying the original buffers
+around B in place (the export reads those samples, and Chromium may copy a buffer when a source
+starts). **Cost of the chosen way:** memory for one copy of the loop per stem. Arithmetic, six
+stereo stems at 44.1 kHz in 32-bit floats: 6 x 2 x 44100 x 4 bytes = 2.1 MB per second of loop, so
+127 MB per minute; a typical 10 to 30 s section costs 21 to 64 MB, a whole 4-minute song looped
+about 510 MB on top of the decoded stems. No limit is set; long loops were not tried in the running
+app (open item).
+
+**A change while playing** restarts the stems once from the same position (inside the new loop) or
+from A; it does not count in again.
+
+### 20.3 The count-in
+
+**Decision.** A "Count-in" checkbox: when on, pressing play first sounds one bar of four clicks at
+the track's tempo (from the description), scaled by the speed (at 0.5x the clicks are twice as far
+apart), then the music starts on the next beat. The first click is higher (an accent). The clicks
+go straight to the master output, so they are never pitch-shifted, and they are scheduled on the
+audio clock, so the music comes in exactly on time. The playhead does not move during the
+count-in. It is a preference kept across tracks, like speed. It happens only when play is pressed,
+never on a seek or a loop restart.
+
+**Without a tempo** (the description found fewer than four beats) the box is disabled and says "no
+tempo found" next to it, instead of counting in at a made-up tempo.
+
+**Four beats, not "one bar of the track's metre".** The engine reports a tempo but no time
+signature, and 4/4 is the common case. A 3/4 waltz gets four clicks too (an open item: a metre
+from the engine).
+
+**Not done:** the count-in does not try to land on the track's beat grid. It ends exactly where the
+music starts, so a loop point set on a beat counts in correctly; a start point between beats does
+not.
+
+### 20.4 Where the controls are
+
+The mixer card now reads top to bottom: transport (play, back to start, time, the seek line with
+the loop on it); one line of practice tools (Speed and Keep pitch, Transpose, Loop, Count-in, each
+a labelled group, 8 px inside a group and 24 px between groups); the backing track (Presets, then
+"Play: Only these / All except these" with the selection count); the rows. The keyboard shortcuts,
+now eight, are folded under a "Keyboard shortcuts" summary: unfolded they took two lines that the
+rows need more (at the default 1180 by 840 window, five of six rows are visible with them folded).
+
+## 21. How the backing track and practice tools were verified
+
+### 21.1 Tests
+
+- `npm test`: 215 tests in 24 files (55 new). Selection rules, play only / all except, the presets
+  and which is in force (`backing.test.ts`); transpose ratio, loop points, the seam, the clock in a
+  loop and through a count-in, the count-in schedule (`practice.test.ts`); the audio engine with a
+  fake context: looping copies of equal length, one shared start, restart on a loop change without a
+  count-in, the clicks' timing and accent, no end while looping (`audioEngine.test.ts`); transpose in
+  the export (`exportMix.test.ts`); the reducer; the shortcuts; the mixer's markup
+  (`mixer.test.tsx`: names, pressed states, disabled states and why).
+- The seam test cuts a 440 Hz tone at points that are not whole periods: a plain loop jumps 9 times
+  further between two samples than the tone ever does; the crossfaded copy's largest step is under
+  1.5 times the tone's own, wrap included.
+
+### 21.2 In the running app
+
+`scripts/practice-check.mjs` drives the desktop app (development build) through the DevTools
+protocol with real mouse clicks (with Ctrl and Shift) and real key presses, and reads the results
+back from the audio graph. 32 checks, all passing, in three runs:
+
+| run | input to mixer | checks |
+|---|---|---|
+| mock engine (generated tones, 24 s) | not timed | 32 of 32 |
+| real engine, `bs_roformer_sw` on CUDA, a generated 40 s file | 18.9 s | 32 of 32 |
+| real engine, a CC BY SoundCloud track (Naan Moons, "Rainy Day", 2:21) | 50.1 s from "Separate this track" | 32 of 32 |
+
+What the checks establish (measured, real-engine runs): selecting by click, Ctrl-click, Shift-click,
+checkbox, Enter, Shift+Down, Ctrl+A and Escape gives the expected parts, and Shift-click selects no
+page text; "Only these", "All except these", "No vocals" and "Drums and bass" leave exactly the
+expected gains above zero in the audio graph, and volumes stay; the shifter runs at 1.12246
+(2^(2/12)) for +2 at 1.00x and 2.24492 at 0.50x with pitch kept; `[` and `]` during playback set a
+1.6 s loop, every stem then plays a looping copy of the same length (72320 frames on the SoundCloud
+track) from one shared schedule, and over 3.5 s of playback the playhead stayed inside and wrapped
+twice; a waveform click outside turned the loop off and played from there; L jumped back in; the
+count-in held the playhead at exactly 4.000 s half-way through the bar and the music was playing
+after it; an export of the loudest part transposed +12 kept the track's length to the frame and its
+spectrum moved by 12.00 semitones (best correlation of log-frequency spectra, quarter-semitone steps).
+
+**The seam on real music** (measured with the stems of the SoundCloud run, 40 random loops of 1 to
+16 s, every audible stem: 91 seams; scratch script, not in the repository): the jump between the
+last and the first sample of a plain loop, divided by the music's own 99th-percentile step between
+neighbouring samples in that loop, had a median of 1.11 and a 90th percentile of 5.63 (46 of 91
+seams above the music's own 99th percentile); with the crossfade, median 0.09 and 90th percentile
+0.40 (1 of 91 above, at 1.10). That is a sample-step measure, not a listening test.
+
+The existing end-to-end script (`e2e-cdp.mjs`, file flow, export, keyboard, models, cancel, errors)
+still passes in full with the real engine after these changes.
+
+### 21.3 Not verified
+
+- Listening: nobody has listened critically to the loop seam, the count-in clicks or a transposed
+  mix. The seam numbers above are a proxy.
+- A screen reader on the new controls (names, pressed states and the status line are checked in the
+  markup only).
+- Loops of several minutes in the running app (memory), a count-in at 0.5x on a slow song, and
+  transpose beyond +2 while playing (the export was checked at +12).
+- Touch input, macOS (Cmd-click is mapped but was not run).

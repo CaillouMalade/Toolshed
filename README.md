@@ -15,9 +15,15 @@ uses other people's pretrained models (see [Licences](#licences-and-what-you-may
    parts play when.
 2. Listen in a mixer: one row per part with its waveform, volume, mute and solo, and one speed
    control for everything, with or without keeping the pitch.
-3. Export the mix you hear as one WAV, or chosen parts as separate files.
-4. Choose the separation model in Settings. The list comes from the engine.
-5. Paste a link instead of choosing a file: YouTube, YouTube Music, SoundCloud or Bandcamp, or a
+3. Build a backing track: select parts (click, Ctrl-click, Shift-click or the keyboard), then
+   "Only these" or "All except these", or one click on a preset (no vocals, no guitar, no drums,
+   no bass, drums and bass). Volumes stay where you left them.
+4. Practise: transpose in semitones, loop a section between A and B (the loop point is
+   crossfaded so it does not click), and a one-bar count-in at the track's tempo.
+5. Export the mix you hear as one WAV (speed and transpose included), or chosen parts as separate
+   files.
+6. Choose the separation model in Settings. The list comes from the engine.
+7. Paste a link instead of choosing a file: YouTube, YouTube Music, SoundCloud or Bandcamp, or a
    Deezer track. The app shows what it found (title, artist, length, picture) before anything is
    downloaded. Deezer's own audio is copy-protected and is never downloaded: the app finds the
    same recording on YouTube, shows which upload it picked and why, and lets you pick another.

@@ -9,7 +9,15 @@ What it does:
 
 - **Mixer:** one row per part with its waveform, volume, mute and solo; one speed control for
   everything, with or without keeping the pitch.
-- **Keyboard:** Space plays or pauses; Up and Down choose a row; M mutes and S solos that row.
+- **Backing track:** select parts (click a name, Ctrl-click or Shift-click, or the row's checkbox),
+  then "Only these" or "All except these"; or a preset: Everything, No vocals, No guitar, No drums,
+  No bass, Drums and bass (shown only when the track has those parts). Volumes are kept.
+- **Practice:** transpose (-12 to +12 semitones), an A-B loop (Set A, Set B at the playhead; a seek
+  outside the loop turns it off), a one-bar count-in at the track's tempo (off when no tempo was
+  found). Transpose is in the exported mix too.
+- **Keyboard:** Space plays or pauses; Up and Down choose a row; M mutes and S solos that row;
+  Enter selects it, Shift+Up/Down selects more, Ctrl+A and Escape select all and none; `[` and `]`
+  set the loop start and end at the playhead, L turns the loop on and off.
 - **Export:** "Export…" saves the mix you hear (chosen parts, volumes, mute/solo, speed) as one
   WAV, 16-bit or 32-bit float, or copies chosen parts to a folder as separate files.
 - **Model choice:** Settings lists the separation models the engine reports
@@ -83,7 +91,7 @@ Runs are stored in `%APPDATA%\dev.musicencoder.app\runs\` (the 5 most recent are
 ## Commands
 
 ```sh
-npm test                 # vitest: mixer, state, description, pitch shifter, export, WAV, shortcuts, errors, design tokens
+npm test                 # vitest: mixer, backing track, practice tools, state, description, pitch shifter, export, WAV, shortcuts, errors, design tokens
 npm run typecheck        # tsc --noEmit
 npm run build            # type-check + Vite production build of the UI
 cd src-tauri && cargo test   # Rust: contract parsing, config, export, runner (spawns the mock engine via node)
@@ -147,6 +155,16 @@ Two more scripts use the same connection and the same dev-only hooks; they check
 ```sh
 node scripts/design-shots.mjs package.json --port 9222 --out screenshots/design    # the key screens at 1440x900
 node scripts/playback-perf.mjs package.json --port 9222    # frame rate and audio clock while playing, pencil filters on and off
+```
+
+The backing track and practice tools have their own script. It clicks (with Ctrl and Shift) and
+types like a user, reads the results back from the audio graph, plays a loop and a count-in, and
+exports a transposed mix (pass the same folder as `MUSIC_ENCODER_EXPORT_DIR`). It takes a file or
+a link:
+
+```sh
+node scripts/practice-check.mjs package.json --port 9222 --out screenshots/practice-mock --export-dir <dir>
+node scripts/practice-check.mjs <CC-licensed link> --port 9222 --out screenshots/practice-link --export-dir <dir>
 ```
 
 The link flow has its own script. It checks the card's states, the window's paste handler, the
