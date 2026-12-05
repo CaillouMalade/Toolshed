@@ -1,5 +1,7 @@
 // Measures what the hand-drawn look costs while a track plays: frames drawn per second, the
-// longest gap between two frames, and whether the audio clock keeps up with the wall clock.
+// longest gap between two frames, how busy the page's main thread is, and whether the audio
+// clock keeps up with the wall clock. The frame rate cannot exceed the display's (about 30
+// over a remote desktop session), so read it next to the "off" figure, not on its own.
 // It measures with the pencil-line filters on and off, alternating, so the two can be compared
 // on the same machine in the same minute.
 //
@@ -87,12 +89,19 @@ await evaluate("window.__musicEncoderTest.dispatch({ type: 'set_speed', speed: 1
 const viewport = await evaluate("({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio })");
 console.log(JSON.stringify({ viewport, seconds, rounds }));
 
+await send("Performance.enable");
+async function mainThreadSeconds() {
+  const { metrics } = await send("Performance.getMetrics");
+  return metrics.find((m) => m.name === "TaskDuration")?.value ?? 0;
+}
+
 /** Plays from the start for `seconds` and reports what the page managed in that time. */
 async function measure(label) {
   await evaluate("window.__musicEncoderEngine.pause(); window.__musicEncoderEngine.seek(0)");
   await sleep(200);
   await evaluate("document.querySelector('.btn-play').click()", { gesture: true });
   await sleep(700); // the audio context needs a moment to start; that is not what is measured
+  const busyBefore = await mainThreadSeconds();
   const result = await evaluate(`new Promise((done) => {
     const engine = window.__musicEncoderEngine;
     const t0 = performance.now();
@@ -117,6 +126,10 @@ async function measure(label) {
     }
     requestAnimationFrame(tick);
   })`);
+  // Share of the measured time the main thread spent on tasks (script, style, layout, paint
+  // records). Rasterising the filters happens off this thread and shows in the frame rate.
+  result.mainThreadBusy = +((await mainThreadSeconds()) - busyBefore).toFixed(3);
+  result.mainThreadBusy = +(result.mainThreadBusy / seconds).toFixed(3);
   await evaluate("window.__musicEncoderEngine.pause()");
   console.log(JSON.stringify({ filters: label, ...result }));
   return result;
@@ -150,6 +163,7 @@ for (const label of ["on", "off"]) {
       filters: label,
       meanFps: mean(totals[label], "fps"),
       worstFrameMs: Math.max(...totals[label].map((r) => r.longestFrameMs)),
+      meanMainThreadBusy: mean(totals[label], "mainThreadBusy"),
       meanAudioSecondsPerSecond: mean(totals[label], "audioSecondsPerSecond"),
     }),
   );
