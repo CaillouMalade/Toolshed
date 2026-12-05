@@ -23,6 +23,7 @@ import type { ChordSegment, Job, LyricsQuery, LyricsResult } from "../playalong/
 import { ChordStrip, SeekList, TabStrip, useFollow, useReducedMotion } from "../playalong/views";
 import "../playalong/playalong.css";
 import type { Player } from "../usePlayer";
+import { MAX_SPEED, MIN_SPEED } from "../mixer/gains";
 import { Icon } from "./Icon";
 import { Notice } from "./Panels";
 import { ProgressBar } from "./ProgressPanel";
@@ -33,9 +34,22 @@ interface Props {
   player: Pick<Player, "position" | "duration" | "playing" | "toggle" | "seek">;
   /** The mixer's transpose in semitones: chord names follow it, the tab says what to do. */
   transpose: number;
+  /** The mixer's speed and loop, repeated here so they can be changed while reading the tab (null: not shown). */
+  practice?: PracticeControls | null;
   /** Tests start from a given state instead of reading the run folder. */
   initial?: PlayAlongState;
 }
+
+export interface PracticeControls {
+  speed: number;
+  loopOn: boolean;
+  /** Both loop points are set, so the loop can be turned on. */
+  loopReady: boolean;
+  onSpeed: (speed: number) => void;
+  onToggleLoop: () => void;
+}
+
+const SPEED_STEP = 0.05;
 
 const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", lyrics: "pa-lyrics-title" };
 
@@ -46,7 +60,7 @@ const READY_WORDS: Record<Job, string> = {
   lyrics: "The lyrics are ready.",
 };
 
-export function PlayAlong({ runDir, result, player, transpose, initial }: Props) {
+export function PlayAlong({ runDir, result, player, transpose, practice = null, initial }: Props) {
   const stems = result.stems;
   const [state, dispatch] = useReducer(playAlongReducer, initial ?? { ...initialPlayAlong, runDir, part: defaultPart(stems) });
   const [announce, setAnnounce] = useState("");
@@ -134,6 +148,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial }: Props)
           <span className="time">
             {clock(t)} / {clock(player.duration)}
           </span>
+          {practice && <PracticeBar {...practice} />}
         </div>
         <p className="hint pa-intro">
           The chords, a tab and the lyrics, made from this track's parts on request and saved with it. They follow the player: its speed, the loop and
@@ -577,5 +592,38 @@ function LyricsSection({
         </details>
       )}
     </section>
+  );
+}
+
+/**
+ * The mixer's speed and loop, next to the tab and the lyrics: changing them no longer means
+ * scrolling a screen up to the mixer and losing your place (cycle 6 review). The same state as
+ * the mixer's controls; the loop points are set there (or with [ and ]).
+ */
+function PracticeBar({ speed, loopOn, loopReady, onSpeed, onToggleLoop }: PracticeControls) {
+  const step = (delta: number) => onSpeed(Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round((speed + delta) / SPEED_STEP) * SPEED_STEP)));
+  return (
+    <div className="pa-practice" role="group" aria-label="Speed and loop">
+      <button type="button" className="btn btn-icon btn-sm btn-step" aria-label="Slower" title="Slower" disabled={speed <= MIN_SPEED + 1e-9} onClick={() => step(-SPEED_STEP)}>
+        <Icon name="minus" size={18} />
+      </button>
+      <output className="pa-speed" aria-label="Speed">
+        {speed.toFixed(2)}x
+      </output>
+      <button type="button" className="btn btn-icon btn-sm btn-step" aria-label="Faster" title="Faster" disabled={speed >= MAX_SPEED - 1e-9} onClick={() => step(SPEED_STEP)}>
+        <Icon name="plus" size={18} />
+      </button>
+      <button
+        type="button"
+        className={`btn btn-sm btn-toggle-text${loopOn ? " on" : ""}`}
+        aria-pressed={loopOn}
+        disabled={!loopReady}
+        title={loopReady ? "Loop on or off (L)" : "Set A and B in the mixer first ([ and ])"}
+        onClick={onToggleLoop}
+      >
+        <Icon name="loop" size={18} />
+        Loop
+      </button>
+    </div>
   );
 }

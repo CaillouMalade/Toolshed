@@ -11,7 +11,11 @@ export type ReworkChange =
   | { action: "bleed"; part: string; amount: number }
   | { action: "undo" | "reset" };
 
-/** Steps of the bleed setting: from "less bleed" (-1) to "more complete" (+1). */
+/**
+ * Steps of the bleed setting, offered from 0 (as separated) to -1 ("less bleed, 100 %"). The
+ * engine also takes positive amounts ("more complete"), which the app no longer offers (app.md
+ * 47); a change made with one in an older version is still named in the list of changes.
+ */
 export const BLEED_STEP = 0.25;
 
 /**

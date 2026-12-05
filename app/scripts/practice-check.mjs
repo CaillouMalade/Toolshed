@@ -359,7 +359,7 @@ await press("l");
 await sleep(300);
 e = await engine();
 check((await mixer()).loop.on && e.loop !== null && e.position >= m.loop.a && e.position < m.loop.b + 0.05, "L turns it back on and jumps into it", `at ${e.position.toFixed(2)}`);
-await clickButton("Clear");
+await clickButton("Clear loop");
 await sleep(200);
 check((await mixer()).loop.a === null && (await engine()).loop === null, "Clear removes the loop");
 

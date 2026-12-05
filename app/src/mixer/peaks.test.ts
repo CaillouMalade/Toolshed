@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computePeaks, normalizePeaks } from "./peaks";
+import { computePeaks, normalizeTogether } from "./peaks";
 
 describe("computePeaks", () => {
   it("takes the max absolute value per bucket across channels", () => {
@@ -12,8 +12,15 @@ describe("computePeaks", () => {
     expect(computePeaks([], 4)).toHaveLength(4);
     expect(computePeaks([new Float32Array(10)], 0)).toHaveLength(0);
   });
-  it("normalises to a max of 1 and keeps silence silent", () => {
-    expect(Array.from(normalizePeaks(new Float32Array([0.25, 0.5])))).toEqual([0.5, 1]);
-    expect(Array.from(normalizePeaks(new Float32Array([0, 0])))).toEqual([0, 0]);
+});
+
+describe("normalizeTogether", () => {
+  it("puts every part on one scale, so a near-silent part stays small", () => {
+    const out = normalizeTogether({ bass: new Float32Array([0.2, 0.8]), vocals: new Float32Array([0.004, 0.008]) });
+    expect(Array.from(out.bass)).toEqual([0.25, 1]);
+    expect(Math.max(...out.vocals)).toBeCloseTo(0.01, 6);
+  });
+  it("keeps an all-silent track silent", () => {
+    expect(Array.from(normalizeTogether({ a: new Float32Array([0, 0]) }).a)).toEqual([0, 0]);
   });
 });

@@ -68,10 +68,16 @@ class WriteFailed extends Error {
   }
 }
 
-/** Stems ticked by default in the export dialog: the ones you can hear right now. */
+/**
+ * Stems ticked by default in the export dialog: the ones you can hear right now, leaving out the
+ * parts the description found nothing in ("not detected"), which would be files of near silence.
+ * Falls back to every part that was found, then to every part.
+ */
 export function defaultStemSelection(stems: readonly StemInfo[], gains: Record<string, number>): string[] {
-  const audible = stems.filter((s) => (gains[s.name] ?? 1) > 0).map((s) => s.name);
-  return audible.length > 0 ? audible : stems.map((s) => s.name);
+  const found = stems.filter((s) => s.present);
+  const audible = found.filter((s) => (gains[s.name] ?? 1) > 0).map((s) => s.name);
+  if (audible.length > 0) return audible;
+  return found.length > 0 ? found.map((s) => s.name) : stems.map((s) => s.name);
 }
 
 export async function exportSelectedStems(

@@ -8,7 +8,7 @@ import { toAppError } from "./contract";
 import { AudioEngine } from "./mixer/audioEngine";
 import type { StemAudio } from "./mixer/exportMix";
 import { effectiveGains } from "./mixer/gains";
-import { computePeaks, normalizePeaks } from "./mixer/peaks";
+import { computePeaks, normalizeTogether } from "./mixer/peaks";
 import { countInBeatSeconds, loopRegion } from "./mixer/practice";
 import type { Action, AppState } from "./state";
 
@@ -42,6 +42,8 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
   const [hasOriginal, setHasOriginal] = useState(false);
   /** The file each part was loaded from: after a change to the parts, only new files are read. */
   const loadedPaths = useRef<Record<string, string>>({});
+  /** Each part's peaks before scaling: the parts are drawn on one scale, which a changed part can move. */
+  const rawPeaks = useRef<Record<string, Float32Array>>({});
 
   // Load stems once the engine result arrives; tear down when leaving the mixer.
   const result = state.result;
@@ -62,7 +64,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
           if (cancelled) return;
           const buffer = await engine.addStem(stem.name, bytes);
           const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
-          newPeaks[stem.name] = normalizePeaks(computePeaks(channels, WAVEFORM_BUCKETS));
+          newPeaks[stem.name] = computePeaks(channels, WAVEFORM_BUCKETS);
           setLoaded(++count);
         }
         if (cancelled) return;
@@ -81,7 +83,8 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
         setHasOriginal(original);
         engineRef.current = engine;
         if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__musicEncoderEngine = engine;
-        setPeaks(newPeaks);
+        rawPeaks.current = newPeaks;
+        setPeaks(normalizeTogether(newPeaks));
         setDuration(engine.duration);
         setPosition(0);
         setPitchOk(engine.pitchCorrectionAvailable);
@@ -110,6 +113,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
       setPlaying(false);
       setPosition(0);
       setPeaks({});
+      rawPeaks.current = {};
       setLoaded(0);
       setHasOriginal(false);
       loadedPaths.current = {};
@@ -133,16 +137,15 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
         for (const stem of changed) files.push({ name: stem.name, bytes: await readStem(stem.path) });
         if (cancelled) return;
         const decoded = await engine.swapStems(files, removed);
-        setPeaks((old) => {
-          const next: Record<string, Float32Array> = {};
-          for (const stem of result.stems) {
-            const buffer = decoded[stem.name];
-            next[stem.name] = buffer
-              ? normalizePeaks(computePeaks(Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i)), WAVEFORM_BUCKETS))
-              : old[stem.name];
-          }
-          return next;
-        });
+        const next: Record<string, Float32Array> = {};
+        for (const stem of result.stems) {
+          const buffer = decoded[stem.name];
+          const kept = rawPeaks.current[stem.name];
+          if (buffer) next[stem.name] = computePeaks(Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i)), WAVEFORM_BUCKETS);
+          else if (kept) next[stem.name] = kept;
+        }
+        rawPeaks.current = next;
+        setPeaks(normalizeTogether(next));
         setPosition(engine.position);
         setPlaying(engine.playing);
       } catch (err) {

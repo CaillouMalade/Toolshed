@@ -164,27 +164,29 @@ export function FixPanel({ part, id, mixer, dispatch, fix, onClose }: Props) {
           <h4 id={`${uid}-bleed`} className="label">
             Bleed
           </h4>
-          {/* The scale and its two ends stay on one line; Apply and the setting in words follow. */}
+          {/* The scale and its two ends stay on one line; Apply and the setting in words follow.
+              One way only, from the part as separated to less bleed: "more complete" was
+              dropped in cycle 6 (app.md 47), it did not help even a thin part on MUSDB. */}
           <div className="bleed-scale">
             <span className="soft bleed-end" aria-hidden>
-              Less bleed
+              As separated
             </span>
             <input
               type="range"
               className="slider bleed"
-              min={-1}
+              min={0}
               max={1}
               step={BLEED_STEP}
-              value={bleed}
+              value={Math.max(0, -bleed)}
               style={{ "--mark": "0.5" } as CSSProperties}
               aria-label={`Bleed of ${partWords(part)}`}
               aria-valuetext={bleedWords(bleed)}
               aria-describedby={`${uid}-bleed-hint`}
-              onChange={(e) => setBleed(Number(e.target.value))}
+              onChange={(e) => setBleed(-Number(e.target.value))}
               onDoubleClick={() => setBleed(0)}
             />
             <span className="soft bleed-end" aria-hidden>
-              More complete
+              Less bleed
             </span>
           </div>
           <div className="fix-actions">
@@ -194,9 +196,8 @@ export function FixPanel({ part, id, mixer, dispatch, fix, onClose }: Props) {
             <span className="soft hint-inline">{bleedWords(bleed)}</span>
           </div>
           <p className="hint" id={`${uid}-bleed-hint`}>
-            Less bleed takes out sound that belongs to the other parts, and the part can sound thinner, so try "Less bleed,
-            50%" first, halfway from the middle mark towards Less bleed. More complete takes back sound of this part that the other parts kept, along with some of theirs. The parts always add up to the track.{" "}
-            {takes(fix.estimate("bleed", null))}
+            Takes out sound that belongs to the other parts. The more you take, the thinner the part can sound: try 50%, the mark, first. If
+            the part sounds thin or has gaps, redo it with another model below. {takes(fix.estimate("bleed", null))}
           </p>
         </div>
 

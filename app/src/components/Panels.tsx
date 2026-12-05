@@ -33,25 +33,35 @@ export function DropZone({
   onChoose,
   dragging,
   status,
+  models = null,
   onOpenSettings,
   linkField,
   linkCard,
+  returning = false,
 }: {
   onChoose: () => void;
   dragging: boolean;
   status: EngineStatus | null;
+  /** The engine's models, to name the one in use (null until the engine has listed them). */
+  models?: ModelList | null;
   onOpenSettings: () => void;
   /** The link field, shown next to "Choose a file…" (LinkPanel.tsx). */
   linkField?: ReactNode;
   /** What the link lookup found, under both. */
   linkCard?: ReactNode;
+  /** The library has tracks: the drawing and the introduction make way, so the library shows without scrolling. */
+  returning?: boolean;
 }) {
   return (
-    <section className={`sketch card dropzone${dragging ? " dragging" : ""}`} aria-labelledby="drop-title">
-      <FileToPartsDoodle />
+    <section className={`sketch card dropzone${dragging ? " dragging" : ""}${returning ? " dropzone-returning" : ""}`} aria-labelledby="drop-title">
+      {!returning && <FileToPartsDoodle />}
       <h2 id="drop-title">Find a song, paste a link or drop a file</h2>
-      <p className="note">A song's name, a YouTube or Deezer link, an MP3 or a video…</p>
-      <p className="lead">The app separates it into parts and describes the track.</p>
+      {!returning && (
+        <>
+          <p className="note">A song's name, a YouTube or Deezer link, an MP3 or a video…</p>
+          <p className="lead">The app separates it into parts and describes the track.</p>
+        </>
+      )}
       <div className="sources">
         <div className="source-file">
           <button type="button" className="btn btn-primary btn-lg" onClick={onChoose}>
@@ -69,22 +79,32 @@ export function DropZone({
         )}
       </div>
       {linkCard && <div className="link-result">{linkCard}</div>}
-      <EngineLine status={status} onOpenSettings={onOpenSettings} />
+      <EngineLine status={status} models={models} onOpenSettings={onOpenSettings} />
     </section>
   );
 }
 
-function EngineLine({ status, onOpenSettings }: { status: EngineStatus | null; onOpenSettings: () => void }) {
+/**
+ * One line under the field: the engine is ready, with the model it will use by its readable
+ * name, or it was not found. The command and the program's path are in Settings.
+ */
+function EngineLine({ status, models, onOpenSettings }: { status: EngineStatus | null; models: ModelList | null; onOpenSettings: () => void }) {
   if (!status) return null;
+  const name = status.model ?? (models ? effectiveDefault(models, status.extra_args) : null);
   return (
     <p className={`engine-line notice ${status.found ? "notice-success" : "notice-warning"}`}>
       <Icon name={status.found ? "tick" : "warning"} size={18} />
       <span>
-        {status.found ? "Engine ready: " : "Engine not found: "}
-        <code>{status.command.join(" ")}</code>
-        {status.found && <span data-testid="engine-model"> · model: {status.model ?? "engine default"}</span>}{" "}
-        <button type="button" className="link" onClick={onOpenSettings}>
-          {status.found ? "change engine settings" : "configure the engine"}
+        {status.found ? (
+          <>
+            Ready
+            {name && models ? <span data-testid="engine-model">: separating with {modelName(models, name)}</span> : null}.
+          </>
+        ) : (
+          "The engine was not found."
+        )}{" "}
+        <button type="button" className="link" onClick={onOpenSettings} aria-label={status.found ? "Change the engine settings" : "Set up the engine in Settings"}>
+          {status.found ? "Change" : "Set it up"}
         </button>
       </span>
     </p>
@@ -239,7 +259,7 @@ function ModelField({
         <Notice tone="warning">
           {models.message}{" "}
           <button type="button" className="link" onClick={onReload}>
-            Ask the engine again
+            Try again
           </button>
         </Notice>
       )}
@@ -279,9 +299,8 @@ function ModelField({
           )}
           <p className="hint">
             <button type="button" className="link" data-testid="model-reload" disabled={saving} onClick={onReload}>
-              Ask the engine again
-            </button>{" "}
-            (after installing or updating it)
+              Refresh the model list
+            </button>
           </p>
         </>
       )}
@@ -337,6 +356,7 @@ export function SettingsPanel({
   const [extra, setExtra] = useState(status?.saved_extra_args ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const advancedOpen = !!status && (!status.found || status.source === "env" || !!status.saved_command || !!status.saved_extra_args);
 
   const save = async (command: string | null, extraArgs: string | null) => {
     setSaving(true);
@@ -366,58 +386,6 @@ export function SettingsPanel({
         </p>
       </div>
       <hr className="divider" />
-      <div className="field">
-        <label className="label" htmlFor="engine-command">
-          Engine command
-        </label>
-        <input
-          id="engine-command"
-          className="input"
-          type="text"
-          value={value}
-          placeholder="music-encoder-engine"
-          spellCheck={false}
-          autoComplete="off"
-          aria-describedby="engine-command-hint"
-          onChange={(e) => setValue(e.target.value)}
-        />
-      </div>
-      <div className="field">
-        <label className="label" htmlFor="engine-options">
-          Extra engine options
-        </label>
-        <input
-          id="engine-options"
-          className="input"
-          type="text"
-          value={extra}
-          placeholder="for example --device cpu"
-          spellCheck={false}
-          autoComplete="off"
-          aria-describedby="engine-command-hint"
-          onChange={(e) => setExtra(e.target.value)}
-        />
-      </div>
-      <p className="hint" id="engine-command-hint">
-        The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json [--model &lt;model&gt;] &lt;extra options&gt;</code>. Use quotes around paths with
-        spaces. Example for the mock engine: <code>node "C:\path\to\app\mock-engine\mock-engine.mjs"</code>
-      </p>
-      {status && (
-        <dl className="status-list">
-          <dt>In use</dt>
-          <dd>
-            <code>{[...status.command, "...", ...status.extra_args].join(" ")}</code> (from{" "}
-            {SOURCE_LABELS[status.source]})
-          </dd>
-          <dt>Program</dt>
-          <dd>{!status.found ? <span className="status-missing">not found</span> : status.resolved_program ? <code>{status.resolved_program}</code> : "-"}</dd>
-          <dt>Runs folder</dt>
-          <dd>
-            <code>{status.runs_dir}</code>
-          </dd>
-        </dl>
-      )}
-      {status?.source === "env" && <Notice tone="warning">MUSIC_ENCODER_ENGINE is set, so it overrides the command saved here.</Notice>}
       {onSetUpEngine && status && (
         <div className="setup-from-settings" data-testid="set-up-engine">
           <p className="hint">
@@ -438,20 +406,85 @@ export function SettingsPanel({
           {status.installed_engine ? <code>{status.installed_engine}</code> : "the app's data folder"}, where the app finds it by itself.
         </Notice>
       )}
-      {error && (
-        <Notice tone="danger" role="alert">
-          {error}
-        </Notice>
-      )}
+      {/* The command and the paths are for whoever installs the engine by hand; a musician never
+          needs them, so they stay folded unless something about them needs attention. */}
+      <details className="settings-advanced" open={advancedOpen}>
+        <summary>Engine command (advanced)</summary>
+        <div className="field">
+          <label className="label" htmlFor="engine-command">
+            Engine command
+          </label>
+          <input
+            id="engine-command"
+            className="input"
+            type="text"
+            value={value}
+            placeholder="music-encoder-engine"
+            spellCheck={false}
+            autoComplete="off"
+            aria-describedby="engine-command-hint"
+            onChange={(e) => setValue(e.target.value)}
+          />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="engine-options">
+            Extra engine options
+          </label>
+          <input
+            id="engine-options"
+            className="input"
+            type="text"
+            value={extra}
+            placeholder="for example --device cpu"
+            spellCheck={false}
+            autoComplete="off"
+            aria-describedby="engine-command-hint"
+            onChange={(e) => setExtra(e.target.value)}
+          />
+        </div>
+        <p className="hint" id="engine-command-hint">
+          The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json [--model &lt;model&gt;] &lt;extra options&gt;</code>. Use quotes around paths with
+          spaces.
+          {import.meta.env.DEV && (
+            <>
+              {" "}
+              Example for the mock engine: <code>node "C:\path\to\app\mock-engine\mock-engine.mjs"</code>
+            </>
+          )}
+        </p>
+        {status && (
+          <dl className="status-list">
+            <dt>In use</dt>
+            <dd>
+              <code>{[...status.command, "...", ...status.extra_args].join(" ")}</code> (from{" "}
+              {SOURCE_LABELS[status.source]})
+            </dd>
+            <dt>Program</dt>
+            <dd>{!status.found ? <span className="status-missing">not found</span> : status.resolved_program ? <code>{status.resolved_program}</code> : "-"}</dd>
+            <dt>Runs folder</dt>
+            <dd>
+              <code>{status.runs_dir}</code>
+            </dd>
+          </dl>
+        )}
+        {status?.source === "env" && <Notice tone="warning">MUSIC_ENCODER_ENGINE is set, so it overrides the command saved here.</Notice>}
+        {error && (
+          <Notice tone="danger" role="alert">
+            {error}
+          </Notice>
+        )}
+        <div className="settings-advanced-actions">
+          <button type="button" className="btn btn-sm btn-ghost" disabled={saving} onClick={() => save(null, null).then(() => { setValue(""); setExtra(""); })}>
+            Use default
+          </button>
+          <button type="button" className="btn btn-sm" disabled={saving} onClick={() => save(value.trim() || null, extra.trim() || null)}>
+            Save the command
+          </button>
+        </div>
+      </details>
       <div className="dialog-actions">
-        <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => save(null, null).then(() => { setValue(""); setExtra(""); })}>
-          Use default
-        </button>
         <button type="button" className="btn" onClick={onClose}>
           Close
-        </button>
-        <button type="button" className="btn btn-primary" disabled={saving} onClick={() => save(value.trim() || null, extra.trim() || null)}>
-          Save
         </button>
       </div>
     </Modal>

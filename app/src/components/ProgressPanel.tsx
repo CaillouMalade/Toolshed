@@ -26,6 +26,11 @@ const STAGE_ICONS: Record<"done" | "active" | "todo", IconName> = { done: "tick"
 /** Read out with each stage, so the state is never carried by the icon and the colour alone. */
 const STAGE_WORDS: Record<"done" | "active" | "todo", string> = { done: "done", active: "in progress", todo: "not started" };
 
+/** "1 line", "12 lines". */
+export function lineCount(n: number): string {
+  return `${n} ${n === 1 ? "line" : "lines"}`;
+}
+
 /** A drawn bar: a pencil box, hatched in as the work advances. `fraction` is 0..1. */
 export function ProgressBar({ fraction, label }: { fraction: number; label: string }) {
   const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
@@ -119,7 +124,7 @@ export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCance
       </div>
       {stderrTail.length > 0 && (
         <details className="log">
-          <summary>Engine log ({stderrTail.length} lines)</summary>
+          <summary>Engine log ({lineCount(stderrTail.length)})</summary>
           <pre>{stderrTail.join("\n")}</pre>
         </details>
       )}

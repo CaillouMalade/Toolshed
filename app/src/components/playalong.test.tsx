@@ -4,7 +4,7 @@ import type { EngineResult, StemInfo } from "../contract";
 import { initialPlayAlong, type PlayAlongState } from "../playalong/state";
 import type { ChordsResult, LyricsResult, TabResult } from "../playalong/types";
 import { sampleResult } from "../test/fixtures";
-import { PlayAlong } from "./PlayAlong";
+import { PlayAlong, type PracticeControls } from "./PlayAlong";
 
 const stem = (name: string, present = true): StemInfo => ({
   name, path: `C:\\runs\\1\\stems\\${name}.wav`, present, energy_share: 0.2, rms_dbfs: -20, active_seconds: 100, active_ranges: [[0, 100]],
@@ -182,5 +182,38 @@ describe("play along: after the interface review", () => {
   it("marks the section headings as places the focus can be put", () => {
     const html = render(state());
     for (const id of ["pa-chords-title", "pa-tab-title", "pa-lyrics-title"]) expect(html).toContain(`id="${id}" tabindex="-1"`);
+  });
+});
+
+describe("play along: speed and loop next to the tab", () => {
+  const practice = (over: Partial<PracticeControls> = {}): PracticeControls => ({
+    speed: 0.75,
+    loopOn: false,
+    loopReady: false,
+    onSpeed: () => {},
+    onToggleLoop: () => {},
+    ...over,
+  });
+  const withPractice = (p: PracticeControls) =>
+    renderToStaticMarkup(<PlayAlong runDir="d" result={bandResult()} player={player} transpose={0} practice={p} initial={state()} />);
+
+  it("shows the mixer's speed with slower and faster, and the loop", () => {
+    const html = withPractice(practice());
+    expect(html).toContain('role="group" aria-label="Speed and loop"');
+    expect(html).toContain('<output class="pa-speed" aria-label="Speed">0.75x</output>');
+    expect(html).toMatch(/aria-label="Slower"/);
+    expect(html).toMatch(/aria-label="Faster"/);
+    // No loop points yet: the loop waits for A and B and says where to set them.
+    expect(html).toMatch(/aria-pressed="false" disabled="" title="Set A and B in the mixer first/);
+  });
+
+  it("stops at the speed range's ends, and shows the loop pressed when it is on", () => {
+    expect(withPractice(practice({ speed: 0.5 }))).toMatch(/aria-label="Slower" title="Slower" disabled=""/);
+    expect(withPractice(practice({ speed: 1.5 }))).toMatch(/aria-label="Faster" title="Faster" disabled=""/);
+    expect(withPractice(practice({ loopOn: true, loopReady: true }))).toMatch(/btn-toggle-text on" aria-pressed="true" title="Loop on or off \(L\)"/);
+  });
+
+  it("is left out when no practice controls are given", () => {
+    expect(render(state())).not.toContain("pa-practice");
   });
 });

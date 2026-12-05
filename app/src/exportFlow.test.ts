@@ -103,9 +103,13 @@ describe("exportMix", () => {
 describe("stem export helpers", () => {
   const stems = sampleResult().stems;
 
-  it("pre-selects what is audible, or everything if nothing is", () => {
-    expect(defaultStemSelection(stems, { drums: 1, bass: 0, piano: 0.5 })).toEqual(["drums", "piano"]);
-    expect(defaultStemSelection(stems, { drums: 0, bass: 0, piano: 0 })).toEqual(["drums", "bass", "piano"]);
+  it("pre-selects what is audible and was found, else every part found, else everything", () => {
+    // The piano was not detected (present: false): a file of near silence, left unticked.
+    expect(defaultStemSelection(stems, { drums: 1, bass: 0, piano: 0.5 })).toEqual(["drums"]);
+    expect(defaultStemSelection(stems, { drums: 1, bass: 1, piano: 1 })).toEqual(["drums", "bass"]);
+    expect(defaultStemSelection(stems, { drums: 0, bass: 0, piano: 0 })).toEqual(["drums", "bass"]);
+    const nothingFound = stems.map((s) => ({ ...s, present: false }));
+    expect(defaultStemSelection(nothingFound, { drums: 0, bass: 0, piano: 0 })).toEqual(["drums", "bass", "piano"]);
   });
 
   it("copies the chosen stems in result order with the input's name as prefix", async () => {

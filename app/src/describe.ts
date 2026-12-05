@@ -99,9 +99,7 @@ export function describeFacts(result: EngineResult, modelLabel: (id: string) => 
       label: "Key",
       value: d.key ? d.key.label : "-",
       hint: d.key
-        ? `${keyConfidenceWord(d.key.confidence)} (confidence ${d.key.confidence.toFixed(2)}${
-            d.key.runner_up ? `, next: ${d.key.runner_up.label}` : ""
-          })`
+        ? `${keyConfidenceWord(d.key.confidence)}${d.key.runner_up ? `; next best fit: ${d.key.runner_up.label}` : ""}`
         : "no pitched content measured",
     },
     {
@@ -115,10 +113,15 @@ export function describeFacts(result: EngineResult, modelLabel: (id: string) => 
   return facts;
 }
 
+/**
+ * The key's confidence in the summary's own words (the engine's describe.summary, same
+ * thresholds), so the panel never says "likely" above and "fairly sure (confidence 0.16)" below.
+ * No number: 0.16 reads as 16 %, which it is not.
+ */
 export function keyConfidenceWord(confidence: number): string {
-  if (confidence >= 0.15) return "fairly sure";
-  if (confidence >= 0.05) return "probable";
-  return "ambiguous";
+  if (confidence >= 0.1) return "likely";
+  if (confidence >= 0.03) return "probably";
+  return "possibly";
 }
 
 /** Present stems first by energy share, then absent ones; original order breaks ties. */

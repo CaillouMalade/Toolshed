@@ -67,7 +67,7 @@ export function LinkField({ link, label = "Search for a song, or paste a link", 
         </button>
       </div>
       <p className="hint" id="link-hint">
-        Songs are found on Deezer, then on YouTube, since Deezer's own audio is copy-protected. Ctrl+V anywhere in the window pastes a link.
+        An artist or a title, or a YouTube, SoundCloud, Bandcamp or Deezer link. Ctrl+V anywhere in the window pastes a link.
       </p>
       <p className="hint link-terms" data-testid="link-terms">
         {TERMS_NOTE}

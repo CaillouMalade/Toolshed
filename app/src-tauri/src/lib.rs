@@ -350,7 +350,7 @@ async fn start_run(
         links::check_link(&input)?
     } else {
         if !Path::new(&input).is_file() {
-            return Err(AppError::new(ErrorKind::InvalidInput, format!("Not a file: {input}")));
+            return Err(missing_file(&input));
         }
         input
     };
@@ -862,9 +862,31 @@ pub fn run() {
         });
 }
 
+/// A file that is not there (moved, deleted, or a folder): its name in the message, which the
+/// error panel shows, and the full path in the details under it.
+fn missing_file(input: &str) -> AppError {
+    let name = Path::new(input)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| input.to_string());
+    AppError::new(
+        ErrorKind::InvalidInput,
+        format!("“{name}” is not there any more: it was moved, renamed or deleted."),
+    )
+    .with_details(format!("Path: {input}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_file_is_named_and_its_path_kept_in_the_details() {
+        let e = missing_file(r"C:\Users\me\Music\take 3.wav");
+        assert!(matches!(e.kind, ErrorKind::InvalidInput));
+        assert_eq!(e.message, "“take 3.wav” is not there any more: it was moved, renamed or deleted.");
+        assert_eq!(e.details.as_deref(), Some(r"Path: C:\Users\me\Music\take 3.wav"));
+    }
 
     #[test]
     fn stem_reads_are_confined_to_the_runs_folder() {

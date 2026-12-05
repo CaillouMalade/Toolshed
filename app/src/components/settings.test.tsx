@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { EngineModel, EngineStatus, ModelList } from "../contract";
-import { SettingsPanel } from "./Panels";
+import { DropZone, SettingsPanel } from "./Panels";
 
 const SIX = ["drums", "bass", "other", "vocals", "guitar", "piano"];
 const model = (over: Partial<EngineModel>): EngineModel => ({
@@ -41,6 +41,23 @@ describe("letter-key shortcuts in Settings", () => {
     const html = settings({ default: "bs_roformer_sw", models: [{ ...sw, default: true }] });
     expect(html).toMatch(/<input type="checkbox" aria-describedby="letter-keys-hint" checked=""\/>Letter keys as mixer shortcuts/);
     expect(html).toContain("Space, the arrows and Enter keep working.");
+  });
+});
+
+describe("the engine command in Settings", () => {
+  const one: ModelList = { default: "bs_roformer_sw", models: [{ ...sw, default: true }] };
+  it("is folded away when the engine works as installed, with its own Save", () => {
+    const html = settings(one);
+    expect(html).toContain('<details class="settings-advanced"><summary>Engine command (advanced)</summary>');
+    expect(html).toContain(">Save the command</button>");
+    expect(html).toContain(">Refresh the model list</button>");
+    // The footer is only Close: Save there read as saving the whole dialog.
+    expect(html).toMatch(/<div class="dialog-actions"><button type="button" class="btn">Close<\/button><\/div>/);
+  });
+  it("opens by itself when something about the command needs attention", () => {
+    expect(settings(one, null, { found: false })).toContain('<details class="settings-advanced" open="">');
+    expect(settings(one, null, { source: "env" })).toContain('<details class="settings-advanced" open="">');
+    expect(settings(one, null, { saved_command: "my-engine" })).toContain('<details class="settings-advanced" open="">');
   });
 });
 
@@ -140,5 +157,43 @@ describe("settings: where the engine comes from", () => {
     expect(missing).toContain("engine/scripts/install-for-app.sh");
     expect(missing).toContain(where);
     expect(settings(one)).not.toContain('data-testid="install-engine"');
+  });
+});
+
+describe("the engine line on the start screen", () => {
+  const list: ModelList = { default: "bs_roformer_sw", default_cpu: "htdemucs_6s", models: [{ ...sw, default: true }, demucs] };
+  const line = (st: EngineStatus, models: ModelList | null) =>
+    renderToStaticMarkup(<DropZone onChoose={() => {}} dragging={false} status={st} models={models} onOpenSettings={() => {}} />);
+
+  it("names the model in use, never the engine's path or id", () => {
+    let html = line(status(null), list);
+    expect(html).toContain("Ready<span data-testid=\"engine-model\">: separating with BS-RoFormer SW (6 parts, best quality)</span>.");
+    expect(html).not.toContain("music-encoder-engine");
+    expect(html).not.toContain("engine default");
+    html = line(status(null, { extra_args: ["--device", "cpu"] }), list);
+    expect(html).toContain("separating with HT Demucs (6 parts, fast)");
+    html = line(status("htdemucs_6s"), list);
+    expect(html).toContain("separating with HT Demucs (6 parts, fast)");
+  });
+
+  it("says Ready alone until the models are listed, and offers the setup when no engine is found", () => {
+    expect(line(status(null), null)).toMatch(/Ready\. <button[^>]*aria-label="Change the engine settings"[^>]*>Change<\/button>/);
+    const missing = line(status(null, { found: false }), null);
+    expect(missing).toContain("The engine was not found.");
+    expect(missing).toMatch(/aria-label="Set up the engine in Settings"[^>]*>Set it up</);
+  });
+});
+
+describe("the start card for a returning musician", () => {
+  const card = (returning: boolean) =>
+    renderToStaticMarkup(<DropZone onChoose={() => {}} dragging={false} status={null} onOpenSettings={() => {}} returning={returning} />);
+  it("drops the drawing and the introduction when the library has tracks, keeping the title", () => {
+    expect(card(false)).toContain("The app separates it into parts");
+    const html = card(true);
+    expect(html).toContain('class="sketch card dropzone dropzone-returning"');
+    expect(html).toContain("Find a song, paste a link or drop a file");
+    expect(html).not.toContain("The app separates it into parts");
+    expect(html).not.toContain('class="doodle"');
+    expect(card(false)).toContain('class="doodle"');
   });
 });

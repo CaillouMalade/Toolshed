@@ -316,7 +316,7 @@ function Transport({ mixer, player, loop, dispatch }: Pick<Props, "mixer" | "pla
         Original
       </button>
       <span id="listen-why" className="soft hint-inline listen-note">
-        {original ? (player.hasOriginal ? "Playing the original track" : "Playing every part at full volume") : "Playing the parts"}
+        {original ? (player.hasOriginal ? "You hear the original track" : "You hear every part at full volume") : "You hear the parts"}
       </span>
     </div>
   );
@@ -457,7 +457,7 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
           Loop
         </button>
         <button type="button" className="btn btn-sm btn-ghost" disabled={a === null} onClick={() => dispatch({ type: "clear_loop" })}>
-          Clear
+          Clear loop
         </button>
       </div>
 

@@ -285,6 +285,12 @@ code {
   background-image: none;
 }
 
+/* A ghost button that cannot be pressed gets the dashed outline of the other disabled buttons,
+   so "Clear loop" with no loop does not look like a live text button. */
+.btn-ghost:disabled::before {
+  display: block;
+}
+
 .btn-sm {
   min-height: var(--size-control-sm);
   padding: 0 var(--space-4);
@@ -569,15 +575,17 @@ code {
   backdrop-filter: blur(2px);
 }
 
-/* The durations are 0ms under reduced motion (tokens.css), so the dialog then simply appears. */
+/* The durations are 0ms under reduced motion (tokens.css), so the dialog then simply appears.
+   A dialog is a large surface: it settles in without the pack's bounce, which stays on small
+   controls (cycle 6 review). */
 .dialog[open] {
-  animation: pop var(--duration-slow) var(--ease-bounce);
+  animation: pop var(--duration-base) var(--ease-out);
 }
 
 @keyframes pop {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.96);
+    transform: translateY(6px) scale(0.98);
   }
 
   to {
@@ -772,6 +780,15 @@ main > .alert {
 .dropzone h2 {
   font-size: var(--text-2xl);
   margin-bottom: var(--space-2);
+}
+
+/* With tracks in the library the start card is the field alone, so the library shows. */
+.dropzone-returning {
+  padding-block: var(--space-5);
+}
+
+.dropzone-returning h2 {
+  margin-bottom: var(--space-4);
 }
 
 .dropzone .note {
@@ -1409,7 +1426,9 @@ kbd {
   background: none;
 }
 
-/* The row M and S act on: shaded with the selection wash, a little off the row, and pointed at. */
+/* A selected part (its box ticked, for "Only these" / "All except these") is shaded with the
+   selection wash, a little off the row. The row M and S act on is pointed at and outlined in
+   pencil: the wash means "selected" and nothing else. */
 .channel::after {
   content: "";
   position: absolute;
@@ -1419,9 +1438,13 @@ kbd {
   transform: translate(var(--wash-x-sm), var(--wash-y-sm)) rotate(-0.25deg);
 }
 
-.channel-focused::after {
+.channel-selected::after {
   background-color: var(--color-selection);
   background-image: var(--tex-tooth);
+}
+
+.channel-focused::after {
+  box-shadow: inset 0 0 0 var(--line) var(--color-line);
 }
 
 .channel-pointer {
@@ -2803,4 +2826,27 @@ main > .setup-done {
     padding-block: var(--space-2);
     text-align: center;
   }
+}
+
+/* Settings: the engine's command and paths, folded (cycle 6 review). */
+.settings-advanced {
+  margin: var(--space-3) 0 0;
+}
+
+.settings-advanced > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-variation-settings: var(--vary-ui);
+  color: var(--color-ink-soft);
+}
+
+.settings-advanced[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
+.settings-advanced-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
 }

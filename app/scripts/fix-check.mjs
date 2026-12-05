@@ -236,8 +236,8 @@ try {
 
   // ---------- 4. less bleed, while playing ----------
   await evaluate(`document.querySelector('${panel} input.bleed').focus()`);
-  await press("ArrowLeft");
-  await press("ArrowLeft");
+  await press("ArrowRight"); // the scale runs from "As separated" (left) to "Less bleed" (right)
+  await press("ArrowRight");
   check((await evaluate(`document.querySelector('${panel} input.bleed').getAttribute('aria-valuetext')`)) === "Less bleed, 50%", "the bleed slider moves with the arrow keys", "Less bleed, 50%");
   const posBefore = (await evaluate(`${T}.player()`)).position;
   const bleed = await change("less bleed on the " + target, "Apply", panel, `${panel} [id$="-bleed-hint"]`);

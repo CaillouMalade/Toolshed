@@ -56,6 +56,10 @@ describe("the fix panel", () => {
     expect(html).toContain(">Hear it alone</button>");
     expect(html).toMatch(/aria-pressed="false"[^>]*>.*?Original<\/button>/);
     expect(html).toMatch(/type="range"[^>]*aria-label="Bleed of the piano"[^>]*aria-valuetext="As separated"/);
+    // One way only: from the part as separated to less bleed; "more complete" was dropped.
+    expect(html).toMatch(/type="range" class="slider bleed" min="0" max="1"/);
+    expect(html).not.toContain("More complete");
+    expect(html).toContain("redo it with another model below");
     expect(html).toContain("Takes about 10 s.");
     // The sample run was made by htdemucs_6s; bs_roformer_sw also makes a piano part.
     expect(html).toContain('<option value="bs_roformer_sw">BS-RoFormer SW</option>');
@@ -132,12 +136,12 @@ describe("the mixer's fix controls", () => {
     const html = render(ready(), fix());
     expect(html.match(/aria-expanded="false" aria-label="Fix the [a-z]+"/g)).toHaveLength(3);
     expect(html).toMatch(/class="btn btn-sm btn-toggle-text listen-original" aria-pressed="false"/);
-    expect(html).toContain("Playing the parts");
+    expect(html).toContain("You hear the parts");
     expect(html).toContain("Try another model…</button>");
     expect(html).toMatch(/<p class="visually-hidden" role="status" data-testid="rework-announcement"><\/p>/);
     const original = render(ready([{ type: "set_listen", listen: "original" }]), fix());
     expect(original).toMatch(/listen-original on" aria-pressed="true"/);
-    expect(original).toContain("Playing the original track");
+    expect(original).toContain("You hear the original track");
   });
 
   it("shows a running change above the parts when no panel is open", () => {

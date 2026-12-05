@@ -16,7 +16,7 @@ import {
 } from "../setupState";
 import { Icon, type IconName } from "./Icon";
 import { Notice } from "./Panels";
-import { ProgressBar } from "./ProgressPanel";
+import { lineCount, ProgressBar } from "./ProgressPanel";
 
 interface Props {
   status: SetupStatus;
@@ -192,7 +192,7 @@ export function EngineSetup({
 
       {view.log.length > 0 && (
         <details className="log">
-          <summary>Setup log ({view.log.length} lines)</summary>
+          <summary>Setup log ({lineCount(view.log.length)})</summary>
           <pre>{view.log.join("\n")}</pre>
         </details>
       )}

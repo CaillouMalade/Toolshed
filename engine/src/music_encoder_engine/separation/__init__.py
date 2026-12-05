@@ -124,7 +124,7 @@ MODEL_INFO: dict[str, dict] = {
         licence="Tagged Apache-2.0 by its uploader, but its base model and training data are "
                 "not disclosed: treat as non-commercial."),
     "scnet_xl_ihf": dict(
-        label="SCNet XL (4 parts, MUSDB only)", stems=_FOUR, download_mb=214, for_users=True,
+        label="SCNet XL (4 parts)", stems=_FOUR, download_mb=214, for_users=True,
         commercial_use=False,
         licence="Code MIT; weights trained on MUSDB18-HQ, which is for non-commercial research."),
     "melband_guitar": dict(

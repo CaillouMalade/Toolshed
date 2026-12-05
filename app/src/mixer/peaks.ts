@@ -20,10 +20,15 @@ export function computePeaks(channels: readonly Float32Array[], buckets: number)
   return out;
 }
 
-/** Scale so the loudest bucket reaches 1 (stems can exceed full scale or be very quiet). */
-export function normalizePeaks(peaks: Float32Array): Float32Array {
+/**
+ * Scale every part by the same factor, so the loudest moment of the loudest part reaches 1.
+ * Each part on its own scale made a near-silent part ("not detected": a little bleed) fill its
+ * row like the part that carries the song; on one scale the rows compare as they sound.
+ */
+export function normalizeTogether(peaks: Readonly<Record<string, Float32Array>>): Record<string, Float32Array> {
   let max = 0;
-  for (const p of peaks) if (p > max) max = p;
-  if (max <= 1e-9) return new Float32Array(peaks.length);
-  return peaks.map((p) => p / max);
+  for (const part of Object.values(peaks)) for (const p of part) if (p > max) max = p;
+  const out: Record<string, Float32Array> = {};
+  for (const [name, part] of Object.entries(peaks)) out[name] = max <= 1e-9 ? new Float32Array(part.length) : part.map((p) => p / max);
+  return out;
 }

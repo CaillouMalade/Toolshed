@@ -791,9 +791,11 @@ export function App() {
               onChoose={choose}
               dragging={dragging}
               status={status}
+              models={models.status === "ready" ? models.list : null}
               onOpenSettings={() => setSettingsOpen(true)}
               linkField={linkField()}
               linkCard={linkCard(!linkDialogOpen)}
+              returning={library.status === "ready" && library.library.entries.length > 0}
             />
             {tauri && <div className="sketch card library-card">{libraryPanel(2)}</div>}
           </>
@@ -841,7 +843,19 @@ export function App() {
               fix={fixContext}
               onTryAnotherModel={tauri && state.rework.status !== "running" ? () => setAnotherModelOpen(true) : null}
             />
-            {state.runDir && <PlayAlong runDir={state.runDir} result={state.result} player={player} transpose={state.mixer.transpose} />}
+            {state.runDir && <PlayAlong
+                runDir={state.runDir}
+                result={state.result}
+                player={player}
+                transpose={state.mixer.transpose}
+                practice={{
+                  speed: state.mixer.speed,
+                  loopOn: state.mixer.loop.on,
+                  loopReady: state.mixer.loop.a !== null && state.mixer.loop.b !== null,
+                  onSpeed: (speed) => dispatch({ type: "set_speed", speed }),
+                  onToggleLoop: () => dispatch({ type: "toggle_loop" }),
+                }}
+              />}
           </div>
         )}
 

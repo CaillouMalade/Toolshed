@@ -8,6 +8,13 @@ describe("description helpers", () => {
     const byLabel = Object.fromEntries(facts.map((f) => [f.label, f.value]));
     expect(byLabel).toMatchObject({ Duration: "3:03", Tempo: "120 BPM", Key: "A minor", Loudness: "-11.8 LUFS", "Sample rate": "44.1 kHz" });
 
+    // The key's hint uses the summary's words and no raw number (0.07 would read as 7 %).
+    const hints = Object.fromEntries(facts.map((f) => [f.label, f.hint]));
+    expect(hints.Key).toBe("probably; next best fit: C major");
+    const sure = sampleResult();
+    sure.description.key!.confidence = 0.16;
+    expect(describeFacts(sure).find((f) => f.label === "Key")?.hint).toBe("likely; next best fit: C major");
+
     const r = sampleResult();
     r.description.tempo_bpm = null;
     r.description.key = null;
