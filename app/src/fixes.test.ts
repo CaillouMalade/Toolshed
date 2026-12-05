@@ -123,8 +123,18 @@ describe("finding the piano and the guitar inside Other (4-part runs)", () => {
   });
 
   it("says what happened in words that fit a model finding several instruments", () => {
-    expect(doneWords({ action: "split", part: "other", model: "bs_roformer_sw" }, sampleModels())).toBe(
-      "Done: BS-RoFormer SW looked inside Other; the instruments it found have their own parts now.",
+    const split = { action: "split", part: "other", model: "bs_roformer_sw" } as const;
+    expect(doneWords(split, sampleModels())).toBe("Done: BS-RoFormer SW looked inside Other; the instruments it found have their own parts now.");
+    // What it found, by the parts it added (the shares the app measured on 8 MUSDB clips).
+    expect(doneWords(split, sampleModels(), [{ name: "guitar", share: 0.158 }, { name: "piano", share: 0.029 }])).toBe(
+      "Done: BS-RoFormer SW found the guitar (16% of the track) and the piano (3%) in Other; each has its own part now.",
+    );
+    expect(doneWords(split, sampleModels(), [{ name: "guitar", share: 0.2 }, { name: "piano", share: 0 }])).toBe(
+      "Done: BS-RoFormer SW found the guitar (20% of the track) in Other; each has its own part now. Next to nothing of the piano: that part is nearly silent.",
+    );
+    // An electronic track with neither (measured: both parts silent).
+    expect(doneWords(split, sampleModels(), [{ name: "guitar", share: 0 }, { name: "piano", share: 0.001 }])).toBe(
+      "Done, but BS-RoFormer SW found next to nothing of the guitar and the piano in Other: the new parts are nearly silent. Undo the change to remove them.",
     );
   });
 });

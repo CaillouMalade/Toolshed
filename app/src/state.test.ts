@@ -329,7 +329,7 @@ describe("fixing parts (rework) and the A/B", () => {
     result.stems = [result.stems[0], result.stems[1], { ...result.stems[0], name: "guitar", path: "C:\\runs\\1\\stems\\guitar.e1.wav" }];
     result.edits = [{ id: 1, action: "split", part: "piano", model: "melband_guitar", label: "", changed: ["guitar"] }];
     s = reducer(s, { type: "rework_succeeded", outcome: { run_dir: "d", result } });
-    expect(s.rework).toEqual({ status: "idle", done: change });
+    expect(s.rework).toEqual({ status: "idle", done: change, added: [{ name: "guitar", share: 0.412 }] });
     expect(s.result?.edits).toHaveLength(1);
     expect(s.mixer.channels).toEqual([
       { name: "drums", volumeDb: 0, muted: false, solo: false },

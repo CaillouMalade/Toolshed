@@ -28,10 +28,17 @@ export interface Progress {
 
 /** A change to the loaded track's parts (`rework`): the mixer keeps playing meanwhile. */
 export type ReworkState =
-  /** `done`: the last change that finished, said until the next one starts. */
-  | { status: "idle"; done?: ReworkChange }
+  /** `done`: the last change that finished, said until the next one starts; `added`: the parts
+   * it added to the run, with their share of the track's energy (a split names what it found). */
+  | { status: "idle"; done?: ReworkChange; added?: AddedPart[] }
   | { status: "running"; change: ReworkChange; percent: number; message: string; cancelling: boolean }
   | { status: "error"; change: ReworkChange; error: AppError };
+
+export interface AddedPart {
+  name: string;
+  /** Share of the track's energy, 0..1. */
+  share: number;
+}
 
 export interface MixerState {
   channels: ChannelState[];
@@ -389,7 +396,13 @@ export function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         result,
-        rework: { status: "idle", done: state.rework.change },
+        rework: {
+          status: "idle",
+          done: state.rework.change,
+          added: result.stems
+            .filter((s) => !state.result?.stems.some((o) => o.name === s.name))
+            .map((s) => ({ name: s.name, share: s.energy_share })),
+        },
         mixer: {
           ...state.mixer,
           channels,

@@ -375,7 +375,7 @@ export function ReworkStatus({
     return (
       <p className="fix-status notice notice-success" data-testid="rework-done">
         <Icon name="tick" size={18} />
-        <span>{doneWords(rework.done, models)}</span>
+        <span>{doneWords(rework.done, models, rework.status === "idle" ? rework.added : undefined)}</span>
       </p>
     );
   }
@@ -392,5 +392,5 @@ export function reworkAnnouncement(rework: ReworkState, models: ModelList | null
     const view = reworkErrorView(rework.error);
     return `${view.title}. ${view.hint}`;
   }
-  return rework.done ? doneWords(rework.done, models) : "";
+  return rework.done ? doneWords(rework.done, models, rework.added) : "";
 }

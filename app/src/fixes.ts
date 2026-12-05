@@ -155,7 +155,12 @@ export function changeWords(change: ReworkChange, models: ModelList | null): str
 }
 
 /** Words once a change is done (said in the panel and to screen readers). */
-export function doneWords(change: ReworkChange, models: ModelList | null): string {
+/** Below this share of the track's energy, a part a split added is "next to nothing". */
+export const NEARLY_SILENT_SHARE = 0.005;
+
+const percent = (share: number) => `${Math.max(1, Math.round(share * 100))}%`;
+
+export function doneWords(change: ReworkChange, models: ModelList | null, added?: { name: string; share: number }[]): string {
   switch (change.action) {
     case "bleed":
       return `Applied to ${partWords(change.part)}: ${bleedWords(change.amount).toLowerCase()}.`;
@@ -164,7 +169,18 @@ export function doneWords(change: ReworkChange, models: ModelList | null): strin
     case "split": {
       const m = models?.models.find((x) => x.name === change.model);
       if (m && !isSpecialist(m)) {
-        return `Done: ${modelName(models, change.model)} looked inside ${partWords(change.part)}; the instruments it found have their own parts now.`;
+        if (!added || added.length === 0) {
+          return `Done: ${modelName(models, change.model)} looked inside ${partWords(change.part)}; the instruments it found have their own parts now.`;
+        }
+        const found = added.filter((p) => p.share >= NEARLY_SILENT_SHARE);
+        const quiet = added.filter((p) => p.share < NEARLY_SILENT_SHARE).map((p) => p.name);
+        if (found.length === 0) {
+          return `Done, but ${modelName(models, change.model)} found next to nothing of ${instrumentsWords(quiet)} in ${partWords(change.part)}: the new ${quiet.length === 1 ? "part is" : "parts are"} nearly silent. Undo the change to remove ${quiet.length === 1 ? "it" : "them"}.`;
+        }
+        const named = found.map((p, i) => `${instrumentsWords([p.name])} (${percent(p.share)}${i === 0 ? " of the track" : ""})`);
+        const list = named.length === 1 ? named[0] : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
+        const rest = quiet.length > 0 ? ` Next to nothing of ${instrumentsWords(quiet)}: that part is nearly silent.` : "";
+        return `Done: ${modelName(models, change.model)} found ${list} in ${partWords(change.part)}; each has its own part now.${rest}`;
       }
       const found = m ? `the ${stemLabel(specialistTarget(m)).toLowerCase()} part` : "its own part";
       return `Done: ${modelName(models, change.model)} looked inside ${partWords(change.part)}; what it found is in ${found} now.`;

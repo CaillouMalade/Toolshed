@@ -369,7 +369,7 @@ run folder is the `--out` of an earlier `process`. Actions:
 | action | what it does | what runs |
 |---|---|---|
 | `--redo PART --model M` | PART becomes M's estimate of it, separated from the original | model M on the mix |
-| `--split PART --model M` | M separates PART alone; each part M finds (except its `other`) moves out of PART into the part of the same name, added at the end when the run has none (`--split other --model melband_guitar` finds the guitar left in the rest) | model M on PART |
+| `--split PART --model M` | M separates PART alone. A specialist (a model with two outputs, one instrument and `other`): what it finds moves out of PART into the part of the same name, added at the end when the run has none (`--split other --model melband_guitar` finds the guitar left in the rest). A whole-track model (more outputs): only the parts the run lacks move out of PART, each added at the end; the run's other parts are left as they are (`--split other --model bs_roformer_sw` on a 4-part run adds `guitar` and `piano`) | model M on PART |
 | `--bleed PART --amount S` | S from -1 to 1. Below 0, less bleed: in each cell of the spectrogram, PART gives the sound it does not clearly own to the other parts, up to `-S` of it. Above 0, more complete: PART takes, up to `S`, the other parts' sound in the cells it clearly owns. A new amount for the part whose bleed was set last replaces that setting; 0 removes it | arithmetic, a few seconds |
 | `--undo` | back one change | nothing |
 | `--reset` | back to the parts as first separated | nothing |
