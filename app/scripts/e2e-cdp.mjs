@@ -398,7 +398,7 @@ await waitFor(`['ready','error'].includes(document.querySelector('[data-testid="
 const modelUi = await evaluate(`(() => { const f = document.querySelector('[data-testid="model-field"]');
   return { state: f.dataset.state, options: [...f.querySelectorAll('option')].map(o => ({ value: o.value, text: o.textContent })), text: f.textContent }; })()`);
 check(modelUi.state === "ready", "Settings lists the engine's models", modelUi.options.map((o) => o.text).join(" | ") || modelUi.text);
-check(modelUi.options[0]?.value === "" && /Engine default \(/.test(modelUi.options[0].text), "first option is the engine default, named", modelUi.options[0]?.text);
+check(modelUi.options[0]?.value === "" && /^Engine default: [^_]+$/.test(modelUi.options[0].text), "first option is the engine default, named by its readable name", modelUi.options[0]?.text);
 check(modelUi.options.some((o) => /\[development\]/.test(o.text)), "development-only models are labelled (this is a development build)");
 // With a dialog open the mixer shortcuts are off.
 await pressKey("m");
@@ -428,7 +428,7 @@ if (await isPreview()) {
   await evaluate("window.__musicEncoderTest.reloadModels()");
   await waitFor(`!!document.querySelector('[data-testid="model-list-note"]')`, 10000, "the engine's note about its default");
   const noCuda = await evaluate(`({ first: document.querySelector('#model-select option').textContent, note: document.querySelector('[data-testid="model-list-note"]').textContent })`);
-  check(/Engine default \(htdemucs_6s\)/.test(noCuda.first) && /No CUDA/.test(noCuda.note), "without CUDA the engine default is the fast model and Settings says why", `${noCuda.first} | ${noCuda.note.slice(0, 60)}`);
+  check(/^Engine default: HT Demucs/.test(noCuda.first) && /No CUDA/.test(noCuda.note), "without CUDA the engine default is the fast model and Settings says why", `${noCuda.first} | ${noCuda.note.slice(0, 60)}`);
   await evaluate("window.__musicEncoderPreview.noCuda = false");
   await evaluate("window.__musicEncoderTest.reloadModels()");
   await waitFor(`document.querySelector('[data-testid="model-field"]')?.dataset.state === 'ready' && !document.querySelector('[data-testid="model-list-note"]')`, 10000, "model list back to normal");
