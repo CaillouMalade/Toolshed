@@ -171,7 +171,7 @@ def mps_available() -> bool:
 
 
 def list_models() -> dict:
-    from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL, REGISTRY
+    from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL, REGISTRY, weights_downloaded
 
     """What `models --json` prints. Built from the separator registry, so a separator added
     there appears here (and in the app's model list) with no other change."""
@@ -190,6 +190,7 @@ def list_models() -> dict:
             entry["uses_accelerator"] = bool(separator.uses_accelerator)
             entry["development_only"] = bool(getattr(separator, "development_only", False))
             entry["description"] = str(getattr(separator, "description", "") or "")
+            entry["downloaded"] = weights_downloaded(name)
         except Exception as exc:  # one broken separator must not hide the others
             logging.getLogger(__name__).warning("could not inspect model %s: %s", name, exc)
             entry.update({"sources": None, "uses_accelerator": None, "development_only": False,

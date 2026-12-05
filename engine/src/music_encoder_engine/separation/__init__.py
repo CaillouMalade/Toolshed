@@ -147,5 +147,23 @@ def get_separator(name: str) -> Separator:
     return REGISTRY[name]()
 
 
+def weights_downloaded(name: str) -> bool | None:
+    """Whether `name`'s weights are already on this machine (no network, no hashing): True,
+    False, or None when unknown. The app adds a first download to its time estimates."""
+    try:
+        if name in ("htdemucs_6s", "htdemucs_ft"):
+            from .demucs_separator import weights_cached
+
+            return bool(weights_cached(name))
+        if MODEL_INFO.get(name, {}).get("download_mb", 0) == 0:
+            return True
+        from .msst_separator import SPECS, weights_cached as msst_cached
+
+        return bool(msst_cached(name)) if name in SPECS else None
+    except Exception:  # an unreadable cache must not break the listing
+        return None
+
+
 __all__ = ["CPU_DEFAULT_MODEL", "DEFAULT_MODEL", "MODEL_INFO", "REGISTRY", "ProgressFn", "Separator",
-           "accelerator", "cuda_available", "default_model", "get_separator", "mps_available"]
+           "accelerator", "cuda_available", "default_model", "get_separator", "mps_available",
+           "weights_downloaded"]

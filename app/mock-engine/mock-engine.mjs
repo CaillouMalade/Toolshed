@@ -71,10 +71,10 @@ const NO_CUDA = process.env.MOCK_ENGINE_NO_CUDA === "1";
 /** Same rule as the real engine: the fast model when the run will be on the CPU. */
 const defaultModel = (device) => (device === "cuda" || (device !== "cpu" && !NO_CUDA) ? DEFAULT_MODEL : CPU_DEFAULT_MODEL);
 const MODELS = [
-  { name: "bs_roformer_sw", sources: SIX, uses_accelerator: true, development_only: false, description: "", label: "BS-RoFormer SW (6 stems, best quality)", download_mb: 699, licence: "Mock: generated tones, nothing is downloaded." },
+  { name: "bs_roformer_sw", sources: SIX, uses_accelerator: true, development_only: false, description: "", label: "BS-RoFormer SW (6 stems, best quality)", download_mb: 699, downloaded: true, licence: "Mock: generated tones, nothing is downloaded." },
   { name: "htdemucs_6s", sources: SIX, uses_accelerator: true, development_only: false, description: "", label: "HT Demucs (6 stems, fast)", download_mb: 55, licence: "Mock: generated tones, nothing is downloaded." },
   { name: "mock-duo", sources: ["vocals", "other"], uses_accelerator: false, development_only: false, description: "Two generated parts, to test choosing a model.", label: "Mock duo", download_mb: 43, licence: "Generated tones, no weights." },
-  { name: "htdemucs_ft", sources: ["drums", "bass", "other", "vocals"], uses_accelerator: true, development_only: false, description: "", label: "HT Demucs fine-tuned (4 stems)", download_mb: 336, licence: "Mock: generated tones, nothing is downloaded." },
+  { name: "htdemucs_ft", sources: ["drums", "bass", "other", "vocals"], uses_accelerator: true, development_only: false, description: "", label: "HT Demucs fine-tuned (4 stems)", download_mb: 336, downloaded: false, licence: "Mock: generated tones, nothing is downloaded." },
   { name: "melband_guitar", sources: ["guitar", "other"], uses_accelerator: true, development_only: false, description: "", label: "Guitar only (guitar / everything else)", download_mb: 45, licence: "Mock: generated tones, nothing is downloaded." },
   { name: "mock-dev", sources: ["drums", "bass", "other"], uses_accelerator: false, development_only: true, description: "Development-only entry, hidden from users." },
 ];

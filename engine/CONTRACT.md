@@ -147,6 +147,10 @@ Python has to import PyTorch (measured 2.7 to 2.8 s on the development laptop).
   `download_mb` (number, approximate size of the weights fetched on first use, 0 for none)
   and `licence` (string, a short note on what the weights may be used for). A reader must
   work without them.
+- `downloaded` (since 2026-12-05, cycle 4): `true` when the model's weights are already on
+  this machine, `false` when a run would download them first, `null` when the engine cannot
+  tell. Checked without the network or hashing (the file's size in the cache, or the Hugging
+  Face cache at the pinned commit). Absent from older engines: a reader treats it as unknown.
 
 An engine older than this command exits with code 2 (`models` is not a known command); the
 app must treat that as "no model list" and keep working with the default model.
@@ -268,7 +272,8 @@ are **relative to `<out>`** with forward slashes.
     "overlap": 0.25,
     "batch_size": 1,
     "shifts": 0,
-    "sources": ["drums", "bass", "other", "vocals", "guitar", "piano"]
+    "sources": ["drums", "bass", "other", "vocals", "guitar", "piano"],
+    "first_download": false
   },
   "stems": [
     {
@@ -318,6 +323,9 @@ Field notes:
   model-specific settings for display/debugging and may be `null` or absent (they are
   `null` for `hpss-baseline`). Since V2 some models add `precision` (`"fp16"` or `"fp32"`)
   and `members` (the models an ensemble is made of), and `shifts` is `null` for them.
+  Since cycle 4, `first_download` (boolean): the run downloaded the model's weights before
+  loading them, so `timings.load_model_s` is mostly that download (the app's estimates leave
+  such runs out).
 - `mix` (optional, since 2026-12-05): where the decoded original is. Absent in older runs.
 - `stems` order is the separator's source order. Every entry has every field shown. After a
   `rework` a part may have been added at the end (a split that found a guitar in a 4-stem run),
@@ -391,11 +399,13 @@ again, because energy shares are relative), `description.summary` rewritten from
 ```json
 {"id": 2, "action": "split", "part": "other", "model": "melband_guitar", "amount": null,
  "label": "Guitar found in the rest with melband_guitar", "changed": ["other", "guitar"],
- "files": ["stems/other.e2.wav", "stems/guitar.e2.wav"], "seconds": 21.4,
+ "files": ["stems/other.e2.wav", "stems/guitar.e2.wav"], "seconds": 21.4, "first_download": false,
  "previous_stems": [{"name": "drums", "path": "stems/drums.wav", "...": "the stems entries before this change"}]}
 ```
 
-`label` is safe to display; `previous_stems` is what `--undo` restores. `model` is `null` and
+`label` is safe to display; `previous_stems` is what `--undo` restores. `first_download` (since
+cycle 4; absent before) is `true` when the change downloaded its model's weights first, so
+`seconds` includes the download. `model` is `null` and
 `amount` a number for `bleed`.
 
 ## Links

@@ -181,6 +181,15 @@ def test_redo_replaces_the_part_with_the_models_estimate_and_keeps_the_sum(run, 
     assert (edit["action"], edit["part"], edit["model"]) == ("redo", "bass", "fake_4")
     assert edit["previous_stems"][1]["path"] == "stems/bass.wav"
     assert "fake_4" in edit["label"]
+    assert edit["first_download"] is False  # a model the engine does not know the weights of
+
+
+def test_a_change_says_when_it_downloaded_its_model_first(run, fakes, monkeypatch):
+    from music_encoder_engine import rework
+
+    monkeypatch.setattr(rework, "_first_download", lambda name: name == "fake_4")
+    assert do(run, "redo", part="bass", model="fake_4")["edits"][-1]["first_download"] is True
+    assert do(run, "bleed", part="bass", amount=-0.5)["edits"][-1]["first_download"] is False
 
 
 def test_split_moves_what_the_specialist_finds_into_a_new_part(run, fakes):

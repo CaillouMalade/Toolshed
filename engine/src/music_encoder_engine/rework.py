@@ -256,6 +256,13 @@ def describe_action(action: str, part: str | None, model: str | None, amount: fl
     return f"{found.capitalize()} found in {words} with {model}"
 
 
+def _first_download(model_name: str) -> bool:
+    """Whether running `model_name` will download its weights first."""
+    from .separation import weights_downloaded
+
+    return weights_downloaded(model_name) is False
+
+
 def _run_model(model_name: str, audio: np.ndarray, requested_device: str, reporter: Reporter):
     """Load `model_name` and separate `audio`, with the same download progress and
     out-of-memory fallback as `process`. Returns (stems, separator, device)."""
@@ -397,17 +404,20 @@ def rework(run_dir: Path, action: str, reporter: Reporter, part: str | None = No
 
     separator_name = None
     target = None
+    first_download = False
     if action == "bleed":
         reporter.update("separate", 0.0, f"Moving the bleed of the {part}")
         changed = compute_bleed(stems, part, float(amount))
         reporter.update("separate", 1.0, "Done")
     elif action == "redo":
+        first_download = _first_download(model)
         out, separator, _ = _run_model(model, mix, requested_device, reporter)
         if part not in out:
             raise EngineError(f"{model} has no {part} part (it outputs: {', '.join(out)})", "input", "separate")
         separator_name = separator.name
         changed = compute_redo(stems, part, out[part])
     elif action == "split":
+        first_download = _first_download(model)
         out, separator, _ = _run_model(model, stems[part], requested_device, reporter)
         separator_name = separator.name
         changed = compute_split(stems, part, out)
@@ -447,6 +457,8 @@ def rework(run_dir: Path, action: str, reporter: Reporter, part: str | None = No
         "changed": list(changed),
         "files": files,
         "seconds": None,
+        # The model's weights were downloaded first: `seconds` includes the download.
+        "first_download": first_download,
         "previous_stems": previous,
     })
     result["edits"] = edits

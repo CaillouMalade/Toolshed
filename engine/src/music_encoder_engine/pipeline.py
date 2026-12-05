@@ -22,7 +22,7 @@ from .errors import EngineError
 from .links.urls import looks_like_link, normalize
 from .progress import Reporter
 from .separation import (CPU_DEFAULT_MODEL, DEFAULT_MODEL, Separator, cuda_available, default_model,
-                         get_separator, mps_available)
+                         get_separator, mps_available, weights_downloaded)
 
 log = logging.getLogger(__name__)
 SCHEMA_VERSION = 1
@@ -185,6 +185,9 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
     import torch
 
     t = time.perf_counter()
+    # Whether this run downloads the weights first: its load time is then mostly the download,
+    # which the app's estimates must not learn as the time a load takes.
+    first_download = weights_downloaded(separator.name) is False
     device = resolve_device(requested_device) if separator.uses_accelerator else "cpu"
     reporter.update("load_model", 0.0, f"Loading {separator.name} on {device}")
     # A first-run download moves the bar through the first 90 % of this stage.
@@ -268,7 +271,7 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
                   "duration_s": round(duration, 2), "num_samples": int(mix.shape[1])},
         "mix": {"path": MIX_FILE},
         "separator": {"name": separator.name, "device": device, **separator.info(),
-                      "sources": separator.sources},
+                      "sources": separator.sources, "first_download": first_download},
         "stems": [{k: s[k] for k in ("name", "path", "present", "energy_share", "rms_dbfs",
                                      "active_seconds", "active_ranges")} for s in activity],
         "description": description,

@@ -35,6 +35,7 @@ def test_json_mode_follows_contract(tmp_path):
     assert check_result(result_path) == []
     result = json.loads(result_path.read_text(encoding="utf-8"))
     assert result["separator"]["device"] == "cpu"
+    assert result["separator"]["first_download"] is False  # hpss-baseline has no weights
     assert result["input"]["audio_codec"] == "aac"
     assert {s["name"] for s in result["stems"]} == {"drums", "bass", "other"}
 
@@ -79,6 +80,8 @@ def test_models_json_lists_every_registered_separator():
     assert by_name[default]["development_only"] is False
     assert by_name["bs_roformer_sw"]["label"] and by_name["bs_roformer_sw"]["download_mb"] == 699
     assert all(m.get("licence") for m in listing["models"]), "every model carries its licence note"
+    assert all(m["downloaded"] in (True, False, None) for m in listing["models"])
+    assert by_name["hpss-baseline"]["downloaded"] is True, "no weights: nothing to download"
 
 
 def test_models_plain_text():
@@ -192,3 +195,18 @@ def test_a_silent_track_is_described_without_breaking_the_contract(tmp_path):
     result = json.loads((out / "result.json").read_text(encoding="utf-8"))
     assert all(s["energy_share"] == 0 and s["rms_dbfs"] == -120.0 and not s["present"] for s in result["stems"])
     assert result["description"]["key"] is None and result["description"]["tempo_bpm"] is None
+
+
+def test_models_say_which_weights_are_not_downloaded(tmp_path):
+    """With empty caches every model with weights would download them first (cycle 4)."""
+    import os
+
+    env = {**os.environ, "MUSIC_ENCODER_CACHE": str(tmp_path / "cache"), "HF_HOME": str(tmp_path / "hf")}
+    env.pop("HF_HUB_CACHE", None)
+    proc = subprocess.run([sys.executable, "-m", "music_encoder_engine", "models", "--json"], capture_output=True,
+                          text=True, encoding="utf-8", timeout=600, env=env)
+    assert proc.returncode == 0, proc.stderr
+    by_name = {m["name"]: m for m in json.loads(proc.stdout)["models"]}
+    for name in ("bs_roformer_sw", "melband_guitar", "htdemucs_6s", "htdemucs_ft"):
+        assert by_name[name]["downloaded"] is False, name
+    assert by_name["hpss-baseline"]["downloaded"] is True
