@@ -4,7 +4,8 @@ Turn a song into separate instrument tracks, readable scores and guitar tabs des
 
 **Where it stands (December 2026).** The first two steps work on Windows, run from source: the
 app separates a video or audio file into parts and plays them in a mixer. Scores, tabs and
-fingering are not started. There is no installer yet, macOS is untested, and the separation
+fingering are not started. An installer of the app alone builds but has not been tried and does
+not contain the engine, so there is nothing to install yet; macOS is untested, and the separation
 uses other people's pretrained models (see [Licences](#licences-and-what-you-may-use-this-for)).
 
 ## What works today
@@ -95,6 +96,8 @@ The full list is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The short 
   personal, non-commercial project. The app shows each model's status in its model list.
 - **Copied code:** five network-definition files from ZFTurbo's Music-Source-Separation-Training
   (MIT), with their notices, in `engine/src/music_encoder_engine/separation/vendor/msst/`.
+- **Font:** the interface's font, Shantell Sans (SIL Open Font License 1.1), is in
+  `app/src/design/fonts/` with its licence text. The app loads nothing from the network.
 - **Libraries:** all direct dependencies are under permissive licences (MIT, BSD, ISC,
   Apache-2.0). A few libraries installed with them are LGPL, which matters only once an
   installer is built.

@@ -10,10 +10,25 @@ What it does:
 - **Mixer:** one row per part with its waveform, volume, mute and solo; one speed control for
   everything, with or without keeping the pitch.
 - **Keyboard:** Space plays or pauses; Up and Down choose a row; M mutes and S solos that row.
-- **Export:** "Export..." saves the mix you hear (chosen parts, volumes, mute/solo, speed) as one
+- **Export:** "Export…" saves the mix you hear (chosen parts, volumes, mute/solo, speed) as one
   WAV, 16-bit or 32-bit float, or copies chosen parts to a folder as separate files.
 - **Model choice:** Settings lists the separation models the engine reports
   (`music-encoder-engine models --json`). A model added to the engine appears there by itself.
+
+## Design
+
+The interface follows Arthur's design language "Pastel Hand-Drawn": cream paper, pencil-line
+boxes, pastel washes a little off the lines, and the font Shantell Sans.
+
+- `src/design/tokens.css` is the one place colours, sizes, fonts and textures are defined. It
+  mirrors the design pack, which lives outside this repository; change the pack first, then
+  mirror the change. What the app adds is in the file's last part.
+- `src/design/fonts/` holds the font (SIL Open Font License 1.1, licence text beside it). The app
+  loads nothing from the network.
+- `src/styles.css` holds the pack's components, then the app's screens.
+- Each separated part has one pastel everywhere it appears (`--stem-<name>` in the tokens).
+- Why each choice was made, and the contrast and keyboard checks:
+  [`docs/justification/app.md`](../docs/justification/app.md), section 17.
 
 ## Prerequisites (Windows)
 
@@ -59,7 +74,7 @@ Runs are stored in `%APPDATA%\dev.musicencoder.app\runs\` (the 5 most recent are
 ## Commands
 
 ```sh
-npm test                 # vitest: mixer, state, description, pitch shifter, export, WAV, shortcuts, errors
+npm test                 # vitest: mixer, state, description, pitch shifter, export, WAV, shortcuts, errors, design tokens
 npm run typecheck        # tsc --noEmit
 npm run build            # type-check + Vite production build of the UI
 cd src-tauri && cargo test   # Rust: contract parsing, config, export, runner (spawns the mock engine via node)
@@ -110,3 +125,19 @@ npm run dev
 
 The native file dialog and OS drag-and-drop are not automated. They call the same function the
 script uses.
+
+Two more scripts use the same connection and the same dev-only hooks; they check nothing:
+
+```sh
+node scripts/design-shots.mjs package.json --port 9222 --out screenshots/design    # the key screens at 1440x900
+node scripts/playback-perf.mjs package.json --port 9222    # frame rate and audio clock while playing, pencil filters on and off
+```
+
+If port 1420 is taken (another checkout's dev server, for example), run Vite on another port
+and tell Tauri about it with a small JSON file:
+
+```sh
+npx vite --port 1431 --strictPort          # in one terminal
+# port.json: {"build":{"devUrl":"http://localhost:1431","beforeDevCommand":""}}
+npx tauri dev --config path/to/port.json   # in another
+```

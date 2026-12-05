@@ -284,3 +284,60 @@ Repository checks: `git status --short`, `git diff --check`, and `git ls-files |
 - Arthur chose the **MIT licence** for the project's own code: `LICENSE` added, README, THIRD_PARTY_NOTICES.md and docs/justification/engine.md updated.
 - Arthur confirmed **`bs_roformer_sw` stays the default separator** on CUDA, knowing its weights have no licence (personal, non-commercial use only, as documented). `htdemucs_6s` stays the CPU default.
 - The VS Build Tools install was declined or cancelled at the Windows admin prompt on 2026-12-05 11:24 (installer log, error 0x80070642); relaunched the same day. The release installer build waits on it.
+
+## 2026-12-05: the interface redesigned in "Pastel Hand-Drawn" (branch `v2-design`, from `v2`)
+
+**Plan and change of plan.** The task started as three design directions behind a switch, one to
+be chosen. Before any was built, Arthur asked for his own design language instead: the pack
+"Pastel Hand-Drawn" (draft 2), kept outside the repository. No switch and no second theme were
+ever added.
+
+**What changed.**
+- `app/src/design/tokens.css`: the pack's tokens and textures mirrored value for value, plus the
+  app's additions (a wash and a hatching colour per part, three derived hatching colours, sizes
+  for dense rows). It is the app's only design system.
+- Shantell Sans bundled (`app/src/design/fonts/`, SIL OFL 1.1, from arrowtype/shantell-sans at
+  `e06acf5`, 727 kB), recorded in `THIRD_PARTY_NOTICES.md`; the installer ships the licence text.
+  Nothing is loaded from the network, and a test checks it.
+- `app/src/styles.css` rewritten: the pack's components, then every screen (drop zone, progress,
+  description, mixer, transport, export, settings and model picker, errors, drag states).
+- Each part keeps one pastel everywhere; waveforms are a pencil outline with an offset wash and
+  hatching over what has played, moved by transforms only during playback.
+- Settings and Export are native `<dialog>` elements (focus kept inside, Escape, focus returned).
+- `docs/justification/app.md` section 17 explains each choice with the measurements.
+
+**Found by the checks and fixed.** Placeholder text at 4.32:1 on a hovered input (now 5.78). The
+seek slider 35 px wide and the waveforms 130 px wide at the default window size (now 484 and
+about 235). Slider thumbs invisible, and textures turning to noise, in Windows high-contrast
+mode. The outline of a muted part at 2.17:1 (now 5.31). A screenshot script that left the speed
+at 0.80x and so made the end-to-end script report a slow playhead.
+
+**Verified state** (this PC, mock engine, details in app.md section 17.9).
+- `npm test`: 129 tests in 18 files pass. `npx tsc --noEmit` and `npm run build`: clean.
+- `cargo test --lib`: 47 pass, with the Microsoft toolchain (the Build Tools are installed now).
+- `scripts/e2e-cdp.mjs`: 64 checks pass in the browser preview, 61 in the desktop debug build.
+- `npm run tauri build`: the release program (4.4 MB) and the NSIS installer (2.0 MB) build. The
+  release program was started by hand: production content security policy in force, no
+  violation, font and textures loaded.
+- Screenshots at 1440 by 900 in the git-ignored `app/screenshots/` (`design-preview`,
+  `design-desktop`, `design-release`).
+
+**Not verified.** The redesign with the real engine and real music (no engine environment in
+this checkout). The installer itself was not run. Native dialogs and a real drag from Explorer.
+A screen reader, a real Windows contrast theme, a 60 Hz local display (the session was a remote
+desktop, capped near 32 frames per second), macOS.
+
+**Commands.**
+```sh
+cd app
+npm test && npx tsc --noEmit && npm run build
+cd src-tauri && cargo test --lib && cd ..
+node mock-engine/mock-engine.mjs process package.json --out mock-output/preview --json
+npx vite --port 1431 --strictPort        # 1420 was taken by another checkout
+node scripts/e2e-cdp.mjs package.json --port 9333 --out screenshots/e2e-preview      # Edge headless, preview
+npx tauri dev --config port.json         # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222, mock engine
+node scripts/e2e-cdp.mjs package.json --port 9222 --out screenshots/e2e-desktop --export-dir <temp folder>
+node scripts/design-shots.mjs package.json --port 9222 --out screenshots/design-desktop
+node scripts/playback-perf.mjs package.json --port 9222 --seconds 5 --rounds 8
+npm run tauri build
+```
