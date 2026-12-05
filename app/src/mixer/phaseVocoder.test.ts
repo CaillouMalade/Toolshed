@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { addResampled } from "./exportMix";
 import { BYPASS_FADE_SECONDS, FFT, PhaseVocoderShifter, sincRead } from "./phaseVocoder";
 import { GRAIN_SECONDS, GranularPitchShifter } from "./pitchShifter";
 
@@ -148,11 +149,12 @@ describe("PhaseVocoderShifter", () => {
 
   it.each([2, 2 ** (2 / 12), 0.8, 1 / 1.5, 4, 0.25])("delays the signal by latencyFrames(%f), within 1 ms", (ratio) => {
     // A 1 kHz tone burst with a Gaussian envelope (sigma 10 ms) centred at 0.5 s: the output's
-    // energy centroid should sit `latencyFrames` later.
+    // energy centroid should sit `latencyFrames` later. The vocoder alone: read at ratio 2 or
+    // more, this burst is sharp enough to be spliced as an attack (tested below).
     const x = new Float32Array(SR);
     const centre = SR / 2;
     for (let i = 0; i < x.length; i++) x[i] = Math.exp(-0.5 * ((i - centre) / (0.01 * SR)) ** 2) * Math.sin((2 * Math.PI * 1000 * i) / SR);
-    const s = new PhaseVocoderShifter(1, SR);
+    const s = new PhaseVocoderShifter(1, SR, { transients: "off" });
     const y = run(s, [x], ratio)[0];
     let e = 0;
     let et = 0;
@@ -171,6 +173,62 @@ describe("PhaseVocoderShifter", () => {
         expect((s.latencyFrames(ratio) / sr) * 1000).toBeLessThanOrEqual(50);
       }
       expect(s.latencyFrames(1)).toBe(0);
+    }
+  });
+
+  it.each([2, 4 / 3, 2 ** (2 / 12)])("splices a hit back in sharp and on time at ratio %f, and leaves a steady tone alone", (ratio) => {
+    // The practice path: a steady 220 Hz tone with a click-like hit (noise, 3 ms decay) every
+    // 0.4 s, slowed like a tape by 1 / ratio, then the shifter at `ratio`.
+    const original = sine(220, 2 / ratio, 0.1);
+    const hit = noise(Math.round(0.05 * SR), 7);
+    const onsets = [0.15, 0.55, 0.95, 1.35].map((t) => Math.round((t / ratio) * SR));
+    for (const h of onsets) for (let i = 0; i < hit.length; i++) original[h + i] += 2 * hit[i] * Math.exp(-i / (0.003 * SR));
+    const x = new Float32Array(Math.round(2 * SR));
+    addResampled(x, original, 1, 1 / ratio, 0, x.length);
+    const hits = onsets.map((h) => Math.round(h * ratio));
+    const spliced = new PhaseVocoderShifter(1, SR);
+    const plain = new PhaseVocoderShifter(1, SR, { transients: "off" });
+    const ys = run(spliced, [x], ratio)[0];
+    const yp = run(plain, [x], ratio)[0];
+    expect(spliced.splices).toBe(hits.length);
+    const lat = spliced.latencyFrames(ratio);
+    // A hit at sample h of the slowed signal is due at h + lat in the output. 1 ms RMS envelope.
+    const env = (y: Float32Array, at: number) => {
+      let e = 0;
+      for (let k = -22; k < 22; k++) e += y[at + k] ** 2;
+      return Math.sqrt(e / 44);
+    };
+    const rise = (y: Float32Array, due: number) => {
+      // From 10 % to 90 % of the largest 1 ms level within 20 ms of where the hit is due.
+      const levels = Array.from({ length: 160 }, (_, k) => env(y, due - 441 + k * 11));
+      const peak = Math.max(...levels);
+      const base = Math.min(...levels.slice(0, levels.indexOf(peak) + 1));
+      const at90 = levels.findIndex((v) => v >= base + 0.9 * (peak - base));
+      let at10 = at90;
+      while (at10 > 0 && levels[at10 - 1] >= base + 0.1 * (peak - base)) at10--;
+      return { ms: ((at90 - at10) * 11) / 44.1, peakAtMs: ((at90 * 11 - 441) / 44.1) };
+    };
+    for (const h of hits.slice(1)) {
+      const s = rise(ys, h + lat);
+      const p = rise(yp, h + lat);
+      expect(s.ms, `spliced rise at ${h}`).toBeLessThan(2);
+      expect(p.ms, `plain rise at ${h}`).toBeGreaterThan(2 * s.ms);
+      // On time: the hit reaches 90 % within 3 ms of when it is due.
+      expect(Math.abs(s.peakAtMs), `spliced timing at ${h}`).toBeLessThan(3);
+    }
+    // Away from the hits the output is the vocoder's (the tone): the same samples.
+    const quiet = hits[0] - Math.round(0.02 * SR) + lat;
+    for (let i = quiet - 2000; i < quiet; i++) expect(ys[i]).toBe(yp[i]);
+  });
+
+  it("never splices when reading at 1 or slower (1.00x, faster speeds, transposing down)", () => {
+    const x = sine(220, 1, 0.1);
+    const hit = noise(Math.round(0.05 * SR), 3);
+    for (let i = 0; i < hit.length; i++) x[Math.round(0.5 * SR) + i] += 2 * hit[i] * Math.exp(-i / (0.003 * SR));
+    for (const ratio of [1, 0.8, 1 / 1.5, 1.02]) {
+      const s = new PhaseVocoderShifter(1, SR);
+      run(s, [x], ratio);
+      expect(s.splices, `ratio ${ratio}`).toBe(0);
     }
   });
 

@@ -351,7 +351,7 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
         <span className="speed-value">{mixer.speed.toFixed(2)}x</span>
         <label
           className="check keep-pitch"
-          title={shifter ? "Correct the pitch so slower/faster playback stays in tune (drum hits may smear slightly)" : undefined}
+          title={shifter ? "Correct the pitch so slower or faster playback stays in tune" : undefined}
         >
           <input
             type="checkbox"

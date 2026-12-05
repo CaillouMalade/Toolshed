@@ -222,7 +222,40 @@ function clampRatio(ratio: number): number {
   return Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio));
 }
 
+/**
+ * How drum hits and other attacks are treated (docs/justification/app.md section 40):
+ * - "off": like any other sound. Each of the overlapping frames plays the attack a little further
+ *   on, so at 0.5x an attack rises over about 10 ms instead of 1 to 2 (as slowly as on a tape).
+ * - "splice": a detector on the resampled stream finds attacks; around each one, the output is
+ *   crossfaded to the stream itself for a moment (already at the right pitch, at the original
+ *   speed), so the attack is as sharp as in the track, then back to the vocoder. Only when the
+ *   stream is read faster than it plays (ratio above 1: slowing down, or transposing up).
+ */
+export type TransientMode = "off" | "splice";
+
+/** First-difference energy of a 64-sample block against the mean of the 16 before it (23 ms), to call it an attack (9 dB). */
+export const ATTACK_RISE = 8;
+/** ...and against the block just before it (6 dB): a hit jumps within 1.5 ms, a swell does not. */
+export const ATTACK_JUMP = 4;
+/** Blocks quieter than this against the recent loudest are never attacks (-40 dB). */
+const ATTACK_FLOOR = 1e-4;
+/** ...nor blocks whose difference is below -80 dBFS (RMS per sample): the tail of a swell out of silence. */
+const ATTACK_SILENCE = 1e-8;
+const ATTACK_BLOCK = 64;
+const ATTACK_HISTORY = 16;
+/** At least this long between two attacks, in seconds of the stream (the track's own time). */
+const ATTACK_GAP_SECONDS = 0.05;
+/** The splice starts this long before the attack, fades in over FADE_IN, holds, then fades out. */
+const SPLICE_PRE_SECONDS = 0.003;
+const SPLICE_FADE_IN_SECONDS = 0.002;
+const SPLICE_HOLD_SECONDS = 0.02;
+const SPLICE_FADE_OUT_SECONDS = 0.01;
+/** Splice only when the stream is read at least this much faster than it plays. */
+const SPLICE_MIN_RATIO = 1.05;
+
 export interface PhaseVocoderOptions {
+  /** How attacks are treated. Default "splice". */
+  transients?: TransientMode;
   /** Analysis window and FFT size (power of two). Default: powerOfTwoFor(sampleRate, ANALYSIS_SECONDS). */
   fftSize?: number;
   /** Kept part of each frame (a multiple of 8, at most fftSize). Default: synthesisSizeFor(sampleRate). */
@@ -292,6 +325,26 @@ export class PhaseVocoderShifter {
   private readonly peaks: Int32Array;
   private hasPrev = false;
   private prevEnd = 0;
+  // Attacks (see TransientMode): the detector on u, and the splices waiting or playing.
+  readonly transients: TransientMode;
+  private readonly blockDiffs: Float64Array; // |first difference| of the sum of the channels, this block
+  private readonly history: Float64Array; // energy of the blocks before
+  private historyCount = 0;
+  private blockEnergy = 0;
+  private blockFill = 0;
+  private loudest = 0; // slowly decaying loudest block
+  private prevSum = 0;
+  private lastAttack = -Infinity; // u index of the last attack
+  private frameS = 0; // the last frame's synthStart and newest u index: maps u to output
+  private frameEnd = -1;
+  private spliceStart = 0; // output index where the current splice starts (fade in)
+  private spliceU = 0; // u index played at spliceStart
+  private spliceLength = 0; // 0 = no splice
+  private nextStart = 0; // one splice can wait behind the current one
+  private nextU = 0;
+  private nextLength = 0;
+  /** Attacks spliced so far, for the tests. */
+  splices = 0;
 
   private started = false;
   private running = false;
@@ -345,6 +398,10 @@ export class PhaseVocoderShifter {
     this.rotRe = new Float64Array(bins);
     this.rotIm = new Float64Array(bins);
     this.peaks = new Int32Array(bins);
+
+    this.transients = options.transients ?? "splice";
+    this.blockDiffs = new Float64Array(ATTACK_BLOCK);
+    this.history = new Float64Array(ATTACK_HISTORY);
   }
 
   get channelCount(): number {
@@ -356,12 +413,7 @@ export class PhaseVocoderShifter {
    * (0 at pass-through). The export drops this many samples at the start.
    */
   latencyFrames(ratio: number): number {
-    if (isUnityRatio(ratio)) return 0;
-    const q = clampRatio(ratio);
-    const M = this.synthesisSize;
-    // The resampler waits for its look-ahead; the kept part's centre is M/2 u-samples
-    // (M/2 * q input samples) before the newest u sample; it is played M/2 samples later.
-    return Math.round(lookAhead(q) + q / 2 + (M / 2) * q + M / 2);
+    return latencyFor(this.synthesisSize, ratio);
   }
 
   /**
@@ -377,6 +429,8 @@ export class PhaseVocoderShifter {
     const ahead = lookAhead(q);
     const target = unity ? 0 : 1;
     const step = 1 / this.fadeSamples;
+    const splicing = this.transients === "splice" && !unity && q >= SPLICE_MIN_RATIO;
+    if (!splicing) this.spliceLength = this.nextLength = 0;
 
     if (!this.started) {
       // A fresh shifter starts as if it had been running on silence: no fade, no warm-up.
@@ -397,9 +451,13 @@ export class PhaseVocoderShifter {
       // 1. Resample into u, as far as the interpolator's look-ahead allows.
       while (this.uPos + ahead <= newest) {
         const u = this.uCount & this.uMask;
+        let sum = 0;
         for (let ch = 0; ch < this.channels; ch++) {
-          this.uBufs[ch][u] = sincRead(this.inBufs[ch], this.inMask, this.uPos, stretch);
+          const v = sincRead(this.inBufs[ch], this.inMask, this.uPos, stretch);
+          this.uBufs[ch][u] = v;
+          sum += v;
         }
+        if (splicing) this.detect(sum, q);
         this.uCount++;
         this.uPos += q;
       }
@@ -413,6 +471,14 @@ export class PhaseVocoderShifter {
       // 2. A new frame each time the output reaches the end of the finished region.
       if (this.readPos >= this.synthStart) this.frame(q);
       const y = this.readPos & this.yMask;
+      const splice = this.spliceLength > 0 ? this.spliceGain(this.readPos) : 0;
+      if (splice > 0) {
+        // Equal power: the stream and the vocoder's output are not in phase.
+        const gu = Math.sin((Math.PI / 2) * splice);
+        const gy = Math.cos((Math.PI / 2) * splice);
+        const k = (this.spliceU + (this.readPos - this.spliceStart)) & this.uMask;
+        for (let ch = 0; ch < this.channels; ch++) this.yBufs[ch][y] = gy * this.yBufs[ch][y] + gu * this.uBufs[ch][k];
+      }
       this.readPos++;
 
       if (this.warmup > 0) this.warmup--;
@@ -443,6 +509,7 @@ export class PhaseVocoderShifter {
     this.synthStart = 0;
     this.readPos = 0;
     this.hasPrev = false;
+    this.clearAttacks();
     this.started = false;
     this.running = false;
     this.warmup = 0;
@@ -456,6 +523,7 @@ export class PhaseVocoderShifter {
   private start(): void {
     for (const b of this.yBufs) b.fill(0);
     this.hasPrev = false;
+    this.clearAttacks();
     this.synthStart = this.readPos;
     this.warmup = this.synthesisSize - this.hop;
     this.running = true;
@@ -632,8 +700,134 @@ export class PhaseVocoderShifter {
         if (yb) yb[idx] += w * im[keep + i];
       }
     }
+    this.frameS = s;
+    this.frameEnd = end;
     this.synthStart = s + this.hop;
   }
+
+  private clearAttacks(): void {
+    this.historyCount = 0;
+    this.blockEnergy = 0;
+    this.blockFill = 0;
+    this.loudest = 0;
+    this.prevSum = 0;
+    this.lastAttack = -Infinity;
+    this.frameEnd = -1;
+    this.spliceLength = 0;
+    this.nextLength = 0;
+  }
+
+  /**
+   * The attack detector, fed every u sample (the sum of the channels) while splicing. The energy
+   * of the first difference (which favours the clicks and noise of an attack over sustained low
+   * notes) in 64-sample blocks: a block ATTACK_RISE times louder than the mean of the 16 before
+   * it and ATTACK_JUMP times louder than the one just before, and not far below the recent
+   * loudest, holds an attack; it is placed at the first sample of the block whose difference
+   * reaches a quarter of the block's largest.
+   */
+  private detect(sum: number, q: number): void {
+    const d = Math.abs(sum - this.prevSum);
+    this.prevSum = sum;
+    this.blockDiffs[this.blockFill++] = d;
+    this.blockEnergy += d * d;
+    if (this.blockFill < ATTACK_BLOCK) return;
+    const e = this.blockEnergy;
+    const prev = this.historyCount > 0 ? this.history[0] : Infinity;
+    const blockStart = this.uCount - ATTACK_BLOCK + 1;
+    this.blockEnergy = 0;
+    this.blockFill = 0;
+    this.loudest = Math.max(e, this.loudest * 0.995);
+    let mean = 0;
+    for (let k = 0; k < this.historyCount; k++) mean += this.history[k];
+    mean = this.historyCount > 0 ? mean / this.historyCount : Infinity;
+    // Shift the history (8 values) and add this block.
+    if (this.historyCount < ATTACK_HISTORY) this.historyCount++;
+    for (let k = this.historyCount - 1; k > 0; k--) this.history[k] = this.history[k - 1];
+    this.history[0] = e;
+    if (this.historyCount < ATTACK_HISTORY || e <= ATTACK_RISE * mean || e <= ATTACK_JUMP * prev || e < ATTACK_FLOOR * this.loudest || e < ATTACK_SILENCE * ATTACK_BLOCK) return;
+    let peak = 0;
+    for (let k = 0; k < ATTACK_BLOCK; k++) peak = Math.max(peak, this.blockDiffs[k]);
+    let at = 0;
+    while (this.blockDiffs[at] < 0.25 * peak) at++;
+    const attack = blockStart + at;
+    if (attack - this.lastAttack < ATTACK_GAP_SECONDS * this.sampleRate) return;
+    this.lastAttack = attack;
+    this.schedule(attack, q);
+  }
+
+  /**
+   * Plan a splice around the attack at u index `attack`. The last frame maps u to output: its
+   * kept part's middle, u index end - M/2, plays at synthStart + M/2, and u runs q times slower
+   * in the output. The splice reads u at speed 1, so it may last only as long as u stays ahead.
+   */
+  private schedule(attack: number, q: number): void {
+    if (!this.running || this.frameEnd < 0) return;
+    const sr = this.sampleRate;
+    const M = this.synthesisSize;
+    const pre = Math.round(SPLICE_PRE_SECONDS * sr);
+    const at = Math.round(this.frameS + M / 2 + q * (attack - (this.frameEnd - M / 2)));
+    const start = at - pre;
+    // Too late (the output is already there) or the stream would not be ready: no splice.
+    if (start <= this.readPos + 1) return;
+    // u index `this.uCount - 1` is ready now (output this.readPos); by output o it is about
+    // (o - readPos) / q further on. Reading u[spliceU + i] at output start + i needs that sample.
+    const ahead = this.uCount - 1 - (attack - pre) + (start - this.readPos) / q;
+    const room = Math.floor(0.9 * (ahead / (1 - 1 / q)));
+    const wanted = Math.round((SPLICE_FADE_IN_SECONDS + SPLICE_HOLD_SECONDS + SPLICE_FADE_OUT_SECONDS) * sr) + pre;
+    const length = Math.min(wanted, room);
+    if (length < pre + Math.round((SPLICE_FADE_IN_SECONDS + SPLICE_FADE_OUT_SECONDS) * sr)) return;
+    if (this.spliceLength > 0 && start < this.spliceStart + this.spliceLength) {
+      // The current splice is still playing there: this attack waits for it, or is cut by it.
+      if (this.nextLength > 0) return;
+      this.nextStart = start;
+      this.nextU = attack - pre;
+      this.nextLength = length;
+    } else {
+      this.spliceStart = start;
+      this.spliceU = attack - pre;
+      this.spliceLength = length;
+    }
+    this.splices++;
+  }
+
+  /** How much of the output at index `o` comes from the stream (0 to 1). */
+  private spliceGain(o: number): number {
+    let i = o - this.spliceStart;
+    if (i >= this.spliceLength && this.nextLength > 0 && o >= this.nextStart) {
+      this.spliceStart = this.nextStart;
+      this.spliceU = this.nextU;
+      this.spliceLength = this.nextLength;
+      this.nextLength = 0;
+      i = o - this.spliceStart;
+    }
+    if (i < 0) return 0;
+    if (i >= this.spliceLength) {
+      if (this.nextLength === 0) this.spliceLength = 0;
+      return 0;
+    }
+    const sr = this.sampleRate;
+    const fadeIn = Math.round(SPLICE_FADE_IN_SECONDS * sr);
+    const fadeOut = Math.round(SPLICE_FADE_OUT_SECONDS * sr);
+    if (i < fadeIn) return (i + 0.5) / fadeIn;
+    const left = this.spliceLength - i;
+    return left < fadeOut ? (left - 0.5) / fadeOut : 1;
+  }
+}
+
+/**
+ * Delay, in output samples, of a shifter with the default windows at `sampleRate` and a constant
+ * `ratio` (0 at pass-through): what the playhead subtracts so it shows what is being heard.
+ */
+export function shifterLatencyFrames(sampleRate: number, ratio: number): number {
+  return latencyFor(synthesisSizeFor(sampleRate), ratio);
+}
+
+function latencyFor(M: number, ratio: number): number {
+  if (isUnityRatio(ratio)) return 0;
+  const q = clampRatio(ratio);
+  // The resampler waits for its look-ahead; the kept part's centre is M/2 u-samples
+  // (M/2 * q input samples) before the newest u sample; it is played M/2 samples later.
+  return Math.round(lookAhead(q) + q / 2 + (M / 2) * q + M / 2);
 }
 
 /** Input samples the resampler must wait for after a u sample's position, at step `q`. */
