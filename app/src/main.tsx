@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { installSketcher, rasteriseTextures } from "./design/sketcher";
 import { TEST_HOOKS } from "./testHooks";
 import "./design/fonts.css";
 import "./design/tokens.css";
@@ -13,11 +14,15 @@ async function boot() {
     if (folder) (await import("./dev/browserPreview")).installBrowserPreview(folder);
     (await import("./dev/audioCheck")).installAudioCheck();
   }
+  // The pencil outlines, drawn once per size (no live filter), from the first frame on.
+  installSketcher();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App />
     </StrictMode>,
   );
+  // After the first paint: the textures as bitmaps (the same pixels, drawn once).
+  setTimeout(() => void rasteriseTextures(), 0);
 }
 
 void boot();

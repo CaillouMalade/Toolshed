@@ -1,8 +1,10 @@
-// The app's icons: pencil strokes in the current text colour, wobbled by the same SVG filter
-// as the drawn boxes (the `.icon` class in styles.css). All decorative: the control or the
-// text next to an icon carries the name, so every icon is hidden from assistive technology.
+// The app's icons: pencil strokes in the current text colour, wobbled like the drawn boxes
+// (design/wobbleSvg.tsx: once per icon and size, no live filter). All decorative: the control or
+// the text next to an icon carries the name, so every icon is hidden from assistive technology.
 
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
+import { PENCIL_SM } from "../design/wobble";
+import { wobbleDrawing } from "../design/wobbleSvg";
 
 const PATHS = {
   play: <path d="M8.5 5.2 C 12 7.2, 15.5 9.6, 19 12 C 15.5 14.6, 12 16.8, 8.3 18.9 Z" />,
@@ -56,6 +58,21 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
+/** --size-icon (design/tokens.css): an icon's size when none is given. */
+const ICON_PX = 22;
+const wobbled = new Map<string, ReactNode>();
+
+/** An icon's shapes wobbled for its size on screen, computed once per icon and size. */
+export function wobbledIcon(name: IconName, px: number): ReactNode {
+  const key = `${name}@${px}`;
+  let body = wobbled.get(key);
+  if (body === undefined) {
+    body = wobbleDrawing(PATHS[name], px / 24, PENCIL_SM);
+    wobbled.set(key, body);
+  }
+  return body;
+}
+
 export function Icon({ name, size, className }: { name: IconName; size?: number; className?: string }) {
   return (
     <svg
@@ -65,16 +82,25 @@ export function Icon({ name, size, className }: { name: IconName; size?: number;
       focusable="false"
       style={size ? { width: size, height: size } : undefined}
     >
-      {PATHS[name]}
+      {wobbledIcon(name, size ?? ICON_PX)}
     </svg>
   );
 }
 
 /** Drop-zone drawing: a film frame on the left, an arrow, and one drawn line per part with its wash. */
 export function FileToPartsDoodle() {
-  const washes = ["rose", "peach", "sky", "mint", "lavender", "butter"];
+  const body = useMemo(() => wobbleDrawing(doodleShapes(), 1, PENCIL_SM, 1), []);
   return (
     <svg className="doodle" viewBox="0 0 236 112" width="236" height="112" aria-hidden="true" focusable="false">
+      {body}
+    </svg>
+  );
+}
+
+function doodleShapes() {
+  const washes = ["rose", "peach", "sky", "mint", "lavender", "butter"];
+  return (
+    <>
       {/* washes first, a few pixels off their lines */}
       <path d="M17 27 h60 c 5 0, 8 3, 8 8 v40 c 0 6, -3 9, -9 9 H19 c -6 0, -8 -4, -8 -9 V36 c 0 -6, 2 -9, 6 -9 Z" style={{ fill: "var(--color-peach)" }} stroke="none" />
       {washes.map((w, i) => (
@@ -91,6 +117,6 @@ export function FileToPartsDoodle() {
         const y = 12 + i * 17;
         return <path key={w} d={`M146 ${y} q 6 ${i % 2 ? -7 : 7} 12 0 t 12 0 t 12 0 t 12 0 t 12 0 t 12 0`} />;
       })}
-    </svg>
+    </>
   );
 }

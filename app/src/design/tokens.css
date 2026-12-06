@@ -125,7 +125,7 @@
   /* ---------- Shadows: only floating layers get one ---------- */
   --shadow-float: 0 18px 40px -18px rgba(46, 42, 59, 0.35);
 
-  /* ---------- Wobble filter strength (SVG #ph-wobble in index.html) ---------- */
+  /* ---------- Wobble strength (computed once per outline: design/wobble.ts, PENCIL) ---------- */
   --wobble-scale: 2.5;
 
   /* ---------- Motion ---------- */

@@ -119,8 +119,11 @@ code {
 }
 
 /* ---------- Signature 1: the pencil box ----------
-   Four separate straight lines that run a little past each corner, wobbled by the SVG
-   filter in index.html. Lives on ::before so text stays crisp. */
+   Four separate straight lines that run a little past each corner, wobbled. Lives on ::before
+   so text stays crisp. The lines below are the straight fallback; once design/sketcher.ts has
+   drawn the wobbled box for the element's size (data-sk), that image replaces them. No live
+   filter: in v0.1 an SVG filter bent these lines at every repaint, which WebKit runs on the CPU
+   over the whole box. */
 .sketch {
   --wash: var(--color-paper-raised);
   position: relative;
@@ -140,8 +143,14 @@ code {
     linear-gradient(var(--color-line), var(--color-line)) var(--overshoot) 3px / var(--line) calc(100% - 5px),
     linear-gradient(var(--color-line), var(--color-line)) calc(100% - var(--overshoot)) 0 / var(--line) calc(100% - 3px);
   background-repeat: no-repeat;
-  filter: url(#ph-wobble);
   transform: rotate(0.25deg);
+}
+
+/* The wobbled outline, drawn a little past the box (the noise moves lines up to 1.25px). */
+.sketch[data-sk]::before {
+  background: none;
+  border: 0 solid transparent;
+  border-image: var(--sk-img) 0 fill / 0 / 4px;
 }
 
 /* ---------- Signature 2: the wash, coloured in slightly outside the lines ---------- */
@@ -203,10 +212,11 @@ code {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  filter: url(#ph-wobble-sm);
 }
 
-/* ---------- Buttons: a loose pencil loop with an offset wash ---------- */
+/* ---------- Buttons: a loose pencil loop with an offset wash ----------
+   The loop is the ::before border below, straight; design/sketcher.ts draws it wobbled, with
+   the same width, style, colour and corners, and the image takes the border's place. */
 .btn {
   --wash: var(--color-paper-raised);
   --btn-wash-x: 3px;
@@ -240,9 +250,12 @@ code {
   z-index: 1;
   border: var(--line) solid var(--color-line);
   border-radius: var(--radius-pill);
-  filter: url(#ph-wobble);
   transform: rotate(-1deg);
   pointer-events: none;
+}
+
+.btn[data-sk]::before {
+  border-image: var(--sk-img) 0 fill / 0 / 4px;
 }
 
 .btn::after {
@@ -828,7 +841,6 @@ main > .alert {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  filter: url(#ph-wobble-sm);
 }
 
 .engine-line {
