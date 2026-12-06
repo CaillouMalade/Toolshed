@@ -275,7 +275,7 @@ pub fn prepare(bytes: &[u8], target_rate: Option<u32>, buckets: usize) -> Result
     let source_rate = pcm.sample_rate;
     let peaks = peaks(&pcm.channels, buckets);
     let pcm = match target_rate {
-        Some(rate) if rate >= 8000 && rate <= 384_000 => to_rate(pcm, rate),
+        Some(rate) if (8000..=384_000).contains(&rate) => to_rate(pcm, rate),
         _ => pcm,
     };
     Ok(encode(&pcm, source_rate, &peaks))
