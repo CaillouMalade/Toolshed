@@ -44,6 +44,8 @@ const STEP_LABELS: Record<ExportStep, string> = {
   writing: "Saving the file",
 };
 
+export const READING_LABEL = "Reading the parts…";
+
 /** Export dialog: the current mix as one WAV, or chosen parts as separate files. */
 export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props) {
   const gains = useMemo(() => effectiveGains(mixer.channels), [mixer.channels]);
@@ -80,12 +82,19 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
 
   const saveMix = async () => {
     starterRef.current = mixButtonRef.current;
+    cancelRef.current = false;
+    // When the audio device runs at another rate than the files, the parts are read again first
+    // (a second or two): said at once, so the press is answered and cannot be made twice.
+    setStatus({ kind: "working", what: "mix", label: READING_LABEL, fraction: null });
     const audio = await player.audioForExport();
     if (!audio) {
       setStatus({ kind: "error", message: "The parts are not loaded yet." });
       return;
     }
-    cancelRef.current = false;
+    if (cancelRef.current) {
+      setStatus({ kind: "idle" });
+      return;
+    }
     setStatus({ kind: "working", what: "mix", label: STEP_LABELS.choosing, fraction: null });
     try {
       const outcome = await exportMix(
