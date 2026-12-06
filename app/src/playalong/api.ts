@@ -28,3 +28,11 @@ export function runPlayAlong(runDir: string, job: Job, onMessage: (m: RunMessage
 export function cancelPlayAlong(): Promise<boolean> {
   return call("playalong_cancel");
 }
+
+/** Whether transcribing the singing can start without the speech model's first download. */
+export function speechModelReady(): Promise<boolean> {
+  return call("speech_model_ready");
+}
+
+/** The speech model's download, in MB (engine: WHISPER_DOWNLOAD_MB). */
+export const SPEECH_MODEL_MB = 486;

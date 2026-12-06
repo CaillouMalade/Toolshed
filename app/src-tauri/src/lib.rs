@@ -857,6 +857,7 @@ pub fn run() {
             playalong::playalong_load,
             playalong::playalong_run,
             playalong::playalong_cancel,
+            playalong::speech_model_ready,
             setup_status,
             setup_start,
             setup_cancel

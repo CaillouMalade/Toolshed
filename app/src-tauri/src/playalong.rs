@@ -350,7 +350,47 @@ pub async fn run(
     })
 }
 
+// ---------- The speech model (lyrics by transcription) ----------
+
+/// The Whisper model the engine downloads the first time it transcribes singing, and where the
+/// Hugging Face cache keeps it (engine/src/music_encoder_engine/playalong/lyrics.py: WHISPER_REPO,
+/// WHISPER_REVISION; a test below keeps them in step).
+const WHISPER_REPO_DIR: &str = "models--Systran--faster-whisper-small";
+const WHISPER_REVISION: &str = "536b0662742c02347bc0e980a01041f333bce120";
+
+/// The Hugging Face hub cache the engine uses, by the same rules as huggingface_hub: HF_HUB_CACHE,
+/// then HF_HOME/hub, then XDG_CACHE_HOME/huggingface/hub, then ~/.cache/huggingface/hub.
+pub fn hf_hub_cache(env: impl Fn(&str) -> Option<std::ffi::OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
+    let set = |name: &str| env(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if let Some(dir) = set("HF_HUB_CACHE").or_else(|| set("HUGGINGFACE_HUB_CACHE")) {
+        return Some(dir);
+    }
+    if let Some(dir) = set("HF_HOME") {
+        return Some(dir.join("hub"));
+    }
+    if let Some(dir) = set("XDG_CACHE_HOME") {
+        return Some(dir.join("huggingface").join("hub"));
+    }
+    home.map(|h| h.join(".cache").join("huggingface").join("hub"))
+}
+
+/// Whether the speech model is already downloaded in `cache` (transcribing then costs no download).
+pub fn speech_model_in(cache: &Path) -> bool {
+    cache.join(WHISPER_REPO_DIR).join("snapshots").join(WHISPER_REVISION).join("model.bin").is_file()
+}
+
+fn home_dir() -> Option<PathBuf> {
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
 // ---------- Tauri commands (registered in lib.rs) ----------
+
+/// Whether transcribing the singing can start without the speech model's first download (486 MB).
+#[tauri::command]
+pub fn speech_model_ready() -> bool {
+    hf_hub_cache(|k| std::env::var_os(k), home_dir()).is_some_and(|c| speech_model_in(&c))
+}
 
 /// What was already made for the track in `run_dir` (a run folder of the library).
 #[tauri::command(async)]
@@ -392,6 +432,39 @@ pub fn playalong_cancel(state: tauri::State<'_, PlayAlongState>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_hugging_face_cache_as_huggingface_hub_does() {
+        use std::ffi::OsString;
+        let env = |pairs: &'static [(&'static str, &'static str)]| move |k: &str| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| OsString::from(v));
+        let home = Some(PathBuf::from("home"));
+        assert_eq!(hf_hub_cache(env(&[]), home.clone()), Some(Path::new("home").join(".cache").join("huggingface").join("hub")));
+        assert_eq!(hf_hub_cache(env(&[("HF_HOME", "hf")]), home.clone()), Some(Path::new("hf").join("hub")));
+        assert_eq!(hf_hub_cache(env(&[("HF_HOME", "hf"), ("HF_HUB_CACHE", "hub")]), home.clone()), Some(PathBuf::from("hub")));
+        assert_eq!(hf_hub_cache(env(&[("XDG_CACHE_HOME", "xdg")]), home.clone()), Some(Path::new("xdg").join("huggingface").join("hub")));
+        assert_eq!(hf_hub_cache(env(&[("HF_HOME", "")]), None), None);
+    }
+
+    #[test]
+    fn sees_the_speech_model_once_it_is_in_the_cache() {
+        let cache = std::env::temp_dir().join(format!("toolshed-hf-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&cache);
+        assert!(!speech_model_in(&cache));
+        let dir = cache.join(WHISPER_REPO_DIR).join("snapshots").join(WHISPER_REVISION);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!speech_model_in(&cache));
+        std::fs::write(dir.join("model.bin"), b"x").unwrap();
+        assert!(speech_model_in(&cache));
+        std::fs::remove_dir_all(&cache).unwrap();
+    }
+
+    #[test]
+    fn looks_for_the_model_the_engine_downloads() {
+        let lyrics = include_str!("../../../engine/src/music_encoder_engine/playalong/lyrics.py");
+        assert!(lyrics.contains(&format!("WHISPER_REVISION = \"{WHISPER_REVISION}\"")));
+        assert!(lyrics.contains("WHISPER_REPO = \"Systran/faster-whisper-small\""));
+        assert_eq!(WHISPER_REPO_DIR, "models--Systran--faster-whisper-small");
+    }
     use crate::config::{find_program, CommandSource};
 
     fn mock_command() -> Option<EngineCommand> {

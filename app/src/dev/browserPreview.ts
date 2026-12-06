@@ -193,6 +193,9 @@ export function installBrowserPreview(runFolder: string): void {
       }
       case "playalong_cancel":
         return false;
+      case "speech_model_ready":
+        // As on a computer that has never transcribed: the download is asked about first.
+        return false;
       default:
         // Event plugin (drag-drop listener) and anything else: no-op.
         return null;
