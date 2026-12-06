@@ -113,6 +113,25 @@ export function describeFacts(result: EngineResult, modelLabel: (id: string) => 
   return facts;
 }
 
+export interface Pill {
+  label: string;
+  /** null when the engine could not tell (said as "not found", never guessed). */
+  value: string | null;
+  /** How sure, or why there is none, in a word or a few: shown small after the value. */
+  note?: string;
+}
+
+/** The pills at the top of About this track: key, tempo, length. */
+export function trackPills(result: EngineResult): Pill[] {
+  const d = result.description;
+  const sure = d.key ? keyConfidenceWord(d.key.confidence) : null;
+  return [
+    { label: "Key", value: d.key ? d.key.label : null, note: d.key ? (sure === "likely" ? undefined : sure ?? undefined) : "no pitched notes" },
+    { label: "Tempo", value: d.tempo_bpm == null ? null : `${Math.round(d.tempo_bpm)} BPM`, note: d.tempo_bpm == null ? "too few beats" : undefined },
+    { label: "Length", value: formatTime(d.duration_s) },
+  ];
+}
+
 /**
  * The key's confidence in the summary's own words (the engine's describe.summary, same
  * thresholds), so the panel never says "likely" above and "fairly sure (confidence 0.16)" below.

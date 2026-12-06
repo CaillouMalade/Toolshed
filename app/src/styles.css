@@ -990,6 +990,65 @@ main > .alert {
 }
 
 /* ---------- Description ---------- */
+/* ---------- About this track: pills first, the numbers behind Details ---------- */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-paper-sunken) var(--tex-tooth);
+  font-weight: var(--weight-semibold);
+  font-variation-settings: var(--vary-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.pill-label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink-soft);
+}
+
+.pill-missing {
+  font-weight: var(--weight-medium);
+  color: var(--color-ink-soft);
+}
+
+/* A part in the track: its own wash; a part not heard: plain, with a dashed edge. */
+.part-pill {
+  background-color: var(--wash);
+}
+
+.part-pill-absent {
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--line-thin) var(--color-line-faint);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink-soft);
+}
+
+.description-details > summary {
+  cursor: pointer;
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+}
+
+.description-details[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
+.description-details h3 {
+  margin-top: var(--space-4);
+}
+
 .summary {
   margin: 0;
   line-height: 1.5;

@@ -111,6 +111,29 @@ describe("description panel", () => {
     expect(html).not.toContain("part-more");
   });
 
+  it("opens on pills: key, tempo, length, then the parts in the track and the ones it lacks", () => {
+    const top = html.slice(0, html.indexOf("<details"));
+    expect(top).toMatch(/<li class="pill"><span class="pill-label">Key<\/span> A minor/);
+    expect(top).toContain('<li class="pill"><span class="pill-label">Tempo</span> 120 BPM</li>');
+    expect(top).toContain('<span class="pill-label">Length</span> 3:03</li>');
+    expect(top).toMatch(/<li class="pill part-pill" style="--wash:var\(--stem-bass\)[^"]*">Bass <span class="pill-label">\d+%<\/span><\/li>/);
+    expect(top).toContain('<li class="pill part-pill part-pill-absent">No piano</li>');
+    // The engine's sentence and the numbers wait behind Details, closed.
+    expect(top).not.toContain(sampleResult().description.summary);
+    expect(html).toMatch(/<details class="description-details"><summary>Details<\/summary><p class="summary">/);
+  });
+
+  it("says a key or a tempo was not found rather than guessing, and how sure the key is", () => {
+    const r = sampleResult();
+    r.description = { ...r.description, key: null, tempo_bpm: null };
+    const none = renderToStaticMarkup(<DescriptionPanel result={r} />);
+    expect(none).toContain('<li class="pill pill-missing"><span class="pill-label">Key</span> not found<span class="pill-label">(no pitched notes)</span></li>');
+    expect(none).toContain('<span class="pill-label">Tempo</span> not found<span class="pill-label">(too few beats)</span>');
+    const unsure = sampleResult();
+    unsure.description = { ...unsure.description, key: { ...unsure.description.key!, confidence: 0.05 } };
+    expect(renderToStaticMarkup(<DescriptionPanel result={unsure} />)).toContain("A minor<span class=\"pill-label\">(probably)</span>");
+  });
+
   it("sets the technical details apart from the musical facts", () => {
     expect(html.match(/class="fact fact-minor"/g)).toHaveLength(2);
     expect(html).toMatch(/<div class="fact"><dt>Tempo<\/dt><dd>120 BPM<\/dd>/);
