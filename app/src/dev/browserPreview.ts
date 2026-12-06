@@ -58,6 +58,8 @@ export function installBrowserPreview(runFolder: string): void {
     modelsUnsupported: false,
     /** Set true to make `engine_models` answer like an engine on a machine without CUDA. */
     noCuda: false,
+    /** Every command the UI called, in order, with the time since the page started (ms). */
+    calls: [] as { cmd: string; t: number }[],
   };
   (window as unknown as Record<string, unknown>).__musicEncoderPreview = preview;
   const status = () => ({
@@ -75,6 +77,7 @@ export function installBrowserPreview(runFolder: string): void {
   mockWindows("main");
   mockIPC(async (cmd, args) => {
     const a = (args ?? {}) as Record<string, unknown>;
+    preview.calls.push({ cmd, t: Math.round(performance.now()) });
     switch (cmd) {
       case "engine_status":
       case "set_engine_command":
@@ -157,6 +160,7 @@ export function installBrowserPreview(runFolder: string): void {
         }
         const result = (await (await fetch(`${base}/result.json`)).json()) as EngineResult;
         result.stems = result.stems.map((s) => ({ ...s, path: `${base}/${s.path}` }));
+        if (result.mix?.path) result.mix = { ...result.mix, path: `${base}/${result.mix.path}` };
         send({ kind: "engine", event: { event: "done", stage: "done", percent: 100, message: "Finished" } });
         return { run_dir: base, result };
       }
@@ -168,6 +172,24 @@ export function installBrowserPreview(runFolder: string): void {
         if (!res.ok) throw { kind: "io", message: `HTTP ${res.status} for ${a.path}` } satisfies AppError;
         return res.arrayBuffer();
       }
+      // The library and the play-along files, read from the run folder the preview serves
+      // (the mock engine's `chords`, `tab` and `lyrics` commands write them in <run>/playalong).
+      case "library_list":
+        return { entries: [], unfinished: [], total_bytes: 0, dir: base };
+      case "library_find":
+        return null;
+      case "setup_status":
+        return null;
+      case "playalong_load": {
+        const read = async (name: string) => {
+          const res = await fetch(`${base}/playalong/${name}`);
+          return res.ok ? res.json().catch(() => null) : null;
+        };
+        const [chords, tabGuitar, tabBass, lyrics] = await Promise.all([read("chords.json"), read("tab-guitar.json"), read("tab-bass.json"), read("lyrics.json")]);
+        return { chords, tab_guitar: tabGuitar, tab_bass: tabBass, lyrics, artist: null, title: null };
+      }
+      case "playalong_cancel":
+        return false;
       default:
         // Event plugin (drag-drop listener) and anything else: no-op.
         return null;

@@ -15,3 +15,4 @@ src-tauri/licenses/*
 # The macOS app's own FFmpeg, built before each macOS build (scripts/build-ffmpeg-macos.sh).
 src-tauri/ffmpeg-macos/*
 !src-tauri/ffmpeg-macos/README.md
+dist-perf/

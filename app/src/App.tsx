@@ -36,6 +36,7 @@ import { shortcutFor } from "./mixer/shortcuts";
 import { readLetterShortcuts, writeLetterShortcuts } from "./prefs";
 import { initialState, reducer } from "./state";
 import { usePlayer } from "./usePlayer";
+import { TEST_HOOKS } from "./testHooks";
 import { DescriptionPanel } from "./components/DescriptionPanel";
 import { ExportPanel } from "./components/ExportPanel";
 import { Mixer } from "./components/Mixer";
@@ -549,7 +550,7 @@ export function App() {
   // Test hook for automated end-to-end checks in development builds only:
   // lets a script start a run on a known file and read the UI state.
   useEffect(() => {
-    if (!import.meta.env.DEV) return;
+    if (!TEST_HOOKS) return;
     (window as unknown as Record<string, unknown>).__musicEncoderTest = {
       processFile: (path: string) => processFile(path),
       // Always separates, even a file already in the library (the checks that time or cancel a run).

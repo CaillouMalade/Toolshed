@@ -11,6 +11,7 @@ import { effectiveGains } from "./mixer/gains";
 import { computePeaks, normalizeTogether } from "./mixer/peaks";
 import { countInBeatSeconds, loopRegion } from "./mixer/practice";
 import type { Action, AppState } from "./state";
+import { TEST_HOOKS } from "./testHooks";
 
 const WAVEFORM_BUCKETS = 600;
 
@@ -82,7 +83,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
         loadedPaths.current = Object.fromEntries(result.stems.map((s) => [s.name, s.path]));
         setHasOriginal(original);
         engineRef.current = engine;
-        if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__musicEncoderEngine = engine;
+        if (TEST_HOOKS) (window as unknown as Record<string, unknown>).__musicEncoderEngine = engine;
         rawPeaks.current = newPeaks;
         setPeaks(normalizeTogether(newPeaks));
         setDuration(engine.duration);
