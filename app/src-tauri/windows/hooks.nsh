@@ -1,9 +1,20 @@
-; Music Encoder: what the Windows uninstaller removes besides the program (docs/justification/app.md
-; section 38). Tauri includes this file near the top of its NSIS template
-; (bundle > windows > nsis > installerHooks) and inserts the macros into `Section Uninstall`.
+; Toolshed (called Music Encoder until 0.2): what the Windows installer and uninstaller do besides
+; the program (docs/justification/app.md sections 38 and 39). Tauri includes this file near the
+; top of its NSIS template (bundle > windows > nsis > installerHooks) and inserts the macros into
+; `Section Install` and `Section Uninstall`.
 ;
+; Installing: an install under the old name is uninstalled first (NSIS_HOOK_PREINSTALL). Its data
+; is this app's data (those folders are named after the identifier, dev.musicencoder.app, which
+; did not change), but its program folder, shortcuts and Apps entry are named after the product:
+; left alone it would stay installed beside Toolshed, and ticking "delete app data" in its
+; uninstaller later would delete the engine Toolshed uses. Its own uninstaller runs silently, and
+; a silent uninstall never deletes app data: the box is unticked, and the separated tracks are
+; only ever deleted after a question (below). ME_OLD_PRODUCTNAME can be set with makensis -D for
+; a test (scripts/migrate-check.mjs).
+;
+; Uninstalling:
 ; - Always, unless the uninstaller runs for an update (/UPDATE): the registry key
-;   HKCU\Software\musicencoder\Music Encoder (the install folder and the installer's language),
+;   HKCU\Software\musicencoder\<product name> (the install folder and the installer's language),
 ;   which Tauri's template removes only when its "delete app data" box is ticked.
 ; - The box (its label is in English.nsh), or /DELETEAPPDATA: the engine the app set up
 ;   (%LOCALAPPDATA%\dev.musicencoder.app: engine, Python, FFmpeg, uv, WebView2's data), the
@@ -22,6 +33,37 @@
 ; folder into a test folder: <root>\Roaming, <root>\Local and <root>\Profile stand for %APPDATA%,
 ; %LOCALAPPDATA% and %USERPROFILE%, and the HF_HOME / HF_HUB_CACHE variables are ignored, so the
 ; deletion paths can be run for real without touching this machine's own data.
+
+!ifndef ME_OLD_PRODUCTNAME
+  !define ME_OLD_PRODUCTNAME "Music Encoder"
+!endif
+
+Var MeOldDir         ; the old install's folder, from its uninstall entry
+Var MeOldResult
+
+!macro NSIS_HOOK_PREINSTALL
+  !if "${PRODUCTNAME}" != "${ME_OLD_PRODUCTNAME}"
+    ClearErrors
+    ReadRegStr $MeOldDir HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${ME_OLD_PRODUCTNAME}" "InstallLocation"
+    ${IfNot} ${Errors}
+    ${AndIf} $MeOldDir != ""
+      ; Written with quotes around it.
+      StrCpy $MeOldResult $MeOldDir 1
+      ${If} $MeOldResult == '"'
+        StrCpy $MeOldDir $MeOldDir "" 1
+        StrCpy $MeOldDir $MeOldDir -1
+      ${EndIf}
+      ${If} ${FileExists} "$MeOldDir\uninstall.exe"
+        DetailPrint "Removing ${ME_OLD_PRODUCTNAME}, this app's earlier name (your tracks and settings stay)"
+        ; _?= runs the uninstaller in place, so ExecWait waits for it; it cannot delete itself.
+        ExecWait '"$MeOldDir\uninstall.exe" /S _?=$MeOldDir' $MeOldResult
+        DetailPrint "${ME_OLD_PRODUCTNAME}'s uninstaller returned $MeOldResult"
+        Delete "$MeOldDir\uninstall.exe"
+        RMDir "$MeOldDir"
+      ${EndIf}
+    ${EndIf}
+  !endif
+!macroend
 
 Var MeDeleteEngine   ; 1: delete the engine, the model caches and the settings
 Var MeDeleteRuns     ; 1: delete the separated tracks
