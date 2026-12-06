@@ -66,7 +66,7 @@ export const ChordShapes = memo(function ChordShapes({
   );
 });
 
-const LEFT = 16;
+const LEFT = 20; // room for a two-digit fret number at 12px
 const TOP = 16;
 const STRING_GAP = 11;
 const FRET_GAP = 14;

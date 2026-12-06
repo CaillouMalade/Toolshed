@@ -6,7 +6,7 @@
 // It re-renders when the mixer's state changes or playback starts and stops, never per frame:
 // the time, the seek line and its spoken value follow the playhead themselves (playhead.ts).
 
-import { memo, useEffect, useRef, type CSSProperties, type Dispatch } from "react";
+import { memo, useEffect, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { formatTime } from "../mixer/clock";
 import { MAX_SPEED, MIN_SPEED } from "../mixer/gains";
 import { formatLoopTime } from "../mixer/practice";
@@ -20,6 +20,27 @@ interface Props {
   player: Pick<Player, "playing" | "playhead" | "duration" | "toggle" | "seek" | "skip" | "stop" | "hasOriginal">;
   mixer: Pick<MixerState, "speed" | "loop" | "listen">;
   dispatch: Dispatch<Action>;
+}
+
+/**
+ * Says the new speed, however it changed (the steps, the keys - and +, the reset): focus stays
+ * where it was, so the value's own label is never read out. Silent when the bar first shows.
+ */
+function SpeedSaid({ speed }: { speed: number }) {
+  const [said, setSaid] = useState("");
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setSaid(`Speed ${speed.toFixed(2)}x`);
+  }, [speed]);
+  return (
+    <span className="visually-hidden" role="status" data-testid="pb-speed-said">
+      {said}
+    </span>
+  );
 }
 
 export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch }: Props) {
@@ -54,10 +75,10 @@ export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch }: Pr
           >
             <Icon name={player.playing ? "pause" : "play"} />
           </button>
-          <button type="button" className="btn btn-sm pb-skip" onClick={() => player.skip(-SKIP_SECONDS)} aria-label={`Back ${SKIP_SECONDS} seconds`} title={`Back ${SKIP_SECONDS} seconds (←)`}>
+          <button type="button" className="btn btn-sm pb-skip" onClick={() => player.skip(-SKIP_SECONDS)} aria-label={`−${SKIP_SECONDS} s, back ${SKIP_SECONDS} seconds`} title={`Back ${SKIP_SECONDS} seconds (←)`}>
             −{SKIP_SECONDS} s
           </button>
-          <button type="button" className="btn btn-sm pb-skip" onClick={() => player.skip(SKIP_SECONDS)} aria-label={`Forward ${SKIP_SECONDS} seconds`} title={`Forward ${SKIP_SECONDS} seconds (→)`}>
+          <button type="button" className="btn btn-sm pb-skip" onClick={() => player.skip(SKIP_SECONDS)} aria-label={`+${SKIP_SECONDS} s, forward ${SKIP_SECONDS} seconds`} title={`Forward ${SKIP_SECONDS} seconds (→)`}>
             +{SKIP_SECONDS} s
           </button>
         </div>
@@ -98,13 +119,14 @@ export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch }: Pr
           >
             <Icon name="plus" size={18} />
           </button>
+          <SpeedSaid speed={mixer.speed} />
         </div>
 
         <div className="pb-group pb-loop" role="group" aria-label="Loop">
-          <button type="button" className="btn btn-sm loop-point" title={`Loop start at the playhead ([)${a === null ? "" : `: now ${formatLoopTime(a)}`}`} onClick={() => setPoint("a")}>
+          <button type="button" className="btn btn-sm loop-point" aria-label="A, loop start here" title={`Loop start at the playhead ([)${a === null ? "" : `: now ${formatLoopTime(a)}`}`} onClick={() => setPoint("a")}>
             A
           </button>
-          <button type="button" className="btn btn-sm loop-point" title={`Loop end at the playhead (])${b === null ? "" : `: now ${formatLoopTime(b)}`}`} onClick={() => setPoint("b")}>
+          <button type="button" className="btn btn-sm loop-point" aria-label="B, loop end here" title={`Loop end at the playhead (])${b === null ? "" : `: now ${formatLoopTime(b)}`}`} onClick={() => setPoint("b")}>
             B
           </button>
           <button

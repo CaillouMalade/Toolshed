@@ -278,7 +278,7 @@
 
 .cd-base {
   fill: var(--color-ink-soft);
-  font-size: 10px;
+  font-size: 12px; /* the fret the shape is played at: information, so not below 12px */
   font-weight: var(--weight-semibold);
 }
 

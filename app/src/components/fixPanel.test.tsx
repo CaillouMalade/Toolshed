@@ -147,6 +147,13 @@ describe("the mixer's fix controls", () => {
     const original = render(ready([{ type: "set_listen", listen: "original" }]), fix());
     expect(original).toContain("You hear the original track. The parts below are silent until Original is off (O).");
     expect(original).toContain('class="channels channels-original"');
+    // Before the backing chips and parts heard, which do not apply while it plays.
+    expect(original.indexOf('data-testid="original-note"')).toBeLessThan(original.indexOf("Parts heard"));
+    // An older run without its original: Original is every part at full volume, and says so.
+    const noOriginal = renderToStaticMarkup(
+      <Mixer stems={ready().result!.stems} mixer={ready([{ type: "set_listen", listen: "original" }]).mixer} player={{ ...player, hasOriginal: false }} dispatch={() => {}} onExport={() => {}} tempoBpm={120} fix={fix()} onTryAnotherModel={() => {}} />,
+    );
+    expect(noOriginal).toContain("You hear every part at full volume (this track&#x27;s original was not kept).");
   });
 
   it("shows a running change above the parts when no panel is open", () => {

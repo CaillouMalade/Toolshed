@@ -16,7 +16,7 @@ interface Props {
   stems: StemInfo[];
   mixer: MixerState;
   /** What the mixer needs of the player: not `playing`, so play and pause do not re-render it. */
-  player: Pick<Player, "peaks" | "playhead" | "duration" | "seek" | "pitchCorrectionAvailable">;
+  player: Pick<Player, "peaks" | "playhead" | "duration" | "seek" | "pitchCorrectionAvailable" | "hasOriginal">;
   dispatch: Dispatch<Action>;
   onExport: () => void;
   /** The track's tempo from the description, for the count-in (null = not found). */
@@ -116,6 +116,14 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
         </button>
       </div>
 
+      {/* Above the chips and the rows, which it says are not what plays. */}
+      {mixer.listen === "original" && (
+        <p className="hint" data-testid="original-note">
+          {player.hasOriginal
+            ? "You hear the original track. The parts below are silent until Original is off (O)."
+            : "You hear every part at full volume (this track's original was not kept). The settings below come back when Original is off (O)."}
+        </p>
+      )}
       <Backing mixer={mixer} dispatch={dispatch} />
       <Practice mixer={mixer} pitchCorrectionAvailable={player.pitchCorrectionAvailable} dispatch={dispatch} tempoBpm={tempoBpm} />
 
@@ -144,11 +152,6 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
         />
       )}
 
-      {mixer.listen === "original" && (
-        <p className="hint" data-testid="original-note">
-          You hear the original track. The parts below are silent until Original is off (O).
-        </p>
-      )}
       <ul className={`channels${mixer.listen === "original" ? " channels-original" : ""}`} ref={listRef}>
         {mixer.channels.map((c) => {
           const stem = info.get(c.name);

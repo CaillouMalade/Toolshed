@@ -109,10 +109,10 @@ export function App() {
   playerRef.current = player;
   // What the mixer and Play along need of the player, without `playing`: pressing play and
   // pause re-renders the player bar only.
-  const { peaks, playhead, duration, seek, pitchCorrectionAvailable } = player;
+  const { peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal } = player;
   const mixerPlayer = useMemo(
-    () => ({ peaks, playhead, duration, seek, pitchCorrectionAvailable }),
-    [peaks, playhead, duration, seek, pitchCorrectionAvailable],
+    () => ({ peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal }),
+    [peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal],
   );
   const openExport = useCallback(() => setExportOpen(true), []);
   const openAnotherModel = useCallback(() => setAnotherModelOpen(true), []);

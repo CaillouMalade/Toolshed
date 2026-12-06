@@ -29,8 +29,13 @@ describe("player bar", () => {
     expect(html).toMatch(/^<div class="player-bar" role="region" aria-label="Player"/);
     expect(html).toContain('aria-label="Play"');
     expect(render(ready(), { playing: true })).toContain('aria-label="Pause"');
-    expect(html).toContain('aria-label="Back 10 seconds"');
-    expect(html).toContain('aria-label="Forward 10 seconds"');
+    // Each name starts with what the button shows (said aloud by speech input users).
+    expect(html).toContain('aria-label="−10 s, back 10 seconds"');
+    expect(html).toContain('aria-label="+10 s, forward 10 seconds"');
+    expect(html).toContain('aria-label="A, loop start here"');
+    expect(html).toContain('aria-label="B, loop end here"');
+    // The speed is said when it changes; nothing is said when the bar first shows.
+    expect(html).toContain('<span class="visually-hidden" role="status" data-testid="pb-speed-said"></span>');
     expect(html).toContain('data-testid="pb-time">1:15 / 3:03</span>');
     expect(html).toContain('aria-label="Seek"');
     expect(html).toContain('data-testid="pb-speed"');

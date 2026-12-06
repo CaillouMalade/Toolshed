@@ -217,7 +217,11 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
         speechReady={speechReady}
         askDownload={askDownload}
         onDownload={() => void start("lyrics", lyricsQuery(state, "transcribe"))}
-        onNotNow={() => setAskDownload(null)}
+        onNotNow={() => {
+          setAskDownload(null);
+          // The question and its buttons are gone: focus goes back to the section, not the page.
+          requestAnimationFrame(() => document.getElementById("pa-lyrics-title")?.focus());
+        }}
       />
 
       {/* ---------- Tab ---------- */}
@@ -533,6 +537,12 @@ function LyricsSection({
 }) {
   const lyrics = state.running?.job === "lyrics" ? null : state.lyrics;
   const [follow, setFollow] = useState(true);
+  // Opened when the download question shows in it, and left as it is after: as an `open` prop,
+  // answering the question would fold away the form the user had opened.
+  const moreRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (askDownload && moreRef.current) moreRef.current.open = true;
+  }, [askDownload]);
   const chords = state.chords?.chords ?? NONE;
   const lines = lyrics?.lines ?? NONE;
   const placed = useMemo(() => {
@@ -578,7 +588,7 @@ function LyricsSection({
     </form>
   );
   const download = askDownload && vocalsHeard && !busy && (
-    <DownloadQuestion reason={askDownload} onDownload={onDownload} onNotNow={onNotNow} />
+    <DownloadQuestion reason={askDownload} onDownload={onDownload} onNotNow={onNotNow} takeFocus={askDownload === "transcribe"} />
   );
 
   return (
@@ -624,7 +634,7 @@ function LyricsSection({
               pointer={<Icon name="pointer" size={18} className="lyric-pointer" />}
             />
           )}
-          <details className="pa-more" open={askDownload !== null || undefined}>
+          <details className="pa-more" ref={moreRef}>
             <summary>Other lyrics: look the song up again or transcribe it</summary>
             {form}
             {download}
@@ -658,7 +668,22 @@ function LyricsSection({
  * Before the first transcription: the speech model is a large download. Said plainly, with the
  * choice, before anything starts (v0.1 started it from "Get the lyrics" without a word).
  */
-export function DownloadQuestion({ reason, onDownload, onNotNow }: { reason: "transcribe" | "not_found"; onDownload: () => void; onNotNow: () => void }) {
+export function DownloadQuestion({
+  reason,
+  onDownload,
+  onNotNow,
+  takeFocus = false,
+}: {
+  reason: "transcribe" | "not_found";
+  onDownload: () => void;
+  onNotNow: () => void;
+  /** Asked from "Transcribe the singing": the question is the answer to that press, so it gets the focus. */
+  takeFocus?: boolean;
+}) {
+  const download = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (takeFocus) download.current?.focus();
+  }, [takeFocus]);
   return (
     <div className="sketch alert alert-info pa-download" role="group" aria-labelledby="pa-download-title" data-testid="speech-download">
       <Icon name="info" />
@@ -670,7 +695,7 @@ export function DownloadQuestion({ reason, onDownload, onNotNow }: { reason: "tr
           card; the words may be misheard.
         </p>
         <div className="pa-actions">
-          <button type="button" className="btn btn-sm btn-primary" onClick={onDownload}>
+          <button ref={download} type="button" className="btn btn-sm btn-primary" onClick={onDownload}>
             Download {SPEECH_MODEL_MB} MB and transcribe
           </button>
           <button type="button" className="btn btn-sm btn-ghost" onClick={onNotNow}>
