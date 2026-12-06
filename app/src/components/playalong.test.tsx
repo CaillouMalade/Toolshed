@@ -130,7 +130,7 @@ describe("play along: results follow the player", () => {
   it("shows the tab as a draft, the note sounding now, and the capo when transposed", () => {
     let html = render(state({ tabs: { guitar: TAB, bass: null } }), { position: 5 });
     expect(html).toContain('data-testid="tab-draft"');
-    expect(html).toContain("A draft to correct.");
+    expect(html).toContain("A draft to correct: a program picked these notes and frets from the separated guitar part.");
     // Drawn on a canvas (tabCanvas.test.ts checks the drawing); the strip still names its strings.
     expect(html).toContain('data-testid="tab-strip"');
     expect(html).toContain('class="tab-canvas"');

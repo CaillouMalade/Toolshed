@@ -1391,10 +1391,6 @@ html:has(.player-bar) {
   font-size: var(--text-sm);
 }
 
-.speed .slider {
-  width: 130px;
-}
-
 .transpose-value {
   min-width: 3ch;
   font-weight: var(--weight-semibold);
@@ -1476,12 +1472,6 @@ html:has(.player-bar) {
 
 .part-chip.on::before {
   border-width: var(--line-bold);
-}
-
-.speed-value {
-  width: 5ch;
-  font-weight: var(--weight-semibold);
-  font-variant-numeric: tabular-nums;
 }
 
 .keep-pitch {

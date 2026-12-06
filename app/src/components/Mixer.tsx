@@ -2,7 +2,7 @@ import { Fragment, memo, useEffect, useRef, useState, type CSSProperties, type D
 import type { StemInfo } from "../contract";
 import { stemLabel, stemStyle } from "../describe";
 import { presetMatches, presetsFor, type Preset } from "../mixer/backing";
-import { formatDb, isAudible, MAX_DB, MAX_SPEED, MIN_DB, MIN_SPEED } from "../mixer/gains";
+import { formatDb, isAudible, MAX_DB, MIN_DB } from "../mixer/gains";
 import { COUNT_IN_BEATS, countInBeatSeconds, displaySemitones, MAX_SEMITONES, MIN_SEMITONES, semitoneWords } from "../mixer/practice";
 import { SHORTCUT_HELP } from "../mixer/shortcuts";
 import type { Action, MixerState } from "../state";
@@ -272,32 +272,16 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
 });
 
 /**
- * Speed, transpose and the count-in: the tools for practising along. Play, the speed steps and
+ * Keep pitch, transpose and the count-in: the tools for practising along. Play, the speed and
  * the loop are in the player bar, always in view.
  */
 function Practice({ mixer, pitchCorrectionAvailable: shifter, dispatch, tempoBpm }: Pick<Props, "mixer" | "dispatch" | "tempoBpm"> & { pitchCorrectionAvailable: boolean }) {
   const canCount = countInBeatSeconds(tempoBpm, 1) !== null;
   return (
     <div className="practice" role="group" aria-label="Practice">
-      <div className="practice-group speed">
-        <label htmlFor="speed" className="label">
-          Speed
-        </label>
-        <input
-          id="speed"
-          type="range"
-          className="slider"
-          style={sliderMark(1, MIN_SPEED, MAX_SPEED)}
-          min={MIN_SPEED}
-          max={MAX_SPEED}
-          step={0.05}
-          value={mixer.speed}
-          aria-valuetext={`${mixer.speed.toFixed(2)}x`}
-          onChange={(e) => dispatch({ type: "set_speed", speed: Number(e.target.value) })}
-          onDoubleClick={() => dispatch({ type: "set_speed", speed: 1 })}
-          title="Double-click to reset to 1.00x"
-        />
-        <span className="speed-value">{mixer.speed.toFixed(2)}x</span>
+      {/* The speed itself is in the player bar (its steps, and the keys - and +): one control,
+          always in view. Here is how a speed other than 1.00x sounds. */}
+      <div className="practice-group keep">
         {/* The line saying what the box does sits outside its label: inside, it was read twice,
             once in the box's name and once as its description. */}
         <span className="check-text">

@@ -87,8 +87,10 @@ describe("mixer: practice", () => {
     expect(render(ready())).toContain('<span class="visually-hidden">Original key</span>');
   });
 
-  it("leaves play, the seek line and the loop to the player bar", () => {
+  it("leaves play, the seek line, the speed and the loop to the player bar", () => {
     const html = render(ready([{ type: "set_loop_point", which: "a", time: 32.46, duration: 183.42 }]));
+    expect(html).not.toContain('id="speed"'); // one speed control, the bar's
+    expect(html).toContain("Keep pitch"); // how a speed other than 1.00x sounds stays here
     expect(html).not.toContain('aria-label="Play"');
     expect(html).not.toContain("slider seek");
     expect(html).not.toContain("Clear loop");

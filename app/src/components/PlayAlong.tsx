@@ -164,8 +164,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
       <div className="pa-head">
         <h2 id="playalong-title">Play along</h2>
         <p className="hint pa-intro">
-          The chords, the lyrics and a tab, made from this track's parts on request and saved with it. They follow the player below: its speed, the loop and where
-          you jump to.
+          Chords, lyrics and a tab for this track, saved with it. They follow the player: its speed, the loop and where you jump to.
         </p>
       </div>
       <p className="visually-hidden" role="status">
@@ -191,7 +190,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
           state.running?.job !== "chords" &&
           !state.errors.chords && (
             <StartJob
-              text="How to play each chord of the song, and a line of chords that moves with the music, found from the harmony of the separated parts."
+              text="A shape for each chord of the song, and a line of chords that moves with the music."
               action="Find the chords"
               onStart={() => start("chords")}
               busyWith={busyWith("chords")}
@@ -431,8 +430,8 @@ function TabSection({
       {tab && state.running?.job !== job ? (
         <>
           <Notice tone="warning" testId="tab-draft">
-            A draft to correct. A program picked these notes out of the separated {stemLabel(tab.stem).toLowerCase()} part and chose the frets, so expect
-            wrong, missing and extra notes, and fingerings you would play differently.
+            A draft to correct: a program picked these notes and frets from the separated {stemLabel(tab.stem).toLowerCase()} part. Expect wrong, missing
+            and extra notes.
           </Notice>
           {tab.stem !== part && <p className="soft">This track has no {part} part of its own, so the tab is made from the {stemLabel(tab.stem)} part.</p>}
           {advice && (
@@ -635,7 +634,7 @@ function LyricsSection({
         state.running?.job !== "lyrics" &&
         !state.errors.lyrics && (
           <div className="pa-empty">
-            <p className="soft">The words, line by line with the chords over them, moving with the song.</p>
+            <p className="soft">The words with the chords over them, moving with the song.</p>
             {form}
             {download}
           </div>
