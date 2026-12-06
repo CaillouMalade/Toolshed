@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shortcutFor, type KeyPress } from "./shortcuts";
+import { seekKeyTarget, shortcutFor, SKIP_SECONDS, type KeyPress } from "./shortcuts";
 
 const on = (tagName: string, type?: string) => ({ tagName, type });
 const press = (key: string, extra: Partial<KeyPress> = {}): KeyPress => ({ key, code: key === " " ? "Space" : undefined, ...extra });
@@ -90,5 +90,21 @@ describe("the row keys outside the mixer", () => {
     expect(shortcutFor(press(" "), { outsideMixer: true })).toBe("toggle_play");
     expect(shortcutFor(press("ArrowLeft"), { outsideMixer: true })).toBe("seek_back");
     expect(shortcutFor(press("m"), { outsideMixer: true })).toBe("mute");
+  });
+});
+
+describe("arrow keys on the focused seek line", () => {
+  it("move 10 s, like the arrows anywhere else, and stay inside the track", () => {
+    expect(SKIP_SECONDS).toBe(10);
+    expect(seekKeyTarget("ArrowRight", 30, 180)).toBe(40);
+    expect(seekKeyTarget("ArrowUp", 30, 180)).toBe(40);
+    expect(seekKeyTarget("ArrowLeft", 30, 180)).toBe(20);
+    expect(seekKeyTarget("ArrowDown", 30, 180)).toBe(20);
+    expect(seekKeyTarget("ArrowLeft", 4, 180)).toBe(0);
+    expect(seekKeyTarget("ArrowRight", 175, 180)).toBe(180);
+  });
+
+  it("leave Home, End and the other keys to the slider", () => {
+    for (const key of ["Home", "End", "PageUp", " ", "a"]) expect(seekKeyTarget(key, 30, 180)).toBeNull();
   });
 });

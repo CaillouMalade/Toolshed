@@ -10,7 +10,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties, type Dispatch } 
 import { formatTime } from "../mixer/clock";
 import { MAX_SPEED, MIN_SPEED } from "../mixer/gains";
 import { formatLoopTime } from "../mixer/practice";
-import { SKIP_SECONDS } from "../mixer/shortcuts";
+import { seekKeyTarget, SKIP_SECONDS } from "../mixer/shortcuts";
 import { usePlayheadFrame, usePlayheadValue, type Playhead } from "../playhead";
 import type { Action, MixerState } from "../state";
 import type { Player } from "../usePlayer";
@@ -280,6 +280,14 @@ function SeekLine({
         dragging.current = false;
       }}
       onChange={(e) => onSeek(Number(e.target.value))}
+      onKeyDown={(e) => {
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
+        const to = seekKeyTarget(e.key, Number(e.currentTarget.value), duration);
+        if (to === null) return;
+        e.preventDefault();
+        e.currentTarget.value = String(to);
+        onSeek(to);
+      }}
     />
   );
 }

@@ -120,3 +120,15 @@ export function shortcutFor(press: KeyPress, opts: { letters?: boolean; outsideM
   if (key === "]") return "loop_b";
   return null;
 }
+
+/**
+ * Where an arrow key on the focused seek line goes: 10 s back or on, like ← and → anywhere else
+ * (a range input's own step is 0.01 s, fine for a pointer, useless for a key). Home, End and
+ * the other keys are left to the slider (null).
+ */
+export function seekKeyTarget(key: string, at: number, duration: number): number | null {
+  const back = key === "ArrowLeft" || key === "ArrowDown";
+  const on = key === "ArrowRight" || key === "ArrowUp";
+  if (!back && !on) return null;
+  return Math.min(Math.max(0, at + (back ? -SKIP_SECONDS : SKIP_SECONDS)), Math.max(0, duration));
+}
