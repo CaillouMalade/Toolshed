@@ -34,7 +34,7 @@ import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
 import { shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
 import { readLetterShortcuts, writeLetterShortcuts } from "./prefs";
-import { initialState, reducer } from "./state";
+import { initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
 import { TEST_HOOKS } from "./testHooks";
 import { DescriptionPanel } from "./components/DescriptionPanel";
@@ -61,7 +61,18 @@ function focusVisible(el: Element): boolean {
 }
 
 /** How long after launch the start screen asks the engine for its models. */
-const MODELS_AFTER_LAUNCH_MS = 5000;
+export const MODELS_AFTER_LAUNCH_MS = 5000;
+
+/**
+ * When to ask the engine for its models: at once when a panel that lists them is open or the
+ * results show; on the start screen a few seconds later, not at launch (listing them starts
+ * Python, which slowed the window's first seconds in v0.1); otherwise not.
+ */
+export function whenToListModels(at: { phase: AppState["phase"]; engineFound: boolean; panelOpen: boolean }): "now" | "later" | "no" {
+  if (at.panelOpen || at.phase === "ready") return "now";
+  if (at.phase === "idle" && at.engineFound) return "later";
+  return "no";
+}
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -153,16 +164,11 @@ export function App() {
     [tauri, commandKey, status],
   );
   useEffect(() => {
-    if (settingsOpen || anotherModelOpen || state.phase === "ready") {
-      loadModels();
-      return;
-    }
-    // On the start screen, not at launch: listing the models starts Python, which slowed the
-    // window's first seconds (v0.1). A few seconds later the window is drawn and idle.
-    if (state.phase === "idle" && status?.found === true) {
-      const t = window.setTimeout(() => loadModels(), MODELS_AFTER_LAUNCH_MS);
-      return () => window.clearTimeout(t);
-    }
+    const when = whenToListModels({ phase: state.phase, engineFound: status?.found === true, panelOpen: settingsOpen || anotherModelOpen });
+    if (when === "now") loadModels();
+    if (when !== "later") return;
+    const t = window.setTimeout(() => loadModels(), MODELS_AFTER_LAUNCH_MS);
+    return () => window.clearTimeout(t);
   }, [settingsOpen, anotherModelOpen, state.phase, status?.found, loadModels]);
 
   // When the engine said how long the track is: the time left counts from there.
