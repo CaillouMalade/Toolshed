@@ -1,5 +1,5 @@
 ; Toolshed (called Music Encoder until 0.2): what the Windows installer and uninstaller do besides
-; the program (docs/justification/app.md sections 38 and 39). Tauri includes this file near the
+; the program (docs/justification/app.md sections 38 and 50). Tauri includes this file near the
 ; top of its NSIS template (bundle > windows > nsis > installerHooks) and inserts the macros into
 ; `Section Install` and `Section Uninstall`.
 ;

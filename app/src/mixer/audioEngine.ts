@@ -7,7 +7,7 @@
 // drift. Speed changes are scheduled at one shared context time for all
 // sources, so they stay aligned through rate changes too.
 //
-// Graph (docs/justification/app.md, section 39):
+// Graph (docs/justification/app.md, section 50):
 //
 //   source -> stem gain -> mix bus -> dry ---------------------------> limiter -> speakers
 //                                  \-> pitch corrector -> wet -------/

@@ -9,7 +9,7 @@
 // - clicks: time from pressing a control to the frame that shows the change, while playing.
 //
 //   node scripts/perf-check.mjs --url <http://host:port/?preview=<run>> [--port 9222]
-//        [--seconds 5] [--throttle 1] [--scale 2] [--out result.json]
+//        [--seconds 5] [--throttle 1] [--scale 2] [--out result.json] [--file <path>]
 //
 // It drives a Chromium browser (Edge) started with --remote-debugging-port, through the
 // development hooks (window.__musicEncoderTest), so the page must be a development build or a
@@ -28,6 +28,9 @@ const seconds = Number(flag("--seconds", 5));
 const throttle = Number(flag("--throttle", 1));
 const scale = Number(flag("--scale", 2));
 const out = flag("--out");
+// The file to open: in the browser preview a name its mock knows; in the desktop app (started
+// with WebView2's --remote-debugging-port) a real path, separated by whatever engine it runs.
+const file = flag("--file", "perf-track.wav");
 if (!url) {
   console.error("usage: node scripts/perf-check.mjs --url <page url> [--port 9222] [--seconds 5] [--throttle 1] [--scale 2] [--out file]");
   process.exit(2);
@@ -74,7 +77,7 @@ result.startup = await evaluate(`({
 console.log("startup", JSON.stringify(result.startup));
 
 // ---------- open the track ----------
-await evaluate(`window.__musicEncoderTest.processFile("perf-track.wav"), true`);
+await evaluate(`window.__musicEncoderTest.processFile(${JSON.stringify(file)}), true`);
 await waitFor(`window.__musicEncoderTest.state().phase === "loading_audio"`, 60000);
 const loadStart = Date.now();
 await waitFor(`window.__musicEncoderTest.state().phase === "ready"`, 120000);

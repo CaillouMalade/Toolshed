@@ -4,7 +4,7 @@
 // octave back down into the audible band (a 10 kHz cymbal leaves a -23 dB ghost at 13.9 kHz).
 // Here each part is converted once, when the track opens, with a windowed-sinc filter that keeps
 // those ghosts below -85 dB, so the device plays the samples as they are (docs/justification/app.md,
-// section 39).
+// section 50).
 //
 // Polyphase form: the output sample n sits at input time n * from / to. With from/to reduced to
 // M/L (44100/48000 = 147/160), that time is base + phase / L for whole numbers base and phase,

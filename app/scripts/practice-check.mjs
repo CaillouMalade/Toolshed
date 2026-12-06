@@ -6,8 +6,8 @@
 //   node scripts/practice-check.mjs <input-file or link> [--port 9222] [--out screenshots/practice]
 //        [--export-dir <dir>]   (the MUSIC_ENCODER_EXPORT_DIR the app was started with)
 //
-// What it checks: selecting parts by click, Ctrl-click, Shift-click and keyboard; "Only
-// these" / "All except these" and the presets, read back from the audio graph's gains;
+// What it checks: the parts-heard chips by click and keyboard, and the presets, read back
+// from the audio graph's gains;
 // transpose (the shifter's ratio, and in an exported file by how far its spectrum moved);
 // the A-B loop during real playback (the playhead wraps, every stem plays a looping copy
 // of the same length); a seek outside the loop turns it off; the count-in holds the
@@ -245,48 +245,30 @@ const tempo = s.result.description.tempo_bpm;
 console.log(`parts: ${names.join(", ")}; tempo ${tempo}; ${s.result.audio.duration_s.toFixed(1)} s`);
 await shot("10-mixer-ready.png");
 
-// 1. Selection with the mouse: click, Ctrl-click, Shift-click on the part names.
-const nameOf = (n) => `.channel[data-stem="${n}"] .channel-label`;
-await clickAt(nameOf(names[1]));
-check(sameSet((await mixer()).selection.selected, [names[1]]), "a click on a part's name selects it alone", (await mixer()).selection.selected.join(","));
-await clickAt(nameOf(names[3]), CTRL);
-check(sameSet((await mixer()).selection.selected, [names[1], names[3]]), "Ctrl-click adds a part", (await mixer()).selection.selected.join(","));
-await clickAt(nameOf(names[0]), SHIFT);
-check(sameSet((await mixer()).selection.selected, names.slice(0, 4)), "Shift-click selects the range from the last click", (await mixer()).selection.selected.join(","));
-const textSelected = await evaluate("String(getSelection())");
-check(textSelected === "", "Shift-click does not select page text", JSON.stringify(textSelected));
-await clickAt(`.channel[data-stem="${names[2]}"] .channel-check input`);
-check(!(await mixer()).selection.selected.includes(names[2]), "the row's checkbox takes one part out", (await mixer()).selection.selected.join(","));
-await shot("11-parts-selected.png");
-
-// 2. Selection with the keyboard: Escape, Enter, Shift+arrows, Ctrl+A on a focused row.
-await evaluate(`document.querySelector('.channel[data-stem="${names[0]}"]').focus()`);
-await press("Escape");
-check((await mixer()).selection.selected.length === 0, "Escape selects nothing");
-await press("Enter");
-await press("ArrowDown", SHIFT);
-await press("ArrowDown", SHIFT);
-check(sameSet((await mixer()).selection.selected, names.slice(0, 3)), "Enter then Shift+Down twice selects three rows", (await mixer()).selection.selected.join(","));
-const focusedRow = await evaluate("document.activeElement?.dataset?.stem ?? null");
-check(focusedRow === names[2], "the keyboard focus follows the highlight", String(focusedRow));
-await press("a", CTRL);
-check((await mixer()).selection.selected.length === names.length, "Ctrl+A selects every part");
-await press("Escape");
-
-// 3. Only these / All except these, read back from the audio graph.
-await clickAt(nameOf(names[0]));
-await clickAt(nameOf(names[1]), CTRL);
-await clickButton("Only these");
+// 1. Parts heard: a chip per part takes it out of the mix and brings it back, at once.
+const chip = (n) => `[data-testid="chip-${n}"]`;
+await clickAt(chip(names[1]));
 let heard = await heardParts();
-check(sameSet(heard, [names[0], names[1]]), "\"Only these\": the graph plays exactly the selected parts", heard.join(","));
-await clickButton("All except these");
+check(!heard.includes(names[1]) && heard.length === names.length - 1, "a part's chip takes it out of the mix", heard.join(","));
+check(await evaluate(`document.querySelector('${chip(names[1])}').getAttribute('aria-pressed') === 'false'`), "the chip shows it is out");
+await clickAt(chip(names[3]));
 heard = await heardParts();
-check(sameSet(heard, names.slice(2)), "\"All except these\": the graph plays every other part", heard.join(","));
-await dispatch({ type: "set_volume", name: names[3], db: -9 });
-await clickButton("Only these");
-check((await mixer()).channels.find((c) => c.name === names[3]).volumeDb === -9, "volumes stay as they were");
+check(sameSet(heard, names.filter((n) => n !== names[1] && n !== names[3])), "a second chip takes that part out too", heard.join(","));
+await dispatch({ type: "set_volume", name: names[0], db: -9 });
+await clickAt(chip(names[1]));
+heard = await heardParts();
+check(heard.includes(names[1]), "pressing it again brings the part back", heard.join(","));
+check((await mixer()).channels.find((c) => c.name === names[0]).volumeDb === -9, "volumes stay as they were");
+await shot("11-parts-heard.png");
 
-// 4. Presets.
+// 2. The chips with the keyboard: Space on a focused chip.
+await evaluate(`document.querySelector('${chip(names[3])}').focus()`);
+await press(" ");
+heard = await heardParts();
+check(heard.includes(names[3]), "Space on a focused chip brings its part back", heard.join(","));
+await dispatch({ type: "set_volume", name: names[0], db: 0 });
+
+// 3. Presets.
 const presetLabels = await evaluate("[...document.querySelectorAll('.preset')].map(b => b.textContent.trim())");
 console.log(`presets: ${presetLabels.join(", ")}`);
 if (names.includes("vocals")) {
@@ -305,10 +287,8 @@ if (names.includes("drums") && names.includes("bass")) {
   check(sameSet(heard, ["drums", "bass"]), "\"Drums and bass\" plays the rhythm section only", heard.join(","));
 }
 await clickButton("Everything");
-await dispatch({ type: "select_none" });
-await dispatch({ type: "set_volume", name: names[3], db: 0 });
 
-// 5. Transpose: the shifter's ratio, at 1.00x and combined with a speed.
+// 4. Transpose: the shifter's ratio, at 1.00x and combined with a speed.
 await clickButton("Up a semitone");
 await clickButton("Up a semitone");
 check((await mixer()).transpose === 2, "two clicks on + transpose up 2 semitones", String((await mixer()).transpose));
@@ -323,7 +303,7 @@ check(Math.abs(e.correctorRatio - 2 * Math.pow(2, 2 / 12)) < 1e-4, "at 0.50x wit
 await dispatch({ type: "set_speed", speed: 1 });
 await shot("13-transposed.png");
 
-// 6. The A-B loop during real playback, set with the keyboard at the playhead.
+// 5. The A-B loop during real playback, set with the keyboard at the playhead.
 await evaluate("document.activeElement?.blur()");
 await evaluate("window.__musicEncoderEngine.seek(2)");
 await sleep(150);
@@ -359,11 +339,11 @@ await press("l");
 await sleep(300);
 e = await engine();
 check((await mixer()).loop.on && e.loop !== null && e.position >= m.loop.a && e.position < m.loop.b + 0.05, "L turns it back on and jumps into it", `at ${e.position.toFixed(2)}`);
-await clickButton("Clear loop");
+await clickButton("Clear the loop");
 await sleep(200);
 check((await mixer()).loop.a === null && (await engine()).loop === null, "Clear removes the loop");
 
-// 7. Count-in: one bar at the track's tempo, the playhead waits for it.
+// 6. Count-in: one bar at the track's tempo, the playhead waits for it.
 await evaluate("window.__musicEncoderTest.player().playing && document.querySelector('.btn-play').click()", { gesture: true });
 await clickAt(".count-in input");
 check((await mixer()).countIn === true, "the count-in box turns it on");
@@ -381,13 +361,11 @@ check(!e.countingIn && e.position > 4.2, "after one bar the music plays", `${e.p
 await clickAt(".btn-play");
 await clickAt(".count-in input");
 
-// 8. Export with a transpose: the file name says it, the length stays, the pitch moves.
+// 7. Export with a transpose: the file name says it, the length stays, the pitch moves.
 if (exportDir) {
   // The loudest part: its zero crossings are its pitch, not noise in a near-silent stem.
   const loudest = [...s.result.stems].sort((x, y) => y.energy_share - x.energy_share)[0].name;
-  await dispatch({ type: "select_none" });
-  await clickAt(nameOf(loudest));
-  await clickButton("Only these");
+  for (const n of names) if (n !== loudest) await clickAt(chip(n));
   await dispatch({ type: "set_transpose", semitones: 12 });
   await evaluate(`document.querySelector('[data-testid="open-export"]').click()`, { gesture: true });
   await waitFor(`!!document.querySelector('[data-testid="export-mix"]')`, 5000, "the export dialog");
@@ -412,11 +390,11 @@ if (exportDir) {
   await clickButton("Everything");
 }
 
-// 9. Keyboard focus on the new controls, for the screenshot of the focus ring.
-await evaluate(`document.querySelector('.channel[data-stem="${names[1]}"] .channel-check input').focus()`);
+// 8. Keyboard focus on the new controls, for the screenshot of the focus ring.
+await evaluate(`document.querySelector('${chip(names[1])}').focus()`);
 await press("Tab", SHIFT);
 await press("Tab");
-await shot("16-focus-checkbox.png");
+await shot("16-focus-chip.png");
 await evaluate("document.activeElement?.blur()");
 
 console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILED`);

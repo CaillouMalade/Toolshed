@@ -6,7 +6,7 @@
 //! octave back into the audible band, and `decodeAudioData` behaves differently from one web
 //! engine to the next. A windowed-sinc filter in TypeScript was clean but took 9 s for a
 //! 3-minute track; the same filter here, with the channels in parallel, takes a fraction of a
-//! second (docs/justification/app.md, section 39). `app/src/mixer/resample.ts` is the same
+//! second (docs/justification/app.md, section 50). `app/src/mixer/resample.ts` is the same
 //! design and is used by the browser preview; both are tested against the same sines.
 //!
 //! The answer is one binary block, little-endian:
