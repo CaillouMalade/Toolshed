@@ -22,6 +22,6 @@ describe("the app's name and version", () => {
     expect(lock.version).toBe(v);
     expect(lock.packages[""].version).toBe(v);
     expect(read("../src-tauri/Cargo.toml")).toMatch(new RegExp(`^version = "${v}"$`, "m"));
-    expect(read("../src-tauri/Cargo.lock")).toContain(`name = "music-encoder"\nversion = "${v}"`);
+    expect(read("../src-tauri/Cargo.lock")).toMatch(new RegExp(`name = "music-encoder"\\r?\\nversion = "${v}"`));
   });
 });
