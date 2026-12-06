@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { chordShape, DIAGRAM_FRETS, findBarre, shapeBass, shapePitchClasses } from "./chordShapes";
+
+const triad = (root: number, minor: boolean) => [root, (root + (minor ? 3 : 4)) % 12, (root + 7) % 12].sort((a, b) => a - b);
+
+describe("chord shapes", () => {
+  it("every shape plays exactly the notes of its chord, with the root in the bass", () => {
+    for (let root = 0; root < 12; root++) {
+      for (const quality of ["maj", "min"] as const) {
+        const { frets } = chordShape(root, quality);
+        expect(shapePitchClasses(frets), `${root} ${quality}`).toEqual(triad(root, quality === "min"));
+        expect(shapeBass(frets), `${root} ${quality}`).toBe(root);
+      }
+    }
+  });
+
+  it("fits every shape in the diagram's frets", () => {
+    for (let root = 0; root < 12; root++) {
+      for (const quality of ["maj", "min"] as const) {
+        const { frets, baseFret } = chordShape(root, quality);
+        for (const f of frets) if (f > 0) expect(f - baseFret).toBeLessThan(DIAGRAM_FRETS);
+      }
+    }
+  });
+
+  it("finds the barre of a barre chord and none in an open one", () => {
+    expect(chordShape(5, "maj").barre).toEqual({ fret: 1, from: 0, to: 5 }); // F
+    expect(chordShape(10, "maj").barre).toEqual({ fret: 1, from: 1, to: 5 }); // Bb
+    expect(chordShape(0, "maj").barre).toBeNull(); // C
+    expect(chordShape(4, "min").barre).toBeNull(); // Em
+    expect(chordShape(9, "min").barre).toBeNull(); // Am: the 1 is on one string only
+    expect(findBarre([-1, -1, -1, -1, -1, -1])).toBeNull();
+  });
+
+  it("starts the diagram at the nut for open chords and at the barre higher up", () => {
+    expect(chordShape(7, "maj").baseFret).toBe(1); // G
+    expect(chordShape(3, "maj").baseFret).toBe(6); // Eb, barre at the 6th fret
+    expect(chordShape(1, "min").baseFret).toBe(4); // C#m
+  });
+});

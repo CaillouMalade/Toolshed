@@ -21,6 +21,12 @@ It covers this repository's own code only; everything below keeps its own licenc
 The font is part of the app, in the installer too, so the interface never asks Google Fonts or any other server for
 it. Nothing else is copied: no audio, no video, no dataset, no model weights, no lyrics.
 
+**Chord shapes (v0.2).** The 24 guitar chord diagrams of Play along (`app/src/playalong/chordShapes.ts`:
+one shape for each major and minor chord in standard tuning) were written for this project from common
+guitar practice: the open chords and the E-shape and A-shape barre chords every method teaches. No chord
+library, chord database, chord sheet or song was copied or consulted, and a test checks each shape plays
+exactly the notes of its chord. They are the project's own code, under its MIT licence.
+
 ## 2. Model weights: downloaded by the user's machine, never shipped
 
 The engine downloads a model's weights the first time that model is used, from the page of
