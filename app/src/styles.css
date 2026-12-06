@@ -672,13 +672,10 @@ code {
   white-space: nowrap;
 }
 
-.brand-dot {
-  width: 26px;
-  height: 26px;
+/* Toolshed's mark (components/Logo.tsx): the wrench and the note. */
+.logo-mark {
+  display: block;
   flex: none;
-  border-radius: var(--radius-blob);
-  background: var(--color-peach) var(--tex-tooth);
-  box-shadow: 4px -2px 0 -1px var(--color-lavender);
 }
 
 /* The file being worked on: data, so the calm body variation. */
@@ -2718,9 +2715,14 @@ kbd {
   /* A waveform is a pencil drawing on a canvas, which no theme recolours: it keeps its own
      piece of paper under it so that it stays readable on a dark theme. */
   .waveform-wrap,
-  .doodle {
+  .doodle,
+  .logo-mark {
     forced-color-adjust: none;
     background: var(--color-paper);
+  }
+
+  .logo-mark {
+    border-radius: var(--radius-box);
   }
 
   .divider,

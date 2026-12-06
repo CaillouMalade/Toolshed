@@ -43,6 +43,7 @@ import { Mixer } from "./components/Mixer";
 import { PlayerBar } from "./components/PlayerBar";
 import { PlayAlong } from "./components/PlayAlong";
 import { Icon } from "./components/Icon";
+import { LogoMark } from "./components/Logo";
 import { LoadingPanel, ProgressPanel } from "./components/ProgressPanel";
 import { ACCEPTED_EXTENSIONS, DropZone, ErrorPanel, SettingsPanel, type ModelsState } from "./components/Panels";
 import { LinkCard, LinkField } from "./components/LinkPanel";
@@ -758,7 +759,7 @@ export function App() {
       <header className="topbar">
         <div className="topbar-inner">
           <h1 className="brand">
-            <span className="brand-dot" aria-hidden />
+            <LogoMark size={34} />
             Toolshed
           </h1>
           {state.inputPath && (
