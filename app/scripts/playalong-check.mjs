@@ -127,6 +127,14 @@ async function clickButton(text) {
   if (!ok) throw new Error(`no button "${text}" in the play-along card`);
   await clickAt("[data-pc]");
 }
+/** Play and Pause are in the player bar docked at the bottom (not in the play-along card since v0.2). */
+async function clickPlayer(label) {
+  const ok = await evaluate(`(() => { document.querySelectorAll('[data-pc]').forEach(e => e.removeAttribute('data-pc'));
+    const b = document.querySelector('[data-testid="player-bar"] button[aria-label=${JSON.stringify(label)}]');
+    if (b) b.setAttribute('data-pc', '1'); return !!b; })()`);
+  if (!ok) throw new Error(`no "${label}" button in the player bar`);
+  await clickAt("[data-pc]");
+}
 const KEYS = {
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
   ArrowDown: { key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 },
@@ -161,11 +169,11 @@ const frame = () =>
   evaluate(`(() => {
     const p = ${T}.player();
     const strip = document.querySelector('[data-testid="tab-strip"]');
-    const track = strip?.querySelector('.pa-strip-track');
-    const head = strip?.querySelector('.pa-playhead');
-    const shift = track ? -Number(/translateX\\((-?[\\d.]+)px\\)/.exec(track.style.transform)?.[1] ?? NaN) : null;
+    // The tab is drawn on a canvas; a test build writes where the drawing is on it.
+    const canvas = strip?.querySelector('canvas.tab-canvas');
+    const shift = canvas?.dataset.shift !== undefined ? Number(canvas.dataset.shift) : null;
     const cur = document.querySelector('.lyric-list [aria-current="true"]');
-    return { t: p.position, playing: p.playing, width: strip?.clientWidth ?? null, shift, playhead: head ? parseFloat(head.style.left) : null,
+    return { t: p.position, playing: p.playing, width: strip?.clientWidth ?? null, shift, playhead: canvas?.dataset.playheadX !== undefined ? Number(canvas.dataset.playheadX) : null,
       chordNow: document.querySelector('[data-testid="chord-now"]')?.textContent.replace("none", "") ?? null,
       line: cur ? Number(cur.dataset.index) : null };
   })()`);
@@ -286,7 +294,7 @@ try {
   const startAt = Math.max(0, Math.min(firstLine, (await player()).duration - 20));
   await evaluate(`${T}.player().seek(${startAt})`); // seek through the player, as the seek bar does
   await sleep(200);
-  await clickButton("Play");
+  await clickPlayer("Play");
   await waitFor(`${T}.player().playing`, 5000, "playback");
   await sleep(500);
   const rate1 = await syncCheck("1x", chords, tab, lyrics);
@@ -327,7 +335,7 @@ try {
   if (lyrics?.lines?.length > 2) {
     await evaluate(`${T}.player().seek(${lyrics.lines[1].start + 0.05})`);
     await sleep(400);
-    await clickButton("Pause");
+    await clickPlayer("Pause");
     await sleep(300);
     const focusedRow = (await state()).mixer.focused;
     await evaluate(`document.querySelector('.lyric-list [tabindex="0"]').focus()`);
@@ -358,7 +366,7 @@ try {
   // ---------- reduced motion: pages ----------
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   // Without lyrics the keyboard part above is skipped and the player is still going.
-  if (!(await player()).playing) await clickButton("Play");
+  if (!(await player()).playing) await clickPlayer("Play");
   await sleep(600);
   const shifts = new Set();
   const heads = [];
@@ -369,7 +377,7 @@ try {
     await sleep(120);
   }
   check(shifts.size <= 2 && heads[heads.length - 1] !== heads[0], "with reduced motion the tab page stays still while the playhead moves", `${shifts.size} page position(s), playhead ${heads[0]?.toFixed(0)} -> ${heads[heads.length - 1]?.toFixed(0)}`);
-  await clickButton("Pause");
+  await clickPlayer("Pause");
   await send("Emulation.setEmulatedMedia", { features: [] });
 
   // ---------- opened again ----------

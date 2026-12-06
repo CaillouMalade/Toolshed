@@ -11,6 +11,7 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { stemStyle } from "../describe";
 import { usePlayheadFrame, usePlayheadValue, type Playhead } from "../playhead";
 import { drawTab, TAB_PX_PER_S, TAB_ROW_PX, type TabColours } from "./tabCanvas";
+import { TEST_HOOKS } from "../testHooks";
 import type { ChordSegment, LyricLine, TabResult } from "./types";
 import { indexAt, stripView, timeAtX, type WordWithChord } from "./timeline";
 
@@ -160,6 +161,12 @@ export const TabView = memo(function TabView({ tab, playhead, onSeek, paged }: {
       const view = stripView(t, TAB_PX_PER_S, width, lead, paged);
       shift.current = view.shift;
       drawTab(ctx, tab, t, view, width, style.current.colours, style.current.font);
+      // For scripts/playalong-check.mjs: where the drawing is, which no element shows any more.
+      // Test builds only (compiled out of a release).
+      if (TEST_HOOKS) {
+        canvas.dataset.shift = String(view.shift);
+        canvas.dataset.playheadX = String(view.playheadX);
+      }
     },
     [tab, width, lead, paged],
   );
