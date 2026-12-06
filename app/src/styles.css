@@ -163,7 +163,7 @@ code {
   background-color: var(--wash);
   background-image: var(--tex-tooth);
   transform: translate(var(--wash-x), var(--wash-y)) rotate(var(--wash-rotate));
-  transition: transform var(--duration-base) var(--ease-bounce);
+  transition: transform var(--duration-base) var(--ease-out);
 }
 
 .sketch.alt::after {
@@ -268,7 +268,7 @@ code {
   background-image: var(--btn-pattern, none), var(--tex-tooth);
   transform: translate(var(--btn-wash-x), var(--btn-wash-y)) rotate(-1.5deg);
   transition:
-    transform var(--duration-base) var(--ease-bounce),
+    transform var(--duration-fast) var(--ease-out),
     background-color var(--duration-fast);
 }
 
