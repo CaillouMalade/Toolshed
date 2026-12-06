@@ -1,14 +1,12 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type Dispatch, type MouseEvent } from "react";
+import { Fragment, memo, useEffect, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import type { StemInfo } from "../contract";
 import { stemLabel, stemStyle } from "../describe";
-import { presetMatches, presetsFor, selectModeFor, type Preset } from "../mixer/backing";
-import { formatTime } from "../mixer/clock";
+import { presetMatches, presetsFor, type Preset } from "../mixer/backing";
 import { formatDb, isAudible, MAX_DB, MAX_SPEED, MIN_DB, MIN_SPEED } from "../mixer/gains";
-import { COUNT_IN_BEATS, countInBeatSeconds, displaySemitones, formatLoopTime, MAX_SEMITONES, MIN_SEMITONES, semitoneWords } from "../mixer/practice";
+import { COUNT_IN_BEATS, countInBeatSeconds, displaySemitones, MAX_SEMITONES, MIN_SEMITONES, semitoneWords } from "../mixer/practice";
 import { SHORTCUT_HELP } from "../mixer/shortcuts";
 import type { Action, MixerState } from "../state";
 import type { Player } from "../usePlayer";
-import { usePlayheadValue } from "../playhead";
 import { partWords } from "../fixes";
 import { FixPanel, reworkAnnouncement, ReworkStatus, type FixContext } from "./FixPanel";
 import { Icon } from "./Icon";
@@ -17,7 +15,8 @@ import { Waveform } from "./Waveform";
 interface Props {
   stems: StemInfo[];
   mixer: MixerState;
-  player: Player;
+  /** What the mixer needs of the player: not `playing`, so play and pause do not re-render it. */
+  player: Pick<Player, "peaks" | "playhead" | "duration" | "seek" | "pitchCorrectionAvailable">;
   dispatch: Dispatch<Action>;
   onExport: () => void;
   /** The track's tempo from the description, for the count-in (null = not found). */
@@ -40,22 +39,9 @@ function loopFractions(mixer: MixerState, duration: number): { a: number; b: num
   return { a: a / duration, b: b === null ? null : b / duration, on };
 }
 
-/** "1 part", "3 parts" (English plural rules). */
-function partsWords(n: number): string {
-  return new Intl.PluralRules("en").select(n) === "one" ? `${n} part` : `${n} parts`;
-}
-
-/** A click on a row's own surface selects it; clicks on its controls and its waveform do their own job. */
-function onRowSurface(e: MouseEvent): boolean {
-  return !(e.target instanceof Element && e.target.closest("button, input, label, .waveform-wrap"));
-}
-
-export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix, onTryAnotherModel }: Props) {
+export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix, onTryAnotherModel }: Props) {
   const anySolo = mixer.channels.some((c) => c.solo);
-  const position = usePlayheadValue(player.playhead, (t) => t);
-  const progress = player.duration > 0 ? position / player.duration : 0;
   const info = new Map(stems.map((s) => [s.name, s]));
-  const selected = new Set(mixer.selection.selected);
   const loop = loopFractions(mixer, player.duration);
 
   // The part whose "Fix" panel is open (one at a time, under its row).
@@ -130,9 +116,8 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix,
         </button>
       </div>
 
-      <Transport mixer={mixer} player={player} loop={loop} dispatch={dispatch} position={position} />
-      <Practice mixer={mixer} player={player} dispatch={dispatch} tempoBpm={tempoBpm} />
       <Backing mixer={mixer} dispatch={dispatch} />
+      <Practice mixer={mixer} pitchCorrectionAvailable={player.pitchCorrectionAvailable} dispatch={dispatch} tempoBpm={tempoBpm} />
 
       {/* Folded: eight shortcuts take two lines, which the rows need more once a track is loaded. */}
       <details className="shortcuts">
@@ -159,47 +144,33 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix,
         />
       )}
 
+      {mixer.listen === "original" && (
+        <p className="hint" data-testid="original-note">
+          You hear the original track. The parts below are silent until Original is off (O).
+        </p>
+      )}
       <ul className={`channels${mixer.listen === "original" ? " channels-original" : ""}`} ref={listRef}>
         {mixer.channels.map((c) => {
           const stem = info.get(c.name);
           const audible = isAudible(c, anySolo);
           const focused = mixer.focused === c.name;
-          const isSelected = selected.has(c.name);
           const label = stemLabel(c.name);
           const panelId = `fix-${c.name}`;
           return (
             <Fragment key={c.name}>
             <li
-              className={`channel${audible ? "" : " channel-silent"}${focused ? " channel-focused" : ""}${isSelected ? " channel-selected" : ""}`}
+              className={`channel${audible ? "" : " channel-silent"}${focused ? " channel-focused" : ""}`}
               data-stem={c.name}
               style={stemStyle(c.name) as CSSProperties}
               tabIndex={0}
               aria-current={focused ? "true" : undefined}
-              aria-label={`${label}${isSelected ? ", selected" : ""}${c.muted ? ", muted" : ""}${c.solo ? ", solo" : ""}`}
+              aria-label={`${label}${c.muted ? ", muted" : ""}${c.solo ? ", solo" : ""}`}
               // Focus from the keyboard (Tab) or a click anywhere in the row makes it the row M and S act on.
               onFocus={() => dispatch({ type: "focus_channel", name: c.name })}
-              onMouseDown={(e) => {
-                // Shift-click selects a range of parts, not a range of text.
-                if (e.shiftKey && onRowSurface(e)) e.preventDefault();
-                dispatch({ type: "focus_channel", name: c.name });
-              }}
-              onClick={(e) => {
-                if (onRowSurface(e)) dispatch({ type: "select", name: c.name, mode: selectModeFor(e) });
-              }}
+              onMouseDown={() => dispatch({ type: "focus_channel", name: c.name })}
             >
               <Icon name="pointer" className="channel-pointer" size={18} />
               <div className="channel-name">
-                <label className="check channel-check" title="Select (Ctrl-click or Shift-click the names to select more)">
-                  <input
-                    type="checkbox"
-                    checked={isSelected}
-                    aria-label={`Select ${label}`}
-                    onChange={(e) => {
-                      const shift = (e.nativeEvent as unknown as { shiftKey?: boolean }).shiftKey;
-                      dispatch({ type: "select", name: c.name, mode: shift ? "range" : "toggle" });
-                    }}
-                  />
-                </label>
                 <span className="swatch" aria-hidden />
                 <span className="channel-label">
                   <span className={c.muted ? "strike" : undefined}>{label}</span>
@@ -269,7 +240,8 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix,
               )}
               <Waveform
                 peaks={player.peaks[c.name]}
-                progress={progress}
+                playhead={player.playhead}
+                duration={player.duration}
                 dimmed={!audible}
                 label={`${label} waveform`}
                 loop={loop}
@@ -297,75 +269,14 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix,
       </ul>
     </section>
   );
-}
+});
 
-function Transport({ mixer, player, loop, dispatch, position: at }: Pick<Props, "mixer" | "player" | "dispatch"> & { loop: ReturnType<typeof loopFractions>; position: number }) {
-  const original = mixer.listen === "original";
-  const position = Math.min(at, player.duration);
-  const band =
-    loop && loop.b !== null
-      ? ({ "--loop-a": String(loop.a), "--loop-b": String(loop.b) } as CSSProperties)
-      : undefined;
-  return (
-    <div className="transport">
-      <button
-        type="button"
-        className="btn btn-icon btn-primary btn-play"
-        onClick={player.toggle}
-        aria-label={player.playing ? "Pause" : "Play"}
-        title="Play / pause (Space)"
-      >
-        <Icon name={player.playing ? "pause" : "play"} />
-      </button>
-      <button
-        type="button"
-        className="btn btn-icon btn-sm"
-        onClick={player.stop}
-        aria-label={mixer.loop.on ? "Back to the loop start" : "Back to start"}
-        title={mixer.loop.on ? "Back to the loop start" : "Back to start"}
-      >
-        <Icon name="toStart" size={18} />
-      </button>
-      <span className="time">
-        {formatTime(position)} / {formatTime(player.duration)}
-      </span>
-      <input
-        type="range"
-        className={`slider seek${band ? (loop?.on ? " seek-looped" : " seek-looped seek-loop-off") : ""}`}
-        style={band}
-        min={0}
-        max={player.duration || 0}
-        step={0.01}
-        value={position}
-        aria-label="Seek"
-        aria-valuetext={`${formatTime(position)} of ${formatTime(player.duration)}`}
-        onChange={(e) => player.seek(Number(e.target.value))}
-      />
-      <button
-        type="button"
-        className={`btn btn-sm btn-toggle-text listen-original${original ? " on" : ""}`}
-        aria-pressed={original}
-        aria-describedby="listen-why"
-        title="Hear the original track instead of the parts (O)"
-        data-testid="listen-original"
-        onClick={() => dispatch({ type: "set_listen", listen: original ? "parts" : "original" })}
-      >
-        <Icon name="compare" size={18} />
-        Original
-      </button>
-      <span id="listen-why" className="soft hint-inline listen-note">
-        {original ? (player.hasOriginal ? "You hear the original track" : "You hear every part at full volume") : "You hear the parts"}
-      </span>
-    </div>
-  );
-}
-
-/** Speed, transpose, the A-B loop and the count-in: the tools for practising along. */
-function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "player" | "dispatch" | "tempoBpm">) {
-  const shifter = player.pitchCorrectionAvailable;
-  const { a, b, on } = mixer.loop;
+/**
+ * Speed, transpose and the count-in: the tools for practising along. Play, the speed steps and
+ * the loop are in the player bar, always in view.
+ */
+function Practice({ mixer, pitchCorrectionAvailable: shifter, dispatch, tempoBpm }: Pick<Props, "mixer" | "dispatch" | "tempoBpm"> & { pitchCorrectionAvailable: boolean }) {
   const canCount = countInBeatSeconds(tempoBpm, 1) !== null;
-  const at = () => Math.min(player.playhead.get(), player.duration);
   return (
     <div className="practice" role="group" aria-label="Practice">
       <div className="practice-group speed">
@@ -459,51 +370,6 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
         </span>
       </div>
 
-      <div className="practice-group loop" role="group" aria-labelledby="loop-label">
-        <span id="loop-label" className="label">
-          Loop
-        </span>
-        <button
-          type="button"
-          className="btn btn-sm loop-point"
-          title="Loop start at the playhead ([)"
-          aria-describedby="loop-a-time"
-          onClick={() => dispatch({ type: "set_loop_point", which: "a", time: at(), duration: player.duration })}
-        >
-          Set A
-        </button>
-        <span className="loop-time" id="loop-a-time" data-testid="loop-a">
-          {a === null ? <LoopTimeUnset /> : formatLoopTime(a)}
-        </span>
-        <button
-          type="button"
-          className="btn btn-sm loop-point"
-          title="Loop end at the playhead (]): the loop starts"
-          aria-describedby="loop-b-time"
-          onClick={() => dispatch({ type: "set_loop_point", which: "b", time: at(), duration: player.duration })}
-        >
-          Set B
-        </button>
-        <span className="loop-time" id="loop-b-time" data-testid="loop-b">
-          {b === null ? <LoopTimeUnset /> : formatLoopTime(b)}
-        </span>
-        <button
-          type="button"
-          className={`btn btn-sm btn-toggle-text${on ? " on" : ""}`}
-          aria-pressed={on}
-          aria-disabled={a === null || b === null || undefined}
-          aria-describedby={a === null || b === null ? "loop-a-time loop-b-time" : undefined}
-          title="Loop on or off (L)"
-          onClick={a === null || b === null ? undefined : () => dispatch({ type: "toggle_loop" })}
-        >
-          <Icon name="loop" size={18} />
-          Loop
-        </button>
-        <button type="button" className="btn btn-sm btn-ghost" aria-disabled={a === null || undefined} onClick={a === null ? undefined : () => dispatch({ type: "clear_loop" })}>
-          Clear loop
-        </button>
-      </div>
-
       <div className="practice-group count-in">
         <label className="check" title={`${COUNT_IN_BEATS} clicks at the track's tempo before the music, each time you press play`}>
           <input
@@ -525,11 +391,14 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
   );
 }
 
-/** The backing track: one-click presets, and what to do with the selected parts. */
+/**
+ * The backing track: one-click presets, and a chip per part that takes it out of the mix or
+ * brings it back at once (v0.1 had parts selected first, then "Only these" pressed).
+ */
 function Backing({ mixer, dispatch }: Pick<Props, "mixer" | "dispatch">) {
   const names = mixer.channels.map((c) => c.name);
   const presets = presetsFor(names);
-  const count = mixer.selection.selected.length;
+  const anySolo = mixer.channels.some((c) => c.solo);
   const pressPreset = (p: Preset, active: boolean) =>
     // Pressing the active preset again goes back to hearing everything, like a toggle.
     dispatch({ type: "apply_preset", id: active && p.id !== "all" ? "all" : p.id });
@@ -537,7 +406,7 @@ function Backing({ mixer, dispatch }: Pick<Props, "mixer" | "dispatch">) {
     <div className="backing">
       <div className="backing-row" role="group" aria-labelledby="presets-label">
         <span id="presets-label" className="label">
-          Presets
+          Backing track
         </span>
         {presets.map((p) => {
           const active = presetMatches(mixer.channels, p);
@@ -555,45 +424,29 @@ function Backing({ mixer, dispatch }: Pick<Props, "mixer" | "dispatch">) {
           );
         })}
       </div>
-      <div className="backing-row" role="group" aria-labelledby="selection-label">
-        <span id="selection-label" className="label">
-          Play
+      <div className="backing-row" role="group" aria-labelledby="heard-label">
+        <span id="heard-label" className="label">
+          Parts heard
         </span>
-        <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => dispatch({ type: "play_selection", mode: "only" })}>
-          Only these
-        </button>
-        <button type="button" className="btn btn-sm" disabled={count === 0} onClick={() => dispatch({ type: "play_selection", mode: "except" })}>
-          All except these
-        </button>
-        <span className="selection-status" role="status">
-          {count === 0
-            ? "Select parts below: click, Ctrl-click or Shift-click their names."
-            : `${partsWords(count)} selected.`}
-        </span>
-        {count > 0 && (
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost"
-            onClick={() => {
-              // The button goes away with the selection: the focus goes to the mixer's title.
-              dispatch({ type: "select_none" });
-              requestAnimationFrame(() => document.getElementById("mixer-title")?.focus());
-            }}
-          >
-            Select none
-          </button>
-        )}
+        {mixer.channels.map((c) => {
+          const heard = isAudible(c, anySolo);
+          return (
+            <button
+              key={c.name}
+              type="button"
+              className={`btn btn-sm part-chip${heard ? " on" : ""}`}
+              style={stemStyle(c.name) as CSSProperties}
+              aria-pressed={heard}
+              title={heard ? `Take the ${stemLabel(c.name).toLowerCase()} out of the mix` : `Bring the ${stemLabel(c.name).toLowerCase()} back`}
+              data-testid={`chip-${c.name}`}
+              onClick={() => dispatch({ type: "toggle_heard", name: c.name })}
+            >
+              {heard ? <Icon name="tick" size={16} /> : <span className="swatch" aria-hidden />}
+              <span className={heard ? undefined : "strike"}>{stemLabel(c.name)}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
-  );
-}
-
-/** A loop point not set yet: a dash on screen, words for a screen reader. */
-function LoopTimeUnset() {
-  return (
-    <>
-      <span aria-hidden>–</span>
-      <span className="visually-hidden">not set</span>
-    </>
   );
 }

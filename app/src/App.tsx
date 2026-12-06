@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
@@ -32,7 +32,7 @@ import { modelName, type ReworkChange } from "./fixes";
 import { entryLabel, entryMeta, formatCreated } from "./library";
 import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
-import { shortcutFor } from "./mixer/shortcuts";
+import { shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
 import { readLetterShortcuts, writeLetterShortcuts } from "./prefs";
 import { initialState, reducer } from "./state";
 import { usePlayer } from "./usePlayer";
@@ -40,6 +40,7 @@ import { TEST_HOOKS } from "./testHooks";
 import { DescriptionPanel } from "./components/DescriptionPanel";
 import { ExportPanel } from "./components/ExportPanel";
 import { Mixer } from "./components/Mixer";
+import { PlayerBar } from "./components/PlayerBar";
 import { PlayAlong } from "./components/PlayAlong";
 import { Icon } from "./components/Icon";
 import { LoadingPanel, ProgressPanel } from "./components/ProgressPanel";
@@ -49,6 +50,15 @@ import { LibraryPanel, type LibraryState } from "./components/Library";
 import { Modal } from "./components/Modal";
 import { AnotherModelDialog } from "./components/AnotherModel";
 import type { FixContext } from "./components/FixPanel";
+
+/** Whether `el` shows a keyboard focus ring (false after a click); true where the browser cannot say. */
+function focusVisible(el: Element): boolean {
+  try {
+    return el.matches(":focus-visible");
+  } catch {
+    return true;
+  }
+}
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -82,6 +92,15 @@ export function App() {
   const player = usePlayer(state, dispatch);
   const playerRef = useRef(player);
   playerRef.current = player;
+  // What the mixer and Play along need of the player, without `playing`: pressing play and
+  // pause re-renders the player bar only.
+  const { peaks, playhead, duration, seek, pitchCorrectionAvailable } = player;
+  const mixerPlayer = useMemo(
+    () => ({ peaks, playhead, duration, seek, pitchCorrectionAvailable }),
+    [peaks, playhead, duration, seek, pitchCorrectionAvailable],
+  );
+  const openExport = useCallback(() => setExportOpen(true), []);
+  const openAnotherModel = useCallback(() => setAnotherModelOpen(true), []);
   const tauri = inTauri();
 
   const refreshStatus = useCallback(() => {
@@ -488,6 +507,7 @@ export function App() {
   useEffect(() => {
     if (state.phase !== "ready" || dialogOpen) return;
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target instanceof HTMLElement ? e.target : null;
       const shortcut = shortcutFor({
         key: e.key,
         code: e.code,
@@ -496,38 +516,37 @@ export function App() {
         metaKey: e.metaKey,
         repeat: e.repeat,
         shiftKey: e.shiftKey,
-        target: e.target instanceof HTMLElement ? e.target : null,
+        target,
+        focusVisible: target ? focusVisible(target) : undefined,
       }, {
         letters: letterShortcuts,
-        outsideMixer: e.target instanceof HTMLElement && e.target !== document.body && !e.target.closest(".mixer"),
+        outsideMixer: target !== null && target !== document.body && !target.closest(".mixer"),
       });
       if (!shortcut) return;
       e.preventDefault();
+      const p = playerRef.current;
       switch (shortcut) {
         case "toggle_play":
-          return player.toggle();
+          return p.toggle();
+        case "seek_back":
+        case "seek_forward":
+          return p.skip(shortcut === "seek_back" ? -SKIP_SECONDS : SKIP_SECONDS);
+        case "slower":
+        case "faster":
+          return dispatch({ type: "step_speed", delta: shortcut === "slower" ? -1 : 1 });
         case "mute":
         case "solo":
           return dispatch({ type: "toggle_focused", what: shortcut });
         case "row_up":
         case "row_down":
           return dispatch({ type: "focus_step", delta: shortcut === "row_up" ? -1 : 1 });
-        case "extend_up":
-        case "extend_down":
-          return dispatch({ type: "focus_step", delta: shortcut === "extend_up" ? -1 : 1, extend: true });
-        case "select":
-          return dispatch({ type: "select_focused" });
-        case "select_all":
-          return dispatch({ type: "select_all" });
-        case "select_none":
-          return dispatch({ type: "select_none" });
         case "loop_a":
         case "loop_b":
           return dispatch({
             type: "set_loop_point",
             which: shortcut === "loop_a" ? "a" : "b",
-            time: playerRef.current.playhead.get(),
-            duration: playerRef.current.duration,
+            time: p.playhead.get(),
+            duration: p.duration,
           });
         case "toggle_loop":
           return dispatch({ type: "toggle_loop" });
@@ -537,7 +556,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.phase, dialogOpen, player.toggle, letterShortcuts]);
+  }, [state.phase, dialogOpen, letterShortcuts]);
 
   // The export dialog belongs to the loaded track: close it when the track goes away.
   useEffect(() => {
@@ -609,21 +628,28 @@ export function App() {
   const progressEstimate = progressSeconds !== null && runStartedAt.current !== null ? { seconds: progressSeconds, since: runStartedAt.current } : null;
 
   const trackS = state.result?.audio.duration_s ?? 0;
-  const fixContext: FixContext | null =
-    tauri && state.result && state.runDir
-      ? {
-          result: state.result,
-          models,
-          rework: state.rework,
-          estimate: (kind, model) => estimateChange(kind, model, device, trackS, entries),
-          onChange: (change) => void rework(change),
-          onCancel: cancelRework,
-          onDismiss: () => dispatch({ type: "rework_dismissed" }),
-          onReloadModels: () => loadModels(true),
-          onOpen: () => loadModels(),
-          hasOriginal: player.hasOriginal,
-        }
-      : null;
+  // One object while nothing it shows changes, so the memoised mixer is not re-rendered by play
+  // and pause; the handlers it calls are always the latest ones.
+  const fixHandlers = useRef({ rework, cancelRework, loadModels, estimate: (kind: Parameters<FixContext["estimate"]>[0], model: string | null) => estimateChange(kind, model, device, trackS, entries) });
+  fixHandlers.current = { rework, cancelRework, loadModels, estimate: (kind, model) => estimateChange(kind, model, device, trackS, entries) };
+  const fixContext: FixContext | null = useMemo(
+    () =>
+      tauri && state.result && state.runDir
+        ? {
+            result: state.result,
+            models,
+            rework: state.rework,
+            estimate: (kind, model) => fixHandlers.current.estimate(kind, model),
+            onChange: (change) => void fixHandlers.current.rework(change),
+            onCancel: () => fixHandlers.current.cancelRework(),
+            onDismiss: () => dispatch({ type: "rework_dismissed" }),
+            onReloadModels: () => fixHandlers.current.loadModels(true),
+            onOpen: () => fixHandlers.current.loadModels(),
+            hasOriginal: player.hasOriginal,
+          }
+        : null,
+    [tauri, state.result, state.runDir, models, state.rework, player.hasOriginal],
+  );
 
   // A run that failed in the model or the graphics card: the lighter model is one click away.
   const LIGHTER = "htdemucs_6s";
@@ -711,7 +737,7 @@ export function App() {
   }, [setupScreen, focusAfterSetup]);
 
   return (
-    <div className={`app${dragging ? " app-dragging" : ""}`}>
+    <div className={`app${dragging ? " app-dragging" : ""}${state.phase === "ready" ? " app-with-player" : ""}`}>
       <header className="topbar">
         <div className="topbar-inner">
           <h1 className="brand">
@@ -866,30 +892,14 @@ export function App() {
             <Mixer
               stems={state.result.stems}
               mixer={state.mixer}
-              player={player}
+              player={mixerPlayer}
               dispatch={dispatch}
-              onExport={() => setExportOpen(true)}
+              onExport={openExport}
               tempoBpm={state.result.description.tempo_bpm}
               fix={fixContext}
-              onTryAnotherModel={tauri && state.rework.status !== "running" ? () => setAnotherModelOpen(true) : null}
+              onTryAnotherModel={tauri && state.rework.status !== "running" ? openAnotherModel : null}
             />
-            {state.runDir && <PlayAlong
-                runDir={state.runDir}
-                result={state.result}
-                player={player}
-                transpose={state.mixer.transpose}
-                practice={{
-                  speed: state.mixer.speed,
-                  loopOn: state.mixer.loop.on,
-                  loopReady: state.mixer.loop.a !== null && state.mixer.loop.b !== null,
-                  loopA: state.mixer.loop.a,
-                  loopB: state.mixer.loop.b,
-                  onSpeed: (speed) => dispatch({ type: "set_speed", speed }),
-                  onToggleLoop: () => dispatch({ type: "toggle_loop" }),
-                  onSetPoint: (which) =>
-                    dispatch({ type: "set_loop_point", which, time: playerRef.current.playhead.get(), duration: playerRef.current.duration }),
-                }}
-              />}
+            {state.runDir && <PlayAlong runDir={state.runDir} result={state.result} player={mixerPlayer} transpose={state.mixer.transpose} />}
           </div>
         )}
 
@@ -914,6 +924,8 @@ export function App() {
           />
         )}
       </main>
+
+      {state.phase === "ready" && state.result && <PlayerBar player={player} mixer={state.mixer} dispatch={dispatch} />}
 
       {dragging && state.phase !== "idle" && (
         <div className="drop-overlay" aria-hidden>

@@ -136,16 +136,17 @@ describe("the mixer's fix controls", () => {
       <Mixer stems={s.result!.stems} mixer={s.mixer} player={player} dispatch={() => {}} onExport={() => {}} tempoBpm={120} fix={f} onTryAnotherModel={() => {}} />,
     );
 
-  it("gives every row a Fix button that says what it opens, and the transport an Original toggle", () => {
+  it("gives every row a Fix button that says what it opens, and says when the original plays instead", () => {
     const html = render(ready(), fix());
     expect(html.match(/aria-expanded="false" aria-label="Fix the [a-z]+"/g)).toHaveLength(3);
-    expect(html).toMatch(/class="btn btn-sm btn-toggle-text listen-original" aria-pressed="false"/);
-    expect(html).toContain("You hear the parts");
+    // The Original toggle is in the player bar now (playerBar.test.tsx); no "You hear the parts" label.
+    expect(html).not.toContain("You hear the parts");
+    expect(html).not.toContain('data-testid="original-note"');
     expect(html).toContain("Try another model…</button>");
     expect(html).toMatch(/<p class="visually-hidden" role="status" data-testid="rework-announcement"><\/p>/);
     const original = render(ready([{ type: "set_listen", listen: "original" }]), fix());
-    expect(original).toMatch(/listen-original on" aria-pressed="true"/);
-    expect(original).toContain("You hear the original track");
+    expect(original).toContain("You hear the original track. The parts below are silent until Original is off (O).");
+    expect(original).toContain('class="channels channels-original"');
   });
 
   it("shows a running change above the parts when no panel is open", () => {

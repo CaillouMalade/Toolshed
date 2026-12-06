@@ -57,22 +57,18 @@ describe("mixer: backing track", () => {
     expect(buttonTag(html, "Everything")).toContain('aria-pressed="false"');
   });
 
-  it("disables the two actions until a part is selected, and says how to select", () => {
+  it("has a chip per part, pressed while the part is heard, that applies at once", () => {
     let html = render(ready());
-    expect(buttonTag(html, "Only these")).toContain("disabled");
-    expect(buttonTag(html, "All except these")).toContain("disabled");
-    expect(html).toMatch(/role="status"[^>]*>Select parts below/);
-    html = render(ready([{ type: "select", name: "bass", mode: "only" }, { type: "select", name: "piano", mode: "toggle" }]));
-    expect(buttonTag(html, "Only these")).not.toContain("disabled");
-    expect(html).toContain("2 parts selected.");
-    expect(html).toContain(">Select none</button>");
-  });
-
-  it("gives each row a named selection checkbox that reflects the selection", () => {
-    const html = render(ready([{ type: "select", name: "bass", mode: "only" }]));
-    expect(html).toContain('<input type="checkbox" aria-label="Select Bass" checked=""/>');
-    expect(html).toContain('<input type="checkbox" aria-label="Select Drums"/>');
-    expect(html).toContain('aria-label="Bass, selected"');
+    expect(html).not.toContain("Only these");
+    expect(html).not.toContain('type="checkbox" aria-label="Select');
+    for (const part of ["drums", "bass", "piano"]) expect(html).toMatch(new RegExp(`aria-pressed="true"[^>]*data-testid="chip-${part}"`));
+    html = render(ready([{ type: "toggle_heard", name: "bass" }]));
+    expect(html).toMatch(/aria-pressed="false"[^>]*data-testid="chip-bass"/);
+    expect(html).toContain('aria-label="Bass, muted"');
+    // A solo shows as the parts it leaves heard.
+    html = render(ready([{ type: "toggle_solo", name: "piano" }]));
+    expect(html).toMatch(/aria-pressed="false"[^>]*data-testid="chip-drums"/);
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="chip-piano"/);
   });
 });
 
@@ -91,32 +87,12 @@ describe("mixer: practice", () => {
     expect(render(ready())).toContain('<span class="visually-hidden">Original key</span>');
   });
 
-  it("shows the loop points with tenths, the loop toggle pressed, and the band on the seek line", () => {
-    const s = ready([
-      { type: "set_loop_point", which: "a", time: 32.46, duration: 183.42 },
-      { type: "set_loop_point", which: "b", time: 48.1, duration: 183.42 },
-    ]);
-    const html = render(s);
-    expect(html).toContain('data-testid="loop-a">0:32.4<');
-    expect(html).toContain('data-testid="loop-b">0:48.1<');
-    expect(html).toMatch(/aria-pressed="true"[^>]*>.*Loop<\/button>/);
-    expect(html).toContain("slider seek seek-looped");
-    expect(html).toContain("--loop-a:");
-    expect(html).toContain('aria-label="Back to the loop start"');
-  });
-
-  it("cannot turn a loop on before both points are set", () => {
-    const html = render(ready([{ type: "set_loop_point", which: "a", time: 10, duration: 183.42 }]));
-    // Focusable, and described by the two times (one says "not set").
-    expect(html).toMatch(/<button[^>]*aria-pressed="false" aria-disabled="true" aria-describedby="loop-a-time loop-b-time"[^>]*>.*Loop<\/button>/);
-    expect(html).toContain('data-testid="loop-b"><span aria-hidden="true">–</span><span class="visually-hidden">not set</span><');
-  });
-
-  it("describes each loop button by its time, so a screen reader hears where the point is", () => {
+  it("leaves play, the seek line and the loop to the player bar", () => {
     const html = render(ready([{ type: "set_loop_point", which: "a", time: 32.46, duration: 183.42 }]));
-    expect(buttonTag(html, "Set A")).toContain('aria-describedby="loop-a-time"');
-    expect(buttonTag(html, "Set B")).toContain('aria-describedby="loop-b-time"');
-    expect(html).toContain('id="loop-a-time" data-testid="loop-a">0:32.4<');
+    expect(html).not.toContain('aria-label="Play"');
+    expect(html).not.toContain("slider seek");
+    expect(html).not.toContain("Clear loop");
+    expect(html).not.toContain("You hear the parts");
   });
 
   it("offers the count-in only when the description found a tempo, and says why not", () => {

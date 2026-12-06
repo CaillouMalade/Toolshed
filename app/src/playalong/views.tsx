@@ -1,14 +1,18 @@
-// The moving parts of the play-along card: the chord strip, the tab strip, and lists that
-// seek (lyric lines, every chord). Each is drawn from the playback time `t` alone, so speed,
-// the A-B loop and seeking need nothing of their own: the strips follow wherever `t` goes.
+// The moving parts of the play-along card: the chord strip, the tab, the lyrics and the list of
+// every chord. Each follows the playhead itself (playhead.ts): the strips and the tab move on
+// every frame without React, and a list re-renders only when its current item changes. In
+// v0.1 the whole card re-rendered on every frame. Speed, the A-B loop and seeking need nothing
+// of their own: everything follows wherever the playhead goes.
 //
 // Time runs left to right on the strips, as in written music, whatever the page direction:
 // their geometry is physical (`left`, translateX) on purpose.
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { stemStyle } from "../describe";
-import type { ChordSegment, TabResult } from "./types";
-import { activeAt, inWindow, stripView, timeAtX } from "./timeline";
+import { usePlayheadFrame, usePlayheadValue, type Playhead } from "../playhead";
+import { drawTab, TAB_PX_PER_S, TAB_ROW_PX, type TabColours } from "./tabCanvas";
+import type { ChordSegment, LyricLine, TabResult } from "./types";
+import { indexAt, stripView, timeAtX, type WordWithChord } from "./timeline";
 
 const isBrowser = typeof window !== "undefined";
 const useIsoLayoutEffect = isBrowser ? useLayoutEffect : useEffect;
@@ -43,58 +47,142 @@ function useWidth<T extends HTMLElement>(fallback: number): [RefObject<T | null>
   return [ref, width];
 }
 
-/** Click on a strip: seek to the time under the pointer. */
-function seekHandler(shift: number, pxPerSecond: number, onSeek: (t: number) => void) {
-  return (e: MouseEvent<HTMLElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    onSeek(timeAtX(e.clientX - rect.left, { shift }, pxPerSecond));
-  };
+/** The index of the item playing at `t` (started, not ended), or -1. */
+function activeIndex(items: readonly { start: number; end: number }[], t: number): number {
+  const i = indexAt(items, t);
+  return i >= 0 && t < items[i].end ? i : -1;
 }
 
 const CHORD_PX_PER_S = 70;
-/** About how wide a chord name or fret number is drawn, in px (semibold, 15-17 px text). */
+/** About how wide a chord name is drawn, in px (semibold, 15-17 px text). */
 const labelWidth = (text: string) => 12 + 10 * text.length;
 
 /**
  * The chord line: a box per chord, moving under a fixed playhead (or paged with reduced
- * motion). Pointer only: the keyboard way to the same places is the list of every chord.
+ * motion). Every box is laid out once; playing only moves the line (a transform) and, when the
+ * chord changes, marks the new one. Pointer only: the keyboard way to the same places is the
+ * list of every chord.
  */
-export function ChordStrip({ chords, t, name, onSeek, paged }: { chords: readonly ChordSegment[]; t: number; name: (c: ChordSegment) => string; onSeek: (t: number) => void; paged: boolean }) {
+export const ChordStrip = memo(function ChordStrip({
+  chords,
+  playhead,
+  name,
+  onSeek,
+  paged,
+}: {
+  chords: readonly ChordSegment[];
+  playhead: Playhead;
+  name: (c: ChordSegment) => string;
+  onSeek: (t: number) => void;
+  paged: boolean;
+}) {
   const [ref, width] = useWidth<HTMLDivElement>(720);
-  const view = stripView(t, CHORD_PX_PER_S, width, Math.min(160, width * 0.25), paged);
-  const now = activeAt(chords, t);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLSpanElement>(null);
+  const shift = useRef(0);
+  const lead = Math.min(160, width * 0.25);
+  const now = usePlayheadValue(playhead, (t) => activeIndex(chords, t));
+  usePlayheadFrame(playhead, (t) => {
+    const view = stripView(t, CHORD_PX_PER_S, width, lead, paged);
+    if (view.shift !== shift.current || !trackRef.current?.style.transform) {
+      shift.current = view.shift;
+      if (trackRef.current) trackRef.current.style.transform = `translateX(${-view.shift}px)`;
+    }
+    if (headRef.current) headRef.current.style.transform = `translateX(${view.playheadX}px)`;
+  });
   return (
-    <div ref={ref} className="pa-strip chord-strip" aria-hidden="true" title="Click to play from here" onClick={seekHandler(view.shift, CHORD_PX_PER_S, onSeek)} data-testid="chord-strip">
-      <div className="pa-strip-track" style={{ transform: `translateX(${-view.shift}px)` }}>
-        {inWindow(chords, view.from, view.to).map((c) => {
+    <div
+      ref={ref}
+      className="pa-strip chord-strip"
+      aria-hidden="true"
+      title="Click to play from here"
+      onClick={(e: MouseEvent<HTMLElement>) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        onSeek(timeAtX(e.clientX - rect.left, { shift: shift.current }, CHORD_PX_PER_S));
+      }}
+      data-testid="chord-strip"
+    >
+      <div className="pa-strip-track" ref={trackRef}>
+        {chords.map((c, i) => {
           if (c.label === "N") return null;
-          const width = Math.max(8, (c.end - c.start) * CHORD_PX_PER_S - 4);
+          const w = Math.max(8, (c.end - c.start) * CHORD_PX_PER_S - 4);
           const label = name(c);
           // A cut name reads as another chord (A#m as A): a box too short for its name says "…".
           return (
-            <span key={c.start} className={c === now ? "chord-box chord-box-now" : "chord-box"} style={{ left: c.start * CHORD_PX_PER_S, width }}>
-              {width >= labelWidth(label) ? label : "…"}
+            <span key={c.start} className={i === now ? "chord-box chord-box-now" : "chord-box"} style={{ left: c.start * CHORD_PX_PER_S, width: w }}>
+              {w >= labelWidth(label) ? label : "…"}
             </span>
           );
         })}
       </div>
-      <span className="pa-playhead" style={{ left: view.playheadX }} />
+      <span className="pa-playhead" ref={headRef} />
     </div>
   );
+});
+
+/** The design tokens the tab is drawn with, read from the page (so it follows the theme). */
+function tabColours(el: Element): { colours: TabColours; font: string } {
+  const css = getComputedStyle(el);
+  const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+  return {
+    colours: {
+      well: token("--color-paper-sunken", "#F4EEE2"),
+      string: token("--color-line-faint", "#B4ADC2"),
+      beat: token("--color-rule", "#E6DCCB"),
+      wash: token("--wash", "#FFF0B3"),
+      ink: token("--color-ink", "#2E2A3B"),
+      inkMuted: token("--color-ink-muted", "#6E6880"),
+      line: token("--color-line", "#4A4358"),
+    },
+    font: token("--font-hand", "sans-serif"),
+  };
 }
 
-const TAB_PX_PER_S = 140;
-const ROW_PX = 26;
-
-/** The tab: one line per string (highest on top), fret numbers where notes start, beats faint. */
-export function TabStrip({ tab, t, onSeek, paged }: { tab: TabResult; t: number; onSeek: (t: number) => void; paged: boolean }) {
+/**
+ * The tab: one line per string (highest on top), fret numbers where notes start, how long each
+ * rings, beats faint; drawn on a canvas (tabCanvas.ts) on every frame while playing.
+ */
+export const TabView = memo(function TabView({ tab, playhead, onSeek, paged }: { tab: TabResult; playhead: Playhead; onSeek: (t: number) => void; paged: boolean }) {
   const [ref, width] = useWidth<HTMLDivElement>(720);
-  const view = stripView(t, TAB_PX_PER_S, width, Math.min(140, width * 0.2), paged);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const strings = tab.instrument.string_names.length;
-  const rowTop = (s: number) => (strings - 1 - s) * ROW_PX + ROW_PX / 2;
-  const notes = inWindow(tab.notes, view.from, view.to);
-  const beats = tab.beats.filter((b) => b >= view.from && b <= view.to);
-  const lastEnd: Record<number, number> = {};
+  const height = strings * TAB_ROW_PX;
+  const lead = Math.min(140, width * 0.2);
+  const style = useRef<{ colours: TabColours; font: string } | null>(null);
+  const shift = useRef(0);
+
+  const draw = useCallback(
+    (t: number) => {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (!canvas || !ctx || width <= 0) return;
+      style.current ??= tabColours(canvas);
+      const view = stripView(t, TAB_PX_PER_S, width, lead, paged);
+      shift.current = view.shift;
+      drawTab(ctx, tab, t, view, width, style.current.colours, style.current.font);
+    },
+    [tab, width, lead, paged],
+  );
+
+  // A new size, tab or pixel density: size the canvas for the screen, read the colours again.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(width * dpr));
+    canvas.height = Math.max(1, Math.round(height * dpr));
+    canvas.getContext("2d")?.setTransform(dpr, 0, 0, dpr, 0, 0);
+    style.current = null;
+    draw(playhead.get());
+    // The hand font may still be loading on the first draw.
+    let gone = false;
+    document.fonts?.ready.then(() => !gone && draw(playhead.get()));
+    return () => {
+      gone = true;
+    };
+  }, [width, height, draw, playhead]);
+  usePlayheadFrame(playhead, draw);
+
   return (
     <div className="tab-view" style={{ ...stemStyle(tab.stem), "--tab-rows": strings } as CSSProperties}>
       <ol className="tab-names" aria-hidden="true">
@@ -102,38 +190,29 @@ export function TabStrip({ tab, t, onSeek, paged }: { tab: TabResult; t: number;
           <li key={i}>{n}</li>
         ))}
       </ol>
-      <div ref={ref} className="pa-strip tab-strip" aria-hidden="true" title="Click to play from here" onClick={seekHandler(view.shift, TAB_PX_PER_S, onSeek)} data-testid="tab-strip">
-        <div className="pa-strip-track" style={{ transform: `translateX(${-view.shift}px)` }}>
-          {beats.map((b) => (
-            <span key={b} className="tab-beat" style={{ left: b * TAB_PX_PER_S }} />
-          ))}
-          {notes.map((n) => {
-            const state = n.start <= t && t < n.end ? " tab-note-on" : n.end <= t ? " tab-note-past" : "";
-            // Two notes on one string closer than a number's width: the later number moves
-            // right just enough to stay readable (its ringing band stays at its true time).
-            const x = n.start * TAB_PX_PER_S;
-            const nudge = Math.max(0, (lastEnd[n.string] ?? -Infinity) - x);
-            lastEnd[n.string] = x + nudge + labelWidth(String(n.fret)) - 6;
-            return (
-              <span key={`${n.start}-${n.string}`} className={`tab-note${state}`} style={{ left: x, top: rowTop(n.string) }}>
-                <span className="tab-sustain" style={{ width: Math.max(0, (n.end - n.start) * TAB_PX_PER_S) }} />
-                <span className="tab-fret" style={nudge > 0 ? { marginLeft: nudge } : undefined}>
-                  {n.fret}
-                </span>
-              </span>
-            );
-          })}
-        </div>
-        <span className="pa-playhead" style={{ left: view.playheadX }} />
+      <div
+        ref={ref}
+        className="pa-strip tab-strip"
+        aria-hidden="true"
+        title="Click to play from here"
+        onClick={(e: MouseEvent<HTMLElement>) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          onSeek(timeAtX(e.clientX - rect.left, { shift: shift.current }, TAB_PX_PER_S));
+        }}
+        data-testid="tab-strip"
+      >
+        <canvas ref={canvasRef} className="tab-canvas" style={{ width: "100%", height }} />
       </div>
     </div>
   );
-}
+});
 
 /**
  * A list of places in the song (lyric lines, chords): each is a button that plays from there.
- * One tab stop for the whole list (the current item); the arrows, Home, End and the page keys move between
- * items, and those keys stop here so they do not also move the mixer's highlighted row.
+ * One tab stop for the whole list (the current item); the arrows, Home, End and the page keys
+ * move between items, and those keys stop here so they do not also move the mixer's highlighted
+ * row or seek. A click plays from the item without taking the keyboard focus, so Space goes on
+ * playing and pausing (in v0.1 it pressed the clicked line again).
  */
 export function SeekList<T extends { start: number }>({
   items,
@@ -205,6 +284,7 @@ export function SeekList<T extends { start: number }>({
             aria-current={i === current ? "true" : undefined}
             aria-label={itemLabel?.(item, i)}
             onFocus={() => setFocused(i)}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => onSeek(item.start)}
           >
             {render(item, i)}
@@ -217,7 +297,7 @@ export function SeekList<T extends { start: number }>({
 
 /** How many items share the first row of a list (1 for a plain list). */
 function columnsOf(list: HTMLOListElement | null): number {
-  const items = list ? Array.from(list.children) as HTMLElement[] : [];
+  const items = list ? (Array.from(list.children) as HTMLElement[]) : [];
   if (items.length < 2) return 1;
   const top = items[0].offsetTop;
   let n = 1;
@@ -225,19 +305,188 @@ function columnsOf(list: HTMLOListElement | null): number {
   return n;
 }
 
+/** The list of every chord, its current one following the music. */
+export function ChordList({ chords, playhead, name, onSeek, time }: { chords: readonly ChordSegment[]; playhead: Playhead; name: (c: ChordSegment) => string; onSeek: (t: number) => void; time: (s: number) => string }) {
+  const current = usePlayheadValue(playhead, (t) => indexAt(chords, t));
+  return (
+    <SeekList
+      className="seek-list chord-list"
+      items={chords}
+      current={current}
+      label="Chords: choose one to play from there"
+      onSeek={onSeek}
+      render={(c) => (
+        <>
+          <span className="seek-time">{time(c.start)}</span> {name(c)}
+        </>
+      )}
+    />
+  );
+}
+
+/** Where the current line and word are: line * 4096 + the first word still to come, or -1. */
+function lyricPosition(lines: readonly LyricLine[], placed: readonly WordWithChord[][], t: number): number {
+  const i = indexAt(lines, t);
+  if (i < 0) return -1;
+  const words = placed[i] ?? [];
+  let ahead = 0;
+  while (ahead < words.length && words[ahead].start <= t) ahead++;
+  return i * 4096 + Math.min(ahead, 4095);
+}
+
 /**
- * Keep the current item of a scrolling list in view: about a third of the way down, so the
- * lines to come show. It scrolls the list itself (never the page), only when following is
- * on and the keyboard is not inside the list, and jumps instead of gliding with reduced motion.
+ * The lyrics, line by line with the chords over the words, the current line marked and its
+ * words still to come paler. While following, the list scrolls smoothly with the music: the
+ * current line glides towards a third of the way down as the song moves from it to the next
+ * (with reduced motion, it moves a line at a time). A click on a line plays from there and keeps
+ * following; scrolling the list by hand stops following until a line is clicked or the box is
+ * ticked again.
  */
-export function useFollow(listRef: RefObject<HTMLElement | null>, current: number, follow: boolean, reduced: boolean) {
-  useEffect(() => {
+export function LyricsList({
+  lines,
+  placed,
+  withChords,
+  playhead,
+  onSeek,
+  follow,
+  onFollow,
+  reduced,
+  time,
+  lineName,
+  pointer,
+}: {
+  lines: readonly LyricLine[];
+  placed: readonly WordWithChord[][];
+  withChords: boolean;
+  playhead: Playhead;
+  onSeek: (t: number) => void;
+  follow: boolean;
+  onFollow: (on: boolean) => void;
+  reduced: boolean;
+  time: (s: number) => string;
+  lineName: (line: LyricLine, i: number) => string;
+  pointer: ReactNode;
+}) {
+  const listRef = useRef<HTMLOListElement | null>(null);
+  const pos = usePlayheadValue(playhead, (t) => lyricPosition(lines, placed, t));
+  const current = pos < 0 ? -1 : Math.floor(pos / 4096);
+  const ahead = pos < 0 ? 0 : pos % 4096;
+  useFollowScroll(listRef, lines, playhead, follow, reduced);
+
+  const items = useMemo(() => lines.map((line, i) => ({ line, i, start: line.start })), [lines]);
+  return (
+    <div
+      className="lyric-scroll"
+      onWheel={() => onFollow(false)}
+      onTouchMove={() => onFollow(false)}
+      onPointerDown={(e) => {
+        // On the scroll bar (the list itself, not a line): reading ahead by hand.
+        if (e.target === listRef.current) onFollow(false);
+      }}
+    >
+      <SeekList
+        listRef={listRef}
+        className={`seek-list lyric-list${withChords ? " lyric-list-chords" : ""}`}
+        items={items}
+        current={current}
+        label="Lyrics: choose a line to play from there"
+        onSeek={(t) => {
+          onFollow(true);
+          onSeek(t);
+        }}
+        itemLabel={(item) => lineName(item.line, item.i)}
+        render={(item) => (
+          <LyricLineView words={placed[item.i]} at={time(item.line.start)} current={item.i === current} ahead={item.i === current ? ahead : -1} withChords={withChords} pointer={pointer} />
+        )}
+      />
+    </div>
+  );
+}
+
+const LyricLineView = memo(function LyricLineView({
+  words,
+  at,
+  current,
+  ahead,
+  withChords,
+  pointer,
+}: {
+  words: readonly WordWithChord[];
+  at: string;
+  current: boolean;
+  /** On the current line, the first word still to come; -1 elsewhere. */
+  ahead: number;
+  withChords: boolean;
+  pointer: ReactNode;
+}) {
+  return (
+    <>
+      {current && pointer}
+      <span className="seek-time">{at}</span>
+      <span className="lyric-words">
+        {words.map((w, j) => (
+          <Fragment key={j}>
+            {j > 0 && " "}
+            <span className={current && j >= ahead ? "lyric-word lyric-word-ahead" : "lyric-word"}>
+              {withChords && (
+                <span className="lyric-chord" aria-hidden="true">
+                  {w.chord ?? " "}
+                </span>
+              )}
+              <span>{w.text}</span>
+            </span>
+          </Fragment>
+        ))}
+      </span>
+    </>
+  );
+});
+
+/**
+ * Scroll a list of timed lines with the music, on every frame, without React: between the
+ * start of one line and the next, the scroll moves from one to the other in proportion to the
+ * time, so it never jumps. Line positions are measured when the list or its size changes, not
+ * per frame. With reduced motion it moves once per line.
+ */
+function useFollowScroll(listRef: RefObject<HTMLOListElement | null>, lines: readonly LyricLine[], playhead: Playhead, follow: boolean, reduced: boolean) {
+  const centres = useRef<number[]>([]);
+  useIsoLayoutEffect(() => {
     const list = listRef.current;
-    if (!list || !follow || current < 0) return;
-    if (list.contains(document.activeElement)) return;
-    const item = list.querySelector<HTMLElement>(`[data-index="${current}"]`);
-    if (!item) return;
-    const top = list.scrollTop + item.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 3;
-    list.scrollTo({ top: Math.max(0, top), behavior: reduced ? "auto" : "smooth" });
-  }, [listRef, current, follow, reduced]);
+    if (!list) return;
+    const measure = () => {
+      const items = Array.from(list.children) as HTMLElement[];
+      const top = list.getBoundingClientRect().top - list.scrollTop;
+      centres.current = items.map((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top - top + r.height / 2;
+      });
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [listRef, lines]);
+
+  usePlayheadFrame(playhead, (t) => {
+    const list = listRef.current;
+    const ys = centres.current;
+    if (!list || !follow || ys.length === 0) return;
+    // While the keyboard is in the list, it decides what is in view.
+    const active = document.activeElement;
+    if (active && list.contains(active) && active.matches?.(":focus-visible")) return;
+    const i = indexAt(lines, t);
+    let y = 0;
+    if (i >= 0) {
+      y = ys[i];
+      if (!reduced && i + 1 < lines.length) {
+        const span = lines[i + 1].start - lines[i].start;
+        const f = span > 0 ? Math.min(1, Math.max(0, (t - lines[i].start) / span)) : 0;
+        y += f * (ys[i + 1] - ys[i]);
+      }
+    }
+    const max = list.scrollHeight - list.clientHeight;
+    const target = Math.max(0, Math.min(max, y - list.clientHeight / 3));
+    if (Math.abs(list.scrollTop - target) >= 0.5) list.scrollTop = target;
+  });
 }

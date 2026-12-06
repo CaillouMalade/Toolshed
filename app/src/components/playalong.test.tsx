@@ -5,7 +5,7 @@ import type { EngineResult, StemInfo } from "../contract";
 import { initialPlayAlong, type PlayAlongState } from "../playalong/state";
 import type { ChordsResult, LyricsResult, TabResult } from "../playalong/types";
 import { sampleResult } from "../test/fixtures";
-import { loopWords, PlayAlong, type PracticeControls } from "./PlayAlong";
+import { DownloadQuestion, PlayAlong } from "./PlayAlong";
 
 const stem = (name: string, present = true): StemInfo => ({
   name, path: `C:\\runs\\1\\stems\\${name}.wav`, present, energy_share: 0.2, rms_dbfs: -20, active_seconds: 100, active_ranges: [[0, 100]],
@@ -17,7 +17,7 @@ function bandResult(): EngineResult {
   return { ...r, stems: [stem("vocals"), stem("drums"), stem("bass"), stem("guitar")] };
 }
 
-const player = { playhead: fixedPlayhead(5), duration: 183.42, playing: false, toggle: () => {}, seek: () => {} };
+const player = { playhead: fixedPlayhead(5), duration: 183.42, seek: () => {} };
 
 const CHORDS: ChordsResult = {
   schema_version: 1, kind: "chords", key: { tonic: "A", mode: "minor", label: "A minor" }, spelling: "sharps",
@@ -50,9 +50,9 @@ const LYRICS: LyricsResult = {
 
 const state = (over: Partial<PlayAlongState> = {}): PlayAlongState => ({ ...initialPlayAlong, runDir: "d", loaded: true, ...over });
 
-const render = (s: PlayAlongState, opts: { result?: EngineResult; transpose?: number; position?: number } = {}) =>
+const render = (s: PlayAlongState, opts: { result?: EngineResult; transpose?: number; position?: number; speechReady?: boolean } = {}) =>
   renderToStaticMarkup(
-    <PlayAlong runDir="d" result={opts.result ?? bandResult()} player={{ ...player, playhead: fixedPlayhead(opts.position ?? player.playhead.get()) }} transpose={opts.transpose ?? 0} initial={s} />,
+    <PlayAlong runDir="d" result={opts.result ?? bandResult()} player={{ ...player, playhead: fixedPlayhead(opts.position ?? player.playhead.get()) }} transpose={opts.transpose ?? 0} initial={s} speechReady={opts.speechReady ?? false} />,
   );
 
 function buttonTag(html: string, text: string): string {
@@ -131,7 +131,10 @@ describe("play along: results follow the player", () => {
     let html = render(state({ tabs: { guitar: TAB, bass: null } }), { position: 5 });
     expect(html).toContain('data-testid="tab-draft"');
     expect(html).toContain("A draft to correct.");
-    expect(html).toMatch(/tab-note tab-note-on"[^>]*>.*?<span class="tab-fret">2</);
+    // Drawn on a canvas (tabCanvas.test.ts checks the drawing); the strip still names its strings.
+    expect(html).toContain('data-testid="tab-strip"');
+    expect(html).toContain('class="tab-canvas"');
+    expect(html).toMatch(/<ol class="tab-names" aria-hidden="true"><li>e<\/li><li>B<\/li>/);
     expect(html).not.toContain('data-testid="tab-transpose"');
     expect(html).toContain(">Copy the tab as text</button>");
     html = render(state({ tabs: { guitar: TAB, bass: null } }), { transpose: 2 });
@@ -191,48 +194,32 @@ describe("play along: after the interface review", () => {
   });
 });
 
-describe("play along: speed and loop next to the tab", () => {
-  const practice = (over: Partial<PracticeControls> = {}): PracticeControls => ({
-    speed: 0.75,
-    loopOn: false,
-    loopReady: false,
-    loopA: null,
-    loopB: null,
-    onSpeed: () => {},
-    onToggleLoop: () => {},
-    onSetPoint: () => {},
-    ...over,
+describe("play along: chord shapes", () => {
+  it("draws how to play each chord once, transposed with the mixer, and marks the one sounding", () => {
+    let html = render(state({ chords: CHORDS }), { position: 5 });
+    const shapes = html.slice(html.indexOf('class="chord-shapes"'), html.indexOf("</ul>", html.indexOf('class="chord-shapes"')));
+    expect(shapes.match(/class="chord-shape[ "]/g)).toHaveLength(3);
+    expect(shapes).toContain('aria-label="How to play each chord, standard tuning"');
+    expect(shapes).toMatch(/class="chord-shape chord-shape-now" aria-current="true"><span class="chord-shape-name" aria-hidden="true">F</);
+    expect(shapes).toMatch(/role="img" aria-label="F: /);
+    html = render(state({ chords: CHORDS }), { position: 5, transpose: 2 });
+    expect(html).toMatch(/class="chord-shape chord-shape-now" aria-current="true"><span class="chord-shape-name" aria-hidden="true">G</);
   });
-  const withPractice = (p: PracticeControls) =>
-    renderToStaticMarkup(<PlayAlong runDir="d" result={bandResult()} player={player} transpose={0} practice={p} initial={state()} />);
+});
 
-  it("shows the mixer's speed with slower and faster, and the loop", () => {
-    const html = withPractice(practice());
-    expect(html).toContain('role="group" aria-label="Speed and loop"');
-    // A plain span: an <output> would speak at every step of the mixer's own speed slider too.
-    expect(html).toContain('<span class="pa-speed" data-testid="pa-speed">0.75x</span>');
-    expect(html).toMatch(/aria-label="Slower"/);
-    expect(html).toMatch(/aria-label="Faster"/);
-    // The loop points can be set here, next to the tab.
-    expect(html).toMatch(/title="Loop start at the playhead \(\[\)">Set A<\/button>/);
-    expect(html).toMatch(/>Set B<\/button>/);
-    // No loop points yet: the loop waits for A and B, stays focusable, and says so in view.
-    expect(html).toMatch(/aria-pressed="false" aria-disabled="true" aria-describedby="pa-loop-hint"/);
-    expect(html).toContain('<span id="pa-loop-hint" class="soft hint-inline" role="status" data-testid="pa-loop">Set A, then B, to loop a passage.</span>');
-    // Once a point is set, the line says where the points are.
-    expect(loopWords(2, null)).toBe("A 0:02.0 · B not set");
-    expect(withPractice(practice({ loopA: 2, loopB: 3.6, loopReady: true }))).toContain(">A 0:02.0 · B 0:03.6</span>");
+describe("play along: the speech model download", () => {
+  it("names the size before the first transcription, while the speech model is not here", () => {
+    expect(render(state())).toContain("after a one-time download of about 486 MB");
+    expect(render(state(), { speechReady: true })).not.toContain("486 MB");
   });
 
-  it("stops at the speed range's ends, and shows the loop pressed when it is on", () => {
-    // aria-disabled, not disabled: pressing Slower down to 0.50x must not drop the focus.
-    expect(withPractice(practice({ speed: 0.5 }))).toMatch(/aria-label="Slower" title="Slower" aria-disabled="true"/);
-    expect(withPractice(practice({ speed: 1.5 }))).toMatch(/aria-label="Faster" title="Faster" aria-disabled="true"/);
-    expect(withPractice(practice({ speed: 0.5 }))).not.toMatch(/disabled=""/);
-    expect(withPractice(practice({ loopOn: true, loopReady: true }))).toMatch(/btn-toggle-text on" aria-pressed="true" title="Loop on or off \(L\)"/);
-  });
-
-  it("is left out when no practice controls are given", () => {
-    expect(render(state())).not.toContain("pa-practice");
+  it("asks before downloading, with the size, and offers Not now", () => {
+    const ask = renderToStaticMarkup(<DownloadQuestion reason="transcribe" onDownload={() => {}} onNotNow={() => {}} />);
+    expect(ask).toContain('data-testid="speech-download"');
+    expect(ask).toContain("Transcribing needs the speech model.");
+    expect(ask).toContain(">Download 486 MB and transcribe</button>");
+    expect(ask).toContain(">Not now</button>");
+    const notFound = renderToStaticMarkup(<DownloadQuestion reason="not_found" onDownload={() => {}} onNotNow={() => {}} />);
+    expect(notFound).toContain("lrclib.net has no lyrics for this song.</strong> The singing can be transcribed instead.");
   });
 });

@@ -4,8 +4,8 @@
 
 import type { AppError, EngineEvent, EngineResult, LibraryEntry, RunOutcome } from "./contract";
 import { SUPPORTED_SCHEMA_VERSION } from "./contract";
-import { applyPreset, EMPTY_SELECTION, playAllExcept, playOnly, PRESETS, rangeBetween, select, selectAll, type PresetId, type Selection, type SelectMode } from "./mixer/backing";
-import { ChannelState, clampDb, clampSpeed } from "./mixer/gains";
+import { applyPreset, PRESETS, toggleHeard, type PresetId } from "./mixer/backing";
+import { ChannelState, clampDb, clampSpeed, SPEED_STEP } from "./mixer/gains";
 import { clampSemitones, NO_LOOP, setLoopPoint, toggleLoop, type LoopState } from "./mixer/practice";
 import type { ReworkChange } from "./fixes";
 
@@ -46,8 +46,6 @@ export interface MixerState {
   keepPitch: boolean;
   /** The row keyboard shortcuts (M, S) act on; null before a track is loaded. */
   focused: string | null;
-  /** Parts selected for "play only these" / "play all but these". */
-  selection: Selection;
   /** Transpose in semitones (-12..12); belongs to the track, so a new track starts at 0. */
   transpose: number;
   /** The A-B loop; belongs to the track. */
@@ -97,12 +95,9 @@ export type Action =
   | { type: "toggle_solo"; name: string }
   | { type: "clear_solo" }
   | { type: "focus_channel"; name: string }
-  | { type: "focus_step"; delta: number; extend?: boolean }
-  | { type: "select"; name: string; mode: SelectMode }
-  | { type: "select_focused" }
-  | { type: "select_all" }
-  | { type: "select_none" }
-  | { type: "play_selection"; mode: "only" | "except" }
+  | { type: "focus_step"; delta: number }
+  /** A part chip: hear that part or not, at once. */
+  | { type: "toggle_heard"; name: string }
   | { type: "apply_preset"; id: PresetId }
   | { type: "set_transpose"; semitones: number }
   | { type: "set_loop_point"; which: "a" | "b"; time: number; duration: number }
@@ -112,6 +107,8 @@ export type Action =
   | { type: "set_count_in"; on: boolean }
   | { type: "toggle_focused"; what: "mute" | "solo" }
   | { type: "set_speed"; speed: number }
+  /** Slower or faster by one step (the player bar, the - and + keys). */
+  | { type: "step_speed"; delta: -1 | 1 }
   | { type: "set_keep_pitch"; keepPitch: boolean }
   | { type: "set_listen"; listen: "parts" | "original" }
   /** Hear one part alone: solo it and nothing else, and switch from the original to the parts. */
@@ -137,7 +134,7 @@ export const initialState: AppState = {
   result: null,
   error: null,
   stderrTail: [],
-  mixer: { channels: [], speed: 1, keepPitch: true, focused: null, selection: EMPTY_SELECTION, transpose: 0, loop: NO_LOOP, countIn: false, listen: "parts" },
+  mixer: { channels: [], speed: 1, keepPitch: true, focused: null, transpose: 0, loop: NO_LOOP, countIn: false, listen: "parts" },
   warnings: [],
   fromLibrary: null,
   rework: { status: "idle" },
@@ -158,7 +155,7 @@ export function channelsFor(result: EngineResult): ChannelState[] {
 
 /**
  * The mixer after the parts changed (`rework`): each part that is still there keeps its volume,
- * mute and solo; a new part comes in at 0 dB; a part that is gone leaves the selection too.
+ * mute and solo; a new part comes in at 0 dB.
  */
 export function channelsAfterChange(old: ChannelState[], result: EngineResult): ChannelState[] {
   return result.stems.map((s) => old.find((c) => c.name === s.name) ?? { name: s.name, volumeDb: 0, muted: false, solo: false });
@@ -297,37 +294,11 @@ export function reducer(state: AppState, action: Action): AppState {
       const at = state.mixer.focused === null ? -1 : names.indexOf(state.mixer.focused);
       // From "no row" the first press lands on the first (down) or last (up) row; no wrap-around after that.
       const next = at < 0 ? (action.delta > 0 ? 0 : names.length - 1) : Math.min(names.length - 1, Math.max(0, at + action.delta));
-      if (!action.extend) return next === at ? state : withMixer(state, { focused: names[next] });
-      // Shift+arrow: the selection runs from the anchor (or the row the highlight left) to the new row.
-      const anchor = state.mixer.selection.anchor ?? (at >= 0 ? names[at] : names[next]);
-      return withMixer(state, { focused: names[next], selection: { selected: rangeBetween(names, anchor, names[next]), anchor } });
+      return next === at ? state : withMixer(state, { focused: names[next] });
     }
 
-    case "select": {
-      const names = state.mixer.channels.map((c) => c.name);
-      const selection = select(names, state.mixer.selection, action.name, action.mode);
-      return selection === state.mixer.selection ? state : withMixer(state, { selection, focused: action.name });
-    }
-
-    case "select_focused": {
-      const name = state.mixer.focused;
-      if (name === null) return state;
-      const names = state.mixer.channels.map((c) => c.name);
-      return withMixer(state, { selection: select(names, state.mixer.selection, name, "toggle") });
-    }
-
-    case "select_all":
-      return withMixer(state, { selection: selectAll(state.mixer.channels.map((c) => c.name)) });
-
-    case "select_none":
-      return state.mixer.selection.selected.length === 0 ? state : withMixer(state, { selection: EMPTY_SELECTION });
-
-    case "play_selection": {
-      const parts = state.mixer.selection.selected;
-      if (parts.length === 0) return state;
-      const channels = action.mode === "only" ? playOnly(state.mixer.channels, parts) : playAllExcept(state.mixer.channels, parts);
-      return withMixer(state, { channels });
-    }
+    case "toggle_heard":
+      return withMixer(state, { channels: toggleHeard(state.mixer.channels, action.name) });
 
     case "apply_preset": {
       const preset = PRESETS.find((p) => p.id === action.id);
@@ -362,6 +333,11 @@ export function reducer(state: AppState, action: Action): AppState {
     case "set_speed":
       return { ...state, mixer: { ...state.mixer, speed: clampSpeed(action.speed) } };
 
+    case "step_speed": {
+      const speed = clampSpeed(Math.round((state.mixer.speed + action.delta * SPEED_STEP) / SPEED_STEP) * SPEED_STEP);
+      return speed === state.mixer.speed ? state : withMixer(state, { speed });
+    }
+
     case "set_keep_pitch":
       return { ...state, mixer: { ...state.mixer, keepPitch: action.keepPitch } };
 
@@ -392,7 +368,6 @@ export function reducer(state: AppState, action: Action): AppState {
       const { result } = action.outcome;
       const channels = channelsAfterChange(state.mixer.channels, result);
       const names = channels.map((c) => c.name);
-      const selected = state.mixer.selection.selected.filter((n) => names.includes(n));
       return {
         ...state,
         result,
@@ -407,7 +382,6 @@ export function reducer(state: AppState, action: Action): AppState {
           ...state.mixer,
           channels,
           focused: state.mixer.focused && names.includes(state.mixer.focused) ? state.mixer.focused : (names[0] ?? null),
-          selection: selected.length === state.mixer.selection.selected.length ? state.mixer.selection : { selected, anchor: null },
         },
       };
     }

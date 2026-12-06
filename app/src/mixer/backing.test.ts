@@ -1,19 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  applyPreset,
-  EMPTY_SELECTION,
-  playAllExcept,
-  playOnly,
-  PRESETS,
-  presetMatches,
-  presetsFor,
-  pruneSelection,
-  rangeBetween,
-  select,
-  selectAll,
-  selectModeFor,
-  type Preset,
-} from "./backing";
+import { applyPreset, playAllExcept, playOnly, PRESETS, presetMatches, presetsFor, toggleHeard, type Preset } from "./backing";
 import { effectiveGains, type ChannelState } from "./gains";
 
 const SIX = ["drums", "bass", "other", "vocals", "guitar", "piano"];
@@ -21,46 +7,24 @@ const channels = (names = SIX): ChannelState[] => names.map((name) => ({ name, v
 const heard = (cs: ChannelState[]) => Object.entries(effectiveGains(cs)).filter(([, g]) => g > 0).map(([n]) => n);
 const preset = (id: Preset["id"]) => PRESETS.find((p) => p.id === id)!;
 
-describe("selection", () => {
-  it("maps clicks with modifiers to a mode", () => {
-    expect(selectModeFor({})).toBe("only");
-    expect(selectModeFor({ ctrlKey: true })).toBe("toggle");
-    expect(selectModeFor({ metaKey: true })).toBe("toggle"); // Cmd on macOS
-    expect(selectModeFor({ shiftKey: true, ctrlKey: true })).toBe("range");
+describe("part chips", () => {
+  it("a press takes a part out of what is heard, a second press brings it back, at once", () => {
+    const once = toggleHeard(channels(), "vocals");
+    expect(heard(once)).toEqual(["drums", "bass", "other", "guitar", "piano"]);
+    expect(heard(toggleHeard(once, "vocals"))).toEqual(SIX);
   });
 
-  it("a plain click selects one part, Ctrl adds and removes, Shift takes the range from the anchor", () => {
-    let sel = select(SIX, EMPTY_SELECTION, "bass", "only");
-    expect(sel).toEqual({ selected: ["bass"], anchor: "bass" });
-    sel = select(SIX, sel, "guitar", "toggle");
-    expect(sel).toEqual({ selected: ["bass", "guitar"], anchor: "guitar" });
-    sel = select(SIX, sel, "other", "range"); // guitar back up to other
-    expect(sel.selected).toEqual(["other", "vocals", "guitar"]);
-    expect(sel.anchor).toBe("guitar");
-    sel = select(SIX, sel, "vocals", "toggle");
-    expect(sel.selected).toEqual(["other", "guitar"]);
-    sel = select(SIX, sel, "drums", "only");
-    expect(sel.selected).toEqual(["drums"]);
+  it("turns a solo into the mutes it amounts to, then changes the one part", () => {
+    const soloed = channels().map((c) => (c.name === "bass" ? { ...c, solo: true } : c));
+    const next = toggleHeard(soloed, "drums");
+    expect(heard(next)).toEqual(["drums", "bass"]);
+    expect(next.some((c) => c.solo)).toBe(false);
   });
 
-  it("keeps row order whatever the click order, ignores unknown parts", () => {
-    let sel = select(SIX, EMPTY_SELECTION, "piano", "toggle");
-    sel = select(SIX, sel, "drums", "toggle");
-    expect(sel.selected).toEqual(["drums", "piano"]);
-    expect(select(SIX, sel, "kazoo", "only")).toBe(sel);
-  });
-
-  it("a Shift-click without an anchor selects just that part", () => {
-    expect(select(SIX, EMPTY_SELECTION, "vocals", "range")).toEqual({ selected: ["vocals"], anchor: "vocals" });
-  });
-
-  it("ranges, select all and pruning", () => {
-    expect(rangeBetween(SIX, "guitar", "bass")).toEqual(["bass", "other", "vocals", "guitar"]);
-    expect(rangeBetween(SIX, "nope", "bass")).toEqual(["bass"]);
-    expect(selectAll(SIX).selected).toEqual(SIX);
-    const sel = { selected: ["bass", "guitar"], anchor: "guitar" };
-    expect(pruneSelection(SIX, sel)).toBe(sel);
-    expect(pruneSelection(["drums", "bass", "other", "vocals"], sel)).toEqual({ selected: ["bass"], anchor: null });
+  it("keeps every volume and ignores unknown parts", () => {
+    const set = channels().map((c, i) => ({ ...c, volumeDb: -i }));
+    expect(toggleHeard(set, "bass").map((c) => c.volumeDb)).toEqual(set.map((c) => c.volumeDb));
+    expect(heard(toggleHeard(set, "kazoo"))).toEqual(SIX);
   });
 });
 

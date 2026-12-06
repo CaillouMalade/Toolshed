@@ -1159,13 +1159,6 @@ main > .alert {
   margin-inline-end: auto;
 }
 
-.transport {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3) var(--space-4);
-  flex-wrap: wrap;
-}
-
 .time {
   min-width: 9ch;
   font-size: var(--text-md);
@@ -1195,6 +1188,115 @@ main > .alert {
   background:
     linear-gradient(var(--color-line-faint), var(--color-line-faint)) no-repeat var(--loop-x) 50% / var(--line) 22px,
     linear-gradient(var(--color-line-faint), var(--color-line-faint)) no-repeat calc(var(--loop-x) + var(--loop-w)) 50% / var(--line) 22px;
+}
+
+/* ---------- The player bar: always at the bottom of the window once a track is open ----------
+   Sticky, the last thing in the page: it stays in view while the page scrolls, takes its own
+   room at the end (nothing is ever left underneath it), and scrolls with the page in a window
+   too short for it. Paper behind it, a pencil stroke along its top edge. */
+.player-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-sticky);
+  background-color: var(--color-paper);
+  background-image: var(--tex-stroke), var(--tex-paper);
+  background-repeat: no-repeat, repeat;
+  background-size: 100% 6px, auto;
+  background-position: top, 0 0;
+  box-shadow: 0 -14px 24px -22px rgba(46, 42, 59, 0.45);
+}
+
+.player-bar-inner {
+  max-width: var(--app-width);
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+/* A focused control (Tab through the mixer) is never left under the bar (WCAG 2.4.11). */
+html:has(.player-bar) {
+  scroll-padding-block-end: 140px;
+}
+
+.pb-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The seek line takes the room the other groups leave, and never gets shorter than 160px: the
+   groups after it go to a second row first. */
+.pb-seek {
+  flex: 1 1 200px;
+  min-width: 160px;
+  gap: var(--space-3);
+}
+
+.pb-seek .slider.seek {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pb-skip {
+  padding-inline: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The speed reads as a value; clicking it goes back to 1.00x (its title says so). */
+.pb-speed-value {
+  min-width: 6ch;
+  min-height: var(--size-control-sm);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-input);
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .pb-speed-value:hover {
+    background-color: var(--color-paper-sunken);
+  }
+}
+
+.loop-point {
+  min-width: var(--size-control-sm);
+  padding-inline: 0;
+}
+
+/* Room for "A 0:12.3 · B 0:20.0", so setting a point does not shift the Original button. */
+.pb-loop-words {
+  min-width: 17ch;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Narrower: the loop's words are left to screen readers (the band on the seek line and the
+   pressed Loop show it), so the bar keeps to two rows. */
+@media (max-width: 900px) {
+  .pb-loop-words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 720px) {
+  .player-bar-inner {
+    padding-inline: var(--space-4);
+  }
 }
 
 /* ---------- Practice: speed, transpose, loop, count-in ----------
@@ -1237,18 +1339,6 @@ main > .alert {
   font-size: var(--text-xs);
 }
 
-.loop-time {
-  min-width: 6ch;
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-ink-soft);
-}
-
-.loop .link {
-  margin-inline-start: var(--space-1);
-  font-size: var(--text-sm);
-}
-
 .hint-inline {
   font-size: var(--text-xs);
 }
@@ -1279,7 +1369,7 @@ main > .alert {
   transform: none;
 }
 
-/* ---------- Backing track: presets, then what to do with the selected parts ---------- */
+/* ---------- Backing track: presets, then the parts heard ---------- */
 .backing {
   display: flex;
   flex-direction: column;
@@ -1301,9 +1391,23 @@ main > .alert {
   min-width: 4.5em;
 }
 
-.selection-status {
-  font-size: var(--text-sm);
+/* Parts heard: a chip per part, in the part's own wash with a tick while it is heard; plain
+   paper, the part's dot and its name struck out when it is not (not the colour alone). */
+.part-chip {
+  gap: var(--space-2);
+}
+
+/* The part's wash comes inline (stemStyle) for the swatch: a chip not heard draws plain paper. */
+.part-chip:not(.on) {
   color: var(--color-ink-soft);
+}
+
+.part-chip:not(.on)::after {
+  background-color: var(--color-paper-raised);
+}
+
+.part-chip.on::before {
+  border-width: var(--line-bold);
 }
 
 .speed-value {
@@ -1588,6 +1692,13 @@ kbd {
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+}
+
+/* Moved on every frame while playing: on their own layers, so moving them repaints nothing. */
+.waveform-played,
+.waveform-shade,
+.playhead {
+  will-change: transform;
 }
 
 .playhead {

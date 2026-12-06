@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { traceWaveform, waveformShape } from "../mixer/waveformShape";
+import { usePlayheadFrame, type Playhead } from "../playhead";
 
 interface Props {
   peaks: Float32Array | undefined;
-  /** 0..1 playhead position. */
-  progress: number;
+  /** Where playback is: the waveform moves its playhead and hatching itself, without re-rendering. */
+  playhead: Playhead;
+  duration: number;
   /** The part is not heard right now (muted, or another part is soloed). */
   dimmed?: boolean;
   onSeekFraction?: (fraction: number) => void;
@@ -22,10 +24,14 @@ const WASH_DY = 2;
  * lines, and hatching over what has already been played. The colours come from the CSS
  * custom properties --wash and --hatch of the row (tokens.css), so the canvas follows the
  * design tokens. Both canvases are drawn once per size or state; the playhead and the
- * hatching reveal only move with transforms, so a frame of playback redraws nothing.
+ * hatching reveal only move with transforms (set straight on the elements, on their own
+ * compositor layers), so a frame of playback re-renders and repaints nothing.
  */
-export function Waveform({ peaks, progress, dimmed, onSeekFraction, label, loop }: Props) {
+export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimmed, onSeekFraction, label, loop }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const playedRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
+  const lastPx = useRef(-1);
   const lineRef = useRef<HTMLCanvasElement>(null);
   const shadeRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -108,8 +114,22 @@ export function Waveform({ peaks, progress, dimmed, onSeekFraction, label, loop 
     }
   }, [peaks, dimmed, size]);
 
-  const played = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
-  const hidden = (1 - played) * 100;
+  // Move the playhead and the hatching: only when it moves by a pixel or more on screen.
+  const width = size.width;
+  usePlayheadFrame(playhead, (t) => {
+    const f = duration > 0 && Number.isFinite(t) ? Math.min(1, Math.max(0, t / duration)) : 0;
+    const px = Math.round(f * width * 2) / 2;
+    if (px === lastPx.current) return;
+    lastPx.current = px;
+    const hidden = width - px;
+    if (playedRef.current) playedRef.current.style.transform = `translateX(${-hidden}px)`;
+    if (shadeRef.current) shadeRef.current.style.transform = `translateX(${hidden}px)`;
+    if (headRef.current) headRef.current.style.transform = `translateX(${px}px)`;
+  });
+  // A new size or duration places them again at once.
+  useEffect(() => {
+    lastPx.current = -1;
+  }, [width, duration]);
 
   return (
     <div
@@ -125,8 +145,8 @@ export function Waveform({ peaks, progress, dimmed, onSeekFraction, label, loop 
     >
       <canvas ref={lineRef} className="waveform" />
       {/* Two opposite shifts: the outer box slides in from the left, the canvas inside stays put. */}
-      <div className="waveform-played" style={{ transform: `translateX(-${hidden}%)` }}>
-        <canvas ref={shadeRef} className="waveform-shade" style={{ transform: `translateX(${hidden}%)` }} />
+      <div className="waveform-played" ref={playedRef} style={{ transform: "translateX(-100%)" }}>
+        <canvas ref={shadeRef} className="waveform-shade" style={{ transform: "translateX(100%)" }} />
       </div>
       {loop && (
         <div
@@ -134,7 +154,7 @@ export function Waveform({ peaks, progress, dimmed, onSeekFraction, label, loop 
           style={{ left: `${loop.a * 100}%`, width: loop.b === null ? 0 : `${Math.max(0, loop.b - loop.a) * 100}%` }}
         />
       )}
-      <div className="playhead" style={{ transform: `translateX(${played * 100}%)` }} />
+      <div className="playhead" ref={headRef} />
     </div>
   );
-}
+});

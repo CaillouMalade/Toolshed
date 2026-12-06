@@ -128,7 +128,6 @@ describe("mixer actions", () => {
       speed: 1.5,
       keepPitch: false,
       focused: null,
-      selection: { selected: [], anchor: null },
       transpose: 0,
       loop: { a: null, b: null, on: false },
       countIn: false,
@@ -136,20 +135,19 @@ describe("mixer actions", () => {
     });
   });
 
-  it("keeps the count-in preference but not the track's transpose, loop and selection", () => {
+  it("keeps the count-in preference but not the track's transpose and loop", () => {
     let s = apply(
       [
         { type: "set_count_in", on: true },
         { type: "set_transpose", semitones: 3 },
         { type: "set_loop_point", which: "a", time: 10, duration: 183 },
         { type: "set_loop_point", which: "b", time: 20, duration: 183 },
-        { type: "select", name: "bass", mode: "only" },
       ],
       ready,
     );
-    expect(s.mixer).toMatchObject({ countIn: true, transpose: 3, loop: { a: 10, b: 20, on: true }, selection: { selected: ["bass"] } });
+    expect(s.mixer).toMatchObject({ countIn: true, transpose: 3, loop: { a: 10, b: 20, on: true } });
     s = reducer(s, { type: "run_requested", inputPath: "y" });
-    expect(s.mixer).toMatchObject({ countIn: true, transpose: 0, loop: { a: null, b: null, on: false }, selection: { selected: [] } });
+    expect(s.mixer).toMatchObject({ countIn: true, transpose: 0, loop: { a: null, b: null, on: false } });
     expect(reducer(s, { type: "reset" }).mixer.countIn).toBe(true);
   });
 
@@ -184,51 +182,25 @@ describe("backing track", () => {
     ]);
   const muted = (s: AppState) => s.mixer.channels.filter((c) => c.muted).map((c) => c.name);
 
-  it("selects by click, Ctrl-click and Shift-click, and moves the highlight with it", () => {
-    let s = reducer(ready(), { type: "select", name: "bass", mode: "only" });
-    expect(s.mixer.selection).toEqual({ selected: ["bass"], anchor: "bass" });
-    expect(s.mixer.focused).toBe("bass");
-    s = reducer(s, { type: "select", name: "drums", mode: "toggle" });
-    expect(s.mixer.selection.selected).toEqual(["drums", "bass"]);
-    s = reducer(s, { type: "select", name: "piano", mode: "range" });
-    expect(s.mixer.selection.selected).toEqual(["drums", "bass", "piano"]); // from the anchor (drums)
-    s = reducer(s, { type: "select", name: "bass", mode: "toggle" });
-    expect(s.mixer.selection.selected).toEqual(["drums", "piano"]);
-  });
-
-  it("selects with the keyboard: Enter, Shift+arrows, select all and none", () => {
-    let s = reducer(ready(), { type: "select_focused" }); // the highlight starts on drums
-    expect(s.mixer.selection.selected).toEqual(["drums"]);
-    s = apply([{ type: "focus_step", delta: 1, extend: true }, { type: "focus_step", delta: 1, extend: true }], s);
-    expect(s.mixer.selection.selected).toEqual(["drums", "bass", "piano"]);
-    s = reducer(s, { type: "focus_step", delta: -1, extend: true });
-    expect(s.mixer.selection.selected).toEqual(["drums", "bass"]);
-    expect(s.mixer.focused).toBe("bass");
-    s = reducer(s, { type: "select_none" });
-    expect(s.mixer.selection.selected).toEqual([]);
-    expect(reducer(s, { type: "select_none" })).toBe(s);
-    expect(reducer(s, { type: "select_all" }).mixer.selection.selected).toEqual(["drums", "bass", "piano"]);
-    // Without a selection anchor, Shift+arrow starts from the highlighted row.
-    s = apply([{ type: "focus_channel", name: "piano" }, { type: "focus_step", delta: -1, extend: true }], ready());
-    expect(s.mixer.selection.selected).toEqual(["bass", "piano"]);
-  });
-
-  it("plays only the selection, or everything except it, keeping volumes and clearing solo", () => {
-    let s = apply(
-      [
-        { type: "set_volume", name: "bass", db: -6 },
-        { type: "toggle_solo", name: "piano" },
-        { type: "select", name: "bass", mode: "only" },
-        { type: "play_selection", mode: "only" },
-      ],
-      ready(),
-    );
-    expect(muted(s)).toEqual(["drums", "piano"]);
+  it("a part chip applies at once: that part in or out, the rest as heard, volumes kept, solo folded in", () => {
+    let s = apply([{ type: "set_volume", name: "bass", db: -6 }, { type: "toggle_heard", name: "drums" }], ready());
+    expect(muted(s)).toEqual(["drums"]);
+    s = reducer(s, { type: "toggle_heard", name: "drums" });
+    expect(muted(s)).toEqual([]);
+    s = apply([{ type: "toggle_solo", name: "piano" }, { type: "toggle_heard", name: "bass" }], s);
+    expect(muted(s)).toEqual(["drums"]);
     expect(s.mixer.channels.some((c) => c.solo)).toBe(false);
     expect(s.mixer.channels.find((c) => c.name === "bass")?.volumeDb).toBe(-6);
-    s = reducer(s, { type: "play_selection", mode: "except" });
-    expect(muted(s)).toEqual(["bass"]);
-    expect(reducer(reducer(s, { type: "select_none" }), { type: "play_selection", mode: "only" }).mixer.channels).toEqual(s.mixer.channels);
+  });
+
+  it("steps the speed by 0.05 within its limits", () => {
+    let s = reducer(ready(), { type: "step_speed", delta: -1 });
+    expect(s.mixer.speed).toBe(0.95);
+    s = apply(Array.from({ length: 20 }, () => ({ type: "step_speed", delta: -1 }) as const), s);
+    expect(s.mixer.speed).toBe(0.5);
+    expect(reducer(s, { type: "step_speed", delta: -1 })).toBe(s);
+    s = apply([{ type: "set_speed", speed: 0.72 }, { type: "step_speed", delta: 1 }], s);
+    expect(s.mixer.speed).toBe(0.75); // back on the 0.05 grid
   });
 
   it("applies presets by name", () => {
@@ -317,7 +289,7 @@ describe("fixing parts (rework) and the A/B", () => {
   });
 
   it("runs a change while the mixer stays, keeping volumes and adding a new part at 0 dB", () => {
-    let s = apply([{ type: "set_volume", name: "bass", db: -6 }, { type: "select", name: "piano", mode: "only" }], readyState());
+    let s = reducer(readyState(), { type: "set_volume", name: "bass", db: -6 });
     const change = { action: "split" as const, part: "piano", model: "melband_guitar" };
     s = reducer(s, { type: "rework_started", change });
     expect(s.rework).toMatchObject({ status: "running", percent: 0 });
@@ -336,7 +308,6 @@ describe("fixing parts (rework) and the A/B", () => {
       { name: "bass", volumeDb: -6, muted: false, solo: false },
       { name: "guitar", volumeDb: 0, muted: false, solo: false },
     ]);
-    expect(s.mixer.selection.selected).toEqual([]);
     expect(s.phase).toBe("ready");
   });
 

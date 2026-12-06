@@ -1,73 +1,12 @@
-// Building a backing track: which parts are selected, and the two actions and the
-// presets that turn a selection into "who is heard". Pure functions, so the rules can
-// be tested without a browser.
+// Building a backing track: the presets, and the part chips that say which parts are heard.
+// Pure functions, so the rules can be tested without a browser. Every change applies at once:
+// in v0.1 parts were selected first and "Only these" pressed after, a step too many.
 //
 // A backing track is expressed with mute only (solo is cleared): mute is what the rows
 // already show (crossed-out name, dashed waveform), it survives a later solo, and the
 // volume of every part stays where the user left it.
 
-import type { ChannelState } from "./gains";
-
-export interface Selection {
-  /** Selected part names, in row order. */
-  selected: string[];
-  /** Where a Shift-click or Shift+arrow range starts; the last part clicked without Shift. */
-  anchor: string | null;
-}
-
-export const EMPTY_SELECTION: Selection = { selected: [], anchor: null };
-
-/** How a row was clicked: plain, Ctrl (Cmd on macOS) to add or remove one, Shift for a range. */
-export type SelectMode = "only" | "toggle" | "range";
-
-export function selectModeFor(e: { shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean }): SelectMode {
-  if (e.shiftKey) return "range";
-  if (e.ctrlKey || e.metaKey) return "toggle";
-  return "only";
-}
-
-/** Keep `names` in row order. */
-function inRowOrder(names: readonly string[], set: ReadonlySet<string>): string[] {
-  return names.filter((n) => set.has(n));
-}
-
-/** The parts from `from` to `to`, both included, whichever comes first in the rows. */
-export function rangeBetween(names: readonly string[], from: string, to: string): string[] {
-  const a = names.indexOf(from);
-  const b = names.indexOf(to);
-  if (a < 0 || b < 0) return b >= 0 ? [to] : [];
-  return names.slice(Math.min(a, b), Math.max(a, b) + 1);
-}
-
-/** The selection after a click (or Enter, Space on the checkbox) on part `name`. */
-export function select(names: readonly string[], sel: Selection, name: string, mode: SelectMode): Selection {
-  if (!names.includes(name)) return sel;
-  if (mode === "only") {
-    // A plain click on the only selected part leaves it selected: clicking never empties by surprise.
-    return { selected: [name], anchor: name };
-  }
-  if (mode === "toggle") {
-    const set = new Set(sel.selected);
-    if (set.has(name)) set.delete(name);
-    else set.add(name);
-    return { selected: inRowOrder(names, set), anchor: name };
-  }
-  // Range: from the anchor to here, replacing the rest (the file-manager rule).
-  const anchor = sel.anchor && names.includes(sel.anchor) ? sel.anchor : name;
-  return { selected: rangeBetween(names, anchor, name), anchor };
-}
-
-export function selectAll(names: readonly string[]): Selection {
-  return { selected: [...names], anchor: names[0] ?? null };
-}
-
-/** Selection is about names; a part that disappeared (a new track) drops out. */
-export function pruneSelection(names: readonly string[], sel: Selection): Selection {
-  const set = new Set(sel.selected);
-  const selected = inRowOrder(names, set);
-  const anchor = sel.anchor && names.includes(sel.anchor) ? sel.anchor : null;
-  return selected.length === sel.selected.length && anchor === sel.anchor ? sel : { selected, anchor };
-}
+import { isAudible, type ChannelState } from "./gains";
 
 /** Hear only these parts: everything else muted, solo cleared, volumes kept. */
 export function playOnly(channels: readonly ChannelState[], parts: readonly string[]): ChannelState[] {
@@ -121,4 +60,17 @@ export function presetMatches(channels: readonly ChannelState[], preset: Preset)
   if (channels.length === 0) return false;
   const expected = applyPreset(channels, preset);
   return channels.every((c, i) => c.muted === expected[i].muted && c.solo === expected[i].solo);
+}
+
+/**
+ * A part chip pressed: that part is heard or not, every other part stays as it is heard now.
+ * A solo is turned into the mutes it amounts to, so the chips always show exactly who is heard.
+ */
+export function toggleHeard(channels: readonly ChannelState[], name: string): ChannelState[] {
+  if (!channels.some((c) => c.name === name)) return [...channels];
+  const anySolo = channels.some((c) => c.solo);
+  return channels.map((c) => {
+    const heard = isAudible(c, anySolo);
+    return { ...c, solo: false, muted: c.name === name ? heard : !heard };
+  });
 }

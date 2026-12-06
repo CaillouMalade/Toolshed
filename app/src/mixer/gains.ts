@@ -4,6 +4,8 @@ export const MIN_DB = -40; // slider bottom; treated as silence
 export const MAX_DB = 6;
 export const MIN_SPEED = 0.5;
 export const MAX_SPEED = 1.5;
+/** One press of Slower or Faster (the player bar, the - and + keys). */
+export const SPEED_STEP = 0.05;
 
 export interface ChannelState {
   name: string;
