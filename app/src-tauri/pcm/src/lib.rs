@@ -383,6 +383,36 @@ mod tests {
         assert!((sum - 1.0).abs() < 1e-5);
     }
 
+    /// The input of app/src/mixer/resampleGolden.test.ts, computed the same way.
+    fn golden_input(rate: u32, frames: usize) -> Vec<f32> {
+        let tau = 2.0 * std::f64::consts::PI;
+        (0..frames)
+            .map(|n| {
+                let t = n as f64 / f64::from(rate);
+                let saw = ((n as u64 * 7919) % 1000) as f64 / 500.0 - 1.0;
+                (0.5 * (tau * 1000.5 * t).sin() + 0.3 * (tau * 17777.0 * t).sin() + 0.1 * saw) as f32
+            })
+            .collect()
+    }
+
+    #[test]
+    fn matches_the_golden_samples() {
+        // Written by the TypeScript resampler: both give the same samples (to float rounding).
+        let golden: serde_json::Value = serde_json::from_str(include_str!("../../../src/mixer/resample.golden.json")).unwrap();
+        for case in golden.as_array().unwrap() {
+            let num = |k: &str| case[k].as_u64().unwrap();
+            let (from, to, frames) = (num("from") as u32, num("to") as u32, num("frames") as usize);
+            let out = Resampler::new(from, to).process(&golden_input(from, frames));
+            assert_eq!(out.len() as u64, num("length"), "{from} -> {to}");
+            let indices = case["indices"].as_array().unwrap();
+            let values = case["values"].as_array().unwrap();
+            for (i, v) in indices.iter().zip(values) {
+                let (i, v) = (i.as_u64().unwrap() as usize, v.as_f64().unwrap());
+                assert!((f64::from(out[i]) - v).abs() < 2e-6, "{from} -> {to} sample {i}: {} vs {v}", out[i]);
+            }
+        }
+    }
+
     #[test]
     fn encodes_header_peaks_and_planar_samples() {
         let wav = wav_float(&[vec![0.5, -1.0, 0.25, 0.0], vec![0.0, 0.0, 0.0, 0.75]], 44100);

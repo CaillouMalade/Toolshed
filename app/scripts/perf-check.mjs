@@ -18,6 +18,7 @@
 // It checks nothing: it prints the numbers, and writes them to --out as JSON.
 
 import { writeFileSync } from "node:fs";
+import { connect, sleep } from "./cdp.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name, fallback = null) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -32,56 +33,7 @@ if (!url) {
   process.exit(2);
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function pageSocket() {
-  for (let i = 0; i < 60; i++) {
-    try {
-      const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-      const page = targets.find((t) => t.type === "page" && !t.url.startsWith("devtools"));
-      if (page) return page.webSocketDebuggerUrl;
-    } catch {
-      // not up yet
-    }
-    await sleep(500);
-  }
-  throw new Error(`no page on port ${port}`);
-}
-
-const ws = new WebSocket(await pageSocket());
-await new Promise((r, j) => {
-  ws.onopen = r;
-  ws.onerror = j;
-});
-let nextId = 1;
-const pending = new Map();
-ws.onmessage = (m) => {
-  const msg = JSON.parse(m.data);
-  if (msg.id && pending.has(msg.id)) {
-    const { resolve, reject } = pending.get(msg.id);
-    pending.delete(msg.id);
-    msg.error ? reject(new Error(`${msg.error.message} ${msg.error.data ?? ""}`)) : resolve(msg.result);
-  }
-};
-const send = (method, params = {}) =>
-  new Promise((resolve, reject) => {
-    const id = nextId++;
-    pending.set(id, { resolve, reject });
-    ws.send(JSON.stringify({ id, method, params }));
-  });
-async function evaluate(expression) {
-  const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-  if (r.exceptionDetails) throw new Error(`page: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
-  return r.result.value;
-}
-async function waitFor(expression, timeoutMs = 60000) {
-  const t0 = Date.now();
-  while (Date.now() - t0 < timeoutMs) {
-    if (await evaluate(`Boolean(${expression})`).catch(() => false)) return;
-    await sleep(50);
-  }
-  throw new Error(`timed out waiting for ${expression}`);
-}
+const { send, evaluate, waitFor, close } = await connect(port);
 
 await send("Page.enable");
 await send("Runtime.enable");
@@ -243,4 +195,4 @@ console.log("play/pause", JSON.stringify(result.playPause));
 
 await evaluate(`(() => { const b = document.querySelector('button[aria-label="Pause"]'); if (b) b.click(); return true; })()`);
 if (out) writeFileSync(out, JSON.stringify(result, null, 2));
-ws.close();
+close();

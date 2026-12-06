@@ -225,7 +225,7 @@ export class AudioEngine {
       this.applyGains();
       return;
     }
-    const when = this.ctx.currentTime + START_DELAY_S;
+    const when = this.startTime();
     if (on && !original.source) this.startTrack(original, when, this.offsetAt(when), this.anchor.rate);
     this.applyGains(when);
     if (!on && original.source) {
@@ -243,7 +243,7 @@ export class AudioEngine {
     const buffers: Record<string, AudioBuffer> = {};
     for (const c of changed) buffers[c.name] = this.bufferFrom(c.pcm);
     const wasPlaying = this.anchor.playing;
-    const when = this.ctx.currentTime + START_DELAY_S;
+    const when = this.startTime();
     const at = wasPlaying ? this.offsetAt(when) : this.anchor.offset;
     this.transport++;
     this.stopSources(wasPlaying ? when : undefined);
@@ -335,19 +335,42 @@ export class AudioEngine {
     let offset = this.anchor.offset;
     if (offset >= this.duration - 0.01) offset = 0;
     const rate = this.anchor.rate;
-    let when = this.ctx.currentTime + START_DELAY_S;
+    let when = this.startTime();
     this.countInUntil = 0;
     if (opts.countIn && this.countInBeat !== null) {
-      when = this.scheduleCountIn(when, this.countInBeat / rate);
+      when = this.onFrame(this.scheduleCountIn(when, this.countInBeat / rate));
       this.countInUntil = when;
     }
     this.startAll(when, offset, rate);
+  }
+
+  /**
+   * The first whole sample at or after `seconds` of context time. Sources start on whole
+   * samples and from whole samples of their parts: a source started between two samples, or from
+   * between two samples, is read with linear interpolation all the way through (Chromium does
+   * this even at 1.00x), which dulls the top end and is no longer the parts as they are.
+   */
+  private onFrame(seconds: number): number {
+    const sr = this.ctx.sampleRate;
+    return Math.ceil(seconds * sr - 1e-6) / sr;
+  }
+
+  /** Where the next start is scheduled: a little ahead, so every source gets the same time. */
+  private startTime(): number {
+    return this.onFrame(this.ctx.currentTime + START_DELAY_S);
+  }
+
+  /** `seconds` of a part, rounded to its nearest whole sample. */
+  private wholeFrames(seconds: number): number {
+    const sr = this.ctx.sampleRate;
+    return Math.round(seconds * sr) / sr;
   }
 
   /** Every source from `offset` at `when` (inside the loop, when there is one), and the clock with them. */
   private startAll(when: number, offset: number, rate: number): void {
     const loop = this.loop;
     if (loop) offset = startInLoop(offset, loop);
+    offset = this.wholeFrames(offset);
     for (const track of this.tracks.values()) this.startTrack(track, when, offset, rate);
     if (this.original && this.listenOriginal) this.startTrack(this.original, when, offset, rate);
     this.anchor = { ctxTime: when, offset, rate, playing: true, loop };
@@ -361,10 +384,10 @@ export class AudioEngine {
     if (loop && track.loopBuffer) {
       source.buffer = track.loopBuffer;
       source.loop = true;
-      trackOffset = Math.max(0, offset - loop.start);
+      trackOffset = this.wholeFrames(Math.max(0, offset - loop.start));
     } else {
       source.buffer = track.buffer;
-      trackOffset = Math.min(offset, track.buffer.duration);
+      trackOffset = this.wholeFrames(Math.min(offset, track.buffer.duration));
     }
     source.playbackRate.value = rate;
     source.connect(track.gain);
@@ -458,7 +481,7 @@ export class AudioEngine {
     const wasPlaying = this.anchor.playing;
     this.transport++;
     if (wasPlaying) {
-      const when = this.ctx.currentTime + START_DELAY_S;
+      const when = this.startTime();
       const pos = this.offsetAt(when);
       this.stopSources(when);
       this.loop = played;
@@ -481,7 +504,7 @@ export class AudioEngine {
     const target = clamp(seconds, 0, this.duration);
     this.transport++;
     if (this.anchor.playing) {
-      const when = this.ctx.currentTime + START_DELAY_S;
+      const when = this.startTime();
       this.stopSources(when);
       this.startAll(when, target, this.anchor.rate);
     } else {
@@ -514,15 +537,26 @@ export class AudioEngine {
     this.applyGains();
   }
 
-  /** The parts as mixed, or the original alone (A/B); smoothed, so a switch never clicks. */
+  /**
+   * The parts as mixed, or the original alone (A/B). While playing, smoothed, so a switch never
+   * clicks; while stopped, at once, so play starts with the mix as set (a part muted while
+   * paused does not fade out over the first notes).
+   */
   private applyGains(at = this.ctx.currentTime): void {
     const original = this.listenOriginal && this.original !== null;
+    const set = (param: AudioParam, value: number) => {
+      if (this.anchor.playing) {
+        param.setTargetAtTime(value, at, GAIN_SMOOTHING_S);
+      } else {
+        param.cancelScheduledValues(at);
+        param.setValueAtTime(value, at);
+      }
+    };
     for (const [name, track] of this.tracks) {
       // Without a kept original, "the original" is every part at full volume.
-      const g = this.listenOriginal ? (original ? 0 : 1) : (this.stemGains[name] ?? 1);
-      track.gain.gain.setTargetAtTime(g, at, GAIN_SMOOTHING_S);
+      set(track.gain.gain, this.listenOriginal ? (original ? 0 : 1) : (this.stemGains[name] ?? 1));
     }
-    this.original?.gain.gain.setTargetAtTime(original ? 1 : 0, at, GAIN_SMOOTHING_S);
+    if (this.original) set(this.original.gain.gain, original ? 1 : 0);
   }
 
   /** Tracks whose sources may be running. */

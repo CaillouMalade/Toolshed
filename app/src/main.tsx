@@ -11,6 +11,7 @@ async function boot() {
   if (TEST_HOOKS && !("__TAURI_INTERNALS__" in window)) {
     const folder = new URLSearchParams(window.location.search).get("preview");
     if (folder) (await import("./dev/browserPreview")).installBrowserPreview(folder);
+    (await import("./dev/audioCheck")).installAudioCheck();
   }
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

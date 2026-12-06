@@ -46,10 +46,16 @@ class FakeContext {
       // A smoothed change lands on its target here: the tests read where each gain is going.
       gain: {
         value: 1,
+        /** How the value was last changed: "smoothed" or "at once". */
+        lastChange: null as string | null,
         setTargetAtTime(v: number) {
           this.value = v;
+          this.lastChange = "smoothed";
         },
-        setValueAtTime() {},
+        setValueAtTime(v: number) {
+          this.value = v;
+          this.lastChange = "at once";
+        },
         cancelScheduledValues() {},
         linearRampToValueAtTime(v: number) {
           this.value = v;
@@ -282,10 +288,11 @@ describe("AudioEngine: the original next to the parts, and changed parts", () =>
     engine.setListenOriginal(true);
     expect(ctx.started).toBe(3);
     const original = ctx.sources[2];
-    const when = 1 + START_DELAY_S;
+    const first = ctx.sources[0].startedWith!.when;
+    const when = Math.ceil((1 + START_DELAY_S) * 44100) / 44100;
     // Started at the point the parts will have reached then, on the same clock.
     expect(original.startedWith!.when).toBeCloseTo(when, 9);
-    expect(original.startedWith!.offset).toBeCloseTo(when - START_DELAY_S, 9);
+    expect(original.startedWith!.offset).toBeCloseTo(when - first, 9);
     expect(gains(engine)).toEqual({ drums: 0, bass: 0, original: 1 });
     engine.setGains({ drums: 1, bass: 1 }); // the mixer moves meanwhile: still the original
     expect(gains(engine)).toEqual({ drums: 0, bass: 0, original: 1 });
@@ -306,6 +313,17 @@ describe("AudioEngine: the original next to the parts, and changed parts", () =>
     expect(gains(engine)).toEqual({ drums: 0, bass: 0, original: 1 });
   });
 
+  it("sets the mix at once while stopped, and smoothly while playing", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    const change = () => (engine as unknown as { tracks: Map<string, { gain: { gain: { lastChange: string } } }> }).tracks.get("bass")!.gain.gain.lastChange;
+    engine.setGains({ drums: 1, bass: 0 });
+    expect(change()).toBe("at once");
+    ctx.state = "running";
+    await engine.play();
+    engine.setGains({ drums: 1, bass: 1 });
+    expect(change()).toBe("smoothed");
+  });
+
   it("without a kept original, plays every part at full volume as the original", async () => {
     const { engine } = await engineWithTwoStems();
     engine.setGains({ drums: 0, bass: 0.2 });
@@ -319,13 +337,14 @@ describe("AudioEngine: the original next to the parts, and changed parts", () =>
     ctx.state = "running";
     await engine.play();
     ctx.currentTime = 2;
-    const at = engine.position;
     const decoded = engine.swapStems([{ name: "bass", pcm: ramp() }, { name: "guitar", pcm: ramp() }], ["drums"]);
     expect(Object.keys(decoded)).toEqual(["bass", "guitar"]);
     expect(engine.playing).toBe(true);
     const restarted = ctx.sources.slice(-2);
     // From the point the old sources reach when the new ones start, which is when the old ones stop.
-    expect(restarted.map((s) => s.startedWith?.offset)).toEqual([at + START_DELAY_S, at + START_DELAY_S]);
+    const reached = restarted[0].startedWith!.when - ctx.sources[0].startedWith!.when;
+    expect(restarted.map((s) => s.startedWith?.offset)).toEqual([reached, reached]);
+    expect(reached).toBeCloseTo(2, 3);
     expect(ctx.sources[0].stoppedAt).toBe(restarted[0].startedWith!.when);
     // The bass keeps its volume; a new part plays at full volume until the mixer says otherwise.
     expect(gains(engine)).toEqual({ bass: 0.5, guitar: 1, original: null });
@@ -476,9 +495,28 @@ describe("AudioEngine: changes while playing hand over without a gap", () => {
     ctx.currentTime = 3;
     await engine.seek(7);
     const [oldA, oldB, newA, newB] = ctx.sources;
-    expect(newA.startedWith).toEqual({ when: 3 + START_DELAY_S, offset: 7 });
+    // 3.025 s is between two samples at 44.1 kHz: the start moves to the next one.
+    const when = Math.ceil((3 + START_DELAY_S) * 44100) / 44100;
+    expect(newA.startedWith).toEqual({ when, offset: 7 });
     expect(newB.startedWith).toEqual(newA.startedWith);
-    expect([oldA.stoppedAt, oldB.stoppedAt]).toEqual([3 + START_DELAY_S, 3 + START_DELAY_S]);
+    expect([oldA.stoppedAt, oldB.stoppedAt]).toEqual([when, when]);
+  });
+
+  it("starts every source on a whole sample, from a whole sample of its part", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    ctx.state = "running";
+    const whole = (seconds: number) => Math.abs(seconds * 44100 - Math.round(seconds * 44100)) < 1e-6;
+    ctx.currentTime = 0.0123;
+    await engine.play();
+    ctx.currentTime = 1.98765;
+    await engine.seek(7.123457);
+    ctx.currentTime = 2.5001;
+    engine.setLoop({ start: 6.00001, end: 8.33333 });
+    for (const source of ctx.sources) {
+      expect(whole(source.startedWith!.when)).toBe(true);
+      expect(whole(source.startedWith!.offset)).toBe(true);
+    }
+    expect(ctx.sources[2].startedWith!.offset).toBeCloseTo(7.123457, 4);
   });
 
   it("a loop set while playing continues from the same point, inside the new loop", async () => {
