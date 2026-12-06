@@ -178,6 +178,7 @@ def test_process_picks_the_model_for_the_device(monkeypatch, tmp_path, has_cuda,
 
 def test_cuda_requested_without_cuda_is_a_device_error(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(pipeline, "mps_available", lambda: False)  # no Apple GPU either, also on a Mac
     with pytest.raises(EngineError) as err:
         pipeline.resolve_device("cuda")
     assert err.value.error_type == "device"

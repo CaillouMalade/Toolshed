@@ -110,6 +110,7 @@ def test_models_default_follows_the_machine(monkeypatch):
     assert with_gpu["default_cpu"] == "htdemucs_6s"
 
     monkeypatch.setattr(cli, "cuda_available", lambda: False)
+    monkeypatch.setattr(cli, "mps_available", lambda: False)  # a machine with no GPU at all, also on a Mac
     without = cli.list_models()
     assert check_models(without) == []
     assert without["default"] == "htdemucs_6s" and without["models"][0]["name"] == "htdemucs_6s"
