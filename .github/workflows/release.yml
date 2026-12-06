@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-14]
+        os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -86,7 +86,7 @@ jobs:
             bundles: nsis
             files: app/src-tauri/target/release/bundle/nsis/*.exe
           - name: macOS disk image (Apple Silicon)
-            os: macos-14
+            os: macos-latest
             bundles: dmg
             files: app/src-tauri/target/release/bundle/dmg/*.dmg
     runs-on: ${{ matrix.os }}
