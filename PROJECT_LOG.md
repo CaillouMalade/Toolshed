@@ -1338,3 +1338,56 @@ cd engine; uv run --group eval python eval/eval_bleed.py <musdb> <work> [--model
    after the buttons on a failed engine setup.
 7. The development browser preview (`?preview=`) crashes: its stand-in lacks the library, search,
    link and Play along commands. Reviewers had to build their own markup.
+
+## 2026-12-06: Toolshed v0.2 (branch `v0.2`)
+
+Arthur tested v0.1.1 on his Mac: grainy, slightly slow playback; a slow, laggy app and tab view; a
+button near the bottom of the window that "breaks everything". He approved the 15-item plan of the
+diagnosis, keeping the look exactly and asking for "About this track" as pills. Details, tables
+and the reasons in `docs/justification/app.md` section 50.
+
+- **Sound.** The AudioContext runs at the device's rate; a new Rust crate (`toolshed-pcm`, no
+  dependencies) reads the stem WAVs and converts them to it (polyphase windowed sinc, 64 taps,
+  13 ms for 20 s of a channel). At 1.00x with no transpose only gains stand between the stems and
+  the speakers; the pitch corrector is built at start and crossfaded in when needed. A soft
+  limiter on the master; loop changes and seeks hand over at one scheduled instant. An offline
+  render of the real graph found two more faults (a start at a fractional frame, which made
+  Chromium interpolate every part, and gains smoothed into the first notes), fixed: the mix now
+  equals the stems' sum to 121 dB at 44.1 kHz and matches a scipy reference to 101-107 dB up to
+  20 kHz at 48 kHz (18 dB before).
+- **Speed.** Only moving parts redraw (the playhead outside React state); the pencil wobble is
+  computed once per outline instead of by live SVG filters; the tab is drawn on a canvas. In the
+  release app, playing: main thread 210 to 35-37 ms/s, DOM changes 3,908 to 52 per second, 44.8
+  to 103.6 fps at 4x CPU throttle (longest frame gap 297 to 11 ms); opening a track 5.4-5.7 s to
+  3.5-3.7 s; clicks 13-15 to 14-17 ms at 1x and 100 to 77-78 ms at 4x; play/pause at 4x 70 to
+  18-19 ms. The window's first paint is not faster (66-90 ms against 40-70). The start no longer
+  starts Python to list the models. JS bundle 445 to 466 kB (134 to 143 kB gzip).
+- **Interface.** A docked player bar with shortcuts replaces the two scrolling transports; chips
+  per part apply the backing track at once ("You hear the parts" and "Only these" gone); chord
+  diagrams for the song's chords (the 24 shapes written for the project, recorded in
+  THIRD_PARTY_NOTICES.md), lyrics with chords that scroll smoothly and keep following; "About this
+  track" as pills, numbers behind Details; the app asks before the 486 MB speech-model download;
+  a copy fallback without the clipboard API; one speed control (the mixer's slider went).
+- **Name and logo.** Toolshed everywhere a person reads it; the identifier
+  `dev.musicencoder.app` and every data folder unchanged. The Windows installer removes an
+  install under the old name first, silently, keeping its data. A wrench crossed with a music
+  note, in the Pastel Hand-Drawn style, in the top bar and as the app icon. Version 0.2.0 (the
+  engine stays 0.1.0, unchanged).
+- **Reviews.** A guitarist pass and a fresh interface review (no high, three medium, five low):
+  the mediums fixed, two lows fixed, and one older medium fixed (arrow keys on the seek line
+  moved 10 ms). Clicks measured slower at first in the desktop app (20-23 ms) were traced to the
+  button wash's animated transform, now a snap. The end-to-end run found "Save mix" silent for a
+  second on a 48 kHz device; fixed.
+- **Verified.** Engine `uv run pytest`: 237 passed (with `--basetemp`, see 2026-12-04). App
+  `npx vitest run`: 531 passed, 1 skipped; `tsc` clean. `cargo test`: 100 passed; clippy clean.
+  `nsisStrings.test.mjs` and `migrate-check.mjs` pass. `npx tauri build` makes
+  `Toolshed_0.2.0_x64-setup.exe` (2.40 MiB). End to end in the release app with the real engine:
+  a generated 60 s file (`e2e-cdp.mjs` 60 checks pass, the two failures are development-only
+  checks; `playalong-check.mjs` all pass) and a Creative Commons SoundCloud link
+  (`practice-check.mjs` all pass); the download was deleted after. Separation is unchanged.
+- **Only a Mac can confirm:** the sound in WKWebView, the bottom-of-window bug (never reproduced
+  here; its likely causes are gone), WebKit's drawing speed with a GPU, the copy fallback,
+  `Toolshed.app`, the `.icns` and the `.dmg`; the old `Music Encoder.app` must be binned by hand.
+- **Open:** the lows left by the review (short "A"/"B" labels, the speed value styled as text,
+  the bar sticky in windows under 500 px tall, ↑/↓ on the page body, `.seek-list` hover); the
+  first paint about 20 ms slower; Arthur's ears on a Mac.

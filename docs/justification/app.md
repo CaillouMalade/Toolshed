@@ -3100,3 +3100,230 @@ installer is 2.37 MiB (2,482,081 bytes), with the reworded strings of section 46
 (`windows/English.nsh`, checked by `nsisStrings.test.mjs`). Not run this cycle: installing it and
 walking the installer and uninstaller dialogs on screen (the reworded ones need the app open or
 an older version installed), and the release exe itself (the dev build ran every check).
+
+## 50. Toolshed v0.2: fast, and the same look (2026-12-06, branch `v0.2`)
+
+Arthur used v0.1.1 on his Apple Silicon Mac: he liked the look, the onboarding and song finding,
+but playback sounded grainy and a little slow (the original recording too), the app grew slow
+and laggy, the tab view lagged, and a button near the bottom of the window "broke everything".
+A diagnosis (T3 thread `9c5cc85c`) gave 15 items, which he approved with two changes: keep the
+look exactly, and show "About this track" as pills. This section is what was done, how it was
+measured, and what only a Mac can confirm.
+
+### 50.1 The 15 items
+
+1. **Audio at the device's own rate.** v0.1 forced a 44.1 kHz AudioContext; on a device at
+   48 kHz the browser then resampled the whole output with linear interpolation, and the pitch
+   corrector sat in the chain even at 1.00x. Now the context runs at the device's rate, the
+   stems arrive already converted to it, and at 1.00x with no transpose only gains stand between
+   the stems and the speakers; the corrector crossfades in (20 ms) when a speed or a transpose
+   needs it, and out again. The offline check (50.3) found and fixed two more faults: sources
+   started at a fractional frame (0.025 s = frame 1102.5), so Chromium interpolated every part
+   linearly all the way through, and gains set while stopped were smoothed into the first notes.
+2. **The processor started early, the app's own WAV reader.** The pitch corrector's worklet is
+   loaded and built with the engine, not at the first speed change. A new Rust crate,
+   `toolshed-pcm` (no dependencies, MIT, built at opt-level 3), reads each stem WAV, resamples it
+   to the device's rate with a polyphase Kaiser windowed-sinc filter (64 taps, over 85 dB SNR)
+   and computes the waveform peaks, one thread per channel; `read_stem_pcm` hands the ready block
+   to the webview. 20 s of one channel, 44.1 to 48 kHz, takes 12.9 ms in release. The browser
+   preview uses a TypeScript port of the same filter; both are pinned to the same golden samples
+   (`resample.golden.json`, within 2e-6).
+3. **Only moving parts redraw.** The mixer, the player bar and Play along are memoised and no
+   longer re-render on every frame. The playhead lives outside React state (`playhead.ts`); the
+   waveforms' played shade, the seek line, the chord strip and the tab follow it directly, and the
+   time re-renders once a second. DOM changes while playing: 3,908 per second to 52 (50.2).
+4. **No live SVG filters; the bottom-of-window bug.** Every card, button loop and icon was drawn
+   straight and bent by an SVG filter (feTurbulence + feDisplacementMap) on each repaint, and
+   WebKit runs those on the CPU over the whole outlined area. Now the same noise moves the
+   outline's own points once (`turbulence.ts` ports the specification's feTurbulence: every pixel
+   within 2/255 of Chromium's filter, pinned in a test; `wobble.ts`, `sketcher.ts`,
+   `wobbleSvg.tsx`), and the two paper textures are drawn once into bitmaps. Side by side in Edge
+   and WebKit the look is the same (`app/screenshots/v0.2/cmp-buttons.png`, `wk-cmp.png`). The
+   "breaks near the bottom" bug was **not reproduced** on Windows or in Playwright's WebKit. The
+   likely causes, all removed: the live filter over the play-along card, which grows to
+   thousands of pixels tall once the tab and lyrics are open, so any change inside it re-filtered
+   megapixels; "Get the lyrics" silently starting a 486 MB model download when lrclib.net had
+   nothing (item 5); and the whole app re-rendering on every frame (item 3). Only Arthur's Mac
+   can confirm it is gone.
+5. **Bottom-of-window traps.** Before the first transcription the app asks, with the size ("a
+   one-time download of about 486 MB"), instead of downloading (`speech_model_ready` looks for
+   the pinned faster-whisper snapshot where huggingface_hub would). "Copy the tab as text" falls
+   back to a hidden textarea when the clipboard API is missing or refused, as on some WKWebView
+   builds, and gives the focus back. A click on a lyric line or a chord no longer takes the focus,
+   so Space stays play/pause.
+6. **The tab on a canvas** (`tabCanvas.ts`), drawn in one pass with the same sizes, colours and
+   overlap rule as v0.1's DOM tab, which re-rendered thousands of elements a second.
+7. **A docked player bar** (`PlayerBar.tsx`), sticky at the bottom of the window once a track is
+   open: back to start, play/pause, -10/+10 s, the time, the seek line with the loop on it,
+   slower/speed/faster, A, B, Loop and Clear, Original. It replaces the two transports (mixer and
+   play along) that scrolled away. Shortcuts: Space, ← and → (10 s), - and +, [ ] and L for the
+   loop, O for the original, M, S, ↑ and ↓ for the rows.
+8. **Chord diagrams and smooth lyrics.** One shape for each of the 24 major and minor chords the
+   engine names (`chordShapes.ts`: open where there is one, else the E- or A-shape barre),
+   written for this project; a test plays each shape and checks it gives exactly the chord's
+   notes, root in the bass, inside four frets (THIRD_PARTY_NOTICES.md records how they were
+   made). The lyrics show the chords over the words, scroll smoothly line to line, and keep
+   following after a click; the wheel or a finger turns following off. Sections in a guitarist's
+   order: chords, lyrics, tab.
+9. **Backing chips that apply at once.** The presets and one chip per part (ticked and in the
+   part's colour when heard, struck out when not) replace the row checkboxes and "Only these".
+10. **About this track as pills**: the key ("probably" when the engine is unsure), tempo and
+    length, then one pill per part with its share, and "No piano" for a part not heard. The
+    sentence, loudness, peak, sample rate, model and timelines are behind Details. A key or tempo
+    not found says so, never a guess.
+11. **"You hear the parts" removed**, with the selection it described. When Original plays, a
+    note above the chips says what is heard (50.4).
+12. **Toolshed everywhere**: window, top bar, `index.html`, `productName`, the installer
+    (`Toolshed_0.2.0_x64-setup.exe`), the macOS bundle (`Toolshed.app`, `.dmg`), the READMEs and
+    the release notes. The identifier stays `dev.musicencoder.app`, so every data folder (tracks,
+    settings, the engine) carries over. On Windows the installer first uninstalls an install
+    under the old name, silently and in place (`NSIS_HOOK_PREINSTALL`; a silent uninstall never
+    deletes app data); `scripts/migrate-check.mjs` runs the hook for real against a fake old
+    install (all pass). Version 0.2.0 in `tauri.conf.json`, `package.json`, `package-lock.json`,
+    `Cargo.toml` and `Cargo.lock` (`identity.test.ts`); the engine keeps 0.1.0, as it did not
+    change.
+13. **The logo**: a wrench crossed with a music note, drawn the Pastel Hand-Drawn way (pencil
+    lines, peach and lavender washes laid off them, the wobble, a band of paper where the note
+    crosses the wrench). One drawing (`Logo.tsx`) is the top-bar mark and, on a paper tile, the
+    icon source (`src-tauri/icons/icon-source.svg`, kept equal to the drawing by a test), from
+    which `npx tauri icon` made the PNG, ICO and ICNS files.
+14. **A lighter start**: the start screen lists the engine's models five seconds after launch, not
+    at once (listing them starts Python, which competed with the window's first seconds); the
+    original mix is read only when listened to; button washes snap instead of bouncing.
+15. **A gentle limiter** on the master (a WaveShaper: identity below -0.45 dBFS, peaks above it
+    rounded off) and **instant loop changes**: a seek, a loop change, a changed part or a switch
+    to the original hands over from the old sources to the new ones at one scheduled instant.
+
+**The guitarist pass** (open a track, build a backing track, loop a hard passage at 0.7x, play
+along): the mixer's speed slider duplicated the bar's steps, so it went (Keep pitch stays, with
+transpose); the play-along intro, the empty sections and the tab's draft warning say the same in
+about half the words.
+
+### 50.2 Measured before and after
+
+Same script (`scripts/perf-check.mjs`), same mock track (180 s, six parts), the release build
+with test hooks (`VITE_TEST_HOOKS=1 npx tauri build --no-bundle`), on this Windows machine
+(WebView2, display scale 2, 5 s of playback with the mixer in view). "4x" is Chrome DevTools' CPU
+throttle. Before is v0.1.1 with only the test-hooks switch (`testHooks.ts`) added, built the
+same way.
+
+| desktop app (WebView2) | v0.1.1 | v0.2 |
+|---|---|---|
+| open a track (1x) | 5,698 / 5,432 ms | 3,466-3,749 ms |
+| open a track (4x) | 7,721 ms | 4,018-4,143 ms |
+| main thread while playing (1x) | 203-210 ms/s | 35-37 ms/s |
+| layouts while playing (1x) | 50.7 /s | 2 /s |
+| DOM changes while playing | 3,908 /s | 52 /s |
+| frames, longest gap (4x) | 44.8 fps, 297 ms | 103.6 fps, 11 ms |
+| click to painted frame, median (1x) | 13 / 15 ms | 14 / 17 / 15 ms |
+| click to painted frame, median (4x) | 100 ms | 77 / 78 ms |
+| play/pause to frame (4x) | 70 ms | 18-19 ms |
+| window shell painted (1x) | 70 / 40 ms | 90 / 66 / 367 ms |
+
+In the browser preview (headless Edge, the TypeScript resampler; taken before the click fix of
+50.4): mixer 53.9 to 103.3 fps at 1x and 31.9 to 103.3 at 4x; main thread 367 to 162 ms/s;
+script 138 to 52 ms/s; layouts 50.3 to 2 per second; DOM changes 4,155 to 116 per second; clicks
+23 to 16 ms (1x). The tab and tab-text views moved the same way. The preview's track open is
+slower (2.8 to 10.2 s) only because v0.1 forced a 44.1 kHz context and the TypeScript resampler
+now converts to 48 kHz; the desktop app does that in Rust (above).
+
+**Startup.** The launch no longer calls `engine_models` (in v0.1 it started Python in the first
+second). The window's own first paint is not faster on this machine: the shell paints in
+66-90 ms (one run 367 ms) against 40-70 ms, inside the run-to-run noise but probably 20 ms more,
+the cost of drawing the outlines once at launch (item 4). Track open, where the waiting was, is
+1.5-2 s faster.
+
+**Bundle** (gzip as `gzip -c` counts it): JS 445.4 kB (134.4 kB) to 466.0 kB (143.0 kB); CSS
+58.5 kB (11.7 kB) to 59.2 kB (11.9 kB); the pitch corrector worklet 12.6 to 10.9 kB. The +20 kB
+of JS are the outline drawing (turbulence, wobble, sketcher), the canvas tab, the chord shapes
+and the player bar. The installer is 2.40 MiB (2.37 MiB in section 49).
+
+### 50.3 Audio correctness
+
+`scripts/audio-check.mjs` renders the real mixer graph (limiter in, corrector out at 1.00x) in an
+OfflineAudioContext, 12 s of six float stems, and `audio-compare.py` compares it with the stems:
+
+| context | v0.2 |
+|---|---|
+| 44.1 kHz, from the start, gain 0.4 | max error 3.4e-7, SNR 121.0 dB (sample-exact to float rounding) |
+| 44.1 kHz, after a seek to 7.123457 s | 3.1e-7, 120.7 dB |
+| 48 kHz, against scipy `resample_poly` (256 taps a phase) | 101.0 dB up to 20 kHz |
+| 48 kHz, after a seek | 106.9 dB up to 20 kHz |
+| 44.1 kHz, full gain (sum peaks at 1.97) | output peak 1.0000; below the limiter's threshold, error 3.3e-7 |
+
+Before the fix (the fractional start of item 1): 18 dB. At 48 kHz the full-band figure is lower
+(41.9 dB) because the mock stems carry energy at 20-22.05 kHz, which the converter removes by
+design. The mix export equals the sum of the stems to 1.4e-7 in the end-to-end run below.
+Separation itself did not change: the engine is untouched apart from its README and package
+description, and its 237 tests pass.
+
+### 50.4 Clicks, the export, and the interface review
+
+**Clicks.** The first desktop measure of v0.2 had clicks at 20-23 ms against 13-15 in v0.1.1.
+Hiding the canvases changed nothing; a trace showed a frame held back after each click. The cause
+was the button wash's animated transform on hover and press, which repainted the textured wash
+for a frame: it now snaps (only its colour fades), as the stylesheet already said it did. Two
+forced layouts went too: the seek line read its width on every frame (now a ResizeObserver keeps
+it) and the outline sketcher read and wrote one element at a time (now every read, then every
+write; `sketcher.test.ts`). Result: 14-17 ms, and 77 ms at 4x against 100.
+
+**Export.** On a device at another rate than the files, "Save mix" reads the parts again at their
+own rate; for that second the dialog showed nothing and the button could be pressed again. It now
+says "Reading the parts…" at once, and a cancel during the read stops it. Found by the desktop
+end-to-end run.
+
+**Interface review** (one fresh agent, the `interface-review` skill, at 301ba5e): no high, three
+medium, five low. Fixed: the speed is said in a live region however it changes (v0.1's play-along
+speed did, the bar did not); "Transcribe the singing" moves focus to the download question, "Not
+now" returns it to the Lyrics heading, and answering no longer folds "Other lyrics"; with Original
+on, the note says what plays (the original, or every part at full volume when an older run kept
+none) and sits above the chips. Lows fixed: -10 s, +10 s, A and B have names that start with
+their text; the chord diagram's fret number is 12 px. One medium older than this branch, fixed
+too: with the seek line focused, an arrow key moved 10 ms (its pointer step); it now moves 10 s
+like the arrows anywhere else (checked in the preview: 0, 10, 20, 10 s; End to the end). Each fix
+was checked live in the preview. Left (low): "A" and "B" are short visible labels and the "Set A,
+then B" hint is hidden under 900 px; the speed value is a button styled as text; the bar stays
+sticky in windows under 500 px tall; with focus on the page body ↑ and ↓ move the mixer row
+rather than scroll (older); `.seek-list` hover is not limited to hover devices (older).
+
+### 50.5 Verification
+
+- `uv run pytest` (engine): 237 passed (run with `--basetemp` in a scratch folder: pytest could
+  not open `%TEMP%\pytest-of-Main`, as on 2026-12-04).
+- `npx vitest run` (app): 531 passed, 1 skipped; `tsc --noEmit` clean. New tests cover each
+  change: the resampler (golden samples), limiter, start offsets, playhead, canvas tab, chord
+  shapes, player bar, chips, pills, the outline drawing and sketcher, the logo and icon source,
+  the name and version, the speech-model question, the copy fallback, the seek keys.
+- `cargo test` (workspace): 100 passed; `cargo clippy --workspace --all-targets -D warnings`
+  clean; `toolshed-pcm` checks for `aarch64-apple-darwin`.
+- `scripts/nsisStrings.test.mjs` (7 passed) and `scripts/migrate-check.mjs` (all pass).
+- `npx tauri build`: builds `Toolshed_0.2.0_x64-setup.exe` (2.40 MiB); the test hooks are not in
+  its bundle.
+- End to end, the release app with test hooks, real engine:
+  - a generated file (`synth.band_mix`, 60 s, MP4): `e2e-cdp.mjs` 60 checks pass (separation
+    33 s on the processor; the mix export equals the stems' sum; 16-bit, 0.5x and 0.8x exports).
+    Two fail by design in a release build: "development-only models are labelled" and the `/src`
+    import of the resampling comparison, both development-only. `playalong-check.mjs` all pass
+    (30 chord segments, key C major, 149 bass notes; at 1x, 0.5x and in an A-B loop the chord,
+    tab and lyric line match the player's time; reduced motion keeps the tab page still);
+  - a Creative Commons track from a link (SoundCloud, "Rainy Day", marked Creative Commons
+    attribution by its uploader): `practice-check.mjs`
+    all pass (link to mixer 59 s, 141 s track, chips by click and keyboard against the audio
+    graph's gains, the loop, 0.5x and a transpose, an export transposed +12). The download and its run were
+    deleted after.
+- Screenshots: `app/screenshots/v0.2/` (not in git).
+
+### 50.6 What only a Mac can confirm
+
+- That playback is no longer grainy or slow on Arthur's Mac: WKWebView's AudioContext at the
+  device's own rate, with the stems converted to it (`AudioContext.sampleRate` is read, never
+  assumed, but WKWebView was not run).
+- That the "breaks near the bottom" bug is gone (it was never reproduced here).
+- How fast WebKit draws the app: Playwright's WebKit on Windows (software compositing) went from
+  2.7 to 7.1 fps and clicks from 494 to 154 ms with the outlines precomputed, and removing them
+  altogether measured the same, so the filters were the cost there; a Mac's GPU compositing is
+  not represented.
+- The copy fallback on a WKWebView that refuses the clipboard API.
+- `Toolshed.app`, the `.icns` icon and the `.dmg`. On a Mac nothing uninstalls `Music
+  Encoder.app`: the data carries over (same identifier), but the old app has to be put in the Bin
+  by hand, and the README says so, with the `xattr` line for `/Applications/Toolshed.app`.
