@@ -101,6 +101,15 @@ describe("design tokens", () => {
     }
   });
 
+  it("snaps a button's wash on hover and press: only its colour is animated", () => {
+    // An animated transform repainted the textured wash for a frame after each click (section 50).
+    const css = readFileSync(here("../styles.css"), "utf8");
+    const after = /\n\.btn::after \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(after).toMatch(/transition: background-color var\(--duration-fast\);/);
+    expect(after).not.toMatch(/transition:[^;]*transform/);
+    expect(css).not.toContain("--ease-bounce)");
+  });
+
   it("turns every duration to zero when the system asks for reduced motion", () => {
     const block = /@media \(prefers-reduced-motion: reduce\) \{\s*:root \{([^}]*)\}/.exec(css)?.[1] ?? "";
     const durations = [...tokens.keys()].filter((k) => k.startsWith("--duration-"));

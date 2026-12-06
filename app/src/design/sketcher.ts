@@ -62,24 +62,30 @@ export function outlineFor(el: HTMLElement): string | null {
   return cached(`loop|${W}|${H}|${width}|${dashed}|${color}|${corners.join(",")}`, () => loopOutline(W, H, { width, dashed, color, radii }));
 }
 
-function apply(el: HTMLElement): void {
-  const url = outlineFor(el);
-  if (url === null) {
-    if (el.hasAttribute("data-sk")) {
-      el.removeAttribute("data-sk");
-      el.style.removeProperty("--sk-img");
+/**
+ * Draw the outlines of these elements: every size and style read first, then every image set.
+ * Read and written one element at a time, each write made the next read recompute the page's
+ * style: a preset that changes eighteen buttons did it eighteen times.
+ */
+export function apply(els: Iterable<HTMLElement>, read: (el: HTMLElement) => string | null = outlineFor): void {
+  const plan: [HTMLElement, string | null][] = [];
+  for (const el of els) plan.push([el, read(el)]);
+  for (const [el, url] of plan) {
+    if (url === null) {
+      if (el.hasAttribute("data-sk")) {
+        el.removeAttribute("data-sk");
+        el.style.removeProperty("--sk-img");
+      }
+      continue;
     }
-    return;
+    if (el.style.getPropertyValue("--sk-img") !== url) el.style.setProperty("--sk-img", url);
+    if (!el.hasAttribute("data-sk")) el.setAttribute("data-sk", "");
   }
-  if (el.style.getPropertyValue("--sk-img") !== url) el.style.setProperty("--sk-img", url);
-  if (!el.hasAttribute("data-sk")) el.setAttribute("data-sk", "");
 }
 
 /** Start drawing the outlines of everything in `root`, now and as the page changes. */
 export function installSketcher(root: HTMLElement = document.body): () => void {
-  const resize = new ResizeObserver((entries) => {
-    for (const e of entries) apply(e.target as HTMLElement);
-  });
+  const resize = new ResizeObserver((entries) => apply(entries.map((e) => e.target as HTMLElement)));
   const watched = new Set<Element>();
   const watch = (el: Element) => {
     if (watched.has(el)) return;
@@ -93,6 +99,7 @@ export function installSketcher(root: HTMLElement = document.body): () => void {
   };
   each(root, watch);
   const changes = new MutationObserver((records) => {
+    const restyled = new Set<HTMLElement>();
     for (const r of records) {
       if (r.type === "childList") {
         r.removedNodes.forEach((n) =>
@@ -106,10 +113,11 @@ export function installSketcher(root: HTMLElement = document.body): () => void {
         r.addedNodes.forEach((n) => each(n, watch));
       } else if (r.target instanceof HTMLElement && r.target.matches(SELECTOR)) {
         // A class or a disabled state changed: the line may be bolder, dashed or gone.
-        if (watched.has(r.target)) apply(r.target);
+        if (watched.has(r.target)) restyled.add(r.target);
         else watch(r.target);
       }
     }
+    if (restyled.size > 0) apply(restyled);
   });
   changes.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "disabled", "aria-disabled"] });
   return () => {

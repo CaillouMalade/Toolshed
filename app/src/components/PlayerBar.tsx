@@ -223,11 +223,23 @@ function SeekLine({
   const ref = useRef<HTMLInputElement>(null);
   const dragging = useRef(false);
   const last = useRef({ value: -1, second: -1 });
+  // Its width, kept by a ResizeObserver: read on every frame, clientWidth forced a layout each
+  // time anything on the page had changed (a click), before the frame's own.
+  const width = useRef(600);
+  useEffect(() => {
+    const input = ref.current;
+    if (!input) return;
+    const watch = new ResizeObserver(([e]) => {
+      width.current = e.contentRect.width || 600;
+    });
+    watch.observe(input);
+    return () => watch.disconnect();
+  }, []);
   usePlayheadFrame(playhead, (t) => {
     const input = ref.current;
     if (!input || dragging.current || duration <= 0) return;
     const at = Math.min(Math.max(0, t), duration);
-    const step = duration / Math.max(1, input.clientWidth || 600);
+    const step = duration / Math.max(1, width.current);
     if (Math.abs(at - last.current.value) >= step) {
       input.value = String(at);
       last.current.value = at;

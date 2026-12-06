@@ -267,9 +267,9 @@ code {
   background-color: var(--wash);
   background-image: var(--btn-pattern, none), var(--tex-tooth);
   transform: translate(var(--btn-wash-x), var(--btn-wash-y)) rotate(-1.5deg);
-  transition:
-    transform var(--duration-fast) var(--ease-out),
-    background-color var(--duration-fast);
+  /* The wash snaps into the lines on hover and press: animated, its textured repaints held a
+     click's frame back by one (20 ms instead of 13 in the desktop app, section 50). */
+  transition: background-color var(--duration-fast);
 }
 
 .btn:not(:disabled):not([aria-disabled="true"]):active::after {
