@@ -80,7 +80,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
 
   const saveMix = async () => {
     starterRef.current = mixButtonRef.current;
-    const audio = player.audioForExport();
+    const audio = await player.audioForExport();
     if (!audio) {
       setStatus({ kind: "error", message: "The parts are not loaded yet." });
       return;

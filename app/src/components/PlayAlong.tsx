@@ -23,6 +23,7 @@ import type { ChordSegment, Job, LyricsQuery, LyricsResult } from "../playalong/
 import { ChordStrip, SeekList, TabStrip, useFollow, useReducedMotion } from "../playalong/views";
 import "../playalong/playalong.css";
 import type { Player } from "../usePlayer";
+import { usePlayheadValue } from "../playhead";
 import { MAX_SPEED, MIN_SPEED } from "../mixer/gains";
 import { formatLoopTime } from "../mixer/practice";
 import { Icon } from "./Icon";
@@ -32,7 +33,7 @@ import { ProgressBar } from "./ProgressPanel";
 interface Props {
   runDir: string;
   result: EngineResult;
-  player: Pick<Player, "position" | "duration" | "playing" | "toggle" | "seek">;
+  player: Pick<Player, "playhead" | "duration" | "playing" | "toggle" | "seek">;
   /** The mixer's transpose in semitones: chord names follow it, the tab says what to do. */
   transpose: number;
   /** The mixer's speed and loop, repeated here so they can be changed while reading the tab (null: not shown). */
@@ -71,7 +72,7 @@ export function PlayAlong({ runDir, result, player, transpose, practice = null, 
   const [state, dispatch] = useReducer(playAlongReducer, initial ?? { ...initialPlayAlong, runDir, part: defaultPart(stems) });
   const [announce, setAnnounce] = useState("");
   const reduced = useReducedMotion();
-  const t = player.position;
+  const t = usePlayheadValue(player.playhead, (x) => x);
 
   // Read what was made before for this track; stop a job of the previous track.
   const dirRef = useRef(runDir);

@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { fixedPlayhead } from "../playhead";
 import { describe, expect, it } from "vitest";
 import { reducer, initialState, type Action, type AppState } from "../state";
 import { sampleResult } from "../test/fixtures";
@@ -7,7 +8,7 @@ import { Mixer } from "./Mixer";
 
 const player = (over: Partial<Player> = {}): Player => ({
   playing: false,
-  position: 30,
+  playhead: fixedPlayhead(30),
   duration: 183.42,
   peaks: {},
   pitchCorrectionAvailable: true,
@@ -16,7 +17,8 @@ const player = (over: Partial<Player> = {}): Player => ({
   toggle: () => {},
   seek: () => {},
   stop: () => {},
-  audioForExport: () => null,
+  skip: () => {},
+  audioForExport: async () => null,
   ...over,
 });
 

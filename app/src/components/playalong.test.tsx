@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { fixedPlayhead } from "../playhead";
 import { describe, expect, it } from "vitest";
 import type { EngineResult, StemInfo } from "../contract";
 import { initialPlayAlong, type PlayAlongState } from "../playalong/state";
@@ -16,7 +17,7 @@ function bandResult(): EngineResult {
   return { ...r, stems: [stem("vocals"), stem("drums"), stem("bass"), stem("guitar")] };
 }
 
-const player = { position: 5, duration: 183.42, playing: false, toggle: () => {}, seek: () => {} };
+const player = { playhead: fixedPlayhead(5), duration: 183.42, playing: false, toggle: () => {}, seek: () => {} };
 
 const CHORDS: ChordsResult = {
   schema_version: 1, kind: "chords", key: { tonic: "A", mode: "minor", label: "A minor" }, spelling: "sharps",
@@ -51,7 +52,7 @@ const state = (over: Partial<PlayAlongState> = {}): PlayAlongState => ({ ...init
 
 const render = (s: PlayAlongState, opts: { result?: EngineResult; transpose?: number; position?: number } = {}) =>
   renderToStaticMarkup(
-    <PlayAlong runDir="d" result={opts.result ?? bandResult()} player={{ ...player, position: opts.position ?? player.position }} transpose={opts.transpose ?? 0} initial={s} />,
+    <PlayAlong runDir="d" result={opts.result ?? bandResult()} player={{ ...player, playhead: fixedPlayhead(opts.position ?? player.playhead.get()) }} transpose={opts.transpose ?? 0} initial={s} />,
   );
 
 function buttonTag(html: string, text: string): string {

@@ -3,7 +3,7 @@
 // Open http://localhost:1420/?preview=mock-output/<run> after creating that
 // folder with the mock engine (npm run mock-engine -- process x --out mock-output/<run> --json).
 // Tauri's mockIPC stands in for the Rust commands: start_run replays a fixed
-// progress sequence and returns the folder's result.json, read_stem fetches the
+// progress sequence and returns the folder's result.json, read_stem_pcm fetches the
 // WAVs from the Vite dev server. Everything after that (reducer, description,
 // Web Audio mixer) is the real code, so it can be checked in any Chromium
 // browser (same engine as WebView2). Never bundled in production builds: it is
@@ -12,6 +12,7 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { Channel } from "@tauri-apps/api/core";
 import type { AppError, EngineResult, ModelList, RunMessage } from "../contract";
+import { preparePcm } from "../mixer/pcm";
 
 const STEPS: [string, number, string][] = [
   ["start", 0, "Arguments accepted (browser preview)"],
@@ -167,10 +168,12 @@ export function installBrowserPreview(runFolder: string): void {
       case "cancel_run":
         cancelled = true;
         return true;
-      case "read_stem": {
+      case "read_stem_pcm": {
+        // What toolshed-pcm does in the app, in TypeScript (src/mixer/pcm.ts).
         const res = await fetch(String(a.path));
         if (!res.ok) throw { kind: "io", message: `HTTP ${res.status} for ${a.path}` } satisfies AppError;
-        return res.arrayBuffer();
+        const target = typeof a.targetRate === "number" ? a.targetRate : null;
+        return preparePcm(new Uint8Array(await res.arrayBuffer()), target, Number(a.buckets) || 0);
       }
       // The library and the play-along files, read from the run folder the preview serves
       // (the mock engine's `chords`, `tab` and `lyrics` commands write them in <run>/playalong).

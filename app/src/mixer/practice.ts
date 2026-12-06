@@ -133,30 +133,50 @@ export function buildLoopChannels(
   region: LoopRegion,
   fadeSeconds = LOOP_FADE_SECONDS,
 ): Float32Array<ArrayBuffer>[] {
-  const a = Math.round(region.start * sampleRate);
-  const length = Math.max(1, Math.round((region.end - region.start) * sampleRate));
-  const b = a + length;
-  const wanted = Math.min(Math.round(fadeSeconds * sampleRate), Math.floor(length / 2));
+  const { start, length } = loopFrames(sampleRate, region);
   return channels.map((src) => {
     const out = new Float32Array(length);
-    const read = (i: number) => (i >= 0 && i < src.length ? src[i] : 0);
-    for (let i = 0; i < length; i++) out[i] = read(a + i);
-    if (wanted <= 0) return out;
-    if (a >= wanted) {
-      // Tail: fade from "just before B" to "just before A".
-      for (let j = 0; j < wanted; j++) {
-        const theta = ((j + 0.5) / wanted) * (Math.PI / 2);
-        out[length - wanted + j] = read(b - wanted + j) * Math.cos(theta) + read(a - wanted + j) * Math.sin(theta);
-      }
-    } else {
-      // Head: fade from "just after B" to "from A on".
-      for (let j = 0; j < wanted; j++) {
-        const theta = ((j + 0.5) / wanted) * (Math.PI / 2);
-        out[j] = read(b + j) * Math.cos(theta) + read(a + j) * Math.sin(theta);
-      }
-    }
+    // The plain copy (zeros past the end of the track), then the seam over it.
+    const from = Math.max(0, start);
+    const until = Math.min(src.length, start + length);
+    if (until > from) out.set(src.subarray(from, until), from - start);
+    const seam = loopSeam(src, sampleRate, region, fadeSeconds);
+    out.set(seam.samples, seam.at);
     return out;
   });
+}
+
+/** Where a loop's copy starts in the track (frames) and how long it is. */
+export function loopFrames(sampleRate: number, region: LoopRegion): { start: number; length: number } {
+  return { start: Math.round(region.start * sampleRate), length: Math.max(1, Math.round((region.end - region.start) * sampleRate)) };
+}
+
+/**
+ * The part of a loop's copy that differs from the track: the crossfaded seam (see
+ * buildLoopChannels). `at` is its index in the copy. The mixer copies the loop with one memory
+ * copy and writes this over it, so a loop point changes at once even for a long loop.
+ */
+export function loopSeam(src: Float32Array, sampleRate: number, region: LoopRegion, fadeSeconds = LOOP_FADE_SECONDS): { at: number; samples: Float32Array<ArrayBuffer> } {
+  const { start: a, length } = loopFrames(sampleRate, region);
+  const b = a + length;
+  const wanted = Math.min(Math.round(fadeSeconds * sampleRate), Math.floor(length / 2));
+  const read = (i: number) => (i >= 0 && i < src.length ? src[i] : 0);
+  const samples = new Float32Array(Math.max(0, wanted));
+  if (wanted <= 0) return { at: 0, samples };
+  if (a >= wanted) {
+    // Tail: fade from "just before B" to "just before A".
+    for (let j = 0; j < wanted; j++) {
+      const theta = ((j + 0.5) / wanted) * (Math.PI / 2);
+      samples[j] = read(b - wanted + j) * Math.cos(theta) + read(a - wanted + j) * Math.sin(theta);
+    }
+    return { at: length - wanted, samples };
+  }
+  // Head: fade from "just after B" to "from A on".
+  for (let j = 0; j < wanted; j++) {
+    const theta = ((j + 0.5) / wanted) * (Math.PI / 2);
+    samples[j] = read(b + j) * Math.cos(theta) + read(a + j) * Math.sin(theta);
+  }
+  return { at: 0, samples };
 }
 
 // ---------- Count-in ----------

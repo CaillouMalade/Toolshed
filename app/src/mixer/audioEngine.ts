@@ -7,31 +7,55 @@
 // drift. Speed changes are scheduled at one shared context time for all
 // sources, so they stay aligned through rate changes too.
 //
-// Graph: source -> stem gain -> mix bus -> pitch corrector (worklet) -> master -> speakers
-//        count-in clicks -> master (never pitch-shifted)
+// Graph (docs/justification/app.md, section 39):
 //
-// The original track (mix.wav) is one more source, started with the stems at the same sample:
-// the A/B only moves gains (15 ms smoothing), so switching never jumps or clicks. Without a kept
-// original, "the original" is every part at full volume, which is the track as separated.
+//   source -> stem gain -> mix bus -> dry ---------------------------> limiter -> speakers
+//                                  \-> pitch corrector -> wet -------/
+//   count-in clicks -------------------------------------------------/
 //
-// A-B loop: each stem gets a copy of the loop with a crossfaded seam (practice.ts), played
-// by a looping source. All copies have the same length, so the stems wrap together, on the
-// audio thread, at the same sample.
+// - The context runs at the device's own rate (no `sampleRate` option): the stems arrive
+//   already converted to it (read_stem_pcm), so no part of the browser resamples anything.
+// - At 1.00x with no transpose, nothing but gains stands between the stems and the speakers:
+//   the pitch corrector is disconnected. It is created with the engine (its buffers allocated
+//   then, not in the middle of playback) and crossfaded in (20 ms) when a speed or a transpose
+//   needs it, out again when they go back.
+// - The limiter (limiter.ts) leaves everything below -0.45 dBFS as it is and rounds off peaks
+//   above it, so a part turned up never clips hard.
+//
+// The original track (mix.wav) is one more source, played only while it is listened to: it is
+// started on the same clock at the same point as the parts, and the gains cross over (15 ms), so
+// switching never jumps or clicks. Without a kept original, "the original" is every part at full
+// volume, which is the track as separated.
+//
+// A-B loop: each stem gets a copy of the loop with a crossfaded seam (practice.ts), played by a
+// looping source. All copies have the same length, so the stems wrap together, on the audio
+// thread, at the same sample. A loop change, a seek, a changed part or a switch to the original
+// while playing hands over from the old sources to the new ones at one scheduled instant: the
+// old ones stop exactly where the new ones start, so nothing drops out.
 
 import { ClockAnchor, positionAt, stoppedAt, withRate, clamp } from "./clock";
 import type { StemAudio } from "./exportMix";
-import { shifterLatencyFrames } from "./phaseVocoder";
-import { buildLoopChannels, countInSchedule, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
+import { limiterCurve, LIMITER_HEADROOM } from "./limiter";
+import { isUnityRatio, shifterLatencyFrames } from "./phaseVocoder";
+import { countInSchedule, loopFrames, loopSeam, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
 import workletUrl from "./pitchCorrector.worklet.ts?worker&url";
 
 /** Scheduling headroom so all sources get the same start time even if the main thread is busy. */
-const START_DELAY_S = 0.05;
+export const START_DELAY_S = 0.025;
 const GAIN_SMOOTHING_S = 0.015;
+/** The crossfade between the plain sound and the pitch corrector's. */
+export const CORRECTOR_FADE_S = 0.02;
 /** Count-in click: the first beat higher, like a metronome's bar accent. */
 const CLICK_HZ_ACCENT = 1568; // G6
 const CLICK_HZ = 1047; // C6
 const CLICK_SECONDS = 0.05;
 const CLICK_LEVEL = 0.3;
+
+/** Decoded samples of one file, at `sampleRate`. */
+export interface PcmAudio {
+  channels: readonly Float32Array[];
+  sampleRate: number;
+}
 
 interface Track {
   buffer: AudioBuffer;
@@ -44,12 +68,19 @@ interface Track {
 }
 
 export class AudioEngine {
-  readonly ctx: AudioContext;
+  readonly ctx: BaseAudioContext;
   private readonly mixBus: GainNode;
-  private readonly master: GainNode;
+  private readonly dry: GainNode;
+  private readonly wet: GainNode;
+  /** Where everything meets before the speakers: the limiter's input. */
+  private readonly out: AudioNode;
+  private readonly limited: boolean;
   private corrector: AudioWorkletNode | null = null;
+  /** The corrector is in the sound (connected, crossfaded in). */
+  private wetOn = false;
+  private unplugTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly tracks = new Map<string, Track>();
-  /** The original track, when the run kept one; not a part (never exported, never mixed by gains). */
+  /** The original track, when the run kept one and it was loaded; never exported, never mixed by gains. */
   private original: Track | null = null;
   /** Hear the original instead of the parts. */
   private listenOriginal = false;
@@ -72,25 +103,45 @@ export class AudioEngine {
   private transport = 0;
   duration = 0;
 
-  private constructor(ctx: AudioContext) {
+  private constructor(ctx: BaseAudioContext) {
     this.ctx = ctx;
     this.mixBus = ctx.createGain();
-    this.master = ctx.createGain();
-    this.master.connect(ctx.destination);
+    this.dry = ctx.createGain();
+    this.wet = ctx.createGain();
+    this.wet.gain.value = 0;
+    // The limiter: scale down, shape, scale back up (limiter.ts). A context without a wave
+    // shaper (the unit tests' stand-in) plays without it.
+    if (typeof ctx.createWaveShaper === "function") {
+      const pre = ctx.createGain();
+      pre.gain.value = 1 / LIMITER_HEADROOM;
+      const shaper = ctx.createWaveShaper();
+      shaper.curve = limiterCurve();
+      shaper.oversample = "none";
+      const post = ctx.createGain();
+      post.gain.value = LIMITER_HEADROOM;
+      pre.connect(shaper);
+      shaper.connect(post);
+      post.connect(ctx.destination);
+      this.out = pre;
+      this.limited = true;
+    } else {
+      this.out = ctx.createGain();
+      this.out.connect(ctx.destination);
+      this.limited = false;
+    }
+    this.mixBus.connect(this.dry);
+    this.dry.connect(this.out);
+    this.wet.connect(this.out);
   }
 
   /**
-   * Create an engine. `sampleRate` should be the stems' rate so decoding does
-   * not resample. If the pitch-corrector worklet cannot load, playback still
-   * works but speed changes also change pitch (`pitchCorrectionAvailable` = false).
+   * Create an engine on an AudioContext at the device's own rate, or on `context` (an
+   * OfflineAudioContext, to render the mix in a test). The pitch corrector is loaded and built
+   * now, so its first use costs nothing; if it cannot load, playback still works but speed
+   * changes also change the pitch (`pitchCorrectionAvailable` = false).
    */
-  static async create(sampleRate?: number): Promise<AudioEngine> {
-    let ctx: AudioContext;
-    try {
-      ctx = new AudioContext({ sampleRate, latencyHint: "playback" });
-    } catch {
-      ctx = new AudioContext({ latencyHint: "playback" });
-    }
+  static async create(opts: { context?: BaseAudioContext } = {}): Promise<AudioEngine> {
+    const ctx = opts.context ?? new AudioContext({ latencyHint: "playback" });
     const engine = new AudioEngine(ctx);
     try {
       await ctx.audioWorklet.addModule(workletUrl);
@@ -101,12 +152,10 @@ export class AudioEngine {
         channelCount: 2,
         channelCountMode: "explicit",
       });
-      engine.mixBus.connect(engine.corrector);
-      engine.corrector.connect(engine.master);
+      engine.corrector.connect(engine.wet);
     } catch (err) {
       console.warn("Pitch corrector unavailable, speed will change pitch:", err);
       engine.corrector = null;
-      engine.mixBus.connect(engine.master);
     }
     return engine;
   }
@@ -123,80 +172,103 @@ export class AudioEngine {
     return this.anchor.rate;
   }
 
-  /** Decode one stem file and add it to the mix. Returns the decoded buffer. */
-  async addStem(name: string, bytes: ArrayBuffer): Promise<AudioBuffer> {
-    const buffer = await this.ctx.decodeAudioData(bytes);
-    const gain = this.ctx.createGain();
-    gain.connect(this.mixBus);
-    this.tracks.set(name, { buffer, loopBuffer: null, gain, source: null, scheduled: null });
+  /** Sample rate of the context: the device's, which the parts are converted to. */
+  get sampleRate(): number {
+    return this.ctx.sampleRate;
+  }
+
+  private bufferFrom(pcm: PcmAudio): AudioBuffer {
+    const frames = pcm.channels[0]?.length ?? 0;
+    const buffer = this.ctx.createBuffer(Math.max(1, pcm.channels.length), Math.max(1, frames), pcm.sampleRate);
+    pcm.channels.forEach((data, ch) => buffer.copyToChannel(data as Float32Array<ArrayBuffer>, ch));
+    return buffer;
+  }
+
+  private newTrack(buffer: AudioBuffer, gain: number): Track {
+    const node = this.ctx.createGain();
+    node.gain.value = gain;
+    node.connect(this.mixBus);
+    return { buffer, loopBuffer: null, gain: node, source: null, scheduled: null };
+  }
+
+  /** Add one part to the mix. Returns its buffer. */
+  addStem(name: string, pcm: PcmAudio): AudioBuffer {
+    const buffer = this.bufferFrom(pcm);
+    this.tracks.set(name, this.newTrack(buffer, this.listenOriginal ? 0 : (this.stemGains[name] ?? 1)));
     this.duration = Math.max(this.duration, buffer.duration);
     return buffer;
   }
 
-  /** Decode the original track and add it, silent until `setListenOriginal(true)`. */
-  async setOriginal(bytes: ArrayBuffer): Promise<void> {
-    const buffer = await this.ctx.decodeAudioData(bytes);
-    const gain = this.ctx.createGain();
-    gain.gain.value = 0;
-    gain.connect(this.mixBus);
-    this.original = { buffer, loopBuffer: null, gain, source: null, scheduled: null };
-    this.duration = Math.max(this.duration, buffer.duration);
+  /**
+   * Add the original track, loaded when it is first asked for. If it is being listened to
+   * already (the parts were standing in), it comes in at once, in step.
+   */
+  setOriginal(pcm: PcmAudio): void {
+    if (this.original) return;
+    this.original = this.newTrack(this.bufferFrom(pcm), 0);
+    this.duration = Math.max(this.duration, this.original.buffer.duration);
+    if (this.requestedLoop) this.makeLoopCopy(this.original, this.requestedLoop);
+    if (this.listenOriginal) this.setListenOriginal(true, true);
   }
 
-  /** Whether the run kept its original (else "the original" is the parts at full volume). */
+  /** Whether the original is loaded (else "the original" is the parts at full volume). */
   get hasOriginal(): boolean {
     return this.original !== null;
   }
 
   /** Hear the original track instead of the parts (true), or the parts as mixed (false). */
-  setListenOriginal(on: boolean): void {
+  setListenOriginal(on: boolean, force = false): void {
+    if (this.listenOriginal === on && !force) return;
     this.listenOriginal = on;
-    this.applyGains();
+    const original = this.original;
+    if (!original || !this.anchor.playing) {
+      this.applyGains();
+      return;
+    }
+    const when = this.ctx.currentTime + START_DELAY_S;
+    if (on && !original.source) this.startTrack(original, when, this.offsetAt(when), this.anchor.rate);
+    this.applyGains(when);
+    if (!on && original.source) {
+      // Let its fade finish, then stop it: it only plays while it is heard.
+      this.stopTrack(original, when + 8 * GAIN_SMOOTHING_S);
+    }
   }
 
   /**
    * Put changed parts in place of the old ones, add new parts and drop removed ones, without
    * stopping: playback goes on from the same point with every part aligned. Returns the
-   * decoded buffers by name, for the waveforms.
+   * new buffers by name.
    */
-  async swapStems(changed: { name: string; bytes: ArrayBuffer }[], removed: string[]): Promise<Record<string, AudioBuffer>> {
-    // Decode everything first: the swap itself is then instant.
-    const decoded: Record<string, AudioBuffer> = {};
-    for (const c of changed) decoded[c.name] = await this.ctx.decodeAudioData(c.bytes);
+  swapStems(changed: { name: string; pcm: PcmAudio }[], removed: string[]): Record<string, AudioBuffer> {
+    const buffers: Record<string, AudioBuffer> = {};
+    for (const c of changed) buffers[c.name] = this.bufferFrom(c.pcm);
     const wasPlaying = this.anchor.playing;
-    const pos = this.position;
+    const when = this.ctx.currentTime + START_DELAY_S;
+    const at = wasPlaying ? this.offsetAt(when) : this.anchor.offset;
     this.transport++;
-    this.stopSources();
+    this.stopSources(wasPlaying ? when : undefined);
     for (const name of removed) {
       this.tracks.get(name)?.gain.disconnect();
       this.tracks.delete(name);
     }
-    for (const [name, buffer] of Object.entries(decoded)) {
+    for (const [name, buffer] of Object.entries(buffers)) {
       const track = this.tracks.get(name);
-      if (track) {
-        track.buffer = buffer;
-      } else {
-        const gain = this.ctx.createGain();
-        gain.gain.value = this.listenOriginal ? 0 : (this.stemGains[name] ?? 1);
-        gain.connect(this.mixBus);
-        this.tracks.set(name, { buffer, loopBuffer: null, gain, source: null, scheduled: null });
-      }
+      if (track) track.buffer = buffer;
+      else this.tracks.set(name, this.newTrack(buffer, this.listenOriginal && this.original ? 0 : (this.stemGains[name] ?? 1)));
+      this.duration = Math.max(this.duration, buffer.duration);
     }
     // The loop copies are made from the new samples.
     const loop = this.requestedLoop;
     if (loop) {
-      this.requestedLoop = null;
-      this.loop = null;
-      this.anchor = stoppedAt(pos, this.anchor.rate);
-      this.setLoop(loop);
+      for (const name of Object.keys(buffers)) this.makeLoopCopy(this.tracks.get(name)!, loop);
     }
-    this.anchor = stoppedAt(pos, this.anchor.rate);
     this.applyGains();
-    if (wasPlaying) await this.play();
-    return decoded;
+    if (wasPlaying) this.startAll(when, at, this.anchor.rate);
+    else this.anchor = stoppedAt(at, this.anchor.rate);
+    return buffers;
   }
 
-  /** The decoded samples of every stem, in load order, for the offline export (no copy is made). */
+  /** The decoded samples of every stem, in load order, at the context's rate (no copy is made). */
   stemAudio(): StemAudio[] {
     return Array.from(this.tracks, ([name, track]) => ({
       name,
@@ -204,22 +276,22 @@ export class AudioEngine {
     }));
   }
 
-  /** Sample rate of the decoded stems (the context was created at the stems' rate). */
-  get sampleRate(): number {
-    return this.ctx.sampleRate;
-  }
-
   /** Current playhead in seconds: where the sources are (seeks, loops and the end use it). */
   get position(): number {
     return positionAt(this.anchor, this.ctx.currentTime, this.duration);
   }
 
+  /** Where the sources will be at context time `when` (looping included). */
+  private offsetAt(when: number): number {
+    return positionAt(this.anchor, when, this.duration);
+  }
+
   /**
    * The position being heard: `position` less the time the sound takes to reach the speakers,
    * which is the output's latency (as the browser reports it: 64 ms in WebView2 on the test
-   * laptop) plus the pitch corrector's delay (0 at 1.00x with no transpose, up to 50 ms at other
-   * speeds, 83 ms at 0.5x and +12). The playhead, the play-along lines and the A and B points
-   * follow this one, so they match the sound.
+   * laptop) plus the pitch corrector's delay when it is in the sound (0 at 1.00x with no
+   * transpose, up to 50 ms at other speeds, 83 ms at 0.5x and +12). The playhead, the
+   * play-along lines and the A and B points follow this one, so they match the sound.
    */
   get heardPosition(): number {
     return positionAt(this.anchor, this.ctx.currentTime - this.soundDelay(), this.duration);
@@ -228,15 +300,23 @@ export class AudioEngine {
   /** Seconds between the sources and the speakers: the output's latency and the corrector's delay. */
   soundDelay(): number {
     if (!this.anchor.playing) return 0;
-    const out = this.ctx.outputLatency;
+    const out = (this.ctx as AudioContext).outputLatency;
     return (Number.isFinite(out) && out > 0 && out < 0.5 ? out : 0) + this.correctorDelay();
   }
 
-  /** Seconds the pitch corrector delays the sound at the current speed and transpose. */
+  /** Seconds the pitch corrector delays the sound at the current speed and transpose (0 when it is out). */
   correctorDelay(): number {
-    if (!this.corrector || !this.anchor.playing) return 0;
-    const ratio = pitchRatio(this.anchor.rate, this.keepPitch, this.semitones);
-    return shifterLatencyFrames(this.ctx.sampleRate, ratio) / this.ctx.sampleRate;
+    if (!this.corrector || !this.anchor.playing || !this.wetOn) return 0;
+    return shifterLatencyFrames(this.ctx.sampleRate, this.ratio()) / this.ctx.sampleRate;
+  }
+
+  private ratio(): number {
+    return pitchRatio(this.anchor.rate, this.keepPitch, this.semitones);
+  }
+
+  /** The corrector is in the sound path (for checks: at 1.00x and no transpose it must not be). */
+  get correctorInPath(): boolean {
+    return this.wetOn;
   }
 
   /**
@@ -246,16 +326,14 @@ export class AudioEngine {
   async play(opts: { countIn?: boolean } = {}): Promise<void> {
     if (this.anchor.playing || this.disposed || this.tracks.size === 0) return;
     const request = ++this.transport;
-    if (this.ctx.state !== "running") {
-      await this.ctx.resume();
+    if (this.ctx.state !== "running" && !isOffline(this.ctx)) {
+      await (this.ctx as AudioContext).resume();
       // While the context was waking up, another play(), a pause() or a seek may have run.
       // Starting anyway would play every stem twice, or play after the user pressed pause.
       if (request !== this.transport || this.anchor.playing || this.disposed) return;
     }
     let offset = this.anchor.offset;
     if (offset >= this.duration - 0.01) offset = 0;
-    const loop = this.loop;
-    if (loop) offset = startInLoop(offset, loop);
     const rate = this.anchor.rate;
     let when = this.ctx.currentTime + START_DELAY_S;
     this.countInUntil = 0;
@@ -263,30 +341,36 @@ export class AudioEngine {
       when = this.scheduleCountIn(when, this.countInBeat / rate);
       this.countInUntil = when;
     }
-    this.startSources(when, offset, rate);
+    this.startAll(when, offset, rate);
+  }
+
+  /** Every source from `offset` at `when` (inside the loop, when there is one), and the clock with them. */
+  private startAll(when: number, offset: number, rate: number): void {
+    const loop = this.loop;
+    if (loop) offset = startInLoop(offset, loop);
+    for (const track of this.tracks.values()) this.startTrack(track, when, offset, rate);
+    if (this.original && this.listenOriginal) this.startTrack(this.original, when, offset, rate);
     this.anchor = { ctxTime: when, offset, rate, playing: true, loop };
   }
 
-  /** One source per stem, all with the same `when` and `offset`: the audio thread aligns them to the sample. */
-  private startSources(when: number, offset: number, rate: number): void {
+  /** One source for one track; all tracks get the same `when` and `offset`, so they play aligned to the sample. */
+  private startTrack(track: Track, when: number, offset: number, rate: number): void {
     const loop = this.loop;
-    for (const track of this.allTracks()) {
-      const source = this.ctx.createBufferSource();
-      let trackOffset: number;
-      if (loop && track.loopBuffer) {
-        source.buffer = track.loopBuffer;
-        source.loop = true;
-        trackOffset = Math.max(0, offset - loop.start);
-      } else {
-        source.buffer = track.buffer;
-        trackOffset = Math.min(offset, track.buffer.duration);
-      }
-      source.playbackRate.value = rate;
-      source.connect(track.gain);
-      source.start(when, trackOffset);
-      track.source = source;
-      track.scheduled = { when, offset: trackOffset };
+    const source = this.ctx.createBufferSource();
+    let trackOffset: number;
+    if (loop && track.loopBuffer) {
+      source.buffer = track.loopBuffer;
+      source.loop = true;
+      trackOffset = Math.max(0, offset - loop.start);
+    } else {
+      source.buffer = track.buffer;
+      trackOffset = Math.min(offset, track.buffer.duration);
     }
+    source.playbackRate.value = rate;
+    source.connect(track.gain);
+    source.start(when, trackOffset);
+    track.source = source;
+    track.scheduled = { when, offset: trackOffset };
   }
 
   /** Schedule the count-in clicks from `when`; returns when the music comes in. */
@@ -302,7 +386,7 @@ export class AudioEngine {
       env.gain.linearRampToValueAtTime(CLICK_LEVEL, at + 0.002);
       env.gain.exponentialRampToValueAtTime(0.0005, at + CLICK_SECONDS);
       osc.connect(env);
-      env.connect(this.master);
+      env.connect(this.out);
       osc.start(at);
       osc.stop(at + CLICK_SECONDS + 0.01);
       osc.onended = () => env.disconnect();
@@ -334,8 +418,26 @@ export class AudioEngine {
     this.countInBeat = beatSeconds !== null && beatSeconds > 0 ? beatSeconds : null;
   }
 
+  /** The loop's copy of one track: one memory copy, then the seam written over its end. */
+  private makeLoopCopy(track: Track, region: LoopRegion): number {
+    const src = track.buffer;
+    const sr = src.sampleRate;
+    const { start, length } = loopFrames(sr, region);
+    const copy = this.ctx.createBuffer(src.numberOfChannels, length, sr);
+    for (let ch = 0; ch < src.numberOfChannels; ch++) {
+      const data = src.getChannelData(ch);
+      const from = Math.max(0, start);
+      const until = Math.min(data.length, start + length);
+      if (until > from) copy.copyToChannel(data.subarray(from, until), ch, from - start);
+      const seam = loopSeam(data, sr, region);
+      if (seam.samples.length > 0) copy.copyToChannel(seam.samples, ch, seam.at);
+    }
+    track.loopBuffer = copy;
+    return length / sr;
+  }
+
   /**
-   * Loop `region` (null = no loop). While playing, the sources restart at once: at the same
+   * Loop `region` (null = no loop). While playing, the sources hand over at once: at the same
    * position when it is inside the new loop, else at the loop's start.
    */
   setLoop(region: LoopRegion | null): void {
@@ -344,27 +446,29 @@ export class AudioEngine {
     if (sameRegion(this.requestedLoop, next)) return;
     this.requestedLoop = next;
     let played: LoopRegion | null = null;
-    for (const track of this.allTracks()) {
+    const tracks = [...this.tracks.values(), ...(this.original ? [this.original] : [])];
+    for (const track of tracks) {
       if (!next) {
         track.loopBuffer = null;
         continue;
       }
-      const sr = track.buffer.sampleRate;
-      const channels = Array.from({ length: track.buffer.numberOfChannels }, (_, ch) => track.buffer.getChannelData(ch));
-      const copy = buildLoopChannels(channels, sr, next);
-      const buffer = this.ctx.createBuffer(copy.length, copy[0].length, sr);
-      copy.forEach((data, ch) => buffer.copyToChannel(data, ch));
-      track.loopBuffer = buffer;
-      played ??= { start: next.start, end: next.start + buffer.length / sr };
+      const seconds = this.makeLoopCopy(track, next);
+      played ??= { start: next.start, end: next.start + seconds };
     }
     const wasPlaying = this.anchor.playing;
-    // Inside the new loop the playhead stays; outside it, it moves to the loop's start.
-    const pos = played ? startInLoop(this.position, played) : this.position;
     this.transport++;
-    this.stopSources();
-    this.loop = played;
-    this.anchor = stoppedAt(pos, this.anchor.rate);
-    if (wasPlaying) void this.play();
+    if (wasPlaying) {
+      const when = this.ctx.currentTime + START_DELAY_S;
+      const pos = this.offsetAt(when);
+      this.stopSources(when);
+      this.loop = played;
+      this.startAll(when, played ? startInLoop(pos, played) : pos, this.anchor.rate);
+    } else {
+      // Inside the new loop the playhead stays; outside it, it moves to the loop's start.
+      const pos = played ? startInLoop(this.position, played) : this.position;
+      this.loop = played;
+      this.anchor = stoppedAt(pos, this.anchor.rate);
+    }
   }
 
   /** The loop region being played, or null. */
@@ -372,21 +476,23 @@ export class AudioEngine {
     return this.loop;
   }
 
+  /** Go to `seconds`. While playing, the old sources play on until the new ones start (no gap). */
   async seek(seconds: number): Promise<void> {
     const target = clamp(seconds, 0, this.duration);
-    const wasPlaying = this.anchor.playing;
     this.transport++;
-    this.stopSources();
-    this.anchor = stoppedAt(target, this.anchor.rate);
-    if (wasPlaying) await this.play();
+    if (this.anchor.playing) {
+      const when = this.ctx.currentTime + START_DELAY_S;
+      this.stopSources(when);
+      this.startAll(when, target, this.anchor.rate);
+    } else {
+      this.anchor = stoppedAt(target, this.anchor.rate);
+    }
   }
 
   /** Change speed for all stems at one shared context time. */
   setRate(rate: number): void {
     const now = this.ctx.currentTime;
-    for (const track of this.allTracks()) {
-      track.source?.playbackRate.setValueAtTime(rate, now);
-    }
+    for (const track of this.liveTracks()) track.source?.playbackRate.setValueAtTime(rate, now);
     this.anchor = withRate(this.anchor, now, rate, this.duration);
     this.updateCorrector();
   }
@@ -409,20 +515,20 @@ export class AudioEngine {
   }
 
   /** The parts as mixed, or the original alone (A/B); smoothed, so a switch never clicks. */
-  private applyGains(): void {
-    const now = this.ctx.currentTime;
+  private applyGains(at = this.ctx.currentTime): void {
     const original = this.listenOriginal && this.original !== null;
     for (const [name, track] of this.tracks) {
       // Without a kept original, "the original" is every part at full volume.
       const g = this.listenOriginal ? (original ? 0 : 1) : (this.stemGains[name] ?? 1);
-      track.gain.gain.setTargetAtTime(g, now, GAIN_SMOOTHING_S);
+      track.gain.gain.setTargetAtTime(g, at, GAIN_SMOOTHING_S);
     }
-    this.original?.gain.gain.setTargetAtTime(original ? 1 : 0, now, GAIN_SMOOTHING_S);
+    this.original?.gain.gain.setTargetAtTime(original ? 1 : 0, at, GAIN_SMOOTHING_S);
   }
 
-  private *allTracks(): IterableIterator<Track> {
+  /** Tracks whose sources may be running. */
+  private *liveTracks(): IterableIterator<Track> {
     yield* this.tracks.values();
-    if (this.original) yield this.original;
+    if (this.original?.source) yield this.original;
   }
 
   /**
@@ -460,6 +566,8 @@ export class AudioEngine {
       position: this.position,
       heardPosition: this.heardPosition,
       correctorDelay: this.correctorDelay(),
+      correctorInPath: this.wetOn,
+      limiter: this.limited,
       soundDelay: this.soundDelay(),
       duration: this.duration,
       playing: this.playing,
@@ -470,7 +578,13 @@ export class AudioEngine {
       countInBeat: this.countInBeat,
       listenOriginal: this.listenOriginal,
       original: this.original
-        ? { gain: this.original.gain.gain.value, scheduled: this.original.scheduled, length: this.original.buffer.length, loopLength: this.original.loopBuffer?.length ?? null }
+        ? {
+            gain: this.original.gain.gain.value,
+            scheduled: this.original.scheduled,
+            playing: this.original.source !== null,
+            length: this.original.buffer.length,
+            loopLength: this.original.loopBuffer?.length ?? null,
+          }
         : null,
       countingIn: this.countingIn,
       correctorRatio: this.corrector?.parameters.get("ratio")?.value ?? null,
@@ -481,16 +595,63 @@ export class AudioEngine {
   async dispose(): Promise<void> {
     this.disposed = true;
     this.stopSources();
-    await this.ctx.close().catch(() => undefined);
+    if (this.unplugTimer) clearTimeout(this.unplugTimer);
+    if (!isOffline(this.ctx)) await (this.ctx as AudioContext).close().catch(() => undefined);
   }
 
+  /**
+   * Put the corrector in the sound when the speed or the transpose needs it, take it out when
+   * they do not: a 20 ms crossfade between the plain path and the corrector's, then the
+   * corrector is disconnected so it costs nothing and changes nothing.
+   */
   private updateCorrector(): void {
-    if (!this.corrector) return;
-    const ratio = pitchRatio(this.anchor.rate, this.keepPitch, this.semitones);
-    this.corrector.parameters.get("ratio")?.setValueAtTime(ratio, this.ctx.currentTime);
+    const corrector = this.corrector;
+    if (!corrector) return;
+    const ratio = this.ratio();
+    const now = this.ctx.currentTime;
+    const param = corrector.parameters.get("ratio");
+    const fade = (node: GainNode, to: number) => {
+      const g = node.gain;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(g.value, now);
+      g.linearRampToValueAtTime(to, now + CORRECTOR_FADE_S);
+    };
+    if (!isUnityRatio(ratio)) {
+      param?.setValueAtTime(ratio, now);
+      if (this.wetOn) return;
+      if (this.unplugTimer) {
+        clearTimeout(this.unplugTimer);
+        this.unplugTimer = null;
+      } else {
+        // Coming back after a while: forget what it held, then let it hear the mix.
+        corrector.port.postMessage("reset");
+        this.mixBus.connect(corrector);
+      }
+      this.wetOn = true;
+      fade(this.wet, 1);
+      fade(this.dry, 0);
+      return;
+    }
+    if (!this.wetOn) return;
+    this.wetOn = false;
+    fade(this.wet, 0);
+    fade(this.dry, 1);
+    // Unplug once the fade is over (a timer: the main thread cannot wait on the audio clock).
+    this.unplugTimer = setTimeout(() => {
+      this.unplugTimer = null;
+      if (this.wetOn) return;
+      try {
+        this.mixBus.disconnect(corrector);
+      } catch {
+        // already disconnected
+      }
+      param?.setValueAtTime(1, this.ctx.currentTime);
+      corrector.port.postMessage("reset");
+    }, (CORRECTOR_FADE_S + 0.05) * 1000);
   }
 
-  private stopSources(): void {
+  /** Stop every running source, now or at context time `at` (a handover to new sources). */
+  private stopSources(at?: number): void {
     for (const osc of this.clicks.splice(0)) {
       try {
         osc.stop();
@@ -498,17 +659,24 @@ export class AudioEngine {
         // already stopped
       }
     }
-    for (const track of this.allTracks()) {
-      if (track.source) {
-        try {
-          track.source.stop();
-        } catch {
-          // already stopped
-        }
-        track.source.disconnect();
-        track.source = null;
-        track.scheduled = null;
-      }
-    }
+    for (const track of this.liveTracks()) this.stopTrack(track, at);
   }
+
+  private stopTrack(track: Track, at?: number): void {
+    const source = track.source;
+    if (!source) return;
+    track.source = null;
+    track.scheduled = null;
+    try {
+      source.stop(at ?? 0);
+    } catch {
+      // already stopped
+    }
+    if (at === undefined) source.disconnect();
+    else source.onended = () => source.disconnect();
+  }
+}
+
+function isOffline(ctx: BaseAudioContext): boolean {
+  return typeof OfflineAudioContext !== "undefined" && ctx instanceof OfflineAudioContext;
 }

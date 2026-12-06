@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The worklet is a Vite worker URL import; the fake context below refuses to load it anyway.
 vi.mock("./pitchCorrector.worklet.ts?worker&url", () => ({ default: "pitch-corrector.js" }));
 
-import { AudioEngine } from "./audioEngine";
+import { AudioEngine, START_DELAY_S } from "./audioEngine";
+import { buildLoopChannels } from "./practice";
 
 interface FakeSource {
   buffer: { length: number } | null;
   loop: boolean;
   startedWith: { when: number; offset: number } | null;
+  stoppedAt: number | null;
 }
 
 /** A decoded buffer: 10 s of stereo at 44.1 kHz, every sample equal to its index (a ramp). */
@@ -20,7 +22,7 @@ function fakeBuffer(length = 441000, channels = 2, sampleRate = 44100) {
     numberOfChannels: channels,
     duration: length / sampleRate,
     getChannelData: (ch: number) => data[ch],
-    copyToChannel: (src: Float32Array, ch: number) => data[ch].set(src),
+    copyToChannel: (src: Float32Array, ch: number, at = 0) => data[ch].set(src, at),
   };
 }
 
@@ -48,7 +50,10 @@ class FakeContext {
           this.value = v;
         },
         setValueAtTime() {},
-        linearRampToValueAtTime() {},
+        cancelScheduledValues() {},
+        linearRampToValueAtTime(v: number) {
+          this.value = v;
+        },
         exponentialRampToValueAtTime() {},
       },
     };
@@ -58,6 +63,7 @@ class FakeContext {
       buffer: null,
       loop: false,
       startedWith: null,
+      stoppedAt: null,
       playbackRate: { value: 1, setValueAtTime() {} },
       connect() {},
       disconnect() {},
@@ -65,7 +71,9 @@ class FakeContext {
         this.started++;
         source.startedWith = { when, offset };
       },
-      stop() {},
+      stop: (at = 0) => {
+        source.stoppedAt = at;
+      },
       onended: null,
     };
     this.sources.push(source);
@@ -102,10 +110,16 @@ class FakeContext {
   }
 }
 
+/** 10 s of stereo at 44.1 kHz, every sample equal to its index (a ramp). */
+function ramp(length = 441000) {
+  const data = Float32Array.from({ length }, (_, i) => i);
+  return { channels: [data, data], sampleRate: 44100 };
+}
+
 async function engineWithTwoStems() {
-  const engine = await AudioEngine.create(44100);
-  await engine.addStem("drums", new ArrayBuffer(8));
-  await engine.addStem("bass", new ArrayBuffer(8));
+  const engine = await AudioEngine.create();
+  engine.addStem("drums", ramp());
+  engine.addStem("bass", ramp());
   return { engine, ctx: engine.ctx as unknown as FakeContext };
 }
 
@@ -257,20 +271,39 @@ describe("AudioEngine: the original next to the parts, and changed parts", () =>
 
   it("plays the original alone in sync with the parts, and the mix again on the way back", async () => {
     const { engine, ctx } = await engineWithTwoStems();
-    await engine.setOriginal(new ArrayBuffer(8));
+    engine.setOriginal(ramp());
     expect(engine.hasOriginal).toBe(true);
     engine.setGains({ drums: 0.5, bass: 0 });
     expect(gains(engine)).toEqual({ drums: 0.5, bass: 0, original: 0 });
     ctx.state = "running";
     await engine.play();
-    expect(ctx.started).toBe(3); // the original starts with the parts, so a switch is instant
-    expect(new Set(ctx.sources.map((s) => s.startedWith?.offset))).toEqual(new Set([0]));
+    expect(ctx.started).toBe(2); // the original plays only while it is heard
+    ctx.currentTime = 1;
     engine.setListenOriginal(true);
+    expect(ctx.started).toBe(3);
+    const original = ctx.sources[2];
+    const when = 1 + START_DELAY_S;
+    // Started at the point the parts will have reached then, on the same clock.
+    expect(original.startedWith!.when).toBeCloseTo(when, 9);
+    expect(original.startedWith!.offset).toBeCloseTo(when - START_DELAY_S, 9);
     expect(gains(engine)).toEqual({ drums: 0, bass: 0, original: 1 });
     engine.setGains({ drums: 1, bass: 1 }); // the mixer moves meanwhile: still the original
     expect(gains(engine)).toEqual({ drums: 0, bass: 0, original: 1 });
     engine.setListenOriginal(false);
     expect(gains(engine)).toEqual({ drums: 1, bass: 1, original: 0 });
+    expect(original.stoppedAt).toBeGreaterThan(when); // after its fade
+  });
+
+  it("loads the original late: asked for while playing, it comes in at once, in step", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    ctx.state = "running";
+    await engine.play();
+    engine.setListenOriginal(true); // not loaded yet: the parts stand in, at full volume
+    expect(gains(engine)).toEqual({ drums: 1, bass: 1, original: null });
+    ctx.currentTime = 2;
+    engine.setOriginal(ramp());
+    expect(ctx.started).toBe(3);
+    expect(gains(engine)).toEqual({ drums: 0, bass: 0, original: 1 });
   });
 
   it("without a kept original, plays every part at full volume as the original", async () => {
@@ -287,11 +320,13 @@ describe("AudioEngine: the original next to the parts, and changed parts", () =>
     await engine.play();
     ctx.currentTime = 2;
     const at = engine.position;
-    const decoded = await engine.swapStems([{ name: "bass", bytes: new ArrayBuffer(8) }, { name: "guitar", bytes: new ArrayBuffer(8) }], ["drums"]);
+    const decoded = engine.swapStems([{ name: "bass", pcm: ramp() }, { name: "guitar", pcm: ramp() }], ["drums"]);
     expect(Object.keys(decoded)).toEqual(["bass", "guitar"]);
     expect(engine.playing).toBe(true);
     const restarted = ctx.sources.slice(-2);
-    expect(restarted.map((s) => s.startedWith?.offset)).toEqual([at, at]);
+    // From the point the old sources reach when the new ones start, which is when the old ones stop.
+    expect(restarted.map((s) => s.startedWith?.offset)).toEqual([at + START_DELAY_S, at + START_DELAY_S]);
+    expect(ctx.sources[0].stoppedAt).toBe(restarted[0].startedWith!.when);
     // The bass keeps its volume; a new part plays at full volume until the mixer says otherwise.
     expect(gains(engine)).toEqual({ bass: 0.5, guitar: 1, original: null });
   });
@@ -304,6 +339,7 @@ describe("AudioEngine.heardPosition: the playhead follows what is heard", () => 
   }
   class FakeWorkletNode {
     parameters = new Map([["ratio", { value: 1, setValueAtTime(v: number) { this.value = v; } }]]);
+    port = { messages: [] as unknown[], postMessage(m: unknown) { this.messages.push(m); } };
     connect() {}
     disconnect() {}
   }
@@ -362,5 +398,109 @@ describe("AudioEngine.heardPosition: the playhead follows what is heard", () => 
     expect(engine.soundDelay()).toBe(0);
     (ctx as unknown as { outputLatency: number }).outputLatency = Number.NaN;
     expect(engine.soundDelay()).toBe(0);
+  });
+});
+
+describe("AudioEngine: nothing between the parts and the speakers at 1.00x", () => {
+  class ContextWithWorklet extends FakeContext {
+    audioWorklet = { addModule: () => Promise.resolve() };
+    /** Connections into the corrector, counted on the mix bus. */
+    links = 0;
+    createGain() {
+      const g = super.createGain() as unknown as { connect: (n: unknown) => void; disconnect: (n?: unknown) => void };
+      g.connect = (n: unknown) => {
+        if (n instanceof FakeWorkletNode) this.links++;
+      };
+      g.disconnect = (n?: unknown) => {
+        if (n instanceof FakeWorkletNode) this.links--;
+      };
+      return g as unknown as ReturnType<FakeContext["createGain"]>;
+    }
+  }
+  class FakeWorkletNode {
+    parameters = new Map([["ratio", { value: 1, setValueAtTime(v: number) { this.value = v; } }]]);
+    port = { messages: [] as unknown[], postMessage(m: unknown) { this.messages.push(m); } };
+    connect() {}
+    disconnect() {}
+  }
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("AudioContext", ContextWithWorklet);
+    vi.stubGlobal("AudioWorkletNode", FakeWorkletNode);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("brings the pitch corrector in for a speed or a transpose, and takes it out again", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    const c = ctx as unknown as ContextWithWorklet;
+    expect(engine.pitchCorrectionAvailable).toBe(true);
+    expect(engine.correctorInPath).toBe(false);
+    expect(c.links).toBe(0);
+    engine.setRate(0.7);
+    expect(engine.correctorInPath).toBe(true);
+    expect(c.links).toBe(1);
+    engine.setKeepPitch(false); // a tape: speed alone needs no corrector
+    expect(engine.correctorInPath).toBe(false);
+    vi.advanceTimersByTime(200);
+    expect(c.links).toBe(0);
+    engine.setSemitones(-2);
+    expect(engine.correctorInPath).toBe(true);
+    engine.setSemitones(0);
+    engine.setSemitones(1); // back before it was unplugged: it simply stays
+    expect(c.links).toBe(1);
+    engine.setSemitones(0);
+    vi.advanceTimersByTime(200);
+    expect(c.links).toBe(0);
+    expect(engine.debugSnapshot().correctorInPath).toBe(false);
+  });
+});
+
+describe("AudioEngine: changes while playing hand over without a gap", () => {
+  beforeEach(() => {
+    vi.stubGlobal("AudioContext", FakeContext);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("a seek: the old sources stop exactly when the new ones start", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    ctx.state = "running";
+    await engine.play();
+    ctx.currentTime = 3;
+    await engine.seek(7);
+    const [oldA, oldB, newA, newB] = ctx.sources;
+    expect(newA.startedWith).toEqual({ when: 3 + START_DELAY_S, offset: 7 });
+    expect(newB.startedWith).toEqual(newA.startedWith);
+    expect([oldA.stoppedAt, oldB.stoppedAt]).toEqual([3 + START_DELAY_S, 3 + START_DELAY_S]);
+  });
+
+  it("a loop set while playing continues from the same point, inside the new loop", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    ctx.state = "running";
+    await engine.play();
+    ctx.currentTime = 4;
+    engine.setLoop({ start: 2, end: 6 });
+    const fresh = ctx.sources.slice(2);
+    expect(fresh.every((s) => s.loop)).toBe(true);
+    // 4 + the handover delay, less the start delay of the first play: 4 s into the track.
+    expect(fresh[0].startedWith!.offset).toBeCloseTo(4 - 2, 9);
+    expect(ctx.sources[0].stoppedAt).toBe(fresh[0].startedWith!.when);
+  });
+
+  it("the loop copy made with one memory copy equals the reference copy, seam included", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    engine.setLoop({ start: 1.5, end: 2.25 });
+    ctx.state = "running";
+    await engine.play();
+    const played = ctx.sources[0].buffer as unknown as { getChannelData: (ch: number) => Float32Array };
+    const ref = buildLoopChannels([ramp().channels[0]], 44100, { start: 1.5, end: 2.25 })[0];
+    expect(Array.from(played.getChannelData(0))).toEqual(Array.from(ref));
   });
 });

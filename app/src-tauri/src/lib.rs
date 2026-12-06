@@ -13,7 +13,8 @@
 //! - `separate_again`: a library track separated again with another model, from its kept original.
 //! - `rework_track`: change a library track's parts (`<engine> rework`): redo, split, bleed, undo.
 //! - `cancel_run`: kill the running engine.
-//! - `read_stem`: hand a stem WAV's bytes to the webview (only from the runs folder).
+//! - `read_stem_pcm`: a stem ready to play: decoded, measured for its waveform and converted to
+//!   the audio device's rate (toolshed-pcm), as one binary block.
 //! - `export_begin` / `export_chunk` / `export_finish` / `export_abort`: save the
 //!   mix rendered by the webview to a file the user picks in a native dialog.
 //! - `export_stems`: copy chosen stem files into a folder the user picks.
@@ -554,14 +555,21 @@ fn cancel_run(state: State<'_, RunState>) -> bool {
     }
 }
 
-/// Raw bytes of a stem file. Only files inside the runs folder are served,
-/// so the webview cannot use this to read arbitrary files.
+/// A stem ready for playback (toolshed-pcm): read, its waveform measured, and converted to
+/// `target_rate` (the audio device's rate) when that differs from the file's. `buckets` peaks
+/// are measured on the file as read. Only files inside the runs folder are served.
 #[tauri::command]
-async fn read_stem(app: AppHandle, path: String) -> Result<Response, AppError> {
+async fn read_stem_pcm(app: AppHandle, path: String, target_rate: Option<u32>, buckets: Option<u32>) -> Result<Response, AppError> {
     let root = runs_root(&app)?;
     let file = checked_stem_path(&root, Path::new(&path))?;
     let bytes = tokio::fs::read(&file).await.map_err(|e| AppError::io("reading a stem", e))?;
-    Ok(Response::new(bytes))
+    let buckets = buckets.unwrap_or(0).min(100_000) as usize;
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let out = tokio::task::spawn_blocking(move || toolshed_pcm::prepare(&bytes, target_rate, buckets))
+        .await
+        .map_err(|e| AppError::new(ErrorKind::Io, format!("reading {name}: {e}")))?
+        .map_err(|e| AppError::new(ErrorKind::InvalidInput, format!("{name}: {e}")))?;
+    Ok(Response::new(out))
 }
 
 fn checked_stem_path(root: &Path, path: &Path) -> Result<PathBuf, AppError> {
@@ -840,7 +848,7 @@ pub fn run() {
             separate_again,
             rework_track,
             cancel_run,
-            read_stem,
+            read_stem_pcm,
             export_begin,
             export_chunk,
             export_finish,

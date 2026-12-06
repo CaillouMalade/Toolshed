@@ -8,6 +8,7 @@ import { COUNT_IN_BEATS, countInBeatSeconds, displaySemitones, formatLoopTime, M
 import { SHORTCUT_HELP } from "../mixer/shortcuts";
 import type { Action, MixerState } from "../state";
 import type { Player } from "../usePlayer";
+import { usePlayheadValue } from "../playhead";
 import { partWords } from "../fixes";
 import { FixPanel, reworkAnnouncement, ReworkStatus, type FixContext } from "./FixPanel";
 import { Icon } from "./Icon";
@@ -51,7 +52,8 @@ function onRowSurface(e: MouseEvent): boolean {
 
 export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix, onTryAnotherModel }: Props) {
   const anySolo = mixer.channels.some((c) => c.solo);
-  const progress = player.duration > 0 ? player.position / player.duration : 0;
+  const position = usePlayheadValue(player.playhead, (t) => t);
+  const progress = player.duration > 0 ? position / player.duration : 0;
   const info = new Map(stems.map((s) => [s.name, s]));
   const selected = new Set(mixer.selection.selected);
   const loop = loopFractions(mixer, player.duration);
@@ -128,7 +130,7 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix,
         </button>
       </div>
 
-      <Transport mixer={mixer} player={player} loop={loop} dispatch={dispatch} />
+      <Transport mixer={mixer} player={player} loop={loop} dispatch={dispatch} position={position} />
       <Practice mixer={mixer} player={player} dispatch={dispatch} tempoBpm={tempoBpm} />
       <Backing mixer={mixer} dispatch={dispatch} />
 
@@ -297,9 +299,9 @@ export function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix,
   );
 }
 
-function Transport({ mixer, player, loop, dispatch }: Pick<Props, "mixer" | "player" | "dispatch"> & { loop: ReturnType<typeof loopFractions> }) {
+function Transport({ mixer, player, loop, dispatch, position: at }: Pick<Props, "mixer" | "player" | "dispatch"> & { loop: ReturnType<typeof loopFractions>; position: number }) {
   const original = mixer.listen === "original";
-  const position = Math.min(player.position, player.duration);
+  const position = Math.min(at, player.duration);
   const band =
     loop && loop.b !== null
       ? ({ "--loop-a": String(loop.a), "--loop-b": String(loop.b) } as CSSProperties)
@@ -325,7 +327,7 @@ function Transport({ mixer, player, loop, dispatch }: Pick<Props, "mixer" | "pla
         <Icon name="toStart" size={18} />
       </button>
       <span className="time">
-        {formatTime(player.position)} / {formatTime(player.duration)}
+        {formatTime(position)} / {formatTime(player.duration)}
       </span>
       <input
         type="range"
@@ -363,7 +365,7 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
   const shifter = player.pitchCorrectionAvailable;
   const { a, b, on } = mixer.loop;
   const canCount = countInBeatSeconds(tempoBpm, 1) !== null;
-  const at = Math.min(player.position, player.duration);
+  const at = () => Math.min(player.playhead.get(), player.duration);
   return (
     <div className="practice" role="group" aria-label="Practice">
       <div className="practice-group speed">
@@ -466,7 +468,7 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
           className="btn btn-sm loop-point"
           title="Loop start at the playhead ([)"
           aria-describedby="loop-a-time"
-          onClick={() => dispatch({ type: "set_loop_point", which: "a", time: at, duration: player.duration })}
+          onClick={() => dispatch({ type: "set_loop_point", which: "a", time: at(), duration: player.duration })}
         >
           Set A
         </button>
@@ -478,7 +480,7 @@ function Practice({ mixer, player, dispatch, tempoBpm }: Pick<Props, "mixer" | "
           className="btn btn-sm loop-point"
           title="Loop end at the playhead (]): the loop starts"
           aria-describedby="loop-b-time"
-          onClick={() => dispatch({ type: "set_loop_point", which: "b", time: at, duration: player.duration })}
+          onClick={() => dispatch({ type: "set_loop_point", which: "b", time: at(), duration: player.duration })}
         >
           Set B
         </button>

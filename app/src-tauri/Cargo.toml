@@ -25,6 +25,8 @@ dunce = "1"
 thiserror = "2"
 # Checks the engine setup's downloads against their pinned SHA-256 (setup.rs).
 sha2 = "0.11"
+# Reads the stems and converts them to the audio device's rate (read_stem_pcm).
+toolshed-pcm = { path = "pcm" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -36,9 +38,20 @@ windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
 [dev-dependencies]
 tempfile = "3"
 
+[workspace]
+members = ["pcm"]
+
 [profile.release]
 codegen-units = 1
 lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# The rate converter is the one hot loop in the app: built for speed (3.5x faster than at "s",
+# measured), while everything else stays small.
+[profile.release.package.toolshed-pcm]
+opt-level = 3
+
+[profile.dev.package.toolshed-pcm]
+opt-level = 3

@@ -526,7 +526,7 @@ export function App() {
           return dispatch({
             type: "set_loop_point",
             which: shortcut === "loop_a" ? "a" : "b",
-            time: playerRef.current.position,
+            time: playerRef.current.playhead.get(),
             duration: playerRef.current.duration,
           });
         case "toggle_loop":
@@ -569,8 +569,8 @@ export function App() {
       startLink: () => startLink(),
       state: () => stateRef.current,
       player: () => {
-        const { peaks, ...rest } = playerRef.current;
-        return { ...rest, peakCounts: Object.fromEntries(Object.entries(peaks).map(([k, v]) => [k, v.length])) };
+        const { peaks, playhead, ...rest } = playerRef.current;
+        return { ...rest, position: playhead.get(), peakCounts: Object.fromEntries(Object.entries(peaks).map(([k, v]) => [k, v.length])) };
       },
       dispatch,
       reloadModels: () => loadModels(true),
@@ -887,7 +887,7 @@ export function App() {
                   onSpeed: (speed) => dispatch({ type: "set_speed", speed }),
                   onToggleLoop: () => dispatch({ type: "toggle_loop" }),
                   onSetPoint: (which) =>
-                    dispatch({ type: "set_loop_point", which, time: playerRef.current.position, duration: playerRef.current.duration }),
+                    dispatch({ type: "set_loop_point", which, time: playerRef.current.playhead.get(), duration: playerRef.current.duration }),
                 }}
               />}
           </div>

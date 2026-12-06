@@ -121,9 +121,12 @@ export function cancelRun(): Promise<boolean> {
   return call("cancel_run");
 }
 
-/** Raw WAV bytes of a stem (Tauri returns an ArrayBuffer for ipc::Response). */
-export function readStem(path: string): Promise<ArrayBuffer> {
-  return call("read_stem", { path });
+/**
+ * A stem ready to play (src/mixer/pcm.ts): decoded, its waveform measured in `buckets` peaks,
+ * and converted to `targetRate` (the audio device's rate; null keeps the file's).
+ */
+export function readStemPcm(path: string, targetRate: number | null, buckets = 0): Promise<ArrayBuffer> {
+  return call("read_stem_pcm", { path, targetRate, buckets });
 }
 
 /** Bytes sent per `export_chunk` call. */

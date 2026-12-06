@@ -1,23 +1,26 @@
 // Bridges the reducer state and the imperative AudioEngine: loads stems when a
 // run finishes, pushes mixer changes to the audio graph, and exposes the
-// transport (play/pause/seek) plus a playhead updated once per frame.
+// transport (play/pause/seek) plus a playhead that moves outside React (playhead.ts).
 
-import { Dispatch, useCallback, useEffect, useRef, useState } from "react";
-import { readStem } from "./api";
+import { Dispatch, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { readStemPcm } from "./api";
 import { toAppError } from "./contract";
 import { AudioEngine } from "./mixer/audioEngine";
 import type { StemAudio } from "./mixer/exportMix";
 import { effectiveGains } from "./mixer/gains";
-import { computePeaks, normalizeTogether } from "./mixer/peaks";
+import { parsePcm, type StemPcm } from "./mixer/pcm";
+import { normalizeTogether } from "./mixer/peaks";
 import { countInBeatSeconds, loopRegion } from "./mixer/practice";
+import { PlayheadStore, type Playhead } from "./playhead";
 import type { Action, AppState } from "./state";
 import { TEST_HOOKS } from "./testHooks";
 
 const WAVEFORM_BUCKETS = 600;
+/** Parts read at the same time: enough to use the cores, few enough to keep memory down. */
+const PARALLEL_READS = 3;
 
 export interface Player {
   playing: boolean;
-  position: number;
   duration: number;
   peaks: Record<string, Float32Array>;
   pitchCorrectionAvailable: boolean;
@@ -25,26 +28,59 @@ export interface Player {
   hasOriginal: boolean;
   /** Stems decoded so far while loading (for the loading message). */
   loaded: number;
+  /** Where the sound is; moves every frame without re-rendering anything that does not subscribe. */
+  playhead: Playhead;
   toggle: () => void;
   seek: (seconds: number) => void;
+  /** Jump by `seconds` (negative: back), within the track. */
+  skip: (seconds: number) => void;
   stop: () => void;
-  /** Decoded stems and their sample rate, for the offline export; null until the mixer is ready. */
-  audioForExport: () => { stems: StemAudio[]; sampleRate: number } | null;
+  /** The parts' samples at the files' own rate and that rate, for the offline export; null until the mixer is ready. */
+  audioForExport: () => Promise<{ stems: StemAudio[]; sampleRate: number } | null>;
+}
+
+/** Run `work` on each item, `limit` at a time; results in the items' order. */
+async function inParallel<T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const lane = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await work(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+  return out;
+}
+
+async function readPart(path: string, rate: number | null, buckets = WAVEFORM_BUCKETS): Promise<StemPcm> {
+  return parsePcm(await readStemPcm(path, rate, buckets));
 }
 
 export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
   const engineRef = useRef<AudioEngine | null>(null);
+  const playheadRef = useRef<PlayheadStore | null>(null);
+  playheadRef.current ??= new PlayheadStore();
+  const playhead = playheadRef.current;
   const [playing, setPlaying] = useState(false);
-  const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({});
   const [pitchOk, setPitchOk] = useState(true);
   const [loaded, setLoaded] = useState(0);
-  const [hasOriginal, setHasOriginal] = useState(false);
   /** The file each part was loaded from: after a change to the parts, only new files are read. */
   const loadedPaths = useRef<Record<string, string>>({});
   /** Each part's peaks before scaling: the parts are drawn on one scale, which a changed part can move. */
   const rawPeaks = useRef<Record<string, Float32Array>>({});
+  /** The files' own rate (the export writes at it). */
+  const sourceRate = useRef(44100);
+  /** The original was asked for (read once, the first time it is listened to). */
+  const originalAsked = useRef(false);
+
+  /** Tell the subscribers where the sound is now (after a jump, a pause, a loop change). */
+  const publish = useCallback(() => {
+    const engine = engineRef.current;
+    if (engine) playhead.set(engine.playing ? engine.heardPosition : engine.position);
+  }, [playhead]);
 
   // Load stems once the engine result arrives; tear down when leaving the mixer.
   const result = state.result;
@@ -55,39 +91,31 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
     let engine: AudioEngine | null = null;
     (async () => {
       try {
-        engine = await AudioEngine.create(result.audio.sample_rate);
+        engine = await AudioEngine.create();
+        if (cancelled) return;
+        const rate = engine.sampleRate;
+        let count = 0;
+        // Read and convert in parallel (in the Rust core), add to the mix in the result's order.
+        const parts = await inParallel(result.stems, PARALLEL_READS, async (stem) => {
+          const pcm = await readPart(stem.path, rate);
+          if (!cancelled) setLoaded(++count);
+          return pcm;
+        });
         if (cancelled) return;
         const newPeaks: Record<string, Float32Array> = {};
-        let count = 0;
-        // Sequential: keeps peak memory to one undecoded file at a time.
-        for (const stem of result.stems) {
-          const bytes = await readStem(stem.path);
-          if (cancelled) return;
-          const buffer = await engine.addStem(stem.name, bytes);
-          const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
-          newPeaks[stem.name] = computePeaks(channels, WAVEFORM_BUCKETS);
-          setLoaded(++count);
-        }
-        if (cancelled) return;
-        // The original, for the A/B. Optional: without it the A/B plays the parts at full volume.
-        let original = false;
-        if (result.mix?.path) {
-          try {
-            await engine.setOriginal(await readStem(result.mix.path));
-            original = true;
-          } catch (err) {
-            console.warn("The original track could not be loaded; the A/B will use the parts:", err);
-          }
-        }
-        if (cancelled) return;
+        result.stems.forEach((stem, i) => {
+          engine!.addStem(stem.name, parts[i]);
+          newPeaks[stem.name] = parts[i].peaks;
+          sourceRate.current = parts[i].sourceRate;
+        });
         loadedPaths.current = Object.fromEntries(result.stems.map((s) => [s.name, s.path]));
-        setHasOriginal(original);
+        originalAsked.current = false;
         engineRef.current = engine;
         if (TEST_HOOKS) (window as unknown as Record<string, unknown>).__musicEncoderEngine = engine;
         rawPeaks.current = newPeaks;
         setPeaks(normalizeTogether(newPeaks));
         setDuration(engine.duration);
-        setPosition(0);
+        playhead.set(0);
         setPitchOk(engine.pitchCorrectionAvailable);
         dispatch({ type: "audio_loaded" });
       } catch (err) {
@@ -101,7 +129,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
       cancelled = true;
       if (engine && engineRef.current !== engine) void engine.dispose();
     };
-  }, [loading, result, dispatch]);
+  }, [loading, result, dispatch, playhead]);
 
   // Dispose the engine when the mixer goes away (new track, reset, error).
   const hasMixer = state.phase === "ready";
@@ -112,14 +140,14 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
       engineRef.current = null;
       void engine.dispose();
       setPlaying(false);
-      setPosition(0);
+      playhead.set(0);
       setPeaks({});
       rawPeaks.current = {};
       setLoaded(0);
-      setHasOriginal(false);
       loadedPaths.current = {};
+      originalAsked.current = false;
     }
-  }, [hasMixer, state.phase]);
+  }, [hasMixer, state.phase, playhead]);
 
   // The parts changed (rework): read the files that are new, drop parts that are gone, and swap
   // them in without stopping playback.
@@ -134,21 +162,24 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
     let cancelled = false;
     (async () => {
       try {
-        const files = [];
-        for (const stem of changed) files.push({ name: stem.name, bytes: await readStem(stem.path) });
+        const read = await inParallel(changed, PARALLEL_READS, (stem) => readPart(stem.path, engine.sampleRate));
         if (cancelled) return;
-        const decoded = await engine.swapStems(files, removed);
+        engine.swapStems(
+          changed.map((stem, i) => ({ name: stem.name, pcm: read[i] })),
+          removed,
+        );
         const next: Record<string, Float32Array> = {};
         for (const stem of result.stems) {
-          const buffer = decoded[stem.name];
+          const i = changed.indexOf(stem);
           const kept = rawPeaks.current[stem.name];
-          if (buffer) next[stem.name] = computePeaks(Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i)), WAVEFORM_BUCKETS);
+          if (i >= 0) next[stem.name] = read[i].peaks;
           else if (kept) next[stem.name] = kept;
         }
         rawPeaks.current = next;
         setPeaks(normalizeTogether(next));
-        setPosition(engine.position);
+        setDuration(engine.duration);
         setPlaying(engine.playing);
+        publish();
       } catch (err) {
         console.error("Could not load the changed parts:", err);
         if (!cancelled) {
@@ -161,7 +192,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
     return () => {
       cancelled = true;
     };
-  }, [result, hasMixer, dispatch]);
+  }, [result, hasMixer, dispatch, publish]);
 
   // Mixer state -> audio graph.
   const { channels, speed, keepPitch, transpose, loop, countIn, listen } = state.mixer;
@@ -173,9 +204,6 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
     engineRef.current?.setRate(speed);
   }, [speed, hasMixer]);
   useEffect(() => {
-    engineRef.current?.setListenOriginal(listen === "original");
-  }, [listen, hasMixer]);
-  useEffect(() => {
     engineRef.current?.setKeepPitch(keepPitch);
   }, [keepPitch, hasMixer]);
   useEffect(() => {
@@ -185,6 +213,28 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
     // The beat at 1.00x: the engine divides by the speed in force when play is pressed.
     engineRef.current?.setCountIn(countIn ? countInBeatSeconds(tempo, 1) : null);
   }, [countIn, tempo, hasMixer]);
+
+  // The original: read the first time it is asked for (most sessions never ask), then kept.
+  // Until it is in, the parts stand in for it at full volume.
+  const mixPath = result?.mix?.path ?? null;
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const on = listen === "original";
+    engine.setListenOriginal(on);
+    if (!on || !mixPath || engine.hasOriginal || originalAsked.current) return;
+    originalAsked.current = true;
+    readPart(mixPath, engine.sampleRate, 0).then(
+      (pcm) => {
+        if (engineRef.current === engine) engine.setOriginal(pcm);
+      },
+      (err) => {
+        originalAsked.current = false;
+        console.warn("The original track could not be loaded; the A/B uses the parts:", err);
+      },
+    );
+  }, [listen, hasMixer, mixPath]);
+
   const region = loopRegion(loop);
   const loopStart = region?.start ?? null;
   const loopEnd = region?.end ?? null;
@@ -193,24 +243,28 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
     if (!engine) return;
     engine.setLoop(loopStart !== null && loopEnd !== null ? { start: loopStart, end: loopEnd } : null);
     // A loop set or changed while paused moves the playhead into it, where play will start.
-    setPosition(engine.position);
-  }, [loopStart, loopEnd, hasMixer]);
+    publish();
+  }, [loopStart, loopEnd, hasMixer, publish]);
 
-  // Playhead: one update per animation frame while playing.
+  // Playhead: one update per animation frame while playing, to the subscribers only.
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
     const frame = () => {
       const engine = engineRef.current;
       if (!engine) return;
-      if (engine.tick()) setPlaying(false);
-      // What is being heard, behind the sources by the pitch corrector's delay when not at 1.00x.
-      setPosition(engine.playing ? engine.heardPosition : engine.position);
+      if (engine.tick()) {
+        setPlaying(false);
+        playhead.set(engine.position);
+        return;
+      }
+      // What is being heard, behind the sources by the output's and the corrector's delay.
+      playhead.set(engine.playing ? engine.heardPosition : engine.position);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [playing]);
+  }, [playing, playhead]);
 
   const toggle = useCallback(() => {
     const engine = engineRef.current;
@@ -218,11 +272,13 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
     if (engine.playing) {
       engine.pause();
       setPlaying(false);
-      setPosition(engine.position);
+      publish();
     } else {
+      // The button changes at once; the sound follows as soon as the context is awake.
+      setPlaying(true);
       void engine.play({ countIn: true }).then(() => setPlaying(engine.playing));
     }
-  }, []);
+  }, [publish]);
 
   const seek = useCallback(
     (seconds: number) => {
@@ -235,10 +291,19 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
         engine.setLoop(null);
         dispatch({ type: "loop_off" });
       }
-      void engine.seek(seconds).then(() => setPosition(engine.position));
-      setPosition(seconds);
+      void engine.seek(seconds);
+      playhead.set(Math.min(Math.max(0, seconds), engine.duration));
     },
-    [dispatch],
+    [dispatch, playhead],
+  );
+
+  const skip = useCallback(
+    (delta: number) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      seek(Math.min(Math.max(0, playhead.get() + delta), Math.max(0, engine.duration - 0.05)));
+    },
+    [seek, playhead],
   );
 
   const stop = useCallback(() => {
@@ -249,13 +314,23 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
     engine.pause();
     void engine.seek(start);
     setPlaying(false);
-    setPosition(start);
-  }, []);
+    playhead.set(start);
+  }, [playhead]);
 
-  const audioForExport = useCallback(() => {
+  const audioForExport = useCallback(async () => {
     const engine = engineRef.current;
-    return engine ? { stems: engine.stemAudio(), sampleRate: engine.sampleRate } : null;
-  }, []);
+    const stems = result?.stems;
+    if (!engine || !stems) return null;
+    // The mix is exported at the files' own rate. When the device's differs, the parts in
+    // memory were converted for playback: read the files again, unconverted.
+    if (engine.sampleRate === sourceRate.current) return { stems: engine.stemAudio(), sampleRate: engine.sampleRate };
+    const read = await inParallel(stems, PARALLEL_READS, (stem) => readPart(stem.path, null, 0));
+    return { stems: stems.map((s, i) => ({ name: s.name, channels: read[i].channels })), sampleRate: read[0]?.sampleRate ?? sourceRate.current };
+  }, [result]);
 
-  return { playing, position, duration, peaks, pitchCorrectionAvailable: pitchOk, hasOriginal, loaded, toggle, seek, stop, audioForExport };
+  const hasOriginal = !!mixPath;
+  return useMemo(
+    () => ({ playing, duration, peaks, pitchCorrectionAvailable: pitchOk, hasOriginal, loaded, playhead, toggle, seek, skip, stop, audioForExport }),
+    [playing, duration, peaks, pitchOk, hasOriginal, loaded, playhead, toggle, seek, skip, stop, audioForExport],
+  );
 }

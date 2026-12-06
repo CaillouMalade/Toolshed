@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { fixedPlayhead } from "../playhead";
 import { describe, expect, it } from "vitest";
 import { reducer, initialState, type Action, type AppState, type ReworkState } from "../state";
 import { sampleResult } from "../test/fixtures";
@@ -37,7 +38,7 @@ const panel = (part: string, f: FixContext = fix(), s: AppState = ready()) =>
 
 const player: Player = {
   playing: false,
-  position: 0,
+  playhead: fixedPlayhead(0),
   duration: 183,
   peaks: {},
   pitchCorrectionAvailable: true,
@@ -46,7 +47,8 @@ const player: Player = {
   toggle: () => {},
   seek: () => {},
   stop: () => {},
-  audioForExport: () => null,
+  skip: () => {},
+  audioForExport: async () => null,
 };
 
 describe("the fix panel", () => {

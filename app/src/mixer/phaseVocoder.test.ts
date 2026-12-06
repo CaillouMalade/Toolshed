@@ -280,3 +280,29 @@ describe("PhaseVocoderShifter", () => {
     expect(run(s, [x], 1.25)[0]).toEqual(first);
   });
 });
+
+describe("PhaseVocoderShifter.reset", () => {
+  function run(shifter: PhaseVocoderShifter, seconds: number, freq: number, ratio: number): Float32Array {
+    const block = 128;
+    const total = Math.round(seconds * 44100 / block) * block;
+    const out = new Float32Array(total);
+    for (let o = 0; o < total; o += block) {
+      const input = new Float32Array(block).map((_, i) => 0.4 * Math.sin((2 * Math.PI * freq * (o + i)) / 44100));
+      const l = new Float32Array(block);
+      const r = new Float32Array(block);
+      shifter.process([input, input], [l, r], ratio);
+      out.set(l, o);
+    }
+    return out;
+  }
+
+  it("makes a used shifter behave exactly like a new one", () => {
+    const used = new PhaseVocoderShifter(2, 44100);
+    run(used, 0.5, 330, 1.25);
+    used.reset();
+    const fresh = new PhaseVocoderShifter(2, 44100);
+    const a = run(used, 0.4, 523, 0.8);
+    const b = run(fresh, 0.4, 523, 0.8);
+    expect(Array.from(a)).toEqual(Array.from(b));
+  });
+});
