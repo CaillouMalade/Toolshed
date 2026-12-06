@@ -882,10 +882,12 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_named_and_its_path_kept_in_the_details() {
-        let e = missing_file(r"C:\Users\me\Music\take 3.wav");
+        // A full path in the platform's own form: the message names the file, the details keep the path.
+        let path = if cfg!(windows) { r"C:\Users\me\Music\take 3.wav" } else { "/Users/me/Music/take 3.wav" };
+        let e = missing_file(path);
         assert!(matches!(e.kind, ErrorKind::InvalidInput));
         assert_eq!(e.message, "“take 3.wav” is not there any more: it was moved, renamed or deleted.");
-        assert_eq!(e.details.as_deref(), Some(r"Path: C:\Users\me\Music\take 3.wav"));
+        assert_eq!(e.details.as_deref(), Some(format!("Path: {path}").as_str()));
     }
 
     #[test]

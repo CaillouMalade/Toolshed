@@ -528,7 +528,13 @@ mod tests {
     fn makes_unique_sanitised_run_dirs() {
         let root = tempfile::tempdir().unwrap();
         let t = UNIX_EPOCH + Duration::from_secs(1_796_399_970);
-        let a = new_run_dir(root.path(), Path::new(r"C:\Videos\My Song (live).mp4"), t);
+        // A full path in the platform's own form: only the file name may end up in the folder name.
+        let full: std::path::PathBuf = if cfg!(windows) {
+            r"C:\Videos\My Song (live).mp4".into()
+        } else {
+            "/Users/me/Videos/My Song (live).mp4".into()
+        };
+        let a = new_run_dir(root.path(), &full, t);
         assert_eq!(a.file_name().unwrap(), "20261204-155930-My_Song__live");
         std::fs::create_dir_all(&a).unwrap();
         let b = new_run_dir(root.path(), Path::new("My Song (live).mp4"), t);
