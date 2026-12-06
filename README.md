@@ -10,12 +10,12 @@ Split any song into separate instruments, build custom backing tracks, slow down
 
 ## Download
 
-Grab the latest installer from the [Releases page](https://github.com/CaillouMalade/Toolshed/releases) for Windows (64-bit `.exe`) or macOS (Apple Silicon `.dmg`). The installer and app window still show the working name **Music Encoder**.
+Grab the latest installer from the [Releases page](https://github.com/CaillouMalade/Toolshed/releases) for Windows (64-bit `.exe`) or macOS (Apple Silicon `.dmg`). Toolshed was called **Music Encoder** before 0.2; your separated tracks and settings carry over.
 
 Both builds are unsigned, so your operating system asks you to confirm once:
 
-- **Windows:** run the `.exe` installer (it installs for your user only, with no administrator rights needed). If SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**.
-- **macOS (Apple Silicon):** open the `.dmg` and drag `Music Encoder.app` to Applications. On first launch, macOS blocks unsigned apps: open **System Settings > Privacy & Security** and choose **Open Anyway**, or run `xattr -dr com.apple.quarantine "/Applications/Music Encoder.app"` in Terminal.
+- **Windows:** run the `.exe` installer (it installs for your user only, with no administrator rights needed, and it replaces a Music Encoder install). If SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**.
+- **macOS (Apple Silicon):** open the `.dmg` and drag `Toolshed.app` to Applications (an older `Music Encoder.app` there can go to the Bin; your tracks stay). On first launch, macOS blocks unsigned apps: open **System Settings > Privacy & Security** and choose **Open Anyway**, or run `xattr -dr com.apple.quarantine "/Applications/Toolshed.app"` in Terminal.
 
 The installer itself is small because it does not bundle Python, PyTorch, or any models. On first launch, Toolshed walks you through a one-time engine download (about 0.4 GB for the processor version on Windows, 2.9 GB for the NVIDIA version, or 0.3 GB on a Mac) and verifies each download against a fixed checksum. Separation models download the first time you use each one (55 MB for the fast model, 699 MB for the NVIDIA default). Once set up, local files separate completely offline.
 

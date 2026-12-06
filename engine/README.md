@@ -1,4 +1,4 @@
-# Music Encoder engine
+# Toolshed engine
 
 Python package and CLI that turns an audio or video file, or a link to one, into one WAV per
 separated part plus a description of the track (duration, tempo, key, loudness, which parts

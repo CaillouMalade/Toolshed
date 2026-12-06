@@ -863,7 +863,7 @@ pub fn run() {
             setup_cancel
         ])
         .build(tauri::generate_context!())
-        .expect("error while running the Music Encoder app")
+        .expect("error while running the Toolshed app")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 kill_running_engine(app);

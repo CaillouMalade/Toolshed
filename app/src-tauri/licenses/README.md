@@ -1,4 +1,4 @@
-# Licences of the code inside Music Encoder
+# Licences of the code inside Toolshed
 
 `THIRD_PARTY_LICENSES.txt` lists every Rust crate compiled into the program and every npm
 package bundled into its interface: name, version, the licence each declares, and the licence

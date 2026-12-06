@@ -1,4 +1,4 @@
-# Music Encoder desktop app
+# Toolshed desktop app
 
 Tauri 2 app (Rust core in `src-tauri/`, React + TypeScript UI in `src/`). You search for a song,
 paste a link, or drop in a video or audio file. The app runs the engine (`engine/`, see `engine/CONTRACT.md`) and then shows a

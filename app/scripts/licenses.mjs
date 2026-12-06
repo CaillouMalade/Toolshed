@@ -283,7 +283,7 @@ export function render(entries, { reviewed = {}, target, generatedFrom }) {
   const flagged = entries.filter((e) => e.flags.length);
   const out = [];
   const rule = "=".repeat(78);
-  out.push("Music Encoder: licences of the Rust crates and npm packages inside the app");
+  out.push("Toolshed: licences of the Rust crates and npm packages inside the app");
   out.push(rule);
   out.push("");
   out.push("The app's own code is under the MIT licence. It is built with the open-source");

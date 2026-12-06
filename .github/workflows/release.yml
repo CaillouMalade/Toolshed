@@ -1,7 +1,7 @@
 # Builds the Windows installer and the macOS disk image when a version tag is pushed, and
 # puts both in a draft GitHub release to check and publish by hand.
 #
-#   git tag v0.1.1 && git push origin v0.1.1      (the tag must match app/src-tauri/tauri.conf.json)
+#   git tag v0.2.0 && git push origin v0.2.0      (the tag must match app/src-tauri/tauri.conf.json)
 #
 # Run by hand (Actions > Release > Run workflow) it builds and tests without releasing: the
 # files are then attached to the run as artifacts.
@@ -163,8 +163,8 @@ jobs:
           cat > notes.md <<'NOTES'
           Toolshed for Windows (64-bit) and macOS (Apple Silicon). Both are unsigned.
 
-          - **Windows**: run the `.exe` installer. If SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**.
-          - **macOS**: open the `.dmg` and drag the app to Applications. macOS refuses to open an unsigned app the first time: open **System Settings > Privacy & Security** and choose **Open Anyway**, or run `xattr -dr com.apple.quarantine "/Applications/Music Encoder.app"` in Terminal.
+          - **Windows**: run the `.exe` installer (it replaces a Music Encoder install, the app's earlier name, and keeps its tracks). If SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**.
+          - **macOS**: open the `.dmg` and drag the app to Applications (Music Encoder.app, its earlier name, can be moved to the Bin: your tracks stay). macOS refuses to open an unsigned app the first time: open **System Settings > Privacy & Security** and choose **Open Anyway**, or run `xattr -dr com.apple.quarantine "/Applications/Toolshed.app"` in Terminal.
 
           On first launch the app downloads its engine (Python, PyTorch and the other libraries): about 0.4 GB for the processor version, 2.9 GB for the NVIDIA version, 0.3 GB on a Mac. Separation models download the first time each one is used.
           NOTES

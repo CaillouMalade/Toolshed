@@ -1,7 +1,7 @@
 [package]
 name = "music-encoder"
-version = "0.1.1"
-description = "Music Encoder desktop app: separate a track into parts and play them in a mixer"
+version = "0.2.0"
+description = "Toolshed desktop app: separate a track into parts and play them in a mixer"
 edition = "2021"
 rust-version = "1.80"
 publish = false

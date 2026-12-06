@@ -1,7 +1,7 @@
 [project]
 name = "music-encoder-engine"
 version = "0.1.0"
-description = "Music Encoder engine: decode, separate into stems, describe the track."
+description = "Toolshed engine: decode, separate into stems, describe the track."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [

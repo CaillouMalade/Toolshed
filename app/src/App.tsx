@@ -759,7 +759,7 @@ export function App() {
         <div className="topbar-inner">
           <h1 className="brand">
             <span className="brand-dot" aria-hidden />
-            Music Encoder
+            Toolshed
           </h1>
           {state.inputPath && (
             <span className="current-file" title={state.inputPath}>
