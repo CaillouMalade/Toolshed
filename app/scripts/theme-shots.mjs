@@ -1,0 +1,206 @@
+// Light and night paper side by side: each key screen photographed twice, once with the system
+// set to light and once set to dark, switched while the page is open (as when the user flips
+// the Windows or macOS setting with the app running). Between the two photographs it checks that
+// what is drawn in code followed the switch: the pencil outlines, the textures, the waveforms
+// and the tab.
+//
+//   node scripts/theme-shots.mjs --url <http://host:port/?preview=<run>> [--port 9222]
+//        [--out screenshots/theme] [--width 1440] [--height 900]
+//
+// Runs against the browser preview (a Chromium browser started with --remote-debugging-port),
+// through the development hooks (window.__musicEncoderTest), on a run folder with play-along
+// files (mock engine `chords`, `tab` and `lyrics`). The onboarding screen is the preview's
+// `&setup=fresh`. The system setting is emulated (CDP Emulation.setEmulatedMedia). Exits 1 if a
+// check fails. The output folder is git-ignored.
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { connect, sleep } from "./cdp.mjs";
+
+const args = process.argv.slice(2);
+const flag = (name, fallback = null) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+const port = Number(flag("--port", 9222));
+const url = flag("--url");
+const outDir = resolve(flag("--out", "screenshots/theme"));
+const width = Number(flag("--width", 1440));
+const height = Number(flag("--height", 900));
+if (!url) {
+  console.error("usage: node scripts/theme-shots.mjs --url <page url> [--port 9222] [--out dir] [--width 1440] [--height 900]");
+  process.exit(2);
+}
+mkdirSync(outDir, { recursive: true });
+
+const { send, evaluate, waitFor, close } = await connect(port);
+await send("Page.enable");
+await send("Runtime.enable");
+await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+
+const scheme = (value) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] });
+const failures = [];
+const check = (ok, what) => {
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
+  if (!ok) failures.push(what);
+};
+
+/** What code drew from the tokens, to compare across a switch. */
+const drawn = () =>
+  evaluate(`(() => {
+    const btn = document.querySelector(".btn[data-sk]");
+    const sketch = document.querySelector(".sketch[data-sk]");
+    const pixel = (sel) => {
+      const c = document.querySelector(sel);
+      if (!c || !c.width) return null;
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      // The colour that covers most of the drawing (ignoring transparent pixels).
+      const counts = new Map();
+      for (let i = 0; i < d.length; i += 16) if (d[i + 3] > 200) { const k = d[i] + "," + d[i + 1] + "," + d[i + 2]; counts.set(k, (counts.get(k) || 0) + 1); }
+      return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    };
+    return {
+      paper: getComputedStyle(document.body).backgroundColor,
+      btn: btn ? btn.style.getPropertyValue("--sk-img").length + ":" + btn.style.getPropertyValue("--sk-img").slice(-80) : null,
+      sketch: sketch ? sketch.style.getPropertyValue("--sk-img").slice(-80) : null,
+      waveform: pixel(".channel canvas.waveform"),
+      tab: pixel("canvas.tab-canvas"),
+      textures: [...document.querySelectorAll("style[data-textures]")].map((s) => s.dataset.textures).sort().join(","),
+    };
+  })()`);
+
+/**
+ * Switch the system setting, then wait until the page has drawn itself again: the same drawing
+ * read twice in a row (the canvases follow in about 0.1 s, the first switch in about 0.35 s).
+ */
+async function switchTo(value) {
+  await scheme(value);
+  const t0 = Date.now();
+  let last = null;
+  for (;;) {
+    await sleep(100);
+    const now = await drawn();
+    if (last && JSON.stringify(now) === JSON.stringify(last)) return now;
+    if (Date.now() - t0 > 4000) return now;
+    last = now;
+  }
+}
+
+/** Photograph the page in light, switch to dark, check the drawings followed, photograph again. */
+async function pair(name, { expectCanvas = false } = {}) {
+  const light = await switchTo("light");
+  await shot(`${name}-light.png`);
+  const dark = await switchTo("dark");
+  await shot(`${name}-dark.png`);
+  check(light.paper !== dark.paper, `${name}: the paper changed (${light.paper} -> ${dark.paper})`);
+  if (light.btn) check(light.btn !== dark.btn, `${name}: button outlines were drawn again`);
+  if (light.sketch) check(light.sketch !== dark.sketch, `${name}: box outlines were drawn again`);
+  if (expectCanvas) {
+    if (light.waveform !== null || dark.waveform !== null) check(light.waveform !== dark.waveform, `${name}: waveform redrawn (${light.waveform} -> ${dark.waveform})`);
+    if (light.tab !== null || dark.tab !== null) check(light.tab !== dark.tab, `${name}: tab redrawn (${light.tab} -> ${dark.tab})`);
+  }
+  const back = await switchTo("light");
+  // (Outlines are not compared: the page itself may change between the shots, as a run progresses.)
+  check(back.paper === light.paper && back.waveform === light.waveform && back.tab === light.tab, `${name}: back to light, the same paper, waveform and tab as before (${JSON.stringify([light.paper, light.waveform, light.tab])} / ${JSON.stringify([back.paper, back.waveform, back.tab])})`);
+  return dark;
+}
+
+async function shot(name) {
+  await sleep(150);
+  const { data } = await send("Page.captureScreenshot", { format: "png" });
+  const file = join(outDir, name);
+  writeFileSync(file, Buffer.from(data, "base64"));
+  console.log(`saved ${file}`);
+}
+
+const dispatch = (action) => evaluate(`window.__musicEncoderTest.dispatch(${JSON.stringify(action)})`);
+const state = () => evaluate("window.__musicEncoderTest.state()");
+const clickText = (text) =>
+  evaluate(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === ${JSON.stringify(text)}); if (!b) throw new Error("no button " + ${JSON.stringify(text)}); b.click(); return true; })()`);
+const scrollTo = (selector, block = "start") => evaluate(`(document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: ${JSON.stringify(block)} }), true)`);
+const key = async (k) => {
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...k });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", ...k });
+  await sleep(120);
+};
+const TAB = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 };
+
+async function load(pageUrl) {
+  await scheme("light");
+  await send("Page.navigate", { url: pageUrl });
+  await waitFor("!!window.__musicEncoderTest", 30000);
+  await evaluate("document.fonts.ready.then(() => true)");
+  await sleep(600);
+}
+
+// 1. Onboarding: the first-launch engine setup.
+await load(`${url}${url.includes("?") ? "&" : "?"}setup=fresh`);
+await waitFor(`!!document.querySelector(".setup-card")`, 10000);
+await pair("01-onboarding");
+
+// 2. The start screen: open a track, the library.
+await load(url);
+await waitFor(`!!document.querySelector(".dropzone")`, 10000);
+const dark = await pair("02-start");
+check(dark.textures.includes("dark"), "the night textures were rasterised on the first switch");
+
+// 3. Processing.
+await evaluate(`void window.__musicEncoderTest.separateFile("perf-track.wav"), true`);
+await waitFor(`window.__musicEncoderTest.state().phase === "running" && window.__musicEncoderTest.state().progress.percent >= 40`, 30000);
+await pair("03-processing");
+await waitFor(`window.__musicEncoderTest.state().phase === "ready"`, 180000);
+await sleep(1500);
+
+// 4. The mixer, About this track and the player bar, nothing touched.
+await evaluate("window.scrollTo(0, 0), true");
+await pair("04-mixer", { expectCanvas: true });
+
+// 5. The mixer in use: played to 42 %, the last part muted, the first quieter, row 2 highlighted.
+const names = (await state()).mixer.channels.map((c) => c.name);
+await evaluate("window.__musicEncoderEngine.seek(window.__musicEncoderEngine.duration * 0.42), true");
+await dispatch({ type: "toggle_mute", name: names[names.length - 1] });
+await dispatch({ type: "set_volume", name: names[0], db: -9 });
+await dispatch({ type: "focus_channel", name: names[1] });
+await sleep(300);
+await pair("05-mixer-in-use", { expectCanvas: true });
+
+// 6. Keyboard focus rings.
+await evaluate("document.querySelector('.btn-play, button[aria-label=\"Play\"]').focus(), true");
+await key(TAB);
+await key({ ...TAB, modifiers: 8 });
+await pair("06-focus-ring");
+await evaluate("document.activeElement.blur(), true");
+
+// 7. Play along: chords with their diagrams, lyrics, the tab canvas.
+await scrollTo('[data-testid="playalong"]');
+await waitFor(`!!document.querySelector('[data-testid="chord-strip"]')`, 15000);
+await pair("07-playalong-chords");
+await scrollTo("#pa-lyrics-title");
+await pair("08-playalong-lyrics");
+await waitFor(`!!document.querySelector("canvas.tab-canvas")`, 15000);
+await scrollTo(".tab-view", "center");
+await pair("09-playalong-tab", { expectCanvas: true });
+
+// 8. Dialogs: export, settings, open a track (the library).
+await evaluate("window.scrollTo(0, 0), true");
+await evaluate(`document.querySelector('[data-testid="open-export"]').click(), true`);
+await waitFor(`!!document.querySelector('[data-testid="export-mix"]')`, 5000);
+await pair("10-dialog-export");
+await clickText("Close");
+await clickText("Settings");
+await waitFor(`['ready','error'].includes(document.querySelector('[data-testid="model-field"]')?.dataset.state)`, 30000);
+await pair("11-dialog-settings");
+await clickText("Close");
+await clickText("Open a track");
+await sleep(400);
+await pair("12-dialog-open-track");
+await key({ key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+
+// 9. A status notice and an error.
+await evaluate(`void window.__musicEncoderTest.separateFile("missing-file.wav.missing"), true`);
+await waitFor(`window.__musicEncoderTest.state().phase === "error"`, 30000);
+await pair("13-error");
+
+await scheme("light");
+await dispatch({ type: "reset" });
+await send("Emulation.clearDeviceMetricsOverride");
+close();
+console.log(failures.length ? `${failures.length} check(s) failed` : "all checks passed");
+process.exit(failures.length ? 1 : 0);
