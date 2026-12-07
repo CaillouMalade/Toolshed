@@ -13,12 +13,12 @@
      lilac chalk, softer than the text.
    - Washes: the pack's six pastel hues kept, lightness and chroma chosen so chalk text reads on
      each (4.5:1 and more), the chalk line and the focus ring show on each (3:1), and the six stems
-     stay apart for normal vision and for protan, deutan and tritan simulation (tokens.test.ts).
+     stay apart for normal vision and for protan, deutan and tritan simulation (night.test.ts).
    - Hatching: a brighter pencil of each pastel (the light theme's is deeper), about 3:1 on its
      wash, so it glows a little instead of darkening.
    - Textures: the same noise, inverted: chalk dust on the paper instead of graphite, and the
      dark paper showing through a wash instead of white.
-   `tokens.test.ts` measures every pair listed there in both themes. */
+   `night.test.ts` measures every pair listed here at night. */
 
 :root {
   color-scheme: light dark;

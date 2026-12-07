@@ -74,14 +74,26 @@ light grey and made every card grainy. The writing line, nav loop, divider strok
 tick are the pack's drawings in the night line, focus, danger and text colours. Everything is
 still rasterised once (no live filter), as in v0.2.
 
-**Before the first paint.** `index.html` declares `color-scheme: light dark` and sets the page
-background to the paper colour of the scheme in a small inline style, so the browser's own canvas
-is never white on a dark system. The desktop window is created hidden, given the paper colour of
-the system's scheme (window and webview background) and then shown, so WebView2's white default
+**Before the first paint.** The desktop window is created hidden, given the paper colour of the
+system's scheme (window and webview background) and then shown, so WebView2's white default
 never shows (`src-tauri/src/paper.rs`); it follows a switch. A Rust test keeps both colours equal
-to the stylesheets'. The title bar follows the system by itself: no theme is forced on the
-window, so tao draws it light or dark and redraws it on a settings change (Windows), as macOS
-does for every window.
+to the stylesheets'. `index.html` declares `color-scheme: light dark`, so in a browser the canvas
+is dark, not white, on a dark system until the stylesheet arrives. The title bar follows the
+system by itself: no theme is forced on the window, so tao draws it light or dark and redraws it
+on a settings change (Windows), as macOS does for every window.
+
+**The textures in the desktop app (found while measuring).** A first version also painted the
+paper colour from a small inline `<style>` in `index.html`. Tauri answers an inline style by adding
+a nonce to the CSP's `style-src`, and a nonce turns `'unsafe-inline'` off: the stylesheet that
+`sketcher.ts` adds with the rasterised textures was refused, and the paper stayed a live SVG
+filter in the desktop app (the browser preview has no CSP, so it never showed). The inline style
+went; a test keeps `index.html` free of inline style and script. Looking at it showed an older
+fault, on main since v0.2: the rasterised textures are `blob:` images and the CSP's `img-src`
+allowed only `'self' data:`, so in the desktop app the paper was flat (one colour in a
+screenshot) from the moment the bitmaps replaced the SVG. `img-src` now has `blob:` too (a test
+keeps it). A `blob:` URL is made by the page's own script from its own bytes, so the reason for
+the narrow policy (docs/justification/app.md 18.3: the webview loads nothing from the network)
+still holds. With both, the desktop app shows the grain and tooth, light and night, as bitmaps.
 
 ## 3. Contrast and colour vision (measured)
 
@@ -153,74 +165,100 @@ part's name is always written next to its colour, so colour is never the only cu
 
 ## 4. Performance (measured)
 
-The release desktop app (Tauri, WebView2, Windows 11, this machine), `scripts/perf-check.mjs`
-against a 3-minute track from the mock engine, a fresh data and WebView2 folder for every run.
-Main is `276e7bb` (v0.2.0 with the logo), the branch is the night paper before the pill-label
-colour (one CSS value, no effect on speed). Median of 3 runs (6 for branch dark at 1x), range in
-brackets. First paint is the page's own `first-paint` entry; "main" is main-thread time per second
-of playback; a gap is the longest time between two frames.
+The release desktop app with the development hooks (`VITE_TEST_HOOKS=1 npx tauri build
+--no-bundle`; Tauri, WebView2, Windows 11, this machine, display scale 2), the mock engine's
+3-minute track, a fresh data and WebView2 folder for every run, one app open at a time. Three
+builds: **main** (`276e7bb`, v0.2.0 with the logo), **main + CSP** (main with only the `img-src
+blob:` fix of section 2, so that its paper is textured like the branch's) and the **branch**. The
+system is light; "dark" is the setting emulated through the DevTools protocol.
 
-| 1x CPU | main, light | branch, light | main, dark (control) | branch, dark |
-|---|---|---|---|---|
-| first paint, ms | 48 (44-64) | 52 (40-64) | 252 (160-424) | 280 (52-492) |
-| app shell, ms | 133 | 128 | 235 | 258 |
-| track open, ms | 4126 | 4419 (4040-4484) | 3972 | 3913 |
-| mixer playing: fps / gap / main | 102.9 / 20 / 40 | 102.8 / 20 / 37 | 95.9 / 151 / 45 | 98.9 / 78 / 39 |
-| tab playing: fps / gap / main | 102.6 / 19 / 42 | 101.8 / 30 / 44 | 99.4 / 126 / 42 | 96.6 / 147 / 39 |
-| click while playing, median / p90 ms | 18 / 27 | 18 / 23 | 18 / 27 | 18 / 30 |
-| play/pause, ms | 11 | 10 | 11 | 10 |
+**First paint**, from a loop that reloads the page 40 times in one app with the scheme held steady
+(first-paint entry of each load, median, then 90th percentile):
 
-| 4x CPU throttle | main, light | branch, light | branch, dark |
-|---|---|---|---|
-| first paint, ms | 268 (124-304) | 212 (180-292) | 176 (168-228) |
-| app shell, ms | 313 | 259 | 265 |
-| track open, ms | 4460 | 4597 | 4459 |
-| mixer playing: fps / gap / main | 98.3 / 48 / 53 | 99.9 / 66 / 42 | 103 / 12 / 39 |
-| tab playing: fps / gap / main | 97.5 / 89 / 34 | 100 / 67 / 33 | 100.3 / 60 / 48 |
-| click while playing, median / p90 ms | 101 / 142 | 98 / 120 | 91 / 139 |
-| play/pause, ms | 33 | 41 | 30 |
+| first paint / start screen, ms | main + CSP | branch |
+|---|---|---|
+| light | 52 / 72 (p90 532 / 548) | 28 / 54 (p90 528 / 548) |
+| dark | 32 / 53 (p90 536 / 548) | 36 / 61 (p90 528 / 549) |
 
-Reading it:
+No regression. Two traps found on the way, for whoever measures this next: (1) a loop that flips
+light and dark before every reload makes the branch look 20-28 ms slower to first paint (60-68
+against 40 ms), because each load then paints a different paper from the one before; a user's
+system does not flip between loads. (2) Every build, main included, holds about one load in ten
+for about half a second before its first frame (the p90 above), so a median of three runs (as
+`perf-check.mjs` gives) cannot compare first paints; its startup numbers are not used here.
 
-- **Light is unchanged.** Every difference between main and branch in light is inside the spread
-  of the runs.
-- **Dark costs nothing more than light where it can be measured fairly.** At 1x, dark started
-  slower and had longer occasional frame gaps, with no more main-thread work. The control (main,
-  which has no night paper and draws its light paper either way, in the same emulated dark) shows
-  the same: the cost belongs to emulating the setting in WebView2 while Windows is light, not to
-  the night paper. At 4x, branch dark is as fast as light. A run with Windows itself set to dark
-  was not made (section 6).
-- The night textures are rasterised once per scheme, as in v0.2; the first switch to a scheme
-  (drawing its textures and redrawing every outline) settles in about 0.35 s in the browser
-  preview, later switches in 0.07-0.1 s (the canvases' redraw).
-- Bundle (the same `vite build` of both): CSS 60.45 to 64.32 kB (12.11 to 12.60 kB gzip), JS
-  473.85 to 474.51 kB (146.87 to 147.08 kB gzip). The installer stays 2.40 MiB.
+**Playing** (`scripts/perf-check.mjs`, 5 s with the mixer in view, then with the tab in view;
+median of 3 runs at 1x, 2 at 4x CPU throttle; fps / longest frame gap ms / main-thread ms per s):
+
+| 1x | main, light | main + CSP, light | branch, light | main + CSP, dark | branch, dark |
+|---|---|---|---|---|---|
+| mixer | 94.5 / 133 / 35 | 97.7 / 131 / 38 | 98.6 / 26 / 41 | 100.1 / 30 / 39 | 95.3 / 146 / 37 |
+| tab | 95.3 / 152 / 37 | 94.2 / 126 / 36 | 94.8 / 141 / 37 | 96.7 / 77 / 37 | 92.0 / 128 / 33 |
+| click while playing, median / p90 ms | 15 / 21 | 14 / 25 | 15 / 26 | 16 / 27 | 16 / 28 |
+| play/pause, ms | 10 | 10 | 10 | 10 | 10 |
+| track open, ms | 3546 | 3505 | 3402 | 3432 | 3440 |
+
+| 4x | main, light | main + CSP, light | branch, light | main + CSP, dark | branch, dark |
+|---|---|---|---|---|---|
+| mixer | 98.3 / 20 / 26 | 95.6 / 48 / 24 | 99.7 / 57 / 25 | 98.5 / 58 / 24 | 96.0 / 79 / 23 |
+| tab | 96.3 / 95 / 24 | 100.5 / 36 / 21 | 99.9 / 56 / 23 | 97.1 / 87 / 29 | 98.3 / 29 / 26 |
+| click while playing, median / p90 ms | 63 / 80 | 53 / 69 | 47 / 87 | 63 / 88 | 56 / 88 |
+| play/pause, ms | 14 | 19 | 14 | 15 | 24 |
+| track open, ms | 3999 | 3927 | 3794 | 3851 | 4022 |
+
+No regression: frame rate, main-thread time and clicks are inside the spread between runs of the
+same build. A single frame gap of 120-150 ms turns up in every build and both schemes; it is
+the gap column's noise, not a cost of either scheme. Textures that are actually drawn (main +
+CSP against main) cost nothing measurable either.
+
+An earlier round of these runs had to be thrown away: the runner killed the app by the Git Bash
+process id, which is not the Windows one, so the apps of earlier runs stayed open (24 at the end)
+while later runs were measured. The runner now closes every instance and records how many were
+open during each run (one, in every run above).
+
+Also measured: the textures are rasterised once per scheme, as in v0.2; the first switch to a
+scheme (drawing its textures and redrawing every outline) settles in about 0.35 s in the browser
+preview, later switches in 0.07-0.1 s (the canvases' redraw). Bundle (the same `vite build` of
+both): CSS 60.45 to 64.32 kB (12.11 to 12.60 kB gzip), JS 473.85 to 474.51 kB (146.87 to 147.08
+kB gzip). The installer stays 2.40 MiB.
 
 ## 5. Verification
 
-- `npx vitest run`: 557 passed, 1 skipped (531 at v0.2). New: `night.test.ts` (every colour token
-  has a night value and the night file sets nothing else, the pairs of 3.1, the stems of 3.3, the
-  paper in `index.html` equal to the tokens), `scheme.test.ts` (a system switch redraws the
-  outlines, rasterises the other scheme's textures, and the two canvas drawers redraw on it), and
-  `colourLiterals.test.ts` (no hex, `rgb()`, `hsl()` or named colour in any component, style or
-  script outside `tokens.css`, `night.css`, tests and the dev-only preview; the logo's own colours are the one exception).
-  `npx tsc --noEmit` clean.
+- `npx vitest run`: 560 passed, 1 skipped (531 at v0.2). New: `night.test.ts` (every colour token has a night
+  value and the night file sets nothing else, the pairs of 3.1, the stems of 3.3, `index.html`
+  without inline style or script, the CSP letting the rasterised textures through),
+  `scheme.test.ts` (a system switch redraws the outlines and rasterises the other scheme's
+  textures, the two canvas drawers redraw on it), and `colourLiterals.test.ts` (no hex, `rgb()`,
+  `hsl()` or named colour in any component, style or script outside `tokens.css`, `night.css`,
+  tests and the dev-only preview; the logo's own colours are the one exception). `npx tsc
+  --noEmit` clean.
 - `cargo test --workspace`: 102 passed (the two new ones keep the window's paper equal to the
   stylesheets'); `cargo clippy --workspace --all-targets -- -D warnings` clean.
-- `npx tauri build`: `Toolshed_0.2.0_x64-setup.exe`, 2.40 MiB.
+- `npx tauri build`: `Toolshed_0.2.0_x64-setup.exe`, 2.40 MiB, as before.
+- In the desktop app (release build with hooks): the CSP as served, the textures' stylesheet
+  applied and its `blob:` bitmaps loaded, light and night, and the grain present in a screenshot
+  (section 2).
 - `scripts/theme-shots.mjs`: the 13 screens in light and dark, switched with the page open, every
   check passed (outlines, textures, waveforms and tab follow; back to light gives the same paper
   and canvas colours). The pairs are in `app/screenshots/dark-mode/` (git-ignored).
 - `scripts/contrast-audit.mjs`: 0 texts below AA in either scheme (3.2).
-- A trial merge into `v0.3` (in a scratch worktree, no branch changed) merged without conflicts;
-  `tsc` and `vitest` passed there (577 passed, 1 skipped), the colour-literal scan included.
 
-**After merging into v0.3.** v0.3 (to `0354de7`) adds no colour literal and no canvas drawing; its
-new rules take their colours from tokens (`--color-line` for the gauge pips, the setup radio dot,
-the split line), which work at night as they are. Two things to do then: `theme-shots.mjs` and
-`contrast-audit.mjs` click "Open a track", which v0.3 replaces with Library | New track, and open
-Play along on the tab, which v0.3 moves behind Chords; and the new surfaces (Fix menu, Practice
-card, engine picker) need their night photographs and an audit.
+**v0.3 (to `ad13759`), from a trial merge in a scratch worktree (no branch changed).** The code
+merges without a conflict; `PROJECT_LOG.md` conflicts only because both branches append to its
+end (keep both entries). On the merged code `tsc` is clean and `vitest` passes (594, 1 skipped),
+the colour-literal scan included: v0.3 adds no colour literal and no canvas drawing, and its new
+rules take their colours from tokens. The rendered audit on the merged app (onboarding with the
+engine picker, start, processing, results with the About and Practice cards, Play along with
+sections, the export and settings dialogs) found one thing to change after the merge:
+
+| v0.3 rule | night ratio | change after merging |
+|---|---|---|
+| `.section-go .seek-time` (`playalong.css`): a section's start time, `--color-ink-soft` on the Verse (sky) and Chorus (butter) washes | 4.02, 4.41 | `color: var(--color-pill-label);` (the same in light; 5.06 and 5.56 at night). Tried on the trial merge: 0 below AA after it |
+
+Paired photographs of v0.3's new surfaces at night are in `app/screenshots/dark-mode/v0.3-trial/`
+(git-ignored). After the merge, `theme-shots.mjs` and `contrast-audit.mjs` need two edits: they
+click "Open a track", which v0.3 turns into Library | New track, and `theme-shots.mjs` opens Play
+along on the tab, which v0.3 puts behind Chords.
 
 ## 6. Not verified
 

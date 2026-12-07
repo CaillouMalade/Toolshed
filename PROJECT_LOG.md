@@ -1402,27 +1402,39 @@ and the reasons in `docs/justification/app.md` section 50.
   tokens under `prefers-color-scheme: dark`; two role tokens added to `tokens.css`
   (`--shadow-bar`, `--color-pill-label`); `design/scheme.ts` tells the code-drawn pieces (pencil
   outlines, rasterised textures, waveforms, tab) to redraw on a switch. No layout or component
-  change beyond colours read from tokens. No light flash: `index.html` paints the scheme's paper
-  first, and the desktop window starts hidden and is shown on the paper of the system's scheme
-  (`src-tauri/src/paper.rs`), following a switch; the title bar follows the system by itself.
+  change beyond colours read from tokens. No white flash: the desktop window starts hidden and is
+  shown on the paper of the system's scheme (`src-tauri/src/paper.rs`), following a switch; the
+  title bar follows the system by itself.
+- **Found while measuring: the textures in the desktop app.** Since v0.2 the rasterised paper
+  grain and pencil tooth were `blob:` images that the CSP's `img-src 'self' data:` refused, so
+  the desktop app's paper was flat (one colour in a screenshot); the browser preview has no CSP,
+  so nobody saw it. `img-src` now allows `blob:` (made by the page itself; nothing loads from the
+  network). A first version of this branch also had an inline `<style>` in `index.html`, for which
+  Tauri adds a nonce that turns `'unsafe-inline'` off and blocked the textures' stylesheet; it
+  went. Tests keep both.
 - **Contrast (measured).** WCAG AA everywhere at night: text on papers 12.45-14.85, on washes
   5.29 and up, the quieter texts 4.59 and up, lines and focus ring 3.15 and up on every wash. A
   rendered audit of 13 screens (`scripts/contrast-audit.mjs`) found one failure, the share on a
   part's pill (3.64 on peach), fixed with its own token; now 0 below AA in both schemes, lowest
   5.10 light and 4.59 dark. The stems are further apart at night than by day for normal,
   protan, deutan and tritan vision (closest pair 0.052-0.076 OKLab against 0.009-0.043).
-- **Speed (measured, release app).** Light unchanged (first paint 52 against 48 ms, 102.8 fps,
-  clicks 18 ms). Dark emulated over a light Windows: slower first paint and longer occasional
-  frame gaps, which main without night paper shows just as much under the same emulation; at 4x
-  throttle dark is as fast as light (first paint 176 ms, 103 fps). CSS +3.9 kB (+0.5 kB gzip).
-- **Verified.** `npx vitest run` 557 passed, 1 skipped (new: night tokens, theme switch, no
-  hard-coded colour in components); `tsc` clean; `cargo test --workspace` 102 passed; clippy
-  clean; `npx tauri build` makes `Toolshed_0.2.0_x64-setup.exe` (2.40 MiB);
-  `scripts/theme-shots.mjs` (13 screens, light and dark, switched live) all checks pass. A trial
-  merge into `v0.3` in a scratch worktree: no conflicts, `vitest` 577 passed.
+- **Speed (measured, release desktop app).** No regression against main (with and without the CSP
+  fix): playing at 1x and 4x, fps, main-thread time and clicks inside the spread between runs;
+  first paint over 40 reloads with the scheme steady 28 against 52 ms (light) and 36 against
+  32 ms (dark). A loop that flips the scheme before every reload makes the branch look 20-28 ms
+  slower and is not what a user does; every build holds about one load in ten for ~0.5 s. A first
+  round of runs was thrown away: its runner left the apps of earlier runs open. CSS +3.9 kB
+  (+0.5 kB gzip).
+- **Verified.** `npx vitest run` 560 passed, 1 skipped (new: night tokens, theme switch, no
+  hard-coded colour in components, index.html and CSP); `tsc` clean; `cargo test --workspace` 102
+  passed; clippy clean; `npx tauri build` makes `Toolshed_0.2.0_x64-setup.exe` (2.40 MiB);
+  `scripts/theme-shots.mjs` (13 screens, light and dark, switched live) all checks pass; the
+  textures checked in the desktop app, light and night.
+- **v0.3** (to `ad13759`, trial merge in a scratch worktree): the code merges cleanly (this log
+  conflicts by appending; keep both entries); `vitest` 594 passed there. One rule to change after
+  merging: `.section-go .seek-time` to `var(--color-pill-label)` (a section's start time on the
+  Verse and Chorus washes, 4.02 and 4.41 at night, 5.06 and 5.56 after). The two theme scripts
+  need the new Library | New track button and the Chords-first Play along.
 - **Not verified:** macOS (WKWebView background, title bar, textures in WebKit); a real Windows
   switch (emulated only); native tooltips; a library with entries, link results and the Fix
-  panel in dark; hover states (not shown headless).
-- **After merging v0.3:** no new hard-coded colours there; the two theme scripts need the new
-  Library | New track button and the Chords-first Play along, and v0.3's new surfaces need their
-  night photographs and an audit.
+  dialogs in dark; hover states (not shown headless).
