@@ -250,6 +250,28 @@ fn set_engine_model(app: AppHandle, model: Option<String>) -> Result<EngineStatu
     status(&app)
 }
 
+/// The saved appearance: `light`, `dark`, or `system` (Settings, Appearance).
+#[tauri::command]
+fn get_appearance(app: AppHandle) -> Result<String, AppError> {
+    let settings = config::load_settings(&settings_path(&app)?);
+    Ok(paper::checked_appearance(settings.appearance.as_deref()).ok().flatten().unwrap_or_else(|| "system".into()))
+}
+
+/// Save the appearance and apply it at once: the window's theme (title bar, and the page's
+/// `prefers-color-scheme` through it) and its paper.
+#[tauri::command]
+fn set_appearance(app: AppHandle, appearance: String) -> Result<String, AppError> {
+    let saved = paper::checked_appearance(Some(&appearance)).map_err(|m| AppError::new(ErrorKind::InvalidInput, m))?;
+    let path = settings_path(&app)?;
+    let mut settings = config::load_settings(&path);
+    settings.appearance = saved.clone();
+    config::save_settings(&path, &settings)?;
+    if let Some(window) = app.get_webview_window("main") {
+        paper::apply(&window, paper::theme_for(saved.as_deref()));
+    }
+    Ok(saved.unwrap_or_else(|| "system".into()))
+}
+
 /// The separators the configured engine offers.
 #[tauri::command]
 async fn engine_models(app: AppHandle) -> Result<ModelList, AppError> {
@@ -893,8 +915,13 @@ pub fn run() {
                 log.note("app", &format!("Toolshed {} started ({} {})", app.package_info().version, std::env::consts::OS, std::env::consts::ARCH));
                 app.manage(log);
             }
-            // Created hidden: shown once it has the paper colour of the system's scheme.
-            if let Some(window) = app.get_webview_window("main") {
+            // The main window is made here, not from the config ("create": false), so that it
+            // starts in the saved appearance: hidden, given its paper, then shown (paper.rs).
+            let theme = settings_path(app.handle())
+                .ok()
+                .and_then(|p| paper::theme_for(config::load_settings(&p).appearance.as_deref()));
+            if let Some(config) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() {
+                let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.theme(theme).build()?;
                 paper::show_on_paper(&window);
             }
             Ok(())
@@ -940,7 +967,9 @@ pub fn run() {
             setup_start,
             setup_cancel,
             activity_note,
-            activity_save
+            activity_save,
+            get_appearance,
+            set_appearance
         ])
         .build(tauri::generate_context!())
         .expect("error while running the Toolshed app")

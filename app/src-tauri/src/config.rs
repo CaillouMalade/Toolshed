@@ -142,6 +142,9 @@ pub struct Settings {
     /// Name from `music-encoder-engine models`; absent = the engine's default model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engine_model: Option<String>,
+    /// `light` or `dark` (Settings, Appearance); absent = as the system is set (since v0.3.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<String>,
 }
 
 pub fn load_settings(path: &Path) -> Settings {
@@ -559,11 +562,14 @@ mod tests {
             engine_command: Some("node x.mjs".into()),
             engine_extra_args: Some("--device cpu".into()),
             engine_model: Some("htdemucs_6s".into()),
+            appearance: Some("dark".into()),
         };
         save_settings(&path, &s).unwrap();
         assert_eq!(load_settings(&path), s);
         // A settings file written by V1 (no model) still loads.
         std::fs::write(&path, r#"{"engine_command": "node x.mjs"}"#).unwrap();
         assert_eq!(load_settings(&path).engine_model, None);
+        // ...and one from before the appearance setting follows the system.
+        assert_eq!(load_settings(&path).appearance, None);
     }
 }

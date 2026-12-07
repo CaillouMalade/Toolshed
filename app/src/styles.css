@@ -1685,6 +1685,38 @@ kbd {
   gap: var(--space-3);
 }
 
+fieldset.field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+fieldset.field > legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+}
+
+/* Radios in a row (Settings, Appearance; the tab's instrument): a drawn ring, inked when picked
+   (a mint dot on white was 1.24:1, too faint to see). */
+.radio-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.check input[type="radio"] {
+  border-radius: var(--radius-blob);
+}
+
+.check input[type="radio"]:checked {
+  background-color: var(--color-line);
+  box-shadow: inset 0 0 0 5px var(--color-paper-raised);
+}
+
 .field > .notice,
 .field > .hint {
   margin-top: var(--space-1);

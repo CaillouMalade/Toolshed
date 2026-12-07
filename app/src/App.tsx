@@ -5,7 +5,9 @@ import {
   cancelRun,
   engineModels,
   engineStatus,
+  activityNote,
   activitySave,
+  getAppearance,
   inTauri,
   libraryDelete,
   libraryFind,
@@ -17,6 +19,7 @@ import {
   searchTracks,
   separateAgain as separateAgainApi,
   setEngineCommand,
+  setAppearance as saveAppearance,
   setEngineModel,
   setupStatus,
   startRun,
@@ -25,6 +28,7 @@ import type { EngineStatus, Library, LibraryEntry, RunMessage, RunMeta, SetupSta
 import { EngineSetup } from "./components/EngineSetup";
 import { setupMode as chooseSetupMode } from "./setupState";
 import { toAppError } from "./contract";
+import type { Appearance } from "./design/scheme";
 import { baseName } from "./describe";
 import { errorMessage, explainError } from "./errors";
 import { phaseChange } from "./runAnnounce";
@@ -93,6 +97,20 @@ export function App() {
   const [focusAfterSetup, setFocusAfterSetup] = useState<"done" | "start" | null>(null);
   const setupDoneRef = useRef<HTMLDivElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Settings, Appearance: read once; the window already starts in it (paper.rs).
+  const [appearance, setAppearance] = useState<Appearance | null>(null);
+  useEffect(() => {
+    if (!inTauri()) return;
+    getAppearance().then(setAppearance, () => setAppearance("system"));
+  }, []);
+  const chooseAppearance = (next: Appearance) => {
+    const before = appearance;
+    setAppearance(next);
+    saveAppearance(next).catch((e) => {
+      setAppearance(before);
+      activityNote("settings", `Could not save the appearance: ${toAppError(e).message}`);
+    });
+  };
   const [exportOpen, setExportOpen] = useState(false);
   const [anotherModelOpen, setAnotherModelOpen] = useState(false);
   const [letterShortcuts, setLetterShortcuts] = useState(readLetterShortcuts);
@@ -1041,6 +1059,8 @@ export function App() {
           status={status}
           models={models}
           onSaveActivityLog={inTauri() ? activitySave : null}
+          appearance={appearance}
+          onAppearance={inTauri() ? chooseAppearance : null}
           onClose={() => setSettingsOpen(false)}
           onSave={async (command, extraArgs) => {
             // A new engine command means a new model list: the effect above reloads it.

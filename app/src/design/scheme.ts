@@ -9,6 +9,17 @@ import { useSyncExternalStore } from "react";
 
 export type Scheme = "light" | "dark";
 
+/** The app's setting (Settings, Appearance): a scheme, or the system's ("system", the default).
+ * The shell gives the window that theme, and the page's prefers-color-scheme follows it, so
+ * nothing here changes: the media query below is still the one source of truth (paper.rs). */
+export type Appearance = Scheme | "system";
+
+export const APPEARANCES: readonly { value: Appearance; label: string }[] = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "System" },
+];
+
 export const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 function query(): MediaQueryList | null {

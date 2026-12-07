@@ -136,16 +136,7 @@
   border: 0;
 }
 
-.pa-parts .check input {
-  border-radius: var(--radius-blob);
-}
-
-/* The chosen part: an ink dot in the ring (a mint dot on white was 1.24:1, too faint to see). */
-.pa-parts .check input:checked {
-  background-color: var(--color-line);
-  box-shadow: inset 0 0 0 5px var(--color-paper-raised);
-}
-
+/* Its radios are drawn like every .check radio (styles.css, .radio-row). */
 .pa-section-head h3:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 3px;

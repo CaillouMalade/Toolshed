@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { EngineModel, EngineStatus, ModelList } from "../contract";
+import type { Appearance } from "../design/scheme";
 import { DropZone, SettingsPanel } from "./Panels";
 
 const SIX = ["drums", "bass", "other", "vocals", "guitar", "piano"];
@@ -29,7 +30,13 @@ const status = (chosen: string | null, over: Partial<EngineStatus> = {}): Engine
   ...over,
 });
 
-function settings(list: ModelList, chosen: string | null = null, over: Partial<EngineStatus> = {}, saveLog: (() => Promise<string | null>) | null = null): string {
+function settings(
+  list: ModelList,
+  chosen: string | null = null,
+  over: Partial<EngineStatus> = {},
+  saveLog: (() => Promise<string | null>) | null = null,
+  appearance: Appearance | null | undefined = undefined,
+): string {
   const nothing = async () => {};
   return renderToStaticMarkup(
     <SettingsPanel
@@ -42,9 +49,37 @@ function settings(list: ModelList, chosen: string | null = null, over: Partial<E
       letterShortcuts={true}
       onLetterShortcuts={() => {}}
       onSaveActivityLog={saveLog}
+      appearance={appearance ?? null}
+      onAppearance={appearance === undefined ? null : () => {}}
     />,
   );
 }
+
+describe("the appearance in Settings", () => {
+  const one: ModelList = { default: "bs_roformer_sw", models: [{ ...sw, default: true }] };
+  it("offers Light, Dark and System as one group, the saved one picked", () => {
+    const html = settings(one, null, {}, null, "dark");
+    // The hint is read once, with the group, not with each of the three choices.
+    expect(html).toContain('<fieldset class="field" data-testid="appearance" aria-describedby="appearance-hint"><legend class="label">Appearance</legend>');
+    const radios = [...html.matchAll(/<input type="radio" name="appearance"( checked="")? value="(\w+)"/g)].map((m) => [m[2], !!m[1]]);
+    expect(radios).toEqual([
+      ["light", false],
+      ["dark", true],
+      ["system", false],
+    ]);
+    expect(html).toMatch(/value="system"[^>]*\/>System<\/label>/);
+    expect(html).toContain("System follows your computer&#x27;s light or dark setting.");
+  });
+  it("comes right after the model and before the letter keys", () => {
+    const html = settings(one, null, {}, null, "system");
+    const at = (s: string) => html.indexOf(s);
+    expect(at('data-testid="model-field"')).toBeLessThan(at('data-testid="appearance"'));
+    expect(at('data-testid="appearance"')).toBeLessThan(at("Letter keys as mixer shortcuts"));
+  });
+  it("is not offered where the window cannot follow it (a browser tab)", () => {
+    expect(settings(one)).not.toContain('data-testid="appearance"');
+  });
+});
 
 describe("the activity log in Settings", () => {
   const one: ModelList = { default: "bs_roformer_sw", models: [{ ...sw, default: true }] };

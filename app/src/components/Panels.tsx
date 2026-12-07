@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { AppError, EngineModel, EngineStatus, ModelList } from "../contract";
 import { stemLabel } from "../describe";
 import { effectiveDefault, optionValue } from "../engineArgs";
+import { APPEARANCES, type Appearance } from "../design/scheme";
 import { errorMessage, explainError } from "../errors";
 import { modelName } from "../fixes";
 import { FileToPartsDoodle, Icon, type IconName } from "./Icon";
@@ -340,6 +341,26 @@ const SOURCE_LABELS: Record<EngineStatus["source"], string> = {
   default: "the default: PATH",
 };
 
+/** Settings: Light, Dark or System, applied at once (the window follows, title bar included). */
+export function AppearanceField({ value, onChange }: { value: Appearance | null; onChange: (a: Appearance) => void }) {
+  return (
+    <fieldset className="field" data-testid="appearance" aria-describedby="appearance-hint">
+      <legend className="label">Appearance</legend>
+      <div className="radio-row">
+        {APPEARANCES.map((a) => (
+          <label key={a.value} className="check">
+            <input type="radio" name="appearance" value={a.value} checked={value === a.value} onChange={() => onChange(a.value)} />
+            {a.label}
+          </label>
+        ))}
+      </div>
+      <p className="hint" id="appearance-hint">
+        System follows your computer&apos;s light or dark setting.
+      </p>
+    </fieldset>
+  );
+}
+
 type LogSave = { state: "idle" } | { state: "saving" } | { state: "saved"; path: string } | { state: "failed"; message: string };
 
 /** Settings: save the activity log (what the app and the engine did lately) for a bug report. */
@@ -401,6 +422,8 @@ export function SettingsPanel({
   onSetUpEngine = null,
   modelTiming,
   onSaveActivityLog = null,
+  appearance = null,
+  onAppearance = null,
 }: {
   status: EngineStatus | null;
   models: ModelsState;
@@ -417,6 +440,9 @@ export function SettingsPanel({
   onSetUpEngine?: (() => void) | null;
   /** Save the activity log (api.activitySave); null where there is none (a browser tab). */
   onSaveActivityLog?: (() => Promise<string | null>) | null;
+  /** The saved appearance; null while unknown or where it cannot be set (a browser tab). */
+  appearance?: Appearance | null;
+  onAppearance?: ((a: Appearance) => void) | null;
 }) {
   // The fields show what is saved, exactly as it was typed. Rebuilding them from the command
   // in use would drop the quotes around a path with spaces (saving again then broke it) and
@@ -444,6 +470,12 @@ export function SettingsPanel({
       <h2 id="settings-title">Settings</h2>
       <ModelField status={status} models={models} onChoose={onChooseModel} onReload={onReloadModels} timing={modelTiming} />
       <hr className="divider" />
+      {onAppearance && (
+        <>
+          <AppearanceField value={appearance} onChange={onAppearance} />
+          <hr className="divider" />
+        </>
+      )}
       <div className="field">
         <label className="check">
           <input type="checkbox" checked={letterShortcuts} aria-describedby="letter-keys-hint" onChange={(e) => onLetterShortcuts(e.target.checked)} />

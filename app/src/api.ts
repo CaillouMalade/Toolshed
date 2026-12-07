@@ -22,6 +22,7 @@ import type {
 } from "./contract";
 import { toAppError } from "./contract";
 import type { ReworkChange } from "./fixes";
+import type { Appearance } from "./design/scheme";
 
 async function call<T>(cmd: string, args?: Record<string, unknown> | Uint8Array): Promise<T> {
   try {
@@ -186,6 +187,16 @@ export function setupStart(torch: TorchBuild, onEvent: (e: SetupEvent) => void):
 
 export function setupCancel(): Promise<boolean> {
   return call("setup_cancel");
+}
+
+/** The saved appearance (Settings): "light", "dark" or "system". */
+export function getAppearance(): Promise<Appearance> {
+  return call("get_appearance");
+}
+
+/** Save the appearance; the window and the page switch at once (the window's theme). */
+export function setAppearance(appearance: Appearance): Promise<Appearance> {
+  return call("set_appearance", { appearance });
 }
 
 /** Save the activity log where the user picks (home folder and user name hidden). Null if the dialog was closed. */
