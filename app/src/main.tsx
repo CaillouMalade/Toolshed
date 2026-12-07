@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { onSchemeChange } from "./design/scheme";
 import { installSketcher, rasteriseTextures } from "./design/sketcher";
 import { TEST_HOOKS } from "./testHooks";
 import "./design/fonts.css";
@@ -22,8 +23,10 @@ async function boot() {
       <App />
     </StrictMode>,
   );
-  // After the first paint: the textures as bitmaps (the same pixels, drawn once).
+  // After the first paint: the textures as bitmaps (the same pixels, drawn once), and for the
+  // other scheme the first time the system switches to it.
   setTimeout(() => void rasteriseTextures(), 0);
+  onSchemeChange(() => void rasteriseTextures());
 }
 
 void boot();

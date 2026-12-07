@@ -8,8 +8,10 @@
 // depend on, so the fifty buttons of the mixer share a handful of them.
 //
 // The CSS stays the source of truth: the line's width, style and colour and the corner radii are
-// read from the element's ::before, as the stylesheet sets them.
+// read from the element's ::before, as the stylesheet sets them. When the system switches between
+// light and night paper (scheme.ts), every outline is drawn again in the new pencil colour.
 
+import { currentScheme, onSchemeChange, type Scheme } from "./scheme";
 import { boxOutline, cssUrl, loopOutline, type Radius } from "./wobble";
 
 const SELECTOR = ".sketch, .btn";
@@ -120,9 +122,12 @@ export function installSketcher(root: HTMLElement = document.body): () => void {
     if (restyled.size > 0) apply(restyled);
   });
   changes.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "disabled", "aria-disabled"] });
+  // Light or night paper: the line colour of every outline changed at once.
+  const unscheme = onSchemeChange(() => apply([...watched].filter((el): el is HTMLElement => el.isConnected && el instanceof HTMLElement)));
   return () => {
     resize.disconnect();
     changes.disconnect();
+    unscheme();
   };
 }
 
@@ -132,14 +137,23 @@ export function installSketcher(root: HTMLElement = document.body): () => void {
  * here each one is drawn once into a bitmap at twice its size (sharp on a Retina screen) and the
  * tokens point at that bitmap instead. The pixels are the ones the browser drew from the SVG.
  * Anything failing leaves the SVG in place.
+ *
+ * Light and night paper have textures of their own (night.css): each scheme is rasterised the
+ * first time it is shown, and its bitmaps apply under its own prefers-color-scheme only.
  */
+const rasterised = new Set<Scheme>();
+
 export async function rasteriseTextures(names = ["--tex-paper", "--tex-tooth"]): Promise<void> {
+  const scheme = currentScheme();
+  if (rasterised.has(scheme)) return;
+  rasterised.add(scheme);
   const root = document.documentElement;
   const scale = Math.max(2, Math.ceil(window.devicePixelRatio || 1));
   const rules: string[] = [];
-  for (const name of names) {
+  // Every value is read before the first await: the scheme may change while the images decode.
+  const values = names.map((name) => [name, getComputedStyle(root).getPropertyValue(name).trim()] as const);
+  for (const [name, value] of values) {
     try {
-      const value = getComputedStyle(root).getPropertyValue(name).trim();
       const m = /^url\((["']?)(.*)\1\)$/s.exec(value);
       if (!m) continue;
       const img = new Image();
@@ -159,9 +173,10 @@ export async function rasteriseTextures(names = ["--tex-paper", "--tex-tooth"]):
     }
   }
   if (rules.length === 0) return;
-  // Not in forced colours, where the stylesheet turns the textures off.
+  // Only in the scheme they were drawn for, and not in forced colours, where the stylesheet
+  // turns the textures off.
   const style = document.createElement("style");
-  style.dataset.textures = "";
-  style.textContent = `@media not (forced-colors: active) { :root { ${rules.join(" ")} } }`;
+  style.dataset.textures = scheme;
+  style.textContent = `@media (prefers-color-scheme: ${scheme}) { @media not (forced-colors: active) { :root { ${rules.join(" ")} } } }`;
   document.head.append(style);
 }

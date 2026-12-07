@@ -9,6 +9,7 @@
 
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { stemStyle } from "../describe";
+import { useScheme } from "../design/scheme";
 import { usePlayheadFrame, usePlayheadValue, type Playhead } from "../playhead";
 import { drawTab, TAB_PX_PER_S, TAB_ROW_PX, type TabColours } from "./tabCanvas";
 import { TEST_HOOKS } from "../testHooks";
@@ -172,7 +173,9 @@ export const TabView = memo(function TabView({ tab, playhead, onSeek, paged }: {
     [tab, width, lead, paged],
   );
 
-  // A new size, tab or pixel density: size the canvas for the screen, read the colours again.
+  const scheme = useScheme();
+
+  // A new size, tab, pixel density or scheme: size the canvas for the screen, read the colours again.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -188,7 +191,7 @@ export const TabView = memo(function TabView({ tab, playhead, onSeek, paged }: {
     return () => {
       gone = true;
     };
-  }, [width, height, draw, playhead]);
+  }, [width, height, draw, playhead, scheme]);
   usePlayheadFrame(playhead, draw);
 
   return (

@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from "react";
+import { useScheme } from "../design/scheme";
 import { traceWaveform, waveformShape } from "../mixer/waveformShape";
 import { usePlayheadFrame, type Playhead } from "../playhead";
 
@@ -35,6 +36,8 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
   const lineRef = useRef<HTMLCanvasElement>(null);
   const shadeRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  // Light or night paper: the tokens the canvases are drawn with change with it.
+  const scheme = useScheme();
 
   // Follow the element's size (window resizes, the layout switching to one column).
   useEffect(() => {
@@ -113,7 +116,7 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
       shadeCtx.strokeStyle = token("--hatch");
       shadeCtx.stroke();
     }
-  }, [peaks, dimmed, size]);
+  }, [peaks, dimmed, size, scheme]);
 
   // Move the playhead and the hatching: only when it moves by a pixel or more on screen.
   const width = size.width;
