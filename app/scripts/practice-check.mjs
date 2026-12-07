@@ -369,6 +369,10 @@ await clickAt(COUNT_IN);
 if (await evaluate(`!!document.querySelector('${METRONOME}') && !document.querySelector('${METRONOME}').disabled`)) {
   await clickAt(METRONOME);
   check((await mixer()).metronome === true, "the metronome box turns it on");
+  // From the first beat: a quiet intro can have none (the CC test track's start at 16 s), and
+  // the metronome clicks only where the track has beats.
+  const firstBeat = await evaluate("window.__musicEncoderTest.state().result?.description?.beats?.[0] ?? 0");
+  if (firstBeat > 0) await evaluate(`window.__musicEncoderEngine.seek(${Number(firstBeat)})`);
   await clickAt(".btn-play");
   await sleep(1200);
   e = await engine();

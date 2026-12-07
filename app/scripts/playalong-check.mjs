@@ -265,7 +265,7 @@ try {
     await waitFor(`!document.querySelector('[data-testid="progress-chords"]')`, 30000, "the stop");
     const back = await buttonState("Find the chords");
     check(back?.disabled === false && !(await evaluate(`!!document.querySelector('[data-testid="error-chords"]')`)), "Stop: no error, and the button is back");
-    check(!readResult(runDir, "chords.json"), "Stop: nothing was written");
+    check(!(await readResult(runDir, "chords.json")), "Stop: nothing was written");
   }
 
   // ---------- make the three ----------
