@@ -350,7 +350,7 @@ Field notes:
   (how well the best key template fits), `confidence` is in 0 to 1 (how far ahead of the
   runner-up the best key is; small values mean ambiguous). `tonic` uses sharps
   (`C C# D D# E F F# G G# A A# B`), `mode` is `major` or `minor`. `key_source` (since engine
-  0.2.0) says what it was read from: `pitched_parts` (every stem but the drums and the vocals,
+  0.3.0) says what it was read from: `pitched_parts` (every stem but the drums and the vocals,
   summed) or `mix` (the whole track, when there are no such stems or they are too flat to
   tell); `null` with a `null` key.
 - `loudness_lufs`: integrated loudness (ITU-R BS.1770-4), `null` if the track is shorter than
