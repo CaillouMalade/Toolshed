@@ -27,6 +27,16 @@ guitar practice: the open chords and the E-shape and A-shape barre chords every 
 library, chord database, chord sheet or song was copied or consulted, and a test checks each shape plays
 exactly the notes of its chord. They are the project's own code, under its MIT licence.
 
+**Night paper (dark theme, 2026-12-07).** The night colours and textures (`app/src/design/night.css`)
+were made for this project from Arthur's Pastel Hand-Drawn pack, which stays outside the
+repository. Nothing was copied and no package was added. The design tests (`app/src/test/colour.ts`)
+compute with two published methods, written here from their papers: the OKLab colour space (Björn
+Ottosson, "A perceptual color space for image processing", 2020; the reference code is in the public
+domain) and the colour-vision-deficiency simulation of Machado, Oliveira and Fernandes, "A
+Physiologically-based Model for Simulation of Color Vision Deficiency" (IEEE TVCG 15(6), 2009),
+whose published matrices for severity 1.0 are used as numbers. The contrast ratio is WCAG 2.2's
+formula.
+
 ## 2. Model weights: downloaded by the user's machine, never shipped
 
 The engine downloads a model's weights the first time that model is used, from the page of

@@ -199,6 +199,18 @@ node scripts/design-shots.mjs package.json --port 9222 --out screenshots/design 
 node scripts/playback-perf.mjs package.json --port 9222    # frame rate and audio clock while playing, pencil filters on and off
 ```
 
+The app follows the system's light or dark setting (night paper: `src/design/night.css`, the
+numbers in `docs/justification/night-paper.md`). Two scripts check it against the browser
+preview, with the setting emulated; both need a run folder with play-along files and exit 1 on a
+failure. `&setup=fresh` on the preview URL shows the first-launch engine setup:
+
+```sh
+node mock-engine/mock-engine.mjs process package.json --out mock-output/preview --json
+node mock-engine/mock-engine.mjs chords mock-output/preview    # then `tab` and `lyrics`, the same way
+node scripts/theme-shots.mjs --url "http://localhost:1420/?preview=mock-output/preview" --port 9222 --out screenshots/theme      # 13 screens, light and dark, switched live
+node scripts/contrast-audit.mjs --url "http://localhost:1420/?preview=mock-output/preview" --port 9222 --out contrast.json      # every visible text against what is behind it
+```
+
 The backing track and practice tools have their own script. It clicks (with Ctrl and Shift) and
 types like a user, reads the results back from the audio graph, plays a loop and a count-in, and
 exports a transposed mix (pass the same folder as `MUSIC_ENCODER_EXPORT_DIR`). It takes a file or
