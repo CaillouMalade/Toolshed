@@ -145,6 +145,7 @@ export function FixMenu({
         ref={button}
         type="button"
         className={`btn btn-sm${open ? " on" : ""}`}
+        id={FIX_BUTTON_ID}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -210,6 +211,9 @@ export function FixMenu({
   );
 }
 
+/** The top bar's Fix button, where the focus returns when a repair's dialog closes. */
+export const FIX_BUTTON_ID = "fix-menu-button";
+
 const TITLES: Record<FixMode, string> = {
   bleed: "Less bleed in a part",
   redo: "Redo a part",
@@ -262,7 +266,8 @@ export function FixDialog({ mode, fix, mixer, onClose }: { mode: FixMode; fix: F
   }, [running, edits.length]);
 
   return (
-    <Modal titleId={titleId} closeLabel="Close" className="fix-dialog" onClose={onClose}>
+    // Opened from a menu item that closed with its menu: the focus comes back to the Fix button.
+    <Modal titleId={titleId} closeLabel="Close" className="fix-dialog" onClose={onClose} returnFocus={FIX_BUTTON_ID}>
       <h2 id={titleId} ref={headingRef} tabIndex={-1}>
         <Icon name="wrench" size={22} />
         {TITLES[mode]}

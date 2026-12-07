@@ -64,7 +64,7 @@ function sixPart() {
 describe("the Fix menu", () => {
   it("is one button in the top bar that opens a menu of repairs", () => {
     const closed = renderToStaticMarkup(<FixMenu fix={fix()} mixer={ready().mixer} dispatch={() => {}} onPick={() => {}} onAnotherModel={null} />);
-    expect(closed).toMatch(/<button type="button" class="btn btn-sm" aria-haspopup="menu" aria-expanded="false" data-testid="fix-menu">/);
+    expect(closed).toMatch(/<button type="button" class="btn btn-sm" id="fix-menu-button" aria-haspopup="menu" aria-expanded="false" data-testid="fix-menu">/);
     expect(closed).not.toContain('role="menu"');
     const html = menu(fix({ result: sixPart() }));
     expect(html).toMatch(/aria-expanded="true" aria-controls="[^"]+" data-testid="fix-menu"/);
