@@ -212,6 +212,8 @@ export interface ModelList {
   default_cpu?: string | null;
   /** Why the default is what it is, when the engine has something to say (e.g. no CUDA graphics card). */
   note?: string | null;
+  /** The graphics accelerator `process --device auto` would use: "cuda", "mps" (Apple GPU) or null. */
+  accelerator?: "cuda" | "mps" | null;
   models: EngineModel[];
 }
 

@@ -2970,6 +2970,55 @@ kbd {
   font-weight: var(--weight-semibold);
 }
 
+.model-choice-body {
+  flex: 1;
+}
+
+/* Name on the left, the two gauges on the right; the gauges drop under the name when the
+   dialog is narrow. */
+.model-choice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.model-choice-subtitle {
+  color: var(--color-ink-soft);
+}
+
+.model-gauges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+/* Five pencil pips, the inked ones filled: a gauge, not a rating to click. */
+.gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}
+
+.gauge-pips {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.pip {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--color-line);
+  border-radius: var(--radius-blob);
+}
+
+.pip-on {
+  background: var(--color-line);
+}
+
 .progress-time {
   margin: var(--space-2) 0 0;
   font-size: var(--text-sm);

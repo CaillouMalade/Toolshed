@@ -4,6 +4,7 @@ import {
   ENGINE_START_S,
   estimateChange,
   estimateRun,
+  estimateWording,
   formatEstimate,
   likelyDevice,
   LOAD_S_PER_S,
@@ -81,6 +82,23 @@ describe("time estimates", () => {
     expect(likelyDevice([], [], "bs_roformer_sw")).toBe("cuda");
   });
 
+  it("says a Mac's BS-RoFormer SW run as up to 5 min until the Mac has runs of its own", () => {
+    // v0.2 had no "mps": a Mac fell back to the processor's pace and said about 20 min for 4:45.
+    expect(likelyDevice([], [], "bs_roformer_sw", "mps")).toBe("mps");
+    expect(likelyDevice(["--device", "mps"], [libraryEntry({ device: "cpu" })], null)).toBe("mps");
+    expect(estimateWording("bs_roformer_sw", "mps", [])).toBe("up to");
+    expect(formatEstimate(estimateRun("bs_roformer_sw", "mps", 285, [])!, "up to")).toBe("up to 5 min");
+    expect(formatEstimate(estimateRun("bs_roformer_sw", "mps", 180, [])!, "up to")).toBe("up to 5 min");
+    expect(estimateRun("bs_roformer_sw", "mps", 570, [])).toBe(600); // a song twice as long
+    expect(remainingWords(300, 60, "up to")).toBe("up to 4 min left");
+    // Not measured on the Apple GPU: no time at all rather than a made-up one.
+    expect(estimateRun("htdemucs_6s", "mps", 180, [])).toBeNull();
+    // Once this Mac has a run, its own pace, said as "about".
+    const own = [libraryEntry({ model: "bs_roformer_sw", device: "mps", duration_s: 200, timings: { separate_s: 100, total_s: 110 } })];
+    expect(estimateWording("bs_roformer_sw", "mps", own)).toBe("about");
+    expect(estimateRun("bs_roformer_sw", "mps", 200, own)).toBeCloseTo(ENGINE_START_S + 100 + 10 + LOAD_S_PER_S * 200);
+  });
+
   it("times a change: arithmetic for the bleed, a model run for the rest", () => {
     expect(estimateChange("bleed", null, "cuda", 200, [])).toBe(14);
     expect(estimateChange("model", "melband_guitar", "cuda", 177, [])).toBeCloseTo(17.5 + 6 + 177 / 20);
@@ -95,5 +113,6 @@ describe("time estimates", () => {
     expect(formatEstimate(150)).toBe("about 2.5 min");
     expect(remainingWords(100, 40)).toBe("about 1 min left");
     expect(remainingWords(100, 99)).toBeNull();
+    expect(formatEstimate(5, "up to")).toBe("up to 10 s");
   });
 });

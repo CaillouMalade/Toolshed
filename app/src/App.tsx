@@ -27,7 +27,7 @@ import { toAppError } from "./contract";
 import { baseName } from "./describe";
 import { errorMessage, explainError } from "./errors";
 import { phaseChange } from "./runAnnounce";
-import { ENGINE_START_S, estimateChange, estimateRun, likelyDevice } from "./estimate";
+import { ENGINE_START_S, estimateChange, estimateRun, estimateWording, likelyDevice, ownTiming } from "./estimate";
 import { modelName, type ReworkChange } from "./fixes";
 import { entryLabel, entryMeta, formatCreated } from "./library";
 import { linkFromText } from "./links";
@@ -622,7 +622,7 @@ export function App() {
   // ---------- how long things take (estimate.ts) ----------
   const entries = library.status === "ready" ? library.library.entries : [];
   const modelList = models.status === "ready" ? models.list : null;
-  const device = likelyDevice(status?.extra_args ?? [], entries, modelList?.default ?? null);
+  const device = likelyDevice(status?.extra_args ?? [], entries, modelList?.default ?? null, modelList?.accelerator ?? null);
   /** The model a new run will use: the one asked for, else Settings', else the engine's default, else the latest run's. */
   const nextModel = (asked: string | null) =>
     asked ?? status?.model ?? (modelList ? (device === "cpu" ? (modelList.default_cpu ?? modelList.default) : modelList.default) : null) ?? entries[0]?.model ?? null;
@@ -635,6 +635,10 @@ export function App() {
     const m = nextModel(model);
     return m ? estimateRun(m, device, durationS, entries) : null;
   };
+  const runWording = (model: string | null = null) => {
+    const m = nextModel(model);
+    return m ? estimateWording(m, device, entries) : "about";
+  };
   // The clock of the time left starts when the engine says how long the track is.
   const durationKnown = state.phase === "running" ? state.progress.durationS : null;
   useEffect(() => {
@@ -643,7 +647,8 @@ export function App() {
   // That clock starts after the engine has started and decoded: its start is behind us.
   const fullRun = durationKnown !== null ? runEstimate(durationKnown, runModel.current) : null;
   const progressSeconds = fullRun !== null ? Math.max(1, fullRun - ENGINE_START_S) : null;
-  const progressEstimate = progressSeconds !== null && runStartedAt.current !== null ? { seconds: progressSeconds, since: runStartedAt.current } : null;
+  const progressEstimate =
+    progressSeconds !== null && runStartedAt.current !== null ? { seconds: progressSeconds, since: runStartedAt.current, wording: runWording(runModel.current) } : null;
 
   const trackS = state.result?.audio.duration_s ?? 0;
   // One object while nothing it shows changes, so the memoised mixer is not re-rendered by play
@@ -713,6 +718,7 @@ export function App() {
         onBackToCollection={() => linkDispatch({ type: "back_to_collection" })}
         onClear={() => linkDispatch({ type: "clear" })}
         estimateFor={(d) => runEstimate(d)}
+        estimateWording={runWording()}
         modelDownloadMb={pendingDownloadMb(nextModel(null))}
       />
     ) : null;
@@ -960,6 +966,7 @@ export function App() {
           models={models}
           current={state.result.separator.name}
           estimate={(model) => estimateRun(model, device, trackS, entries)}
+          wording={(model) => estimateWording(model, device, entries)}
           onReload={() => loadModels(true)}
           onStart={separateWith}
           onClose={() => setAnotherModelOpen(false)}
@@ -995,6 +1002,7 @@ export function App() {
             setStatus(await setEngineModel(model));
           }}
           onReloadModels={() => loadModels(true)}
+          modelTiming={(m) => ownTiming(m, device, entries)}
           letterShortcuts={letterShortcuts}
           onLetterShortcuts={(on) => {
             setLetterShortcuts(on);

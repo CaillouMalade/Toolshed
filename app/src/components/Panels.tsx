@@ -6,6 +6,7 @@ import { errorMessage, explainError } from "../errors";
 import { modelName } from "../fixes";
 import { FileToPartsDoodle, Icon, type IconName } from "./Icon";
 import { Modal } from "./Modal";
+import { ModelPicker, pickerModels } from "./ModelPicker";
 
 type Tone = "warning" | "success" | "danger" | "info";
 const TONE_ICONS: Record<Tone, IconName> = { warning: "warning", success: "tick", danger: "danger", info: "info" };
@@ -216,20 +217,36 @@ function ModelField({
   models,
   onChoose,
   onReload,
+  timing,
 }: {
   status: EngineStatus | null;
   models: ModelsState;
   onChoose: (model: string | null) => Promise<void>;
   onReload: () => void;
+  timing?: (model: string) => string | null;
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const current = status?.model ?? null;
-  const choose = async (value: string) => {
+  const list = models.status === "ready" ? models.list : null;
+  // What the engine will really run comes from its arguments: extra options can force the
+  // processor (then the engine's default is its faster model) or name a model themselves.
+  const extraArgs = status?.extra_args ?? [];
+  const engineDefault = list ? effectiveDefault(list, extraArgs) : null;
+  const forcedOntoCpu = list !== null && engineDefault !== list.default;
+  const offered = list ? pickerModels(list, import.meta.env.DEV) : [];
+  // A model saved in an older version that the picker no longer offers (a 4-part or
+  // single-instrument one): runs keep using it until another is picked.
+  const retired = current !== null && !offered.some((m) => m.name === current);
+  const shown = retired ? null : (current ?? engineDefault);
+  const overridden = optionValue(extraArgs, "--model") !== null;
+  // Picking the engine's default saves no choice: the default then follows the machine (the
+  // faster model when the processor is forced).
+  const choose = async (model: string | null) => {
     setSaving(true);
     setError(null);
     try {
-      await onChoose(value === "" ? null : value);
+      await onChoose(model === null || model === engineDefault ? null : model);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -237,42 +254,47 @@ function ModelField({
     }
   };
 
-  const list = models.status === "ready" ? models.list : null;
-  const offered = list ? offeredModels(list, current, import.meta.env.DEV) : [];
-  const known = current === null || offered.some((m) => m.name === current);
-  // What the engine will really run comes from its arguments: extra options can force the
-  // processor (then the engine's default is its faster model) or name a model themselves.
-  const extraArgs = status?.extra_args ?? [];
-  const engineDefault = list ? effectiveDefault(list, extraArgs) : null;
-  const forcedOntoCpu = list !== null && engineDefault !== list.default;
-  const chosen = offered.find((m) => m.name === (current ?? engineDefault));
-  const overridden = optionValue(extraArgs, "--model") !== null;
-
   return (
-    <div className="field" data-testid="model-field" data-state={models.status}>
-      <label htmlFor="model-select" className="label">
-        Separation model
-      </label>
-      {models.status === "loading" && <p className="hint">Asking the engine which models it has (a few seconds)…</p>}
+    <div className="field" data-testid="model-field" data-state={models.status} data-saved={current ?? ""} aria-busy={saving || undefined}>
+      {models.status === "loading" && (
+        <>
+          <p className="label">Separation model</p>
+          <p className="hint">Asking the engine which models it has (a few seconds)…</p>
+        </>
+      )}
       {models.status === "error" && (
-        <Notice tone="warning">
-          {models.message}{" "}
-          <button type="button" className="link" onClick={onReload}>
-            Try again
-          </button>
-        </Notice>
+        <>
+          <p className="label">Separation model</p>
+          <Notice tone="warning">
+            {models.message}{" "}
+            <button type="button" className="link" onClick={onReload}>
+              Try again
+            </button>
+          </Notice>
+        </>
       )}
       {list && (
         <>
-          <select id="model-select" className="select" value={current ?? ""} aria-disabled={saving || undefined} onChange={(e) => { if (!saving) void choose(e.target.value); }}>
-            <option value="">Engine default{engineDefault ? `: ${modelName(list, engineDefault)}` : ""}</option>
-            {!known && current && <option value={current}>{current} (not offered by this engine)</option>}
-            {offered.map((m) => (
-              <option key={m.name} value={m.name} disabled={m.sources === null}>
-                {modelOptionLabel(m)}
-              </option>
-            ))}
-          </select>
+          <ModelPicker
+            list={list}
+            models={offered}
+            value={shown}
+            name="separation-model"
+            legend="Separation model"
+            disabled={saving}
+            onChange={(m) => void choose(m)}
+            timing={timing}
+            extra={(m) =>
+              [
+                m.name === engineDefault ? "The default on this computer." : null,
+                modelDownloadNote(m),
+                m.licence ? `Licence: ${m.licence}` : null,
+                m.problem ? `The engine could not load its details: ${m.problem}` : null,
+              ]
+                .filter(Boolean)
+                .join(" ") || null
+            }
+          />
           {list.note && (
             <p className="hint" data-testid="model-list-note">
               {list.note}
@@ -284,16 +306,9 @@ function ModelField({
               {modelName(list, engineDefault)} instead of {modelName(list, list.default)}.
             </p>
           )}
-          {chosen?.description && <p className="hint">{chosen.description}</p>}
-          {chosen && (modelDownloadNote(chosen) || chosen.licence) && (
-            <p className="hint" data-testid="model-notes">
-              {[modelDownloadNote(chosen), chosen.licence ? `Licence: ${chosen.licence}` : null].filter(Boolean).join(" ")}
-            </p>
-          )}
-          {chosen?.problem && <Notice tone="warning">The engine could not load this model's details: {chosen.problem}</Notice>}
-          {!known && (
-            <Notice tone="warning">
-              The saved model "{current}" is not in this engine's list. Processing will fail until you pick another one.
+          {retired && (
+            <Notice tone="info" testId="model-retired">
+              Your saved model, {modelName(list, current)}, is no longer offered. New tracks still use it until you pick one above.
             </Notice>
           )}
           <p className="hint">
@@ -306,7 +321,7 @@ function ModelField({
       {!list && current && models.status !== "loading" && (
         <p className="hint">
           Saved choice: <code>{current}</code>{" "}
-          <button type="button" className="link" aria-disabled={saving || undefined} onClick={saving ? undefined : () => void choose("")}>
+          <button type="button" className="link" aria-disabled={saving || undefined} onClick={saving ? undefined : () => void choose(null)}>
             use the engine default
           </button>
         </p>
@@ -335,9 +350,12 @@ export function SettingsPanel({
   letterShortcuts,
   onLetterShortcuts,
   onSetUpEngine = null,
+  modelTiming,
 }: {
   status: EngineStatus | null;
   models: ModelsState;
+  /** This computer's own time for a model (estimate.ts ownTiming), else null. */
+  modelTiming?: (model: string) => string | null;
   /** M, S, L, O, [ and ] as mixer shortcuts. */
   letterShortcuts: boolean;
   onLetterShortcuts: (on: boolean) => void;
@@ -372,7 +390,7 @@ export function SettingsPanel({
   return (
     <Modal titleId="settings-title" closeLabel="Close settings" className="settings-panel" onClose={onClose}>
       <h2 id="settings-title">Settings</h2>
-      <ModelField status={status} models={models} onChoose={onChooseModel} onReload={onReloadModels} />
+      <ModelField status={status} models={models} onChoose={onChooseModel} onReload={onReloadModels} timing={modelTiming} />
       <hr className="divider" />
       <div className="field">
         <label className="check">

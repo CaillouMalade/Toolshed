@@ -62,37 +62,54 @@ describe("the engine command in Settings", () => {
 });
 
 describe("model picker in Settings", () => {
-  it("with a graphics card, names bs_roformer_sw as the engine default and shows its download and licence", () => {
+  /** The model whose radio is checked, or null. */
+  const checked = (html: string) => (html.match(/<input[^>]*name="separation-model"[^>]*>/g) ?? []).find((t) => t.includes("checked"))?.match(/value="([^"]*)"/)?.[1] ?? null;
+  /** The facts line of one model's card. */
+  const card = (html: string, name: string) => html.split('<label class="model-choice">').find((c) => c.includes(`value="${name}"`)) ?? "";
+
+  it("offers the two 6-part models with gauges; with a graphics card BS-RoFormer SW is the default", () => {
     const html = settings({ default: "bs_roformer_sw", models: [{ ...sw, default: true }, demucs] });
-    expect(html).toContain("Engine default: BS-RoFormer SW (6 parts, best quality)");
-    expect(html).toContain("BS-RoFormer SW (6 parts, best quality): Drums, Bass, Other, Vocals, Guitar, Piano");
-    expect(html).toContain("Downloads about 699 MB the first time it is used. Licence: No licence declared: non-commercial, personal use only.");
+    expect(checked(html)).toBe("bs_roformer_sw");
+    expect(card(html, "bs_roformer_sw")).toContain("The default on this computer.");
+    expect(card(html, "bs_roformer_sw")).toContain("Downloads about 699 MB the first time it is used. Licence: No licence declared: non-commercial, personal use only.");
+    expect(card(html, "bs_roformer_sw")).toContain("Slower but better.");
+    expect(card(html, "htdemucs_6s")).toContain("Quick backing tracks; weak on single instruments.");
+    expect(card(html, "htdemucs_6s")).not.toContain("The default on this computer.");
+    expect(html).toContain('aria-label="Quality: 5 out of 5"');
     expect(html).not.toContain("model-list-note");
   });
 
-  it("without CUDA, names htdemucs_6s as the engine default and shows the engine's reason", () => {
+  it("without CUDA, HT Demucs 6 is the default and the engine's reason is shown", () => {
     const note = "No CUDA graphics card was found, so the default is HT Demucs (6 parts, fast).";
     const html = settings({ default: "htdemucs_6s", note, models: [{ ...demucs, default: true }, sw] });
-    expect(html).toContain("Engine default: HT Demucs (6 parts, fast)");
+    expect(checked(html)).toBe("htdemucs_6s");
     expect(html).toContain(`data-testid="model-list-note">${note}</p>`);
-    // The notes under the list describe the model that will run: the default one.
-    expect(html).toContain("Downloads about 55 MB the first time it is used. Licence: Likely CC BY-NC.");
-    // The better model can still be chosen by hand, and is then described.
-    expect(settings({ default: "htdemucs_6s", note, models: [{ ...demucs, default: true }, sw] }, "bs_roformer_sw")).toContain("Downloads about 699 MB");
+    expect(card(html, "htdemucs_6s")).toContain("Downloads about 55 MB the first time it is used. Licence: Likely CC BY-NC.");
+    // The better model can still be chosen by hand.
+    expect(checked(settings({ default: "htdemucs_6s", note, models: [{ ...demucs, default: true }, sw] }, "bs_roformer_sw"))).toBe("bs_roformer_sw");
   });
 
   const withGpu: ModelList = { default: "bs_roformer_sw", default_cpu: "htdemucs_6s", models: [{ ...sw, default: true }, demucs] };
 
-  it("when the extra options force the processor, names the model the engine will really use", () => {
+  it("when the extra options force the processor, marks the model the engine will really use", () => {
     for (const extra_args of [["--device", "cpu"], ["--device=cpu"]]) {
       const html = settings(withGpu, null, { extra_args, saved_extra_args: extra_args.join(" ") });
-      expect(html).toContain("Engine default: HT Demucs (6 parts, fast)");
+      expect(checked(html)).toBe("htdemucs_6s");
+      expect(card(html, "htdemucs_6s")).toContain("The default on this computer.");
       expect(html).toContain('data-testid="model-cpu-note"');
-      expect(html).toContain("Downloads about 55 MB the first time it is used.");
     }
     const html = settings(withGpu, null, { extra_args: ["--device", "cuda"] });
-    expect(html).toContain("Engine default: BS-RoFormer SW (6 parts, best quality)");
+    expect(checked(html)).toBe("bs_roformer_sw");
     expect(html).not.toContain("model-cpu-note");
+  });
+
+  it("says when the saved model is one the picker no longer offers, and checks none", () => {
+    const list: ModelList = { ...withGpu, models: [...withGpu.models, { ...demucs, name: "scnet_xl_ihf", label: "SCNet XL (4 parts)" }] };
+    const html = settings(list, "scnet_xl_ihf");
+    expect(checked(html)).toBeNull();
+    expect(html).toContain('data-testid="model-retired"');
+    expect(html).toContain("SCNet XL (4 parts), is no longer offered");
+    expect(html).not.toContain('value="scnet_xl_ihf"');
   });
 
   it("warns that --model in the extra options wins, however it is written", () => {

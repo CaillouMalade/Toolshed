@@ -4,21 +4,22 @@
 
 import { useState } from "react";
 import type { EngineModel, ModelList } from "../contract";
-import { stemLabel } from "../describe";
 import { formatEstimate } from "../estimate";
-import { isSpecialist, modelName } from "../fixes";
+import { modelName } from "../fixes";
 import { Modal } from "./Modal";
-import { modelDownloadNote, Notice, offeredModels, type ModelsState } from "./Panels";
+import { ModelPicker, pickerModels } from "./ModelPicker";
+import { modelDownloadNote, Notice, type ModelsState } from "./Panels";
 
-/** Whole-track separators other than `current`: no specialist (two parts, one instrument), no model the engine could not read. */
+/** The picker's models other than `current`, and none the engine could not read. */
 export function wholeTrackModels(list: ModelList, current: string, devBuild: boolean): EngineModel[] {
-  return offeredModels(list, null, devBuild).filter((m) => m.name !== current && m.sources !== null && !isSpecialist(m));
+  return pickerModels(list, devBuild).filter((m) => m.name !== current && m.sources !== null);
 }
 
 export function AnotherModelDialog({
   models,
   current,
   estimate,
+  wording = () => "about",
   onReload,
   onStart,
   onClose,
@@ -27,6 +28,8 @@ export function AnotherModelDialog({
   /** The model that made the parts in the mixer. */
   current: string;
   estimate: (model: string) => number | null;
+  /** "up to" when a model's time here is only a bound (estimate.ts). */
+  wording?: (model: string) => "about" | "up to";
   onReload: () => void;
   onStart: (model: string) => void;
   onClose: () => void;
@@ -55,27 +58,18 @@ export function AnotherModelDialog({
       ) : offered.length === 0 ? (
         <p className="hint">This engine has no other model that separates a whole track.</p>
       ) : (
-        <fieldset className="model-choices">
-          <legend className="label">Model</legend>
-          {offered.map((m) => {
+        <ModelPicker
+          list={list}
+          models={offered}
+          value={choice?.name ?? null}
+          name="another-model"
+          legend="Model"
+          onChange={setPicked}
+          extra={(m) => {
             const seconds = estimate(m.name);
-            const facts = [
-              `${m.sources!.length} parts: ${m.sources!.map(stemLabel).join(", ")}`,
-              seconds === null ? null : `takes ${formatEstimate(seconds)}`,
-              modelDownloadNote(m),
-            ].filter(Boolean);
-            return (
-              <label key={m.name} className="model-choice">
-                <input type="radio" name="another-model" value={m.name} checked={choice?.name === m.name} onChange={() => setPicked(m.name)} />
-                <span>
-                  <span className="model-choice-name">{modelName(list, m.name)}</span>
-                  <span className="hint">{facts.join(" · ")}</span>
-                  {m.description && <span className="hint">{m.description}</span>}
-                </span>
-              </label>
-            );
-          })}
-        </fieldset>
+            return [seconds === null ? null : `This track takes ${formatEstimate(seconds, wording(m.name))}.`, modelDownloadNote(m)].filter(Boolean).join(" ") || null;
+          }}
+        />
       )}
       <div className="actions">
         <button type="button" className="btn btn-primary" disabled={!choice} onClick={() => choice && onStart(choice.name)}>

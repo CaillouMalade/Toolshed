@@ -169,10 +169,12 @@ describe("the mixer's fix controls", () => {
 });
 
 describe("another model for the whole track", () => {
-  it("offers whole-track models other than the one used, never a specialist", () => {
-    expect(wholeTrackModels(sampleModels(), "bs_roformer_sw", false).map((m) => m.name)).toEqual(["htdemucs_6s", "htdemucs_ft"]);
+  it("offers the other 6-part model, never a 4-part one or a specialist", () => {
+    expect(wholeTrackModels(sampleModels(), "bs_roformer_sw", false).map((m) => m.name)).toEqual(["htdemucs_6s"]);
     // mock-duo (drums and other) has the shape of a specialist even in a development build.
-    expect(wholeTrackModels(sampleModels(), "htdemucs_6s", true).map((m) => m.name)).toEqual(["bs_roformer_sw", "htdemucs_ft"]);
+    expect(wholeTrackModels(sampleModels(), "htdemucs_6s", true).map((m) => m.name)).toEqual(["bs_roformer_sw"]);
+    // A track made with a model the picker no longer offers can be separated with either.
+    expect(wholeTrackModels(sampleModels(), "htdemucs_ft", false).map((m) => m.name)).toEqual(["bs_roformer_sw", "htdemucs_6s"]);
   });
 });
 
