@@ -53,6 +53,7 @@ import { AnotherModelDialog } from "./components/AnotherModel";
 import { OpenTrackPill } from "./components/OpenTrackPill";
 import { FixDialog, FixMenu, type FixContext, type FixMode } from "./components/FixPanel";
 import { PracticeCard } from "./components/PracticeCard";
+import { ShortcutsHelp } from "./components/ShortcutsHelp";
 import type { ChordsResult } from "./playalong/types";
 
 /** Whether `el` shows a keyboard focus ring (false after a click); true where the browser cannot say. */
@@ -827,6 +828,8 @@ export function App() {
               <Icon name="settings" size={18} />
               Settings
             </button>
+            {/* The mixer's keyboard shortcuts, last: the window's top right corner. */}
+            {state.phase === "ready" && <ShortcutsHelp />}
           </div>
         </div>
         <hr className="divider" />

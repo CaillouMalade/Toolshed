@@ -3004,17 +3004,6 @@ main > .setup-done {
   min-width: 0;
 }
 
-.practice-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.practice-head h2 {
-  margin: 0;
-}
-
 /* In the narrow column the groups stack, each on its own line. */
 .practice-card .practice {
   flex-direction: column;
@@ -3046,8 +3035,10 @@ main > .setup-done {
   position: relative;
 }
 
+/* A small round pill at the top right of the window: a "?" in the pencil loop of the buttons. */
 .help-toggle {
   font-weight: var(--weight-bold);
+  font-size: var(--text-base);
 }
 
 .shortcuts-pop {

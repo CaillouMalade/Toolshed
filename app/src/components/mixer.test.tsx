@@ -6,6 +6,7 @@ import { sampleResult } from "../test/fixtures";
 import type { Player } from "../usePlayer";
 import { Mixer } from "./Mixer";
 import { PracticeCard } from "./PracticeCard";
+import { ShortcutsHelp } from "./ShortcutsHelp";
 
 const player = (over: Partial<Player> = {}): Player => ({
   playing: false,
@@ -146,9 +147,10 @@ describe("the Practice card", () => {
     expect(html).toContain('aria-describedby="shifter-why"');
   });
 
-  it("keeps the keyboard shortcuts behind a small ? that says what it opens", () => {
-    const html = practice(ready());
-    expect(html).toMatch(/<button type="button" class="btn btn-icon btn-sm btn-ghost help-toggle" aria-expanded="false" aria-controls="[^"]+" aria-label="Keyboard shortcuts"/);
+  it("keeps the keyboard shortcuts behind a small round ? that says what it opens, no longer in the card", () => {
+    expect(practice(ready())).not.toContain("help-toggle");
+    const html = renderToStaticMarkup(<ShortcutsHelp />);
+    expect(html).toMatch(/<button type="button" class="btn btn-icon btn-sm help-toggle" aria-expanded="false" aria-controls="[^"]+" aria-label="Keyboard shortcuts"/);
     expect(html).toMatch(/class="sketch shortcuts-pop" hidden=""/);
     expect(html).toContain("<dt><kbd>[ ]</kbd></dt><dd>loop start / end</dd>");
   });
