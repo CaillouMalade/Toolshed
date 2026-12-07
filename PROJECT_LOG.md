@@ -1492,16 +1492,18 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
   slower and is not what a user does; every build holds about one load in ten for ~0.5 s. A first
   round of runs was thrown away: its runner left the apps of earlier runs open. CSS +3.9 kB
   (+0.5 kB gzip).
-- **Verified.** `npx vitest run` 560 passed, 1 skipped (new: night tokens, theme switch, no
-  hard-coded colour in components, index.html and CSP); `tsc` clean; `cargo test --workspace` 102
-  passed; clippy clean; `npx tauri build` makes `Toolshed_0.2.0_x64-setup.exe` (2.40 MiB);
-  `scripts/theme-shots.mjs` (13 screens, light and dark, switched live) all checks pass; the
-  textures checked in the desktop app, light and night.
-- **v0.3** (to `5ea83ff`, trial merge in a scratch worktree): the code merges cleanly (this log
-  conflicts by appending; keep both entries); `vitest` 594 passed there. One rule to change after
-  merging: `.section-go .seek-time` to `var(--color-pill-label)` (a section's start time on the
-  Verse and Chorus washes, 4.02 and 4.41 at night, 5.06 and 5.56 after). The two theme scripts
-  need the new Library | New track button and the Chords-first Play along.
+- **Verified** (after merging v0.3.0, `5ea83ff`). `npx vitest run` 594 passed, 1 skipped (new:
+  night tokens, theme switch, no hard-coded colour in components, index.html and CSP); `tsc`
+  clean; `cargo test --workspace` 103 passed; clippy clean; `npx tauri build` makes
+  `Toolshed_0.3.0_x64-setup.exe` (2.42 MiB); `scripts/theme-shots.mjs` (16 screens, light and
+  dark, switched live) all checks pass; the contrast audit 0 below AA in both schemes on 13 steps
+  in the browser preview and 6 in the desktop app (a library with a track included), lowest 4.64
+  light and 4.79 dark; the textures checked in the desktop app, light and night.
+- **The v0.3 merge.** The code merged cleanly (this log by keeping both entries); v0.3 added no
+  hard-coded colour. One rule changed after it: a section's start time takes
+  `--color-pill-label` (4.02 and 4.41 at night on the Verse and Chorus washes, 5.06 and 5.56
+  now). The two theme scripts follow the v0.3 interface. Desktop photographs of v0.3's screens in
+  both schemes: `app/screenshots/dark-mode/v0.3-final/` (git-ignored).
 - **Not verified:** macOS (WKWebView background, title bar, textures in WebKit); a real Windows
-  switch (emulated only); native tooltips; a library with entries, link results and the Fix
-  dialogs in dark; hover states (not shown headless).
+  switch (emulated only); native tooltips; link results, the other Fix dialogs and a rework in
+  progress in dark; hover states (not shown headless). Arthur decides whether dark mode ships.

@@ -224,41 +224,44 @@ kB gzip). The installer stays 2.40 MiB.
 
 ## 5. Verification
 
-- `npx vitest run`: 560 passed, 1 skipped (531 at v0.2). New: `night.test.ts` (every colour token has a night
-  value and the night file sets nothing else, the pairs of 3.1, the stems of 3.3, `index.html`
-  without inline style or script, the CSP letting the rasterised textures through),
-  `scheme.test.ts` (a system switch redraws the outlines and rasterises the other scheme's
-  textures, the two canvas drawers redraw on it), and `colourLiterals.test.ts` (no hex, `rgb()`,
-  `hsl()` or named colour in any component, style or script outside `tokens.css`, `night.css`,
-  tests and the dev-only preview; the logo's own colours are the one exception). `npx tsc
-  --noEmit` clean.
-- `cargo test --workspace`: 102 passed (the two new ones keep the window's paper equal to the
-  stylesheets'); `cargo clippy --workspace --all-targets -- -D warnings` clean.
-- `npx tauri build`: `Toolshed_0.2.0_x64-setup.exe`, 2.40 MiB, as before.
-- In the desktop app (release build with hooks): the CSP as served, the textures' stylesheet
-  applied and its `blob:` bitmaps loaded, light and night, and the grain present in a screenshot
-  (section 2).
-- `scripts/theme-shots.mjs`: the 13 screens in light and dark, switched with the page open, every
+On the branch after merging v0.3.0 (`origin/main` at `5ea83ff`):
+
+- `npx vitest run`: 594 passed, 1 skipped. Night paper's own tests: `night.test.ts` (every colour
+  token has a night value and the night file sets nothing else, the pairs of 3.1, the stems of
+  3.3, `index.html` without inline style or script, the CSP letting the rasterised textures
+  through), `scheme.test.ts` (a system switch redraws the outlines and rasterises the other
+  scheme's textures, the two canvas drawers redraw on it), and `colourLiterals.test.ts` (no hex,
+  `rgb()`, `hsl()` or named colour in any component, style or script outside `tokens.css`,
+  `night.css`, tests and the dev-only preview; the logo's own colours are the one exception).
+  `npx tsc --noEmit` clean.
+- `cargo test --workspace`: 103 passed (two keep the window's paper equal to the stylesheets');
+  `cargo clippy --workspace --all-targets -- -D warnings` clean.
+- `npx tauri build`: `Toolshed_0.3.0_x64-setup.exe`, 2.42 MiB.
+- `scripts/theme-shots.mjs`: 16 screens in light and dark, switched with the page open, every
   check passed (outlines, textures, waveforms and tab follow; back to light gives the same paper
-  and canvas colours). The pairs are in `app/screenshots/dark-mode/` (git-ignored).
-- `scripts/contrast-audit.mjs`: 0 texts below AA in either scheme (3.2).
+  and canvas colours). Pairs in `app/screenshots/dark-mode/` (git-ignored).
+- `scripts/contrast-audit.mjs` (browser preview): onboarding, start, processing, results (About,
+  Practice, mixer, Play along on Chords with sections, player bar), Play along on Tab, a part
+  muted, export, settings with the engine picker, the Fix menu, a Fix dialog, New track, Library,
+  error: 0 texts below AA in either scheme; lowest 4.64 light and 4.79 dark (the engine picker's
+  timing note on the selected card).
+- The same audit inside the desktop app (release build with the test hooks): the start screen
+  with a library entry, the results with sections, the Fix menu and dialog, the library dialog
+  with a track, settings: 0 below AA in either scheme. Also there: the CSP as served, the
+  textures' stylesheet applied and its `blob:` bitmaps loaded, light and night.
+- Paired photographs of v0.3's screens in the desktop app (mixer with About and Practice, Play
+  along with sections, the Fix menu and the less-bleed dialog, the Library | New track pill, New
+  track, Library, settings with the engine picker): `app/screenshots/dark-mode/v0.3-final/`
+  (git-ignored).
 
-**v0.3 (to `5ea83ff`), from a trial merge in a scratch worktree (no branch changed).** The code
-merges without a conflict; `PROJECT_LOG.md` conflicts only because both branches append to its
-end (keep both entries). On the merged code `tsc` is clean and `vitest` passes (594, 1 skipped),
-the colour-literal scan included: v0.3 adds no colour literal and no canvas drawing, and its new
-rules take their colours from tokens. The rendered audit on the merged app (onboarding with the
-engine picker, start, processing, results with the About and Practice cards, Play along with
-sections, the export and settings dialogs) found one thing to change after the merge:
-
-| v0.3 rule | night ratio | change after merging |
-|---|---|---|
-| `.section-go .seek-time` (`playalong.css`): a section's start time, `--color-ink-soft` on the Verse (sky) and Chorus (butter) washes | 4.02, 4.41 | `color: var(--color-pill-label);` (the same in light; 5.06 and 5.56 at night). Tried on the trial merge: 0 below AA after it |
-
-Paired photographs of v0.3's new surfaces at night are in `app/screenshots/dark-mode/v0.3-trial/`
-(git-ignored). After the merge, `theme-shots.mjs` and `contrast-audit.mjs` need two edits: they
-click "Open a track", which v0.3 turns into Library | New track, and `theme-shots.mjs` opens Play
-along on the tab, which v0.3 puts behind Chords.
+**The merge of v0.3.** The code merged without a conflict; `PROJECT_LOG.md` conflicted only
+because both branches appended to it (both entries kept, v0.3 first). v0.3 added no colour
+literal, no SVG colour and no canvas drawing; its rules take their colours from tokens. One rule
+changed after the merge, found by the audit: a section's start time (`.section-go .seek-time`,
+`playalong.css`) was `--color-ink-soft`, 4.02 on the Verse (sky) and 4.41 on the Chorus (butter)
+wash at night; it is `--color-pill-label` now, the same in light and 5.06 and 5.56 at night. The
+two theme scripts follow v0.3: Library | New track instead of "Open a track", Play along opened on
+Chords with the tab on its Tab view, and the Fix menu and one of its dialogs added.
 
 ## 6. Not verified
 
@@ -271,7 +274,7 @@ along on the tab, which v0.3 puts behind Chords.
   `ThemeChanged`, are read from tao's and Tauri's code, not seen.
 - **Native tooltips** (`title`) are drawn by WebView2 and the system, not by the app; they were
   not looked at in dark.
-- **Screens not in the audit:** a library with entries, link search results, the Fix panel and a
-  rework in progress; they use the same tokens and components.
+- **Screens not in the audit:** link search results, the other Fix dialogs and a rework in
+  progress; they use the same tokens and components.
 - **Hover** could not be shown in the headless browser (`hover: hover` does not match); the hover
   washes are in the token tests (`--color-peach-deep`, butter).
