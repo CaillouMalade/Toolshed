@@ -5,8 +5,6 @@
 
 Toolshed is a desktop practice studio for musicians on Windows and Apple Silicon Macs. Give it a song and it splits the recording into six parts (vocals, drums, bass, guitar, piano, and other), keeps every finished track in a local library, and lets you build backing tracks, slow tough passages down without changing pitch, and play along with chords, synced lyrics, draft tabs, and a Beta drum sheet. Once set up, local files separate completely offline.
 
-The interface uses a warm "Pastel Hand-Drawn" paper style with a matching dark "night paper" theme, so you can keep it open on a desk during a long practice session without staring at a harsh screen.
-
 <!-- REFRESH v0.3.2: replace docs/images/mixer.png with the v0.3.2 hero showing the ? button in the top-right header, time signature pill and "Instruments detected" label in About, Beta metronome without Count-in in Practice, and scribbled-out missing parts in the mixer. -->
 ![Toolshed main workspace in light mode, showing About this track and Practice on the left, the six-part mixer with presets, chips, and waveforms on the right, and the docked player bar at the bottom](docs/images/mixer.png)
 *Separating "Rainy Day" by Naan Moons (Creative Commons Attribution).*
@@ -74,8 +72,8 @@ Next to Chords sit two Beta views for working out parts directly: **Tab (Beta)**
 *Play along on Chords with sections, guitar diagrams, and synced lyrics (the app's generated test track; its words are placeholders).*
 
 <!-- PENDING v0.3.2 SCREENSHOT:
-![Play along on Chords in dark night paper mode, showing warm chalk text, glowing muted section washes, chord diagrams, and lyrics](docs/images/play-along-dark.png)
-*The same Play along view in dark "night paper" mode (the app's generated test track).*
+![Play along on Chords in dark mode, showing song sections, chord diagrams, the chord strip, and lyrics](docs/images/play-along-dark.png)
+*The same Play along view in dark mode (the app's generated test track).*
 
 ![Play along on Tab (Beta), showing a draft guitar tablature canvas moving in time with playback](docs/images/play-along-tab.png)
 *Draft guitar tablature in Play along (the app's generated test track).*
@@ -95,16 +93,16 @@ No source separator is spotless on every recording. Instead of forcing you to st
 ![The Fix menu open in the top bar over the mixer](docs/images/fix-menu.png)
 *Fixing a rough split from the top bar ("Rainy Day" by Naan Moons, Creative Commons Attribution).*
 
-### Day paper, night paper, and settings
+### Settings and dark mode
 
-Toolshed's hand-drawn aesthetic comes in both light paper and dark "night paper" (deep ink-blue paper with warm chalk ink, chalk-dust grain, and softer glowing stem washes designed to keep contrast clear and the six parts distinct). In **Settings**, you can set **Appearance** to **Light**, **Dark**, or **System**, pick between the two separation models with their Speed and Quality gauges and estimated times, turn letter keyboard shortcuts on or off, and export an **activity log** if you ever need to troubleshoot a problem.
+In **Settings**, you can switch **Appearance** between **Light**, **Dark**, and **System**, choose between the two separation models with their Speed and Quality gauges and estimated times, turn letter keyboard shortcuts on or off, and export an **activity log** when troubleshooting a problem.
 
 <!-- PENDING v0.3.2 SCREENSHOT:
-| Light paper | Night paper |
+| Light mode | Dark mode |
 |---|---|
-| ![Toolshed mixer in light paper mode](docs/images/mixer.png) | ![Toolshed mixer in dark night paper mode](docs/images/mixer-dark.png) |
+| ![Toolshed mixer in light mode](docs/images/mixer.png) | ![Toolshed mixer in dark mode](docs/images/mixer-dark.png) |
 
-*Light and dark "night paper" themes side by side ("Rainy Day" by Naan Moons, Creative Commons Attribution).*
+*Light and dark modes side by side ("Rainy Day" by Naan Moons, Creative Commons Attribution).*
 
 ![Toolshed Settings dialog showing the Appearance selector (Light, Dark, System), the two-model separation picker with Speed and Quality gauges, and the activity log export](docs/images/settings.png)
 *Settings with Appearance, model choice, and activity log export.*
@@ -179,7 +177,7 @@ Every optimization in Toolshed was measured before and after on the same hardwar
 - **Faster track analysis in the engine (measured):** In V1, the `describe` stage took 6.95 to 7.02 seconds on a 3:00 synthetic track (longer than `htdemucs_6s` separation on GPU). Moving SciPy's harmonic median filter onto 8 threads (key analysis 1.86 s to 0.83 s), computing stem activity in one cache-sized pass per stem in parallel (1.11 s to 0.09 s), running tempo, key, loudness, and activity concurrently, and warming up librosa on a background thread during separation brought `describe` down to 1.42 to 1.56 seconds (about 4.5x faster, cutting the total `htdemucs_6s` engine run from 17.8 s to 12.5 to 13.7 s) with identical output.
 - **Clean playback and Rust resampling (measured):** Early testing on macOS revealed grainy, slightly slow audio because v0.1 forced a 44.1 kHz `AudioContext` on 48 kHz hardware and kept the pitch shifter wired in at 1.00x. In v0.2, `AudioContext` runs at the device's native sample rate, a zero-dependency Rust crate (`toolshed-pcm`, compiled at `opt-level = 3`) decodes stems and resamples them with a 64-tap Kaiser windowed-sinc polyphase filter (12.9 ms for 20 seconds of one channel from 44.1 to 48 kHz), and at 1.00x with no transpose only gain nodes sit between the stems and output. Measured offline mixer SNR rose from 18 dB before the fix to 121.0 dB at 44.1 kHz (sample-exact to float rounding, maximum error 3.4e-7) and 101.0 to 106.9 dB up to 20 kHz at 48 kHz against a 256-tap SciPy reference. Exported unity mixes match the sum of real 3:00 engine stems within 1.43e-7.
 - **Slow practice at 0.5x and seamless loops (measured):** Replacing the v0.1 granular pitch shifter with a custom 640-line phase-vocoder pitch shifter with phase locking raised 0.5x SNR on a 6-harmonic tone from -10.2 dB to 50.2 dB while using 55 ms per second of audio in WebView2 (about 5.5% of a core, slowest block 1.3 ms of 2.9 ms). Adding drum-attack splices restored drum-hit rise times across 200 MUSDB clips at 0.5x from 2.00x down to 1.02x the original, and WebView2 playout checks recorded 0 audio underruns at 1x, 0.5x, 0.75x, and 1.5x. Adding a 20 ms equal-power crossfade to A-B loops cut audible seam jumps on a real Creative Commons track from 46 of 91 seams down to 1 of 91.
-- **Responsive hand-drawn UI (measured):** Early builds ran live SVG turbulence filters on every repaint and kept the playhead inside React state. Moving the playhead outside React, precomputing pencil wobble geometry once per outline, rasterising paper textures to bitmaps after the first paint, and moving the tab onto a `<canvas>` transformed release-app playback on a 180-second mock track in WebView2:
+- **Responsive UI rendering (measured):** Early builds ran live SVG filters on every repaint and kept the playhead inside React state. Moving the playhead outside React, precomputing outline geometry once instead of running live SVG filters, rasterising background textures to bitmaps after the first paint, and moving the tab onto a `<canvas>` transformed release-app playback on a 180-second mock track in WebView2:
 
 | Metric (release desktop app, WebView2) | v0.1.1 (measured) | v0.3 (measured) |
 |---|---|---|
@@ -190,7 +188,7 @@ Every optimization in Toolshed was measured before and after on the same hardwar
 | Click to painted frame, median (4x CPU throttle) | 100 ms | 68 to 71 ms |
 | Play or pause to frame (4x CPU throttle) | 70 ms | 18 to 19 ms |
 
-- **Play-along alignment and night-paper contrast (measured):** Timing synced lyric words from the separated vocal stem cut median word-start error on generated singing from 0.955 s down to 0.009 s clean (0.012 s with 15% bleed). On 360 real acoustic solo takes from GuitarSet (CC BY 4.0, a clean single-instrument ceiling), the draft tab achieved a note F1 of 0.843 on melodies and 0.726 on strummed chords, chord detection reached 0.768 median overall (0.913 on rock and 0.918 on singer-songwriter, falling to 0.493 on jazz voicings), and exact key matched 45% of takes. For the dark "night paper" theme, rendered audits across light and dark screens found 0 texts below WCAG AA (lowest measured 4.64:1 light and 4.79:1 dark in the desktop app), while keeping all six stem washes further apart in OKLab space under simulated protan, deutan, and tritan colour vision (0.052 to 0.076 minimum distance in dark mode compared with 0.009 to 0.043 in light mode).
+- **Play-along alignment and dark-mode contrast (measured):** Timing synced lyric words from the separated vocal stem cut median word-start error on generated singing from 0.955 s down to 0.009 s clean (0.012 s with 15% bleed). On 360 real acoustic solo takes from GuitarSet (CC BY 4.0, a clean single-instrument ceiling), the draft tab achieved a note F1 of 0.843 on melodies and 0.726 on strummed chords, chord detection reached 0.768 median overall (0.913 on rock and 0.918 on singer-songwriter, falling to 0.493 on jazz voicings), and exact key matched 45% of takes. For dark mode, rendered audits across light and dark screens found 0 texts below WCAG AA (lowest measured 4.64:1 light and 4.79:1 dark in the desktop app), while keeping all six part colours further apart in OKLab space under simulated protan, deutan, and tritan colour vision (0.052 to 0.076 minimum distance in dark mode compared with 0.009 to 0.043 in light mode).
 
 ### How it is tested
 
@@ -198,7 +196,7 @@ Each layer has its own test suite so regressions are caught close to their sourc
 
 - **Engine (`uv run pytest`):** 255 Python tests using synthetic audio only, with network access blocked so link and search tests run against fakes; real model smoke tests run automatically when weights are already cached.
 - **Frontend (`npm test`):** 594 TypeScript tests in Vitest (plus 1 skipped evaluation renderer that requires local audio clips), covering mixer gains, export arithmetic, resampler golden samples, phase-vocoder pitch accuracy, chord shapes, keyboard shortcuts, state transitions, WCAG contrast and colour-vision token rules, and Content Security Policy checks.
-- **Rust core (`cargo test --workspace`):** 103 Rust tests covering `toolshed-pcm`, JSON contract parsing, first-launch setup pins and size calculations, runner process handling, and matching window background paper colours.
+- **Rust core (`cargo test --workspace`):** 103 Rust tests covering `toolshed-pcm`, JSON contract parsing, first-launch setup pins and size calculations, runner process handling, and matching window background colours.
 - **Mock engine and desktop CDP scripts:** `app/mock-engine/mock-engine.mjs` implements the same CLI contract using generated tones so UI work never waits for PyTorch. Twelve Chromium DevTools Protocol scripts in `app/scripts/` drive the live app end to end (`e2e-cdp.mjs`, `practice-check.mjs`, `playalong-check.mjs`, `fix-check.mjs`, `library-check.mjs`, `a11y-check.mjs`, `narrow-check.mjs` at 320 px width, `audio-thread-check.mjs`, `contrast-audit.mjs`, `theme-shots.mjs`, `perf-check.mjs`, and `fresh-install-check.mjs` on clean Windows installs).
 
 Some gaps remain unautomated and are tracked openly in [PROJECT_LOG.md](PROJECT_LOG.md): native OS file dialogs and Explorer/Finder drag-and-drop cannot be driven by CDP, no live screen reader (NVDA or VoiceOver) has been walked through every screen, macOS dark-mode title bar and WebKit texture rendering need confirmation on a Mac, and separation quality has not yet had a blind listening test on full songs.
