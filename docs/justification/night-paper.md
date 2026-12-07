@@ -243,7 +243,7 @@ kB gzip). The installer stays 2.40 MiB.
   and canvas colours). The pairs are in `app/screenshots/dark-mode/` (git-ignored).
 - `scripts/contrast-audit.mjs`: 0 texts below AA in either scheme (3.2).
 
-**v0.3 (to `ad13759`), from a trial merge in a scratch worktree (no branch changed).** The code
+**v0.3 (to `5ea83ff`), from a trial merge in a scratch worktree (no branch changed).** The code
 merges without a conflict; `PROJECT_LOG.md` conflicts only because both branches append to its
 end (keep both entries). On the merged code `tsc` is clean and `vitest` passes (594, 1 skipped),
 the colour-literal scan included: v0.3 adds no colour literal and no canvas drawing, and its new

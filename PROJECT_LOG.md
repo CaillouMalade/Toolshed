@@ -1430,7 +1430,7 @@ and the reasons in `docs/justification/app.md` section 50.
   passed; clippy clean; `npx tauri build` makes `Toolshed_0.2.0_x64-setup.exe` (2.40 MiB);
   `scripts/theme-shots.mjs` (13 screens, light and dark, switched live) all checks pass; the
   textures checked in the desktop app, light and night.
-- **v0.3** (to `ad13759`, trial merge in a scratch worktree): the code merges cleanly (this log
+- **v0.3** (to `5ea83ff`, trial merge in a scratch worktree): the code merges cleanly (this log
   conflicts by appending; keep both entries); `vitest` 594 passed there. One rule to change after
   merging: `.section-go .seek-time` to `var(--color-pill-label)` (a section's start time on the
   Verse and Chorus washes, 4.02 and 4.41 at night, 5.06 and 5.56 after). The two theme scripts
