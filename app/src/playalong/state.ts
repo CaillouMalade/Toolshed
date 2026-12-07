@@ -2,7 +2,7 @@
 // running, errors per result, the tab's part and the names used to look the lyrics up.
 
 import type { AppError, EngineEvent, StemInfo } from "../contract";
-import type { ChordsResult, Job, LyricsResult, SavedPlayAlong, TabResult } from "./types";
+import type { ChordsResult, Job, LyricsResult, SavedPlayAlong, SectionsResult, TabResult } from "./types";
 
 export interface JobProgress {
   job: Job;
@@ -20,6 +20,8 @@ export interface PlayAlongState {
   chords: ChordsResult | null;
   tabs: { guitar: TabResult | null; bass: TabResult | null };
   lyrics: LyricsResult | null;
+  /** Verse, chorus...: written by the engine with the chords and the lyrics. */
+  sections: SectionsResult | null;
   /** The job running for this track, if any (one at a time). */
   running: JobProgress | null;
   errors: Partial<Record<Job, AppError>>;
@@ -35,6 +37,7 @@ export type PlayAlongAction =
   | { type: "open"; runDir: string | null; part: "guitar" | "bass" }
   | { type: "loaded"; runDir: string; saved: SavedPlayAlong }
   | { type: "load_failed"; runDir: string }
+  | { type: "sections"; runDir: string; sections: SectionsResult | null }
   | { type: "started"; job: Job; auto?: boolean }
   | { type: "event"; event: EngineEvent }
   | { type: "cancelling" }
@@ -50,6 +53,7 @@ export const initialPlayAlong: PlayAlongState = {
   chords: null,
   tabs: { guitar: null, bass: null },
   lyrics: null,
+  sections: null,
   running: null,
   errors: {},
   part: "guitar",
@@ -70,10 +74,13 @@ export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction)
         chords: action.saved.chords,
         tabs: { guitar: action.saved.tab_guitar, bass: action.saved.tab_bass },
         lyrics: action.saved.lyrics,
+        sections: action.saved.sections ?? null,
         artist: action.saved.artist ?? "",
         title: action.saved.title ?? "",
         namesKnown: !!action.saved.artist?.trim() && !!action.saved.title?.trim(),
       };
+    case "sections":
+      return action.runDir === state.runDir ? { ...state, sections: action.sections } : state;
     case "load_failed":
       return action.runDir === state.runDir ? { ...state, loaded: true } : state;
     case "started": {

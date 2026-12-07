@@ -343,6 +343,7 @@ export function LyricsList({
   reduced,
   time,
   lineName,
+  sectionOf,
   pointer,
 }: {
   lines: readonly LyricLine[];
@@ -355,6 +356,8 @@ export function LyricsList({
   reduced: boolean;
   time: (s: number) => string;
   lineName: (line: LyricLine, i: number) => string;
+  /** The name of the section a line opens ("Chorus"), shown over it; null for the others. */
+  sectionOf?: (i: number) => string | null;
   pointer: ReactNode;
 }) {
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -386,7 +389,15 @@ export function LyricsList({
         }}
         itemLabel={(item) => lineName(item.line, item.i)}
         render={(item) => (
-          <LyricLineView words={placed[item.i]} at={time(item.line.start)} current={item.i === current} ahead={item.i === current ? ahead : -1} withChords={withChords} pointer={pointer} />
+          <LyricLineView
+            words={placed[item.i]}
+            at={time(item.line.start)}
+            current={item.i === current}
+            ahead={item.i === current ? ahead : -1}
+            withChords={withChords}
+            pointer={pointer}
+            section={sectionOf?.(item.i) ?? null}
+          />
         )}
       />
     </div>
@@ -400,6 +411,7 @@ const LyricLineView = memo(function LyricLineView({
   ahead,
   withChords,
   pointer,
+  section,
 }: {
   words: readonly WordWithChord[];
   at: string;
@@ -408,9 +420,15 @@ const LyricLineView = memo(function LyricLineView({
   ahead: number;
   withChords: boolean;
   pointer: ReactNode;
+  section: string | null;
 }) {
   return (
     <>
+      {section && (
+        <span className="lyric-section" aria-hidden="true">
+          {section}
+        </span>
+      )}
       {current && pointer}
       <span className="seek-time">{at}</span>
       <span className="lyric-words">

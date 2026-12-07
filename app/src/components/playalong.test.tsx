@@ -3,7 +3,7 @@ import { fixedPlayhead } from "../playhead";
 import { describe, expect, it } from "vitest";
 import type { EngineResult, StemInfo } from "../contract";
 import { initialPlayAlong, type PlayAlongState } from "../playalong/state";
-import type { ChordsResult, LyricsResult, TabResult } from "../playalong/types";
+import type { ChordsResult, LyricsResult, SectionsResult, TabResult } from "../playalong/types";
 import { sampleResult } from "../test/fixtures";
 import { DownloadQuestion, PlayAlong } from "./PlayAlong";
 
@@ -247,5 +247,39 @@ describe("Play along v0.3", () => {
     const html = render(state({ chords: CHORDS, lyrics: LYRICS, artist: "A", title: "B", namesKnown: true }));
     expect(html).toContain('<details class="pa-more pa-wrong"><summary>Wrong lyrics?</summary>');
     expect(html.indexOf('name="artist"')).toBeGreaterThan(html.indexOf("Wrong lyrics?"));
+  });
+});
+
+describe("sections in Play along", () => {
+  const SECTIONS: SectionsResult = {
+    schema_version: 1, kind: "sections", basis: "lyrics", confident: true,
+    sections: [{ start: 0, end: 4.1, label: "Intro" }, { start: 4.1, end: 8, label: "Chorus" }, { start: 8, end: 16, label: "Outro" }],
+  };
+
+  it("lists the sections above the chords: play from one, loop it, the one playing marked", () => {
+    const html = renderToStaticMarkup(
+      <PlayAlong runDir="d" result={bandResult()} player={player} transpose={0} initial={state({ chords: CHORDS, sections: SECTIONS })} speechReady={false} onLoop={() => {}} />,
+    );
+    expect(render(state({ chords: CHORDS, sections: SECTIONS }))).not.toContain("Loop Chorus"); // no loop without the player's loop
+    const bar = html.slice(html.indexOf('data-testid="sections"'), html.indexOf('id="pa-chords-title"'));
+    expect(bar).toContain('<span class="section-name">Intro</span><span class="seek-time">0:00</span>');
+    expect(bar).toMatch(/<li class="section-item section-chorus section-now"><button type="button" class="section-go" aria-current="true"/);
+    // Each loop button names its times: several choruses must be told apart.
+    expect(bar).toContain('aria-label="Loop Chorus, 0:04 to 0:08"');
+    expect(bar).toMatch(/aria-pressed="false" aria-label="Loop Chorus, 0:04 to 0:08"/);
+  });
+
+  it("shows a looped section's button pressed, and nothing when the sections are unsure", () => {
+    const html = renderToStaticMarkup(
+      <PlayAlong runDir="d" result={bandResult()} player={player} transpose={0} initial={state({ chords: CHORDS, sections: SECTIONS })} speechReady={false} loop={{ a: 4.1, b: 8, on: true }} onLoop={() => {}} />,
+    );
+    expect(html).toMatch(/class="btn btn-icon btn-ghost btn-sm section-loop on" aria-pressed="true" aria-label="Loop Chorus, 0:04 to 0:08" title="Stop looping Chorus"/);
+    expect(render(state({ chords: CHORDS, sections: { ...SECTIONS, confident: false } }))).not.toContain('data-testid="sections"');
+  });
+
+  it("names the section a lyric line opens, over it and in its spoken name", () => {
+    const html = render(state({ chords: CHORDS, lyrics: LYRICS, sections: SECTIONS }), { position: 5 });
+    expect(html).toContain('<span class="lyric-section" aria-hidden="true">Chorus</span>');
+    expect(html).toMatch(/aria-label="Chorus: 0:04, da da da/);
   });
 });

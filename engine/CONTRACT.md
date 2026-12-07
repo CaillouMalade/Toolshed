@@ -598,7 +598,8 @@ music-encoder-engine lyrics <run-dir> [--artist <name>] [--title <title>] [--sou
 
 `<run-dir>` is a folder `process` has finished (its `result.json` and every stem it lists must
 be there). Each command writes **one file** in `<run-dir>/playalong/` and nothing else:
-`chords.json`, `tab-guitar.json` / `tab-bass.json`, `lyrics.json`. Running a command again
+`chords.json`, `tab-guitar.json` / `tab-bass.json`, `lyrics.json`; since engine 0.3.0,
+`chords` and `lyrics` also write `sections.json` again (below). Running a command again
 replaces its file (written to a temporary name first, then renamed, so a reader never sees half
 a file). Deleting the run folder deletes them with it. An app reopening a track reads these
 files directly; there is nothing to run again.
@@ -701,3 +702,26 @@ model (486 MB). All three run on the CPU without CUDA; Whisper uses int8 there.
   `music-encoder-engine/<version>`, and the first download of the speech model from Hugging
   Face (`Systran/faster-whisper-small` at a pinned revision, into `HF_HOME`). The Basic Pitch
   weights (230 KB) are fetched once from GitHub into `MUSIC_ENCODER_CACHE`, pinned by SHA-256.
+
+
+### `sections.json` (engine 0.3.0 on)
+
+Written at the end of `chords` and of `lyrics` (no command of its own), from the files then in
+`playalong/` and the vocal stem. A failure here never fails the command; the file is then left
+as it was, and removed when the run has fewer than 8 beats.
+
+```json
+{"schema_version": 1, "kind": "sections", "engine": {...}, "method": "lyrics-vocals-harmony",
+ "inputs": {"chords": true, "lyrics": "lrclib"},
+ "basis": "lyrics", "confident": true,
+ "sections": [{"start": 0.0, "end": 7.535, "label": "Intro"}, {"start": 7.535, "end": 37.523, "label": "Verse"}]}
+```
+
+- `sections`: in order, covering the track, each start on a bar line. `label`: `Intro`,
+  `Verse`, `Chorus`, `Bridge`, `Instrumental` or `Outro`. Two of the same in a row are one
+  section (a double chorus).
+- Found from the timed lyrics (synced or transcribed): the lines sung again elsewhere make the
+  chorus; long unsung stretches of the vocal stem make the intro, instrumentals and outro; the
+  chords tell a bridge from a verse. `inputs.lyrics` is the lyrics' `source`, or `null`.
+- `confident: false`, `basis: null` and no sections when there are no timed lyrics, or no
+  chorus that comes back: an app shows nothing then. There is no guess from the sound alone.

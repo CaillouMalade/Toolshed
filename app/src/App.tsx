@@ -119,6 +119,17 @@ export function App() {
     return chords && chords.beats.length > 1 ? chords.beats : null;
   }, [state.result, chords]);
   const player = usePlayer(state, dispatch, beats);
+  // A section of Play along looped from its button: the A-B loop of the player bar, from its start.
+  const loopSection = useCallback(
+    (start: number, end: number) => {
+      const p = playerRef.current;
+      const { loop } = stateRef.current.mixer;
+      const stopping = loop.on && loop.a !== null && loop.b !== null && Math.abs(loop.a - start) < 0.01 && Math.abs(loop.b - end) < 0.01;
+      dispatch({ type: "loop_region", start, end, duration: p.duration });
+      if (!stopping) p.seek(start);
+    },
+    [],
+  );
   const playerRef = useRef(player);
   playerRef.current = player;
   // What the mixer and Play along need of the player, without `playing`: pressing play and
@@ -948,7 +959,15 @@ export function App() {
             </div>
             <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} />
             {state.runDir && (
-              <PlayAlong runDir={state.runDir} result={state.result} player={mixerPlayer} transpose={state.mixer.transpose} onChords={setChords} />
+              <PlayAlong
+                runDir={state.runDir}
+                result={state.result}
+                player={mixerPlayer}
+                transpose={state.mixer.transpose}
+                onChords={setChords}
+                loop={state.mixer.loop}
+                onLoop={loopSection}
+              />
             )}
           </div>
         )}

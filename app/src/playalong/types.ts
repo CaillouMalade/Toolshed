@@ -83,12 +83,31 @@ export interface LyricsResult {
   word_times?: "vocals" | "syllables" | null;
 }
 
+/** A part of the song (engine 0.3.0 on, `sections.json`): Intro, Verse, Chorus, Bridge, Instrumental or Outro. */
+export interface Section {
+  start: number;
+  end: number;
+  label: string;
+}
+
+export interface SectionsResult {
+  schema_version: 1;
+  kind: "sections";
+  /** What they were found from: the lyrics (with the vocal part and the chords), or nothing. */
+  basis: "lyrics" | null;
+  /** False: no chorus that comes back was found; there are no sections to show. */
+  confident: boolean;
+  sections: Section[];
+}
+
 /** What `playalong_load` returns: whatever was made before, and the song's names if known. */
 export interface SavedPlayAlong {
   chords: ChordsResult | null;
   tab_guitar: TabResult | null;
   tab_bass: TabResult | null;
   lyrics: LyricsResult | null;
+  /** Absent from an app before 0.3.0's Rust side, null when none were made. */
+  sections?: SectionsResult | null;
   artist: string | null;
   title: string | null;
 }

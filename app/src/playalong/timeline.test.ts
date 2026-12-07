@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { activeAt, chordName, chordsOverLine, inWindow, indexAt, keyName, keyUsesFlats, lineEnds, nowAndNext, stripView, syllables, tabAsText, timeAtX } from "./timeline";
-import type { ChordSegment, KeyInfo, LyricLine, TabResult } from "./types";
+import { activeAt, chordName, chordsOverLine, inWindow, indexAt, keyName, keyUsesFlats, lineEnds, namedSections, nowAndNext, sectionAt, sectionOpenedBy, stripView, syllables, tabAsText, timeAtX } from "./timeline";
+import type { ChordSegment, KeyInfo, LyricLine, SectionsResult, TabResult } from "./types";
 
 const seg = (start: number, end: number, root: number | null, quality: "maj" | "min" | "5" | null, label: string): ChordSegment => ({ start, end, root, quality, label });
 const AM: KeyInfo = { tonic: "A", mode: "minor", label: "A minor" };
@@ -167,5 +167,35 @@ describe("the tab as text", () => {
       "A|-0------|",
       "E|--------|",
     ]);
+  });
+});
+
+describe("sections", () => {
+  const result = (confident = true): SectionsResult => ({
+    schema_version: 1,
+    kind: "sections",
+    basis: "lyrics",
+    confident,
+    sections: [
+      { start: 0, end: 8, label: "Intro" },
+      { start: 8, end: 16, label: "Verse" },
+      { start: 16, end: 24, label: "Chorus" },
+      { start: 24, end: 32, label: "Verse" },
+      { start: 32, end: 40, label: "Chorus" },
+    ],
+  });
+
+  it("numbers the verses, not the chorus, and shows nothing when unsure", () => {
+    expect(namedSections(result()).map((s) => s.name)).toEqual(["Intro", "Verse 1", "Chorus", "Verse 2", "Chorus"]);
+    expect(namedSections(result(false))).toEqual([]);
+    expect(namedSections(null)).toEqual([]);
+  });
+
+  it("names the line each section opens, and finds the one playing", () => {
+    const named = namedSections(result());
+    const lines = [8.1, 10, 16.05, 18, 24.2, 32.1].map((start) => ({ start, end: start + 1, text: "x", words: null }));
+    expect(sectionOpenedBy(lines, named)).toEqual(["Verse 1", null, "Chorus", null, "Verse 2", "Chorus"]);
+    expect(sectionAt(named, 17)).toBe(2);
+    expect(sectionAt(named, 50)).toBe(-1);
   });
 });

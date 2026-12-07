@@ -348,3 +348,20 @@ describe("fixing parts (rework) and the A/B", () => {
     expect(s.progress.durationS).toBe(183.4);
   });
 });
+
+describe("looping a section", () => {
+  const ready = () =>
+    apply([
+      { type: "run_requested", inputPath: "x" },
+      { type: "run_succeeded", outcome: { run_dir: "d", result: sampleResult() } },
+      { type: "audio_loaded" },
+    ]);
+  it("sets A and B to the section and turns the loop on; the same section again turns it off", () => {
+    let s = reducer(ready(), { type: "loop_region", start: 10, end: 20, duration: 183.42 });
+    expect(s.mixer.loop).toEqual({ a: 10, b: 20, on: true });
+    s = reducer(s, { type: "loop_region", start: 10, end: 20, duration: 183.42 });
+    expect(s.mixer.loop).toEqual({ a: 10, b: 20, on: false });
+    s = reducer(s, { type: "loop_region", start: 30, end: 40, duration: 183.42 });
+    expect(s.mixer.loop).toEqual({ a: 30, b: 40, on: true });
+  });
+});

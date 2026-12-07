@@ -28,7 +28,7 @@ import numpy as np
 
 from ..describe import PITCH_CLASSES
 from ..errors import EngineError
-from . import common
+from . import common, sections
 
 HOP = 512
 BINS_PER_OCTAVE = 36
@@ -336,6 +336,7 @@ def run_chords(run_dir: Path, reporter: common.PlayAlongReporter) -> Path:
     }
     reporter.update("write", 0, "Writing the chords")
     path = common.write_json(run.out_path("chords.json"), payload)
+    sections.refresh(run_dir)
     n = sum(1 for s in segments if s["label"] != "N")
     reporter.update("write", 1, f"{n} chord changes found")
     return path

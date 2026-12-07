@@ -105,6 +105,8 @@ export type Action =
   | { type: "set_transpose"; semitones: number }
   | { type: "set_loop_point"; which: "a" | "b"; time: number; duration: number }
   | { type: "toggle_loop" }
+  /** Loop a whole region (a section of the song); the same region again turns the loop off. */
+  | { type: "loop_region"; start: number; end: number; duration: number }
   | { type: "loop_off" }
   | { type: "clear_loop" }
   | { type: "set_count_in"; on: boolean }
@@ -318,6 +320,15 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "toggle_loop":
       return withMixer(state, { loop: toggleLoop(state.mixer.loop) });
+
+    case "loop_region": {
+      const { loop } = state.mixer;
+      if (loop.on && loop.a !== null && loop.b !== null && Math.abs(loop.a - action.start) < 0.01 && Math.abs(loop.b - action.end) < 0.01) {
+        return withMixer(state, { loop: { ...loop, on: false } });
+      }
+      const set = setLoopPoint(setLoopPoint(NO_LOOP, "a", action.start, action.duration), "b", action.end, action.duration);
+      return withMixer(state, { loop: set.a !== null && set.b !== null ? { ...set, on: true } : set });
+    }
 
     case "loop_off":
       return state.mixer.loop.on ? withMixer(state, { loop: { ...state.mixer.loop, on: false } }) : state;

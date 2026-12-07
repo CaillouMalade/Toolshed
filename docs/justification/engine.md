@@ -2136,6 +2136,61 @@ The generated singing has clear gaps between words; real singing runs words toge
 vowels and has backing vocals in the same stem, so these are an upper bound. Not measured on
 real songs (no synced-lyrics data set with word times and a licence that allows it was used).
 
+### 22.4 Sections: verse, chorus and the rest
+
+Play along shows the song's sections (Intro, Verse, Chorus, Bridge, Instrumental, Outro) to jump
+to and to loop. No model: the structure models with published weights (allin1 and its kind) are
+licensed for non-commercial use only. `playalong/sections.py` works from what the run already
+has, and writes `playalong/sections.json` at the end of the chords and the lyrics commands
+(CONTRACT.md):
+
+1. **Synced lyrics.** Lines are compared word by word (punctuation and case ignored; two lines
+   are the same at 85 % of their words in order). A line sung again elsewhere is "repeated".
+   Blocks are runs of repeated lines and runs of the others, cut by a pause of 3 s or more after
+   a line's last word. Repeated blocks sharing half their lines are one group; the largest
+   group by sung time that comes back at least twice, with two lines or more a time on average,
+   is the Chorus. Other sung blocks
+   are Verses, or a Bridge when one sits after the second chorus and before a last one and
+   shares less than half of its chord time with every verse.
+2. **The vocal part.** Two bars or more with no singing make an Intro, an Outro or an
+   Instrumental. "No singing" is relative: 8 dB under the vocal part's median level in the
+   sung lines, since a separated vocal part still hears the band. A block ends where the voice
+   drops to that level, even if the word times hold its last word on.
+3. **Bars.** Edges move to the nearest bar line (4 beats; the bar's first beat is the phase most
+   chord changes land on; bars extend back to 0:00).
+
+No chorus that comes back, or no timed lyrics, means `confident: false` and no sections: the
+app shows none rather than a guess.
+
+**Results** (`eval/eval_sections.py`, 9 songs of `testsignals.structured_song` in three
+structures, 2-2.5 min, a line every 2 bars, the chorus's 4 lines the same each time; results in
+`eval/results/sections-2026-12-07.json`). Accuracy is the share of the song's time labelled
+right; starts found is the share of true section starts with a shown start within a beat.
+
+| condition | shown | accuracy, median (min) | starts found, median (mean) |
+|---|---|---|---|
+| synced lyrics, clean stems | 9/9 | 0.989 (0.850) | 0.875 (0.892) |
+| synced lyrics, 15 % bleed | 9/9 | 0.989 (0.850) | 0.875 (0.892) |
+| no lyrics | 0/9 | (nothing shown, as intended) | |
+| instrumental (no voice, no lyrics) | 0/9 | (nothing shown, as intended) | |
+
+- Instrumentals: 3 of 3 found, clean and with bleed. With bleed they were first missed on all
+  three (the word times held the last word of the line before over the whole instrumental;
+  starts found 0.80); the vocal-level rule above fixed it.
+- Bridges: 1 of 3 named clean, 2 of 3 with bleed; the others are called a Verse. The generator
+  draws each section's 4 chords from the same 6, so a bridge always shares chords with the
+  verse, and those two share half or more. Shown as a Verse, the section is still in the right
+  place.
+- Two verses in a row are shown as one Verse (one start not found in those songs).
+
+**Left out: sections from the sound alone.** A first version also guessed without lyrics: 4-bar
+phrases grouped by their chord sequence, the louder recurring group the chorus. On the same
+songs it said something on 4 of 9, with accuracy 0.771 (median, when it said) and 0.286 of
+section starts found. That is guessing, so the app shows no sections without timed lyrics.
+
+**Not verified:** real songs. Real lyrics repeat less tidily (a last chorus with a changed line,
+ad-libs, a pre-chorus), and LRCLIB timings vary. The rules lean on the side of showing nothing.
+
 ## Reproducing the numbers
 
 From `engine/`:

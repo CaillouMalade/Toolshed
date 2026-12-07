@@ -2,7 +2,7 @@
 // transpose, chords placed over lyric words, what a scrolling strip shows, and a text tab.
 // No React and no audio, so all of it is unit-tested.
 
-import type { ChordSegment, KeyInfo, LyricLine, TabNote, TabResult } from "./types";
+import type { ChordSegment, KeyInfo, LyricLine, Section, SectionsResult, TabNote, TabResult } from "./types";
 
 const SHARPS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FLATS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
@@ -244,4 +244,33 @@ export function stripView(t: number, pxPerSecond: number, width: number, lead: n
 /** The time under a point `x` px from a strip's start edge (where a click seeks to). */
 export function timeAtX(x: number, view: Pick<StripView, "shift">, pxPerSecond: number): number {
   return Math.max(0, (x + view.shift) / pxPerSecond);
+}
+
+/** The sections to show, with their names: "Verse 1", "Verse 2" (numbered when there are
+ *  several), "Chorus" (the same each time), "Intro"... None when they are unsure. */
+export function namedSections(result: SectionsResult | null | undefined): (Section & { name: string })[] {
+  if (!result || !result.confident) return [];
+  const total: Record<string, number> = {};
+  for (const s of result.sections) total[s.label] = (total[s.label] ?? 0) + 1;
+  const seen: Record<string, number> = {};
+  return result.sections.map((s) => {
+    seen[s.label] = (seen[s.label] ?? 0) + 1;
+    const numbered = total[s.label] > 1 && s.label !== "Chorus";
+    return { ...s, name: numbered ? `${s.label} ${seen[s.label]}` : s.label };
+  });
+}
+
+/** For each lyric line, the name of the section it opens (its first line), else null. */
+export function sectionOpenedBy(lines: readonly LyricLine[], sections: readonly (Section & { name: string })[]): (string | null)[] {
+  const out: (string | null)[] = lines.map(() => null);
+  for (const s of sections) {
+    const i = lines.findIndex((l) => l.start >= s.start - 0.5 && l.start < s.end);
+    if (i >= 0 && out[i] === null && (i === 0 || lines[i - 1].start < s.start - 0.5)) out[i] = s.name;
+  }
+  return out;
+}
+
+/** The section playing at `t`, as an index, or -1. */
+export function sectionAt(sections: readonly Section[], t: number): number {
+  return sections.findIndex((s) => t >= s.start && t < s.end);
 }

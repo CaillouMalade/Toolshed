@@ -1,0 +1,791 @@
+{
+ "date": "2026-12-07",
+ "songs": 9,
+ "conditions": {
+  "lyrics": {
+   "summary": {
+    "said": "9/9",
+    "accuracy_median_all": 0.989,
+    "accuracy_median_when_said": 0.989,
+    "starts_found_median_when_said": 0.875
+   },
+   "songs": [
+    {
+     "said": true,
+     "accuracy": 0.990695943431336,
+     "starts_found": 1.0,
+     "labels": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 0,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.9888429752066116,
+     "starts_found": 0.875,
+     "labels": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 1,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.9894837476099426,
+     "starts_found": 0.8,
+     "labels": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 2,
+     "structure": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.8508997429305912,
+     "starts_found": 1.0,
+     "labels": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 3,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.9910778015703069,
+     "starts_found": 0.875,
+     "labels": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 4,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.9862621637092158,
+     "starts_found": 0.8,
+     "labels": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 5,
+     "structure": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.849540581929556,
+     "starts_found": 1.0,
+     "labels": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 6,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.9890288500609509,
+     "starts_found": 0.875,
+     "labels": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 7,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.9860774818401937,
+     "starts_found": 0.8,
+     "labels": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 8,
+     "structure": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Chorus",
+      "Outro"
+     ]
+    }
+   ]
+  },
+  "lyrics_bleed": {
+   "summary": {
+    "said": "9/9",
+    "accuracy_median_all": 0.989,
+    "accuracy_median_when_said": 0.989,
+    "starts_found_median_when_said": 0.875
+   },
+   "songs": [
+    {
+     "said": true,
+     "accuracy": 0.9903237811685895,
+     "starts_found": 1.0,
+     "labels": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 0,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.9888429752066116,
+     "starts_found": 0.875,
+     "labels": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 1,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.9894837476099426,
+     "starts_found": 0.8,
+     "labels": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 2,
+     "structure": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.9926551597502754,
+     "starts_found": 1.0,
+     "labels": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 3,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.9910778015703069,
+     "starts_found": 0.875,
+     "labels": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 4,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.9862621637092158,
+     "starts_found": 0.8,
+     "labels": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 5,
+     "structure": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.849540581929556,
+     "starts_found": 1.0,
+     "labels": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 6,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.9890288500609509,
+     "starts_found": 0.875,
+     "labels": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 7,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": true,
+     "accuracy": 0.9860774818401937,
+     "starts_found": 0.8,
+     "labels": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Outro"
+     ],
+     "seed": 8,
+     "structure": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Chorus",
+      "Outro"
+     ]
+    }
+   ]
+  },
+  "audio": {
+   "summary": {
+    "said": "0/9",
+    "accuracy_median_all": 0.0,
+    "accuracy_median_when_said": null,
+    "starts_found_median_when_said": null
+   },
+   "songs": [
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 0,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 1,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 2,
+     "structure": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 3,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 4,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 5,
+     "structure": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 6,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 7,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 8,
+     "structure": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Chorus",
+      "Outro"
+     ]
+    }
+   ]
+  },
+  "instrumental": {
+   "summary": {
+    "said": "0/9",
+    "accuracy_median_all": 0.0,
+    "accuracy_median_when_said": null,
+    "starts_found_median_when_said": null
+   },
+   "songs": [
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 0,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 1,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 2,
+     "structure": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 3,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 4,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 5,
+     "structure": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 6,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Bridge",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 7,
+     "structure": [
+      "Intro",
+      "Verse",
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Instrumental",
+      "Chorus",
+      "Outro"
+     ]
+    },
+    {
+     "said": false,
+     "accuracy": 0.0,
+     "starts_found": 0.0,
+     "labels": [],
+     "seed": 8,
+     "structure": [
+      "Verse",
+      "Chorus",
+      "Verse",
+      "Chorus",
+      "Chorus",
+      "Outro"
+     ]
+    }
+   ]
+  }
+ },
+ "elapsed_s": 390.4
+}

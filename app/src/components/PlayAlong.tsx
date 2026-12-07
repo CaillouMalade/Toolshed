@@ -25,8 +25,9 @@ import {
   transposeAdvice,
   type PlayAlongState,
 } from "../playalong/state";
-import { chordName, chordsOverLine, clock, keyName, lineEnds, nowAndNext, tabAsText } from "../playalong/timeline";
-import type { ChordSegment, ChordsResult, Job, LyricLine, LyricsQuery, LyricsResult } from "../playalong/types";
+import { chordName, chordsOverLine, clock, keyName, lineEnds, namedSections, nowAndNext, sectionAt, sectionOpenedBy, tabAsText } from "../playalong/timeline";
+import type { ChordSegment, ChordsResult, Job, LyricLine, LyricsQuery, LyricsResult, Section } from "../playalong/types";
+import type { LoopState } from "../mixer/practice";
 import { ChordStrip, LyricsList, TabView, useReducedMotion } from "../playalong/views";
 import { ChordShapes } from "../playalong/ChordDiagrams";
 import "../playalong/playalong.css";
@@ -49,6 +50,10 @@ interface Props {
   speechReady?: boolean;
   /** The chords of this track as they are read or made (null without): their key and beats serve About and the metronome. */
   onChords?: (chords: ChordsResult | null) => void;
+  /** The mixer's A-B loop, to show which section loops. */
+  loop?: LoopState;
+  /** Loop a section (again: stop looping it). */
+  onLoop?: (start: number, end: number) => void;
 }
 
 const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", lyrics: "pa-lyrics-title" };
@@ -60,7 +65,7 @@ const READY_WORDS: Record<Job, string> = {
   lyrics: "The lyrics are ready.",
 };
 
-export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven, onChords }: Props) {
+export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven, onChords, loop, onLoop }: Props) {
   const stems = result.stems;
   const [state, dispatch] = useReducer(playAlongReducer, initial ?? { ...initialPlayAlong, runDir, part: defaultPart(stems) });
   useEffect(() => {
@@ -126,6 +131,13 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
       if (dirRef.current !== dir) return;
       dispatch({ type: "finished", job, value });
       setAnnounce(READY_WORDS[job]);
+      // The engine wrote the sections again with the new chords or lyrics.
+      if (job === "chords" || job === "lyrics") {
+        loadPlayAlong(dir).then(
+          (saved) => dirRef.current === dir && dispatch({ type: "sections", runDir: dir, sections: saved.sections ?? null }),
+          () => undefined,
+        );
+      }
       if (!auto) refocus(job);
       if (job === "lyrics") refreshSpeech();
     } catch (err) {
@@ -180,6 +192,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.loaded, state.namesKnown, state.running === null, runDir]);
 
+  const sections = useMemo(() => namedSections(state.sections), [state.sections]);
   const [view, setView] = useState<"chords" | "tab">("chords");
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const views = ["chords", "tab"] as const;
@@ -224,6 +237,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
       </p>
 
       <div role="tabpanel" id="pa-panel-chords" aria-labelledby="pa-tab-chords" hidden={view !== "chords"}>
+        {sections.length > 0 && <SectionsBar sections={sections} playhead={player.playhead} onSeek={player.seek} loop={loop} onLoop={onLoop} />}
       {/* ---------- Chords ---------- */}
       <section className="pa-section" aria-labelledby="pa-chords-title">
         <div className="pa-section-head">
@@ -259,6 +273,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
       <LyricsSection
         state={state}
         hasVocals={hasVocals}
+        sections={sections}
         vocalsHeard={stems.some((s) => s.name === "vocals" && s.present)}
         playhead={player.playhead}
         name={name}
@@ -397,6 +412,60 @@ export function InfoTip({ label, children, defaultOpen = false }: { label: strin
         {children}
       </span>
     </span>
+  );
+}
+
+/**
+ * The song's sections in order: a click plays from a section's start, its loop button loops it
+ * (the A-B loop of the player bar), pressed while that section loops. The one playing is marked.
+ */
+export function SectionsBar({
+  sections,
+  playhead,
+  onSeek,
+  loop,
+  onLoop,
+}: {
+  sections: (Section & { name: string })[];
+  playhead: Playhead;
+  onSeek: (t: number) => void;
+  loop?: LoopState;
+  onLoop?: (start: number, end: number) => void;
+}) {
+  const now = usePlayheadValue(playhead, (t) => sectionAt(sections, t));
+  const looping = (s: Section) => !!loop?.on && loop.a !== null && loop.b !== null && Math.abs(loop.a - s.start) < 0.01 && Math.abs(loop.b - s.end) < 0.01;
+  return (
+    <section className="pa-sections" aria-labelledby="pa-sections-title" data-testid="sections">
+      <h3 id="pa-sections-title" className="visually-hidden">
+        Sections
+      </h3>
+      <ol className="section-list">
+        {sections.map((s, i) => {
+          const on = looping(s);
+          return (
+            <li key={`${s.start}-${s.label}`} className={`section-item section-${s.label.toLowerCase()}${i === now ? " section-now" : ""}`}>
+              <button type="button" className="section-go" aria-current={i === now ? "true" : undefined} onClick={() => onSeek(s.start)} title={`Play from ${clock(s.start)}`}>
+                <span className="section-name">{s.name}</span>
+                <span className="seek-time">{clock(s.start)}</span>
+              </button>
+              {onLoop && (
+                <button
+                  type="button"
+                  className={`btn btn-icon btn-ghost btn-sm section-loop${on ? " on" : ""}`}
+                  aria-pressed={on}
+                  // With its times: a song has several choruses, and each button must be told apart.
+                  aria-label={`Loop ${s.name}, ${clock(s.start)} to ${clock(s.end)}`}
+                  title={on ? `Stop looping ${s.name}` : `Loop ${s.name} (${clock(s.start)} to ${clock(s.end)})`}
+                  onClick={() => onLoop(s.start, s.end)}
+                >
+                  <Icon name="loop" size={16} />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
@@ -594,6 +663,7 @@ const noteCount = (n: number) => `${new Intl.NumberFormat("en").format(n)} ${NOT
 function LyricsSection({
   state,
   hasVocals,
+  sections,
   vocalsHeard,
   playhead,
   name,
@@ -610,6 +680,7 @@ function LyricsSection({
 }: {
   state: PlayAlongState;
   hasVocals: boolean;
+  sections: (Section & { name: string })[];
   vocalsHeard: boolean;
   playhead: Playhead;
   name: (c: ChordSegment) => string;
@@ -639,7 +710,11 @@ function LyricsSection({
     return lines.map((l, i) => chordsOverLine(l, ends[i], chords, name));
   }, [lines, chords, name]);
   const withChords = chords.length > 0;
-  const lineName = useCallback((line: LyricLine, i: number) => lyricLineName(clock(line.start), placed[i], withChords), [placed, withChords]);
+  const opens = useMemo(() => sectionOpenedBy(lines, sections), [lines, sections]);
+  const lineName = useCallback(
+    (line: LyricLine, i: number) => (opens[i] ? `${opens[i]}: ` : "") + lyricLineName(clock(line.start), placed[i], withChords),
+    [placed, withChords, opens],
+  );
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -720,6 +795,7 @@ function LyricsSection({
               reduced={reduced}
               time={clock}
               lineName={lineName}
+              sectionOf={(i) => opens[i] ?? null}
               pointer={<Icon name="pointer" size={18} className="lyric-pointer" />}
             />
           )}

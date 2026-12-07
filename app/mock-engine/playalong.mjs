@@ -157,6 +157,20 @@ export async function playAlongCommand(argv) {
   const path = join(dir, name);
   writeFileSync(path + ".part", JSON.stringify(payload));
   renameSync(path + ".part", path);
+  // Like the engine, the chords and the lyrics write the sections too: a fixed layout of 8-bar
+  // parts (the real ones come from the lyrics' repeated lines, playalong/sections.py).
+  if (opts.command === "chords" || opts.command === "lyrics") {
+    const plan = ["Intro", "Verse", "Chorus", "Verse", "Chorus", "Instrumental", "Chorus", "Outro"];
+    const sections = [];
+    for (let i = 0, t = 0; t < duration && i < plan.length; i++) {
+      const end = i === plan.length - 1 ? duration : Math.min(duration, t + (i === 0 ? 2 : 8) * BAR);
+      sections.push({ start: Math.round(t * 1000) / 1000, end: Math.round(end * 1000) / 1000, label: plan[i] });
+      t = end;
+    }
+    const sectionsPath = join(dir, "sections.json");
+    writeFileSync(sectionsPath + ".part", JSON.stringify({ ...header, kind: "sections", method: "mock", basis: "lyrics", confident: true, sections }));
+    renameSync(sectionsPath + ".part", sectionsPath);
+  }
   emit("progress", "write", 99, "Written");
   emit("done", "done", 100, `Finished in ${((Date.now() - t0) / 1000).toFixed(1)} s`, { result_path: path });
   process.exit(0);

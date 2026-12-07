@@ -33,7 +33,7 @@ from .. import __version__
 from ..errors import EngineError
 from ..links.errors import LinkError
 from ..links.http import http_status_error, network_error
-from . import common
+from . import common, sections
 from .lrc import MIN_ALIGNED_SHARE, align_plain, lines_from_segments, norm_word, parse_lrc, plain_lines
 from .wordtimes import time_words
 
@@ -300,5 +300,6 @@ def _write(run: common.Run, payload: dict, reporter: common.PlayAlongReporter, t
     payload["timings"] = {"total_s": round(time.perf_counter() - t0, 2)}
     reporter.update("write", 0, "Writing the lyrics")
     path = common.write_json(run.out_path("lyrics.json"), payload)
+    sections.refresh(run.dir)
     reporter.update("write", 1, f"{len(payload.get('lines') or [])} lines of lyrics")
     return path
