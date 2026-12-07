@@ -1391,3 +1391,38 @@ and the reasons in `docs/justification/app.md` section 50.
 - **Open:** the lows left by the review (short "A"/"B" labels, the speed value styled as text,
   the bar sticky in windows under 500 px tall, ↑/↓ on the page body, `.seek-list` hover); the
   first paint about 20 ms slower; Arthur's ears on a Mac.
+
+## 2026-12-07: night paper, the dark theme (branch `dark-mode`, from `main`)
+
+- **What.** Toolshed follows the system's light or dark setting, live. Dark is "night paper": the
+  Pastel Hand-Drawn look on a deep ink-blue paper (`#1E1B2C`, not black), chalk text and pencil
+  lines, the six stem washes deep and softly glowing, hatching brighter than its wash, paper grain
+  as chalk dust. Light is unchanged. Details and numbers: `docs/justification/night-paper.md`.
+- **Where.** Only the design layer, for the v0.3 merge: `design/night.css` redefines the colour
+  tokens under `prefers-color-scheme: dark`; two role tokens added to `tokens.css`
+  (`--shadow-bar`, `--color-pill-label`); `design/scheme.ts` tells the code-drawn pieces (pencil
+  outlines, rasterised textures, waveforms, tab) to redraw on a switch. No layout or component
+  change beyond colours read from tokens. No light flash: `index.html` paints the scheme's paper
+  first, and the desktop window starts hidden and is shown on the paper of the system's scheme
+  (`src-tauri/src/paper.rs`), following a switch; the title bar follows the system by itself.
+- **Contrast (measured).** WCAG AA everywhere at night: text on papers 12.45-14.85, on washes
+  5.29 and up, the quieter texts 4.59 and up, lines and focus ring 3.15 and up on every wash. A
+  rendered audit of 13 screens (`scripts/contrast-audit.mjs`) found one failure, the share on a
+  part's pill (3.64 on peach), fixed with its own token; now 0 below AA in both schemes, lowest
+  5.10 light and 4.59 dark. The stems are further apart at night than by day for normal,
+  protan, deutan and tritan vision (closest pair 0.052-0.076 OKLab against 0.009-0.043).
+- **Speed (measured, release app).** Light unchanged (first paint 52 against 48 ms, 102.8 fps,
+  clicks 18 ms). Dark emulated over a light Windows: slower first paint and longer occasional
+  frame gaps, which main without night paper shows just as much under the same emulation; at 4x
+  throttle dark is as fast as light (first paint 176 ms, 103 fps). CSS +3.9 kB (+0.5 kB gzip).
+- **Verified.** `npx vitest run` 557 passed, 1 skipped (new: night tokens, theme switch, no
+  hard-coded colour in components); `tsc` clean; `cargo test --workspace` 102 passed; clippy
+  clean; `npx tauri build` makes `Toolshed_0.2.0_x64-setup.exe` (2.40 MiB);
+  `scripts/theme-shots.mjs` (13 screens, light and dark, switched live) all checks pass. A trial
+  merge into `v0.3` in a scratch worktree: no conflicts, `vitest` 577 passed.
+- **Not verified:** macOS (WKWebView background, title bar, textures in WebKit); a real Windows
+  switch (emulated only); native tooltips; a library with entries, link results and the Fix
+  panel in dark; hover states (not shown headless).
+- **After merging v0.3:** no new hard-coded colours there; the two theme scripts need the new
+  Library | New track button and the Chords-first Play along, and v0.3's new surfaces need their
+  night photographs and an audit.

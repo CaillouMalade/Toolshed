@@ -5,7 +5,7 @@
    token follows the system setting without knowing about it. Sizes, type, spacing, wobble and
    motion are the pack's, unchanged.
 
-   How the night values were made (docs/justification/app.md, section 51):
+   How the night values were made (docs/justification/night-paper.md):
    - Paper: the pack's ink hue (OKLCH h 292), deep and a little warm, not black. Raised paper
      (cards, dialogs) is lighter than the page and sunken paper (inputs, wells) darker, as light
      falls on a desk at night.
