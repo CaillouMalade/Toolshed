@@ -211,3 +211,19 @@ def test_models_say_which_weights_are_not_downloaded(tmp_path):
     for name in ("bs_roformer_sw", "melband_guitar", "htdemucs_6s", "htdemucs_ft"):
         assert by_name[name]["downloaded"] is False, name
     assert by_name["hpss-baseline"]["downloaded"] is True
+
+
+def test_the_harmless_torch_sdp_kernel_warning_is_silenced_and_others_are_not():
+    """v0.3.2: torch's deprecation notice for the vendored attention's sdp_kernel() alarmed users
+    in the app's log; it is harmless, so it is not shown. Every other warning still is."""
+    import warnings
+
+    from music_encoder_engine.cli import quiet_harmless_warnings
+
+    with warnings.catch_warnings(record=True) as seen:
+        quiet_harmless_warnings()
+        warnings.warn("`torch.backends.cuda.sdp_kernel()` is deprecated. In the future, this context manager "
+                      "will be removed. Please see `torch.nn.attention.sdpa_kernel()` for the new context manager, "
+                      "with updated signature.", FutureWarning)
+        warnings.warn("something else is deprecated", FutureWarning)
+    assert [str(w.message) for w in seen] == ["something else is deprecated"]

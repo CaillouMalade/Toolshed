@@ -347,12 +347,27 @@ def _print_resolved(out: dict, stream) -> None:
     print(f"Would fetch: {out['page_url']}", file=stream)
 
 
+# Warnings that are known to be harmless and only alarm whoever reads the log. torch 2.4+ says
+# the vendored attention's `torch.backends.cuda.sdp_kernel()` is deprecated (FutureWarning); it
+# still works, and the attention runs the same.
+HARMLESS_WARNINGS = (
+    (FutureWarning, r"`?torch\.backends\.cuda\.sdp_kernel\(\)`? is deprecated"),
+)
+
+
+def quiet_harmless_warnings() -> None:
+    """Show every warning once (the default), except the HARMLESS_WARNINGS."""
+    warnings.simplefilter("default")
+    for category, message in HARMLESS_WARNINGS:
+        warnings.filterwarnings("ignore", message=message, category=category)
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     command = next((a for a in argv if not a.startswith("-")), None)
     args = build_parser(with_models=command in _SEPARATION_COMMANDS).parse_args(argv)  # exit 2 on bad usage
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(levelname)s %(name)s: %(message)s")
-    warnings.simplefilter("default")
+    quiet_harmless_warnings()
     if not args.json and hasattr(sys.stdout, "reconfigure"):
         # Human mode into a file or pipe uses the console code page on Windows: a file name
         # outside it must not end the run with an encoding error.
