@@ -1,5 +1,5 @@
-// Toolshed's mark: a wrench crossed with a music note, in the Pastel Hand-Drawn way (pencil lines,
-// pastel washes laid a little off them, the pencil wobble). One drawing, in a 100 x 100 space,
+// Toolshed's mark: a wrench crossed with a music note like the two tools on a flag, solid ink on a
+// peach tile, with the Pastel Hand-Drawn pencil wobble. One drawing, in a 100 x 100 space,
 // makes both the mark in the top bar and the app's icons (logoIcon.tsx).
 
 import { useMemo, type ReactNode } from "react";
@@ -24,36 +24,37 @@ const CSS_COLOURS: LogoColours = {
 /** The same, as values: an icon file has no stylesheet (design/tokens.css). */
 export const ICON_COLOURS: LogoColours = { line: "#4A4358", paper: "#FFFBF3", wrench: "#FFD3BF", note: "#DED5F8" };
 
-// The wrench, drawn upright (open jaw at the top), then turned so its jaw is top left.
-const WRENCH = "M43 7.51 L43 24 L57 24 L57 7.51 A17 17 0 0 1 56 38.91 L56 84 A6 6 0 0 1 44 84 L44 38.91 A17 17 0 0 1 43 7.51 Z";
-const WRENCH_TURN = "rotate(-45 50 50)";
-// An eighth note, upright, then leant the other way so the two cross.
-const NOTE_HEAD = "M60.28 65.9 A12 8.5 -20 1 0 37.72 74.1 A12 8.5 -20 1 0 60.28 65.9 Z";
-const NOTE_STEM = "M60 66 L60 14";
-const NOTE_FLAG = "M60 14 C 61 25, 77 27, 73 43";
-const NOTE_TURN = "rotate(25 50 50)";
-const WASH = "translate(3 3)"; // washes sit a little off their lines
+// A proper cross, flag style: the wrench and the note at 45 degrees either way, equal in length,
+// crossing at the centre, drawn solid in ink on a peach tile. Both are drawn upright, then turned.
+const SHRINK = "translate(50 50) scale(0.9) translate(-50 -50)";
+const WRENCH = "M42 8 L42 23 L58 23 L58 8 A17 17 0 0 1 56.5 37.5 L56.5 86 A6.5 6.5 0 0 1 43.5 86 L43.5 37.5 A17 17 0 0 1 42 8 Z";
+const WRENCH_TURN = `rotate(-45 50 50) ${SHRINK}`;
+const NOTE_HEAD = "M51.05 74.13 A13 9.5 -22 1 0 26.95 83.87 A13 9.5 -22 1 0 51.05 74.13 Z";
+const NOTE_STEM = "M51 77 L51 11";
+const NOTE_FLAG = "M51 11 C 52 19, 66 21, 65 33";
+const NOTE_TURN = `rotate(45 50 50) ${SHRINK}`;
 
 export const LINE = 6;
 
 /**
- * The drawing, unwobbled. The note is on top: a band of paper under its stem cuts the wrench.
- * Colours go in `style`: an SVG attribute cannot take a var().
+ * The drawing, unwobbled: the tile, the wrench, then the note on top with a band of tile colour
+ * under it so the crossing reads cleanly. Colours go in `style`: an SVG attribute cannot take a var().
  */
 export function logoShapes(c: LogoColours): ReactNode {
   const round = { strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  const pencil = { style: { fill: "none", stroke: c.line }, strokeWidth: LINE, ...round };
-  const wash = (fill: string) => ({ style: { fill, stroke: "none" } });
+  const solid = { style: { fill: c.line, stroke: c.line }, strokeWidth: LINE / 2, ...round };
+  const ink = (w: number) => ({ style: { fill: "none", stroke: c.line }, strokeWidth: w, ...round });
+  const gap = (w: number, fill = false) => ({ style: { fill: fill ? c.wrench : "none", stroke: c.wrench }, strokeWidth: w, ...round });
   return (
     <>
-      <path d={WRENCH} transform={`${WASH} ${WRENCH_TURN}`} {...wash(c.wrench)} />
-      <path d={WRENCH} transform={WRENCH_TURN} {...pencil} />
-      <path d={NOTE_STEM} transform={NOTE_TURN} style={{ fill: "none", stroke: c.paper }} strokeWidth={LINE * 2.6} {...round} />
-      <path d={NOTE_HEAD} transform={NOTE_TURN} style={{ fill: c.paper, stroke: c.paper }} strokeWidth={LINE * 1.6} {...round} />
-      <path d={NOTE_HEAD} transform={`${WASH} ${NOTE_TURN}`} {...wash(c.note)} />
-      <path d={NOTE_HEAD} transform={NOTE_TURN} {...pencil} />
-      <path d={NOTE_STEM} transform={NOTE_TURN} {...pencil} />
-      <path d={NOTE_FLAG} transform={NOTE_TURN} {...pencil} />
+      <rect x="1" y="1" width="98" height="98" rx="24" style={{ fill: c.wrench, stroke: "none" }} />
+      <rect x="1" y="1" width="98" height="98" rx="24" style={{ fill: "none", stroke: c.line }} strokeWidth={LINE * 0.6} />
+      <path d={WRENCH} transform={WRENCH_TURN} {...solid} />
+      <path d={NOTE_STEM} transform={NOTE_TURN} {...gap(LINE * 2.5)} />
+      <path d={NOTE_HEAD} transform={NOTE_TURN} {...gap(LINE * 1.5, true)} />
+      <path d={NOTE_HEAD} transform={NOTE_TURN} {...solid} />
+      <path d={NOTE_STEM} transform={NOTE_TURN} {...ink(LINE * 1.35)} />
+      <path d={NOTE_FLAG} transform={NOTE_TURN} {...ink(LINE * 1.35)} />
     </>
   );
 }
@@ -69,7 +70,7 @@ export const wobbled = (c: LogoColours) => wobbleDrawing(logoShapes(c), PX_PER_U
 export function LogoMark({ size = 32 }: { size?: number }) {
   const body = useMemo(() => wobbled(CSS_COLOURS), []);
   return (
-    <svg className="logo-mark" viewBox="0 0 100 100" width={size} height={size} aria-hidden="true" focusable="false">
+    <svg className="logo-mark" viewBox="-3 -3 106 106" width={size} height={size} aria-hidden="true" focusable="false">
       {body}
     </svg>
   );

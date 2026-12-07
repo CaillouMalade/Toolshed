@@ -11,17 +11,18 @@ describe("the logo", () => {
     const html = renderToStaticMarkup(<LogoMark size={30} />);
     expect(html).toContain('aria-hidden="true"');
     expect(html).toContain('width="30"');
-    expect(html.match(/<path /g)).toHaveLength(8);
+    expect(html.match(/<path /g)).toHaveLength(8); // tile, edge, wrench, two gaps, head, stem, flag
     expect(html).toContain("fill:var(--color-peach)");
     expect(html).toContain("stroke:var(--color-line)");
     expect(html).not.toMatch(/(fill|stroke)="var\(/); // an attribute cannot take a var()
   });
 
-  it("makes the app icon's source, the same drawing on a paper tile", () => {
+  it("makes the app icon's source, the same drawing", () => {
     const svg = iconSvg();
     expect(svg).toContain('width="1024" height="1024"');
     expect(svg).not.toContain("var(");
-    expect(svg).toContain("fill:#FFD3BF"); // the wrench's peach wash
+    expect(svg).toContain("fill:#FFD3BF"); // the peach tile
+    expect(svg).toContain("fill:#4A4358"); // the solid ink tools
     if (process.env.UPDATE_ICON) writeFileSync(ICON, svg);
     // Remake it with UPDATE_ICON=1, then `npx tauri icon src-tauri/icons/icon-source.svg`.
     expect(readFileSync(ICON, "utf8").replace(/\r\n/g, "\n")).toBe(svg);
