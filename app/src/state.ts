@@ -146,6 +146,21 @@ function schemaWarnings(result: EngineResult): string[] {
 }
 
 /** Default mixer: every stem at 0 dB, nothing muted or soloed. */
+/**
+ * The parts the engine did not find in the track (`present` false: engine/CONTRACT.md, under its
+ * activity threshold). The mixer scribbles them out (v0.3.2): they cannot be highlighted, taken
+ * out or heard alone, and they keep playing as they are (near silence), so "Everything" is still
+ * the whole track.
+ */
+export function missingParts(result: EngineResult | null): Set<string> {
+  return new Set((result?.stems ?? []).filter((s) => s.present === false).map((s) => s.name));
+}
+
+/** The first part the engine found, the row highlighted when a track opens. */
+function firstFound(result: EngineResult): string | null {
+  return (result.stems.find((s) => s.present !== false) ?? result.stems[0])?.name ?? null;
+}
+
 export function channelsFor(result: EngineResult): ChannelState[] {
   return result.stems.map((s) => ({ name: s.name, volumeDb: 0, muted: false, solo: false }));
 }
@@ -219,7 +234,7 @@ export function reducer(state: AppState, action: Action): AppState {
         runDir: run_dir,
         result,
         progress: { ...state.progress, percent: 100, stage: "done" },
-        mixer: { ...state.mixer, channels: channelsFor(result), focused: result.stems[0]?.name ?? null },
+        mixer: { ...state.mixer, channels: channelsFor(result), focused: firstFound(result) },
         warnings,
       };
     }
@@ -235,7 +250,7 @@ export function reducer(state: AppState, action: Action): AppState {
       const { result, run_dir } = action.outcome;
       return {
         ...initialState,
-        mixer: { ...keptPreferences(state.mixer), channels: channelsFor(result), focused: result.stems[0]?.name ?? null },
+        mixer: { ...keptPreferences(state.mixer), channels: channelsFor(result), focused: firstFound(result) },
         phase: "loading_audio",
         inputPath: action.inputPath,
         inputLabel: action.label,
@@ -276,11 +291,12 @@ export function reducer(state: AppState, action: Action): AppState {
       };
 
     case "focus_channel":
-      if (state.mixer.focused === action.name || !state.mixer.channels.some((c) => c.name === action.name)) return state;
+      if (state.mixer.focused === action.name || !state.mixer.channels.some((c) => c.name === action.name) || missingParts(state.result).has(action.name)) return state;
       return { ...state, mixer: { ...state.mixer, focused: action.name } };
 
     case "focus_step": {
-      const names = state.mixer.channels.map((c) => c.name);
+      const missing = missingParts(state.result);
+      const names = state.mixer.channels.map((c) => c.name).filter((n) => !missing.has(n));
       if (names.length === 0) return state;
       const at = state.mixer.focused === null ? -1 : names.indexOf(state.mixer.focused);
       // From "no row" the first press lands on the first (down) or last (up) row; no wrap-around after that.
@@ -289,6 +305,7 @@ export function reducer(state: AppState, action: Action): AppState {
     }
 
     case "toggle_heard":
+      if (missingParts(state.result).has(action.name)) return state;
       return withMixer(state, { channels: toggleHeard(state.mixer.channels, action.name) });
 
     case "apply_preset": {
@@ -351,7 +368,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return state.mixer.listen === action.listen ? state : withMixer(state, { listen: action.listen });
 
     case "hear_alone": {
-      if (!state.mixer.channels.some((c) => c.name === action.name)) return state;
+      if (!state.mixer.channels.some((c) => c.name === action.name) || missingParts(state.result).has(action.name)) return state;
       const channels = state.mixer.channels.map((c) => ({ ...c, solo: c.name === action.name, muted: c.name === action.name ? false : c.muted }));
       return withMixer(state, { channels, listen: "parts", focused: action.name });
     }
@@ -387,7 +404,7 @@ export function reducer(state: AppState, action: Action): AppState {
         mixer: {
           ...state.mixer,
           channels,
-          focused: state.mixer.focused && names.includes(state.mixer.focused) ? state.mixer.focused : (names[0] ?? null),
+          focused: state.mixer.focused && names.includes(state.mixer.focused) && !missingParts(result).has(state.mixer.focused) ? state.mixer.focused : firstFound(result),
         },
       };
     }

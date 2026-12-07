@@ -7,6 +7,7 @@ import type { Action, MixerState } from "../state";
 import type { Player } from "../usePlayer";
 import { reworkAnnouncement, ReworkStatus, type FixContext } from "./FixPanel";
 import { Icon } from "./Icon";
+import { Scribbled } from "./Scribbled";
 import { Waveform } from "./Waveform";
 
 interface Props {
@@ -40,8 +41,10 @@ function loopFractions(mixer: MixerState, duration: number): { a: number; b: num
  */
 export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExport, fix }: Props) {
   const anySolo = mixer.channels.some((c) => c.solo);
-  const info = new Map(stems.map((s) => [s.name, s]));
   const loop = loopFractions(mixer, player.duration);
+  // Parts the engine did not find: scribbled out, last, in a short row with nothing to set.
+  const missing = new Set(stems.filter((s) => s.present === false).map((s) => s.name));
+  const rows = [...mixer.channels.filter((c) => !missing.has(c.name)), ...mixer.channels.filter((c) => missing.has(c.name))];
 
   // A change to the parts ends, is stopped or dismissed: its Stop or Dismiss button goes with
   // it. If the focus fell to the page, the mixer's title takes it.
@@ -96,7 +99,7 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
           </button>
         </p>
       )}
-      <Backing mixer={mixer} dispatch={dispatch} />
+      <Backing mixer={mixer} dispatch={dispatch} missing={missing} />
 
       {/* Always there, so screen readers hear each change start, end or fail. */}
       <p className="visually-hidden" role="status" data-testid="rework-announcement">
@@ -115,11 +118,23 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
       )}
 
       <ul className={`channels${mixer.listen === "original" ? " channels-original" : ""}`} ref={listRef}>
-        {mixer.channels.map((c) => {
-          const stem = info.get(c.name);
+        {rows.map((c) => {
           const audible = isAudible(c, anySolo);
           const focused = mixer.focused === c.name;
           const label = stemLabel(c.name);
+          if (missing.has(c.name)) {
+            return (
+              <li key={c.name} className="channel channel-missing" data-stem={c.name} style={stemStyle(c.name) as CSSProperties} data-testid={`missing-${c.name}`}>
+                <div className="channel-name">
+                  <span className="swatch" aria-hidden />
+                  <span className="channel-label">
+                    <Scribbled>{label}</Scribbled>
+                  </span>
+                </div>
+                <p className="channel-missing-note">Not detected in this track</p>
+              </li>
+            );
+          }
           return (
             <li
               key={c.name}
@@ -138,7 +153,6 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
                 <span className="swatch" aria-hidden />
                 <span className="channel-label">
                   <span className={audible ? undefined : "strike"}>{label}</span>
-                  {stem && !stem.present && <span className="channel-note">not detected</span>}
                 </span>
               </div>
               <div className="channel-volume">
@@ -180,13 +194,15 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
  * brings it back at once (v0.1 had parts selected first, then "Only these" pressed). A
  * double-click on a chip hears that part alone, and again, everything.
  */
-function Backing({ mixer, dispatch }: Pick<Props, "mixer" | "dispatch">) {
-  const names = mixer.channels.map((c) => c.name);
-  const presets = presetsFor(names);
+function Backing({ mixer, dispatch, missing }: Pick<Props, "mixer" | "dispatch"> & { missing: Set<string> }) {
+  // A preset about a part that is not there ("No piano" with no piano) would do nothing.
+  // The parts there are: the chips, the presets and their state count only these.
+  const found = mixer.channels.filter((c) => !missing.has(c.name));
+  const presets = presetsFor(found.map((c) => c.name));
   const anySolo = mixer.channels.some((c) => c.solo);
   // The one part heard, when only one is (a double-click on its chip brings everything back).
-  const heardNow = mixer.channels.filter((c) => isAudible(c, anySolo));
-  const alone = heardNow.length === 1 && mixer.channels.length > 1 ? heardNow[0].name : null;
+  const heardNow = found.filter((c) => isAudible(c, anySolo));
+  const alone = heardNow.length === 1 && found.length > 1 ? heardNow[0].name : null;
   const pressPreset = (p: Preset, active: boolean) =>
     // Pressing the active preset again goes back to hearing everything, like a toggle.
     dispatch({ type: "apply_preset", id: active && p.id !== "all" ? "all" : p.id });
@@ -197,7 +213,7 @@ function Backing({ mixer, dispatch }: Pick<Props, "mixer" | "dispatch">) {
           Backing track
         </span>
         {presets.map((p) => {
-          const active = presetMatches(mixer.channels, p);
+          const active = presetMatches(found, p);
           return (
             <button
               key={p.id}
@@ -216,7 +232,7 @@ function Backing({ mixer, dispatch }: Pick<Props, "mixer" | "dispatch">) {
         <span id="heard-label" className="label">
           Parts heard
         </span>
-        {mixer.channels.map((c) => {
+        {found.map((c) => {
           const heard = isAudible(c, anySolo);
           return (
             <button
@@ -235,6 +251,16 @@ function Backing({ mixer, dispatch }: Pick<Props, "mixer" | "dispatch">) {
             </button>
           );
         })}
+        {/* Not a button: there is nothing to take out or bring back. */}
+        {mixer.channels
+          .filter((c) => missing.has(c.name))
+          .map((c) => (
+            <span key={c.name} className="part-missing" style={stemStyle(c.name) as CSSProperties} data-testid={`chip-${c.name}`} title="Not detected in this track">
+              <span className="swatch" aria-hidden />
+              <Scribbled>{stemLabel(c.name)}</Scribbled>
+              <span className="visually-hidden">, not detected</span>
+            </span>
+          ))}
       </div>
     </div>
   );

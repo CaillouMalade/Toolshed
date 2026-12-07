@@ -68,17 +68,17 @@ describe("mixer: backing track", () => {
     let html = render(ready());
     expect(html).not.toContain("Only these");
     expect(html).not.toContain('type="checkbox" aria-label="Select');
-    for (const part of ["drums", "bass", "piano"]) expect(html).toMatch(new RegExp(`aria-pressed="true"[^>]*data-testid="chip-${part}"`));
+    for (const part of ["drums", "bass"]) expect(html).toMatch(new RegExp(`aria-pressed="true"[^>]*data-testid="chip-${part}"`));
     html = render(ready([{ type: "toggle_heard", name: "bass" }]));
     expect(html).toMatch(/aria-pressed="false"[^>]*data-testid="chip-bass"/);
     // The row of a part not heard is greyed and says so.
     expect(html).toContain('aria-label="Bass, not heard"');
     expect(html).toMatch(/class="channel channel-silent[^"]*" data-stem="bass"/);
     // A solo (a double-click on a chip) shows as the parts it leaves heard.
-    html = render(ready([{ type: "hear_alone", name: "piano" }]));
+    html = render(ready([{ type: "hear_alone", name: "bass" }]));
     expect(html).toMatch(/aria-pressed="false"[^>]*data-testid="chip-drums"/);
-    expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="chip-piano"/);
-    expect(html).toMatch(/title="[^"]*double-click: hear every part"[^>]*data-testid="chip-piano"/);
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="chip-bass"/);
+    expect(html).toMatch(/title="[^"]*double-click: hear every part"[^>]*data-testid="chip-bass"/);
     expect(html).toMatch(/title="[^"]*double-click: hear it alone"[^>]*data-testid="chip-drums"/);
   });
 
@@ -162,5 +162,65 @@ describe("the Practice card", () => {
     html = practice(ready([{ type: "set_metronome", on: true }]), {}, false);
     expect(html).toMatch(/<input type="checkbox" disabled="" aria-describedby="metronome-why"\/>Metronome/);
     expect(html).toContain("no beat times for this track");
+  });
+});
+
+describe("mixer: a part the engine did not find", () => {
+  // The fixture's piano is not detected (present: false); drums and bass are.
+  it("is scribbled out in a short row at the end, with nothing to set", () => {
+    const html = render(ready());
+    const row = html.slice(html.indexOf('data-testid="missing-piano"') - 80);
+    expect(html).toMatch(/<li class="channel channel-missing" data-stem="piano"/);
+    expect(row).toContain('<span class="scribbled">Piano<svg class="scribble" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M');
+    expect(row).toContain("Not detected in this track");
+    // No volume, no waveform, not focusable: nothing on it can be changed.
+    expect(html).not.toContain('aria-label="Piano volume"');
+    expect(html).not.toContain('aria-label="Piano waveform"');
+    expect(row.slice(0, row.indexOf("</li>"))).not.toContain("tabindex");
+    // After the parts that are there.
+    expect(html.indexOf('data-stem="bass"')).toBeLessThan(html.indexOf('data-stem="piano"'));
+  });
+
+  it("has a chip that is not a button, says so in words, and drawn with no live filter", () => {
+    const html = render(ready());
+    expect(html).toMatch(/<span class="part-missing"[^>]*data-testid="chip-piano" title="Not detected in this track">/);
+    expect(html).not.toMatch(/<button[^>]*data-testid="chip-piano"/);
+    expect(html).toContain('<span class="visually-hidden">, not detected</span>');
+    expect(html).not.toContain("filter=");
+  });
+
+  it("looks unlike a part taken out: that one is struck through once and keeps its controls", () => {
+    const html = render(ready([{ type: "toggle_heard", name: "bass" }]));
+    expect(html).toMatch(/aria-pressed="false"[^>]*data-testid="chip-bass"><span class="swatch" aria-hidden="true"><\/span><span class="strike">Bass<\/span>/);
+    expect(html).toContain('aria-label="Bass volume"');
+    expect(html.match(/class="scribbled"/g)).toHaveLength(2); // the piano's row and chip only
+  });
+
+  it("offers no preset about a part that is not there", () => {
+    const r = sampleResult();
+    r.stems = [...r.stems, { ...r.stems[0], name: "guitar", present: false }];
+    const s = [
+      { type: "run_requested", inputPath: "x" },
+      { type: "run_succeeded", outcome: { run_dir: "d", result: r } },
+      { type: "audio_loaded" },
+    ].reduce((st, a) => reducer(st, a as Action), initialState);
+    expect(render(s)).not.toContain(">No guitar</button>");
+    // "Everything" stays pressed: a missing part's state does not count.
+    expect(buttonTag(render(reducer(reducer(s, { type: "hear_alone", name: "bass" }), { type: "apply_preset", id: "all" })), "Everything")).toContain('aria-pressed="true"');
+  });
+
+  it("cannot be taken out, heard alone or highlighted", () => {
+    const s = ready();
+    expect(reducer(s, { type: "toggle_heard", name: "piano" })).toBe(s);
+    expect(reducer(s, { type: "hear_alone", name: "piano" })).toBe(s);
+    expect(reducer(s, { type: "focus_channel", name: "piano" })).toBe(s);
+    // A track whose first part was not found opens on the first one that was.
+    const r = sampleResult();
+    r.stems = [{ ...r.stems[0], present: false }, ...r.stems.slice(1)];
+    const first = [
+      { type: "run_requested", inputPath: "x" },
+      { type: "run_succeeded", outcome: { run_dir: "d", result: r } },
+    ].reduce((st, a) => reducer(st, a as Action), initialState);
+    expect(first.mixer.focused).toBe("bass");
   });
 });

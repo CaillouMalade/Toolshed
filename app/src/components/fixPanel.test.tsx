@@ -132,8 +132,8 @@ describe("one part isn't separated well", () => {
     expect(none).toContain('<legend class="label">Which part?</legend>');
     expect(none).not.toContain("checked=");
     expect(none).not.toContain("fix-question");
-    const piano = dialog(fix(), ready([{ type: "focus_channel", name: "piano" }]));
-    expect(piano).toMatch(/<input type="radio" class="visually-hidden" name="[^"]+" checked="" value="piano"/);
+    const bass = dialog(fix(), ready([{ type: "focus_channel", name: "bass" }]));
+    expect(bass).toMatch(/<input type="radio" class="visually-hidden" name="[^"]+" checked="" value="bass"/);
   });
 
   it("asks one question where two repairs fit: other instruments in it, or thin and watery", () => {
