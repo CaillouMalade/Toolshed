@@ -39,11 +39,18 @@ describe("night paper: the tokens", () => {
     expect(luminance(resolveDark("--color-paper-sunken"))).toBeLessThan(luminance(paper));
   });
 
-  it("paints the page in the paper colour before the stylesheet arrives (index.html)", () => {
+  it("lets the browser's canvas follow the system before the stylesheet arrives (index.html)", () => {
     const html = readFileSync(here("../../index.html"), "utf8");
     expect(html).toContain('<meta name="color-scheme" content="light dark" />');
-    expect(html).toContain(`html { background-color: ${resolveLight("--color-paper")}; }`);
-    expect(html).toMatch(new RegExp(`@media \\(prefers-color-scheme: dark\\) \\{ html \\{ background-color: ${resolveDark("--color-paper")}; \\} \\}`));
+  });
+
+  it("keeps index.html free of inline style and script, so the textures' stylesheet is not blocked", () => {
+    // Tauri adds a nonce or hash to the CSP for each inline <style> or <script> of index.html; a
+    // nonce in style-src turns 'unsafe-inline' off, and the rasterised textures' <style> (added
+    // by design/sketcher.ts) is then refused in the desktop app.
+    const html = readFileSync(here("../../index.html"), "utf8").replace(/<!--[\s\S]*?-->/g, "");
+    expect(html).not.toMatch(/<style[\s>]/);
+    expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);
   });
 });
 

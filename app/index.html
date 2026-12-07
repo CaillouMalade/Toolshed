@@ -3,14 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- Light or night paper from the first frame, before the stylesheet arrives: the
-         browser's own canvas and controls follow the system, and the page is the paper colour
-         of design/tokens.css and design/night.css (tokens.test.ts keeps the two in step). -->
+    <!-- The browser's own canvas and controls follow the system until the stylesheet arrives
+         (the desktop window paints its paper itself: src-tauri/src/paper.rs). No inline <style>
+         or <script> here: Tauri would add a nonce to the CSP's style-src, which turns
+         'unsafe-inline' off and blocks the textures' stylesheet (design/sketcher.ts). -->
     <meta name="color-scheme" content="light dark" />
-    <style>
-      html { background-color: #FFFBF3; }
-      @media (prefers-color-scheme: dark) { html { background-color: #1E1B2C; } }
-    </style>
     <title>Toolshed</title>
   </head>
   <body>
