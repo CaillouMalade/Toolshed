@@ -207,6 +207,9 @@
 
   /* Top margin of a screen that shows one thing (drop zone, progress, error). */
   --space-single: clamp(var(--space-5), 7vh, var(--space-8));
+  /* The quieter half of a pill ("Key", "(probably)", a part's share): on the paper, and on a
+     part's wash in "About this track". */
+  --color-pill-label: var(--color-ink-soft);
   /* The page scrollbar's thumb. */
   --color-scrollbar: var(--color-ink-muted);
 

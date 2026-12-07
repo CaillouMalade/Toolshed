@@ -54,6 +54,10 @@ describe("night paper: contrast (WCAG 2.2 AA)", () => {
     for (const bg of PAPERS) expect(c("--color-ink-muted", bg), `ink-muted on ${bg}`).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("keeps a pill's quieter half readable on the paper and on every wash it sits on", () => {
+    for (const bg of [...PAPERS, ...WASHES]) expect(c("--color-pill-label", bg), `pill label on ${bg}`).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("keeps the two lighter inks readable on the selection wash, the only wash they sit on", () => {
     expect(c("--color-ink-soft", "--color-selection")).toBeGreaterThanOrEqual(4.5);
     expect(c("--color-ink-muted", "--color-selection")).toBeGreaterThanOrEqual(4.5);

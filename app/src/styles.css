@@ -1012,7 +1012,7 @@ main > .alert {
 .pill-label {
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-  color: var(--color-ink-soft);
+  color: var(--color-pill-label);
 }
 
 .pill-missing {

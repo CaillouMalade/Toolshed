@@ -66,6 +66,10 @@
     /* Focus: still the one saturated colour, lifted to read on the night paper (8.3:1) */
     --color-focus: #8DB7FF;
 
+    /* A pill's quieter half sits on the stems' washes too: the secondary chalk (3.6:1 on the
+       peach wash) is too dim there, this one is 4.6:1 or more on every wash. */
+    --color-pill-label: #DDD8E8;
+
     --color-paper-sunken-hover: #211D2F;
     --color-scrim: rgba(10, 8, 18, 0.6);
 
