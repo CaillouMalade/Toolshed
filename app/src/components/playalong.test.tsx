@@ -124,7 +124,8 @@ describe("play along: results follow the player", () => {
     html = render(state({ chords: CHORDS }), { position: 5, transpose: 1 });
     expect(html).toMatch(/data-testid="chord-now">Gb</); // Bb minor is written with flats
     expect(html).toContain("Key: Bb minor (transposed)");
-    expect(html).toContain("Every chord, in order (3)");
+    // v0.3: the list of every chord is gone; the strip and Now/Next say it all.
+    expect(html).not.toContain("Every chord");
   });
 
   it("shows the tab as a draft, the note sounding now, and the capo when transposed", () => {
@@ -175,10 +176,10 @@ describe("play along: after the interface review", () => {
   it("never cuts a chord name: a box too short for it shows an ellipsis", () => {
     const chords = { ...CHORDS, chords: [{ start: 0, end: 4, root: 9, quality: "min" as const, label: "Am" }, { start: 4, end: 4.3, root: 10, quality: "min" as const, label: "A#m" }, { start: 4.3, end: 8, root: 5, quality: "maj" as const, label: "F" }] };
     const html = render(state({ chords }), { position: 3 });
-    const strip = html.slice(html.indexOf('data-testid="chord-strip"'), html.indexOf("Every chord"));
+    const strip = html.slice(html.indexOf('data-testid="chord-strip"'));
     expect(strip).toContain(">…</span>");
     expect(strip).not.toContain(">A#m</span>");
-    expect(html).toContain("A#m</button>"); // the list still names it
+    expect(strip).toContain('title="A#m">…</span>'); // its name shows on hover
   });
 
   it("says why the singing cannot be transcribed, next to the disabled button", () => {
@@ -221,5 +222,30 @@ describe("play along: the speech model download", () => {
     expect(ask).toContain(">Not now</button>");
     const notFound = renderToStaticMarkup(<DownloadQuestion reason="not_found" onDownload={() => {}} onNotNow={() => {}} />);
     expect(notFound).toContain("lrclib.net has no lyrics for this song.</strong> The singing can be transcribed instead.");
+  });
+});
+
+describe("Play along v0.3", () => {
+  it("opens on Chords, with Tab beside it marked Beta, and no blurb under the title", () => {
+    const html = render(state({ chords: CHORDS, tabs: { guitar: TAB, bass: null } }));
+    expect(html).toContain('role="tablist" aria-label="Play along"');
+    expect(html).toMatch(/role="tab" id="pa-tab-chords" aria-selected="true" aria-controls="pa-panel-chords" tabindex="0"/);
+    expect(html).toMatch(/role="tab" id="pa-tab-tab" aria-selected="false" aria-controls="pa-panel-tab" tabindex="-1"[^>]*>Tab<span class="badge-beta">Beta<\/span><\/button>/);
+    expect(html).toMatch(/<div role="tabpanel" id="pa-panel-chords" aria-labelledby="pa-tab-chords">/);
+    expect(html).toMatch(/<div role="tabpanel" id="pa-panel-tab" aria-labelledby="pa-tab-tab" hidden="">/);
+    expect(html).not.toContain("saved with it. They follow the player");
+  });
+
+  it("puts the note on the shapes behind an (i), not under them", () => {
+    const html = render(state({ chords: CHORDS }));
+    expect(html).toMatch(/aria-label="About the shapes" aria-expanded="false" aria-controls="[^"]+" title="Shapes in standard tuning/);
+    expect(html).toMatch(/class="sketch info-tip-pop" role="note" hidden="">Shapes in standard tuning \(E A D G B E\)\. Major, minor and power chords/);
+    expect(render(state())).not.toContain("About the shapes"); // no chords yet, no note
+  });
+
+  it("keeps the artist and title behind “Wrong lyrics?” once there are lyrics", () => {
+    const html = render(state({ chords: CHORDS, lyrics: LYRICS, artist: "A", title: "B", namesKnown: true }));
+    expect(html).toContain('<details class="pa-more pa-wrong"><summary>Wrong lyrics?</summary>');
+    expect(html.indexOf('name="artist"')).toBeGreaterThan(html.indexOf("Wrong lyrics?"));
   });
 });

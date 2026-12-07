@@ -108,10 +108,12 @@ export const ChordStrip = memo(function ChordStrip({
           if (c.label === "N") return null;
           const w = Math.max(8, (c.end - c.start) * CHORD_PX_PER_S - 4);
           const label = name(c);
-          // A cut name reads as another chord (A#m as A): a box too short for its name says "…".
+          // A cut name reads as another chord (A#m as A): a box too short for its name says "…",
+          // and the name shows when the pointer rests on it.
+          const fits = w >= labelWidth(label);
           return (
-            <span key={c.start} className={i === now ? "chord-box chord-box-now" : "chord-box"} style={{ left: c.start * CHORD_PX_PER_S, width: w }}>
-              {w >= labelWidth(label) ? label : "…"}
+            <span key={c.start} className={i === now ? "chord-box chord-box-now" : "chord-box"} style={{ left: c.start * CHORD_PX_PER_S, width: w }} title={fits ? undefined : label}>
+              {fits ? label : "…"}
             </span>
           );
         })}
@@ -310,25 +312,6 @@ function columnsOf(list: HTMLOListElement | null): number {
   let n = 1;
   while (n < items.length && items[n].offsetTop === top) n++;
   return n;
-}
-
-/** The list of every chord, its current one following the music. */
-export function ChordList({ chords, playhead, name, onSeek, time }: { chords: readonly ChordSegment[]; playhead: Playhead; name: (c: ChordSegment) => string; onSeek: (t: number) => void; time: (s: number) => string }) {
-  const current = usePlayheadValue(playhead, (t) => indexAt(chords, t));
-  return (
-    <SeekList
-      className="seek-list chord-list"
-      items={chords}
-      current={current}
-      label="Chords: choose one to play from there"
-      onSeek={onSeek}
-      render={(c) => (
-        <>
-          <span className="seek-time">{time(c.start)}</span> {name(c)}
-        </>
-      )}
-    />
-  );
 }
 
 /** Where the current line and word are: line * 4096 + the first word still to come, or -1. */

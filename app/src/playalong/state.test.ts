@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StemInfo } from "../contract";
-import { asSentence, defaultPart, initialPlayAlong, playAlongError, playAlongReducer, runningWords, tabStem, transposeAdvice, type PlayAlongAction, type PlayAlongState } from "./state";
+import { asSentence, defaultPart, initialPlayAlong, playAlongError, playAlongReducer, runningWords, shouldFetchLyrics, tabStem, transposeAdvice, type PlayAlongAction, type PlayAlongState } from "./state";
 import type { SavedPlayAlong } from "./types";
 
 const stem = (name: string, present = true) => ({ name, present }) as StemInfo;
@@ -85,5 +85,31 @@ describe("the progress line", () => {
     expect(runningWords("lyrics", "getting the lyrics…")).toBe("Getting the lyrics");
     expect(runningWords("chords", "")).toBe("Finding the chords");
     expect(runningWords("lyrics", "Transcribing the vocal part")).toBe("Getting the lyrics: Transcribing the vocal part");
+  });
+});
+
+describe("the lyrics looked up by themselves", () => {
+  const base = { ...initialPlayAlong, runDir: "d", loaded: true, artist: "A", title: "B", namesKnown: true };
+  it("only for a track with a vocal part and its names, with nothing yet", () => {
+    expect(shouldFetchLyrics(base, true)).toBe(true);
+    expect(shouldFetchLyrics(base, false)).toBe(false);
+    expect(shouldFetchLyrics({ ...base, loaded: false }, true)).toBe(false);
+    expect(shouldFetchLyrics({ ...base, namesKnown: false }, true)).toBe(false);
+    expect(shouldFetchLyrics({ ...base, running: { job: "chords", percent: 0, message: "", cancelling: false } }, true)).toBe(false);
+    expect(shouldFetchLyrics({ ...base, errors: { lyrics: { kind: "engine_failed", message: "x" } } }, true)).toBe(false);
+  });
+
+  it("knows the names only when the saved results had both", () => {
+    const loaded = (artist: string | null, title: string | null) =>
+      playAlongReducer({ ...initialPlayAlong, runDir: "d" }, { type: "loaded", runDir: "d", saved: { chords: null, tab_guitar: null, tab_bass: null, lyrics: null, artist, title } }).namesKnown;
+    expect(loaded("A", "B")).toBe(true);
+    expect(loaded("A", null)).toBe(false);
+    expect(loaded(" ", "B")).toBe(false);
+  });
+
+  it("marks a job started by itself, so it never takes the focus", () => {
+    const s = playAlongReducer({ ...base }, { type: "started", job: "lyrics", auto: true });
+    expect(s.running).toMatchObject({ job: "lyrics", auto: true });
+    expect(playAlongReducer({ ...base }, { type: "started", job: "chords" }).running).not.toHaveProperty("auto");
   });
 });
