@@ -88,13 +88,14 @@ await ev(`document.querySelector('dialog[open] .dialog-scroll')?.scrollTo(0, 999
 await shot("06-export-end.png");
 await ev(`document.querySelector('dialog[open]')?.close(); true`);
 await sleep(500);
-// The same inside the "New track" dialog, where the card is clipped rather than scrolled.
-await ev(`[...document.querySelectorAll('.topbar button')].find(b => b.textContent.includes('New track'))?.click(); true`);
+// The same inside the "New track" dialog, where the card is clipped rather than scrolled
+// (v0.3: the right half of the top bar's "Library | New track" pill; v0.2's "Open a track").
+await ev(`document.querySelector('[data-testid=open-new]')?.click(); true`);
 await waitFor(`!!document.querySelector('dialog[open] #link-input')`, 5000);
 await type("dialog[open] #link-input", "daft punk harder better faster");
 await ev(`document.querySelector('dialog[open] .link-form').requestSubmit(); true`);
 await waitFor(`document.querySelector('dialog[open] [data-testid=link-card]')?.dataset.state === 'results'`, 30000);
-await pickAndOpen("the same in the Open a track dialog", "07-dialog-uploads.png");
+await pickAndOpen("the same in the New track dialog", "07-dialog-uploads.png");
 await ev(`[...document.querySelectorAll('dialog[open] .link-card .btn-ghost')].find(b => b.textContent.trim() === 'Clear')?.click(); document.querySelector('dialog[open]')?.close(); true`);
 await send("Emulation.clearDeviceMetricsOverride");
 console.log(fails ? `${fails} check(s) failed` : "all checks passed");

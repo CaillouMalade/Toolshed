@@ -152,7 +152,17 @@ result.playback = {};
 await evaluate(`window.scrollTo(0, 0), true`);
 await sleep(300);
 result.playback.mixer = await measure("playing, mixer in view");
-await evaluate(`document.querySelector('[data-testid="tab-strip"], .tab-view, canvas.tab-canvas')?.scrollIntoView({ block: "center" }), true`);
+// v0.3 opens Play along on its Chords view: measured as it opens, then on the Tab view (the
+// view v0.2 opened on, so "tab" compares across versions).
+const tabButton = `document.querySelector('[data-testid="pa-tab-tab"]')`;
+if (await evaluate(`!!${tabButton}`)) {
+  await evaluate(`document.querySelector('[data-testid="playalong"]')?.scrollIntoView({ block: "center" }), true`);
+  await sleep(300);
+  result.playback.playalongChords = await measure("playing, Play along (Chords) in view");
+  await evaluate(`${tabButton}.click(), true`);
+  await sleep(300);
+}
+await evaluate(`document.querySelector('[data-testid="tab-strip"], .tab-strip, .tab-view, canvas.tab-canvas')?.scrollIntoView({ block: "center" }), true`);
 await sleep(300);
 result.playback.tab = await measure("playing, tab in view");
 const opened = await evaluate(`(() => {
@@ -169,9 +179,10 @@ if (opened) await evaluate(`Array.from(document.querySelectorAll("details")).for
 // ---------- clicks while playing ----------
 await evaluate(`window.__perf.clicks = [], true`);
 const targets = [
-  `document.querySelector('button[aria-label="Mute Vocals"]')`,
+  // v0.2 had a Mute button per row; v0.3 takes a part out of the mix with its chip.
+  `document.querySelector('button[aria-label="Mute Vocals"], [data-testid="chip-vocals"]')`,
   `Array.from(document.querySelectorAll("button")).find((b) => b.textContent.trim() === "No vocals")`,
-  `document.querySelector('button[aria-label="Mute Drums"]')`,
+  `document.querySelector('button[aria-label="Mute Drums"], [data-testid="chip-drums"]')`,
   `Array.from(document.querySelectorAll("button")).find((b) => b.textContent.trim() === "Everything")`,
 ];
 for (let round = 0; round < 3; round++) {

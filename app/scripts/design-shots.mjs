@@ -126,22 +126,38 @@ if ((await state()).phase !== "ready") {
 // 3. Results: description and mixer, nothing touched.
 await shot("03-results-mixer.png");
 
-// 4. The mixer in use: part of the track played, one part muted, one at another volume,
-//    the second row highlighted for the keyboard.
+// 4. The mixer in use: part of the track played, one part out of the mix (its chip), one at
+//    another volume, the second row highlighted for the keyboard.
 const names = (await state()).mixer.channels.map((c) => c.name);
 await evaluate("window.__musicEncoderEngine.seek(window.__musicEncoderEngine.duration * 0.42)");
 await evaluate(`(() => { const c = document.querySelector('.channel canvas'); const r = c.getBoundingClientRect();
   c.dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width * 0.42, bubbles: true })); })()`);
-await dispatch({ type: "toggle_mute", name: names[names.length - 1] });
+await dispatch({ type: "toggle_heard", name: names[names.length - 1] });
 await dispatch({ type: "set_volume", name: names[0], db: -9 });
 await dispatch({ type: "set_speed", speed: 0.8 });
 await dispatch({ type: "focus_channel", name: names[1] });
 await shot("04-mixer-in-use.png");
 
-// 5. One part soloed.
-await dispatch({ type: "toggle_solo", name: names[1] });
+// 5. One part heard alone (a double-click on its chip; v0.3 has no Solo buttons), then every
+//    part again.
+await dispatch({ type: "hear_alone", name: names[1] });
 await shot("05-mixer-solo.png");
-await dispatch({ type: "toggle_solo", name: names[1] });
+await dispatch({ type: "apply_preset", id: "all" });
+
+// 5b. The Fix menu, open, in the top bar (v0.3).
+if (await evaluate(`!!document.querySelector('[data-testid="fix-menu"]')`)) {
+  await evaluate(`document.querySelector('[data-testid="fix-menu"]').click()`, { gesture: true });
+  await waitFor(`!!document.querySelector('[role="menu"]')`, 5000, "the Fix menu");
+  await shot("05b-fix-menu.png");
+  await key({ key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+}
+
+// 5c. Play along on its Tab view (it opens on Chords, which 03 shows).
+await evaluate(`document.querySelector('[data-testid="pa-tab-tab"]')?.click(), document.querySelector('[data-testid="playalong"]')?.scrollIntoView({ block: 'start' })`, { gesture: true });
+await sleep(300);
+await shot("05c-playalong-tab.png");
+await evaluate(`document.querySelector('[data-testid="pa-tab-chords"]')?.click(), window.scrollTo(0, 0)`, { gesture: true });
+await sleep(200);
 
 // 6. Keyboard focus: the ring on a button, then on a slider.
 await evaluate("document.querySelector('.btn-play').focus()");

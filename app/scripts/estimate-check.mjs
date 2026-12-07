@@ -6,7 +6,8 @@
 //   node scripts/estimate-check.mjs <audio file> [--again M2] [--port 9222] [--out file.json]
 //
 // 1. separates the file (always, even when it is in the library) with the model in Settings;
-// 2. with --again, separates the same track again with model M2 ("Try another model…").
+// 2. with --again, separates the same track again with model M2 (v0.3: "Separate the whole track
+//    with…" in the Fix menu; v0.2's "Try another model…").
 // For each run it records, polling the app's state every 50 ms:
 //   - the estimate shown (the "time left" line's title: "... about N s in all");
 //   - from the start to the engine's first progress line (the engine process starting);

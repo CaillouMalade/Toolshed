@@ -8,8 +8,8 @@
 //        the engine setup screen of a release build started with no engine (an empty
 //        MUSIC_ENCODER_DATA_DIR): read and walked, nothing is installed
 //
-// For each surface (the mixer page with Play along, a part's Fix panel, Settings, the engine
-// setup screen opened from Settings):
+// For each surface (the mixer page with Play along, the Fix menu and one of its dialogs,
+// Settings, the engine setup screen opened from Settings):
 // - every control in the accessibility tree has a role and a name, and no image is unnamed;
 // - a walk with real Tab key presses: each stop is named, shows a focus indicator
 //   (:focus-visible with an outline or a box shadow), is on screen and not under the sticky
@@ -222,7 +222,7 @@ if ((await evaluate("window.__musicEncoderTest.state().phase")) !== "ready") {
   await waitFor("['ready','error'].includes(window.__musicEncoderTest.state().phase)", 20 * 60_000, "the run to finish");
 }
 check((await evaluate("window.__musicEncoderTest.state().phase")) === "ready", "the run reached the mixer");
-await waitFor("!!document.querySelector('[data-testid=playalong]') && !!document.querySelector('.fix-toggle')", 60000, "the mixer and Play along");
+await waitFor("!!document.querySelector('[data-testid=playalong]') && !!document.querySelector('[data-testid=fix-menu]')", 60000, "the mixer and Play along");
 await evaluate("window.scrollTo(0, 0)");
 
 // 1. The mixer page, Play along included.
@@ -230,25 +230,46 @@ await auditTree("mixer page");
 await walk("mixer page");
 await shot("mixer");
 
-// 2. A part's Fix panel, opened from the keyboard.
-await evaluate("document.querySelector('.fix-toggle').focus()");
+// 2. The Fix menu in the top bar (v0.3: it replaced the Fix button and panel of every row),
+// opened from the keyboard: the ARIA menu button pattern.
+const FIX = "[data-testid=fix-menu]";
+await evaluate(`document.querySelector('${FIX}').focus()`);
 await key("Enter", "Enter", 13);
-await waitFor("!!document.querySelector('.fix-toggle[aria-expanded=true]')", 10000, "the Fix panel");
-const fixScope = await evaluate("(() => { const t = document.querySelector('.fix-toggle[aria-expanded=true]'); return t.getAttribute('aria-controls') ? '#' + CSS.escape(t.getAttribute('aria-controls')) : null; })()");
-check(!!fixScope, "the Fix toggle names the panel it opens (aria-controls)");
-// Its list of models comes from the engine a few seconds after it opens.
-await waitFor(
-  `!!document.querySelector(${JSON.stringify(`${fixScope ?? "body"} select`)}) || !!document.querySelector(${JSON.stringify(`${fixScope ?? "body"} .notice-warning`)})`,
-  60000,
-  "the models in the Fix panel",
+await waitFor("!!document.querySelector('[role=menu]')", 10000, "the Fix menu");
+await sleep(200);
+check(
+  await evaluate(`(() => { const b = document.querySelector('${FIX}'); const id = b.getAttribute('aria-controls'); return b.getAttribute('aria-expanded') === 'true' && !!id && document.getElementById(id)?.getAttribute('role') === 'menu'; })()`),
+  "the Fix button names the menu it opens (aria-expanded, aria-controls)",
 );
-await sleep(300);
-await auditTree("Fix panel");
-if (fixScope) await walk("Fix panel", { scope: fixScope });
-await shot("fix-panel");
-await evaluate("document.querySelector('.fix-toggle[aria-expanded=true]').focus()");
+check(await evaluate("document.activeElement?.dataset.testid === 'fix-bleed'"), "Enter opens the menu on its first item");
+await auditTree("Fix menu");
+await key("ArrowDown", "ArrowDown", 40);
+check(await evaluate("document.activeElement?.dataset.testid === 'fix-redo'"), "Down moves to the next item");
+await key("End", "End", 35);
+const lastItem = await evaluate("[...document.querySelectorAll('[role=menu] [role^=menuitem]')].at(-1)?.dataset.testid");
+check(await evaluate(`document.activeElement?.dataset.testid === ${JSON.stringify(lastItem)}`), "End moves to the last item", lastItem);
+await shot("fix-menu");
+await key("Escape", "Escape", 27);
+check(await evaluate(`!document.querySelector('[role=menu]') && document.activeElement === document.querySelector('${FIX}')`), "Escape closes the menu and gives the focus back to the Fix button");
+
+// One of its dialogs, opened from the keyboard: Enter on Fix, Enter on "Less bleed in a part…".
 await key("Enter", "Enter", 13);
-check(await evaluate("!document.querySelector('.fix-toggle[aria-expanded=true]')"), "Enter on the toggle closes the Fix panel");
+await waitFor("document.activeElement?.dataset.testid === 'fix-bleed'", 10000, "the Fix menu again");
+await key("Enter", "Enter", 13);
+await waitFor("!!document.querySelector('dialog[open].fix-dialog')", 10000, "the Fix dialog");
+await sleep(300);
+check(await evaluate("!!document.activeElement.closest('dialog[open]')"), "opening a Fix dialog moves the focus into it");
+await auditTree("Fix dialog");
+await walk("Fix dialog", { scope: "dialog[open]", inDialog: true });
+await shot("fix-dialog");
+await key("Escape", "Escape", 27);
+await sleep(300);
+check(await evaluate("!document.querySelector('dialog[open]')"), "Escape closes the Fix dialog");
+check(
+  await evaluate(`document.activeElement === document.querySelector('${FIX}')`),
+  "the focus goes back to the Fix button",
+  await evaluate("(() => { const a = document.activeElement; return a ? a.tagName.toLowerCase() + (a.dataset.testid ? ' ' + a.dataset.testid : '') : 'none'; })()"),
+);
 
 // 3. Settings: a modal dialog.
 const settingsButton = "[aria-label='Settings'], .topbar-actions button[title*='Settings'], .topbar-actions .btn-settings";
