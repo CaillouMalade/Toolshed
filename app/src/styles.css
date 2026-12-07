@@ -1194,34 +1194,26 @@ html:has(.player-bar) {
   font-variant-numeric: tabular-nums;
 }
 
-/* The speed reads as a value; clicking it goes back to 1.00x (its title says so). */
+/* The speed is a value, plain text; the reset beside it shows only off 1.00x (kept in the
+   layout, so the steps never move). */
 .pb-speed-value {
   min-width: 6ch;
-  min-height: var(--size-control-sm);
-  padding: 0 var(--space-1);
-  border: 0;
-  border-radius: var(--radius-input);
-  background: transparent;
-  color: var(--color-ink);
-  font: inherit;
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
   text-align: center;
-  cursor: pointer;
 }
 
-@media (hover: hover) {
-  .pb-speed-value:hover {
-    background-color: var(--color-paper-sunken);
-  }
+.pb-speed-reset {
+  padding-inline: var(--space-2);
+  font-size: var(--text-xs);
 }
 
 .loop-point {
-  min-width: var(--size-control-sm);
-  padding-inline: 0;
+  padding-inline: var(--space-3);
+  white-space: nowrap;
 }
 
-/* Room for "A 0:12.3 · B 0:20.0", so setting a point does not shift the Original button. */
+/* Room for "A 0:12.3 · B 0:20.0", so setting a point does not shift what follows. */
 .pb-loop-words {
   min-width: 17ch;
   font-size: var(--text-sm);
@@ -2540,6 +2532,17 @@ kbd {
 @media (max-height: 500px) {
   .topbar {
     position: static;
+  }
+
+  /* The player bar too: at two rows it took over a third of the window. It is the page's last
+     thing, so it is reached by scrolling to the end, and Space, the arrows and the keys still
+     play, seek and loop from anywhere. */
+  .player-bar {
+    position: static;
+  }
+
+  html:has(.player-bar) {
+    scroll-padding-block-end: var(--space-4);
   }
 
   html {

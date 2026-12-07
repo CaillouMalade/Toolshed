@@ -5,6 +5,7 @@
 import type { AppError, EngineEvent, EngineResult, LibraryEntry, RunOutcome } from "./contract";
 import { SUPPORTED_SCHEMA_VERSION } from "./contract";
 import { applyPreset, PRESETS, toggleHeard, type PresetId } from "./mixer/backing";
+import { isAudible } from "./mixer/gains";
 import { ChannelState, clampDb, clampSpeed, SPEED_STEP } from "./mixer/gains";
 import { clampSemitones, NO_LOOP, setLoopPoint, toggleLoop, type LoopState } from "./mixer/practice";
 import type { ReworkChange } from "./fixes";
@@ -333,7 +334,13 @@ export function reducer(state: AppState, action: Action): AppState {
     case "toggle_focused": {
       const name = state.mixer.focused;
       if (state.phase !== "ready" || name === null) return state;
-      return updateChannel(state, name, (c) => (action.what === "mute" ? { ...c, muted: !c.muted } : { ...c, solo: !c.solo }));
+      // M is the part's chip ("Parts heard"); S is a double-click on it: that part alone, or,
+      // when it already plays alone, every part again.
+      if (action.what === "mute") return withMixer(state, { channels: toggleHeard(state.mixer.channels, name) });
+      const anySolo = state.mixer.channels.some((c) => c.solo);
+      const heard = state.mixer.channels.filter((c) => isAudible(c, anySolo));
+      if (heard.length === 1 && heard[0].name === name && state.mixer.channels.length > 1) return reducer(state, { type: "apply_preset", id: "all" });
+      return reducer(state, { type: "hear_alone", name });
     }
 
     case "set_speed":

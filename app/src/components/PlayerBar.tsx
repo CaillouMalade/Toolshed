@@ -1,7 +1,8 @@
 // The player, docked at the bottom of the window and always in view while a track is open:
 // play and pause, back and forward 10 seconds, where you are, the seek line with the loop on it,
-// the speed, the A-B loop and the original. In v0.1 there were two players, one in the mixer
-// and one in Play along, and each scrolled away with its card.
+// the speed and the A-B loop. In v0.1 there were two players, one in the mixer and one in Play
+// along, and each scrolled away with its card. Comparing with the original moved to the Fix
+// menu in v0.3 (and the O key).
 //
 // It re-renders when the mixer's state changes or playback starts and stops, never per frame:
 // the time, the seek line and its spoken value follow the playhead themselves (playhead.ts).
@@ -17,8 +18,8 @@ import type { Player } from "../usePlayer";
 import { Icon } from "./Icon";
 
 interface Props {
-  player: Pick<Player, "playing" | "playhead" | "duration" | "toggle" | "seek" | "skip" | "stop" | "hasOriginal">;
-  mixer: Pick<MixerState, "speed" | "loop" | "listen">;
+  player: Pick<Player, "playing" | "playhead" | "duration" | "toggle" | "seek" | "skip" | "stop">;
+  mixer: Pick<MixerState, "speed" | "loop">;
   dispatch: Dispatch<Action>;
 }
 
@@ -46,7 +47,6 @@ function SpeedSaid({ speed }: { speed: number }) {
 export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch }: Props) {
   const { a, b, on } = mixer.loop;
   const loopReady = a !== null && b !== null;
-  const original = mixer.listen === "original";
   const slowest = mixer.speed <= MIN_SPEED + 1e-9;
   const fastest = mixer.speed >= MAX_SPEED - 1e-9;
   const setPoint = (which: "a" | "b") =>
@@ -99,16 +99,9 @@ export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch }: Pr
           >
             <Icon name="minus" size={18} />
           </button>
-          <button
-            type="button"
-            className="pb-speed-value"
-            data-testid="pb-speed"
-            title={mixer.speed === 1 ? "Speed" : "Back to 1.00x"}
-            aria-label={mixer.speed === 1 ? "Speed 1.00x" : `Speed ${mixer.speed.toFixed(2)}x: back to 1.00x`}
-            onClick={() => dispatch({ type: "set_speed", speed: 1 })}
-          >
+          <span className="pb-speed-value" data-testid="pb-speed">
             {mixer.speed.toFixed(2)}x
-          </button>
+          </span>
           <button
             type="button"
             className="btn btn-icon btn-sm btn-step"
@@ -119,15 +112,26 @@ export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch }: Pr
           >
             <Icon name="plus" size={18} />
           </button>
+          {/* Kept in the layout at 1.00x, so the loop's controls never move. */}
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost pb-speed-reset"
+            aria-label="Back to 1.00x"
+            title="Back to 1.00x"
+            style={mixer.speed === 1 ? { visibility: "hidden" } : undefined}
+            onClick={() => dispatch({ type: "set_speed", speed: 1 })}
+          >
+            1x
+          </button>
           <SpeedSaid speed={mixer.speed} />
         </div>
 
         <div className="pb-group pb-loop" role="group" aria-label="Loop">
-          <button type="button" className="btn btn-sm loop-point" aria-label="A, loop start here" title={`Loop start at the playhead ([)${a === null ? "" : `: now ${formatLoopTime(a)}`}`} onClick={() => setPoint("a")}>
-            A
+          <button type="button" className="btn btn-sm loop-point" aria-label="Set A, loop start here" title={`Loop start at the playhead ([)${a === null ? "" : `: now ${formatLoopTime(a)}`}`} onClick={() => setPoint("a")}>
+            Set A
           </button>
-          <button type="button" className="btn btn-sm loop-point" aria-label="B, loop end here" title={`Loop end at the playhead (])${b === null ? "" : `: now ${formatLoopTime(b)}`}`} onClick={() => setPoint("b")}>
-            B
+          <button type="button" className="btn btn-sm loop-point" aria-label="Set B, loop end here" title={`Loop end at the playhead (])${b === null ? "" : `: now ${formatLoopTime(b)}`}`} onClick={() => setPoint("b")}>
+            Set B
           </button>
           <button
             type="button"
@@ -145,7 +149,7 @@ export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch }: Pr
           <span id="pb-loop-words" className="soft pb-loop-words" role="status" data-testid="pb-loop">
             <LoopWords a={a} b={b} />
           </span>
-          {/* Kept in the layout when there is nothing to clear, so the Original button never moves. */}
+          {/* Kept in the layout when there is nothing to clear. */}
           <button
             type="button"
             className="btn btn-icon btn-sm btn-ghost pb-loop-clear"
@@ -158,17 +162,6 @@ export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch }: Pr
           </button>
         </div>
 
-        <button
-          type="button"
-          className={`btn btn-sm btn-toggle-text listen-original${original ? " on" : ""}`}
-          aria-pressed={original}
-          title={player.hasOriginal ? "Hear the original track instead of the parts (O)" : "Hear every part at full volume, as in the original (O)"}
-          data-testid="listen-original"
-          onClick={() => dispatch({ type: "set_listen", listen: original ? "parts" : "original" })}
-        >
-          <Icon name="compare" size={18} />
-          Original
-        </button>
       </div>
     </div>
   );

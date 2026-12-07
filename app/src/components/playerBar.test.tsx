@@ -14,7 +14,7 @@ function ready(actions: Action[] = []): AppState {
   return [...start, ...actions].reduce(reducer, initialState);
 }
 
-const player = { playing: false, playhead: fixedPlayhead(75.4), duration: 183.42, toggle: () => {}, seek: () => {}, skip: () => {}, stop: () => {}, hasOriginal: true };
+const player = { playing: false, playhead: fixedPlayhead(75.4), duration: 183.42, toggle: () => {}, seek: () => {}, skip: () => {}, stop: () => {} };
 const render = (s: AppState, over: Partial<typeof player> = {}) => renderToStaticMarkup(<PlayerBar player={{ ...player, ...over }} mixer={s.mixer} dispatch={() => {}} />);
 
 function buttonTag(html: string, text: string): string {
@@ -24,7 +24,7 @@ function buttonTag(html: string, text: string): string {
 }
 
 describe("player bar", () => {
-  it("has play, back and forward 10 s, the time, the seek line, speed, loop and the original, in one region", () => {
+  it("has play, back and forward 10 s, the time, the seek line, speed and loop, in one region; no Original", () => {
     const html = render(ready());
     expect(html).toMatch(/^<div class="player-bar" role="region" aria-label="Player"/);
     expect(html).toContain('aria-label="Play"');
@@ -32,17 +32,18 @@ describe("player bar", () => {
     // Each name starts with what the button shows (said aloud by speech input users).
     expect(html).toContain('aria-label="−10 s, back 10 seconds"');
     expect(html).toContain('aria-label="+10 s, forward 10 seconds"');
-    expect(html).toContain('aria-label="A, loop start here"');
-    expect(html).toContain('aria-label="B, loop end here"');
+    expect(html).toContain('aria-label="Set A, loop start here"');
+    expect(html).toContain('aria-label="Set B, loop end here"');
     // The speed is said when it changes; nothing is said when the bar first shows.
     expect(html).toContain('<span class="visually-hidden" role="status" data-testid="pb-speed-said"></span>');
     expect(html).toContain('data-testid="pb-time">1:15 / 3:03</span>');
     expect(html).toContain('aria-label="Seek"');
-    expect(html).toContain('data-testid="pb-speed"');
-    expect(html).toContain(">1.00x</button>");
-    expect(html).toContain(">A</button>");
-    expect(html).toContain(">B</button>");
-    expect(buttonTag(html, "Original")).toContain('aria-pressed="false"');
+    // The speed is plain text, not a button styled as text.
+    expect(html).toContain('<span class="pb-speed-value" data-testid="pb-speed">1.00x</span>');
+    expect(html).toContain(">Set A</button>");
+    expect(html).toContain(">Set B</button>");
+    // Comparing with the original is in the Fix menu now (and on O).
+    expect(html).not.toContain("Original");
     expect(html).not.toContain("You hear");
   });
 
@@ -69,18 +70,15 @@ describe("player bar", () => {
     expect(html).toContain('>A 0:10.0 · B <span aria-hidden="true">–</span><span class="visually-hidden">not set</span></span>');
   });
 
-  it("stops the speed steps at the range's ends, focusable, and resets with the value", () => {
+  it("stops the speed steps at the range's ends, focusable, and offers 1x only off 1.00x", () => {
+    expect(render(ready())).toMatch(/aria-label="Back to 1.00x" title="Back to 1.00x" style="visibility:hidden"/);
     let html = render(ready([{ type: "set_speed", speed: 0.5 }]));
     expect(html).toMatch(/aria-label="Slower"[^>]*aria-disabled="true"/);
     expect(html).not.toMatch(/aria-label="Faster"[^>]*aria-disabled/);
-    expect(html).toContain('aria-label="Speed 0.50x: back to 1.00x"');
+    expect(html).toContain('>0.50x</span>');
+    expect(buttonTag(html, "1x")).toBe('<button type="button" class="btn btn-sm btn-ghost pb-speed-reset" aria-label="Back to 1.00x" title="Back to 1.00x">');
     html = render(ready([{ type: "set_speed", speed: 1.5 }]));
     expect(html).toMatch(/aria-label="Faster"[^>]*aria-disabled="true"/);
-  });
-
-  it("says what Original plays when the run kept no original", () => {
-    expect(buttonTag(render(ready(), { hasOriginal: false }), "Original")).toContain("every part at full volume");
-    expect(buttonTag(render(ready([{ type: "set_listen", listen: "original" }])), "Original")).toContain('aria-pressed="true"');
   });
 
   it("puts the loop points in short words, and offers Clear only once a point is set", () => {

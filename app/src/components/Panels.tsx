@@ -398,7 +398,7 @@ export function SettingsPanel({
           Letter keys as mixer shortcuts
         </label>
         <p className="hint" id="letter-keys-hint">
-          M, S, L, O, [ and ] mute, solo, loop and switch to the original. Turn them off if you use speech input or they get in the way;
+          M, S, L, O, [ and ] take a part out, hear it alone, loop and switch to the original. Turn them off if you use speech input or they get in the way;
           Space, the arrows and Enter keep working.
         </p>
       </div>

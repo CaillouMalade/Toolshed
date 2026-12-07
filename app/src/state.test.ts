@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { initialState, reducer, STDERR_TAIL_LINES, type Action, type AppState } from "./state";
 import { sampleResult } from "./test/fixtures";
+import { isAudible } from "./mixer/gains";
 import { libraryEntry } from "./test/linkFixtures";
 
 const apply = (actions: Action[], from: AppState = initialState) => actions.reduce(reducer, from);
@@ -240,12 +241,17 @@ describe("keyboard focus on mixer rows", () => {
     expect(reducer(s, { type: "focus_channel", name: "no-such-stem" })).toBe(s);
   });
 
-  it("mutes and solos the focused row only", () => {
-    let s = apply([{ type: "focus_channel", name: "bass" }, { type: "toggle_focused", what: "mute" }, { type: "toggle_focused", what: "solo" }], ready());
-    expect(s.mixer.channels.find((c) => c.name === "bass")).toMatchObject({ muted: true, solo: true });
-    expect(s.mixer.channels.filter((c) => c.name !== "bass").every((c) => !c.muted && !c.solo)).toBe(true);
+  it("M takes the highlighted part out and back like its chip; S hears it alone, then everything", () => {
+    let s = apply([{ type: "focus_channel", name: "bass" }, { type: "toggle_focused", what: "mute" }], ready());
+    const heard = (st: AppState) => st.mixer.channels.filter((c) => isAudible(c, st.mixer.channels.some((x) => x.solo))).map((c) => c.name);
+    expect(heard(s)).toEqual(["drums", "piano"]);
     s = reducer(s, { type: "toggle_focused", what: "mute" });
-    expect(s.mixer.channels.find((c) => c.name === "bass")?.muted).toBe(false);
+    expect(heard(s)).toEqual(["drums", "bass", "piano"]);
+    s = reducer(s, { type: "toggle_focused", what: "solo" });
+    expect(heard(s)).toEqual(["bass"]);
+    expect(s.mixer.listen).toBe("parts");
+    s = reducer(s, { type: "toggle_focused", what: "solo" });
+    expect(heard(s)).toEqual(["drums", "bass", "piano"]);
   });
 
   it("does nothing before a track is ready", () => {

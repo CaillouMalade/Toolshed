@@ -353,8 +353,11 @@
   cursor: pointer;
 }
 
-.seek-list button:hover {
-  background-color: var(--color-paper-sunken);
+/* Hover only where there is a pointer that hovers: on touch, a tap left the row tinted. */
+@media (hover: hover) {
+  .seek-list button:hover {
+    background-color: var(--color-paper-sunken);
+  }
 }
 
 .seek-list button[aria-current="true"] {

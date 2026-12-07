@@ -32,7 +32,7 @@ import { modelName, type ReworkChange } from "./fixes";
 import { entryLabel, entryMeta, formatCreated } from "./library";
 import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
-import { shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
+import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
 import { readLetterShortcuts, writeLetterShortcuts } from "./prefs";
 import { initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
@@ -552,7 +552,7 @@ export function App() {
         focusVisible: target ? focusVisible(target) : undefined,
       }, {
         letters: letterShortcuts,
-        outsideMixer: target !== null && target !== document.body && !target.closest(".mixer"),
+        outsideMixer: outsideMixer(target),
       });
       if (!shortcut) return;
       e.preventDefault();
