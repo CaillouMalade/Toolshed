@@ -195,6 +195,11 @@ export function installBrowserPreview(runFolder: string): void {
       }
       case "playalong_cancel":
         return false;
+      // Changing the parts runs the engine on real files: not in the preview. Said as a failure
+      // (a null outcome blanked the page).
+      case "rework_track":
+      case "separate_again":
+        throw { kind: "engine_failed", message: "Changing the parts needs the desktop app; the browser preview has no engine." } satisfies AppError;
       case "speech_model_ready":
         // As on a computer that has never transcribed: the download is asked about first.
         return false;
