@@ -11,7 +11,7 @@
 
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { Channel } from "@tauri-apps/api/core";
-import type { AppError, EngineResult, ModelList, RunMessage } from "../contract";
+import type { AppError, EngineResult, ModelList, RunMessage, SetupStatus } from "../contract";
 import { preparePcm } from "../mixer/pcm";
 
 const STEPS: [string, number, string][] = [
@@ -25,6 +25,25 @@ const STEPS: [string, number, string][] = [
   ["write", 90, "Wrote stems"],
   ["describe", 99, "Description written"],
 ];
+
+/** Stand-in for `setup_status` on a computer the engine was never set up on (`&setup=fresh`). */
+const FRESH_SETUP: SetupStatus = {
+  available: true,
+  unavailable_reason: null,
+  installed: null,
+  update_available: false,
+  gpu: { name: "NVIDIA GeForce RTX 4050 Laptop GPU (preview)", driver: "555.97", memory_mb: 6141 },
+  recommended: "cuda",
+  recommendation_note: null,
+  choices: [
+    { torch: "cuda", download_bytes: 2_896_000_000, disk_bytes: 5_792_000_000, packages: 58, parts: [{ step: "libraries", bytes: 2_896_000_000 }] },
+    { torch: "cpu", download_bytes: 415_000_000, disk_bytes: 830_000_000, packages: 58, parts: [{ step: "libraries", bytes: 415_000_000 }] },
+  ],
+  install_dir: "C:\(browser preview)",
+  free_bytes: 400_000_000_000,
+  running: false,
+  platform: "windows",
+};
 
 /** Stand-in for `<engine> models --json`, with a development-only entry and one the engine could not inspect. */
 const PREVIEW_MODELS: ModelList = {
@@ -46,6 +65,7 @@ export interface PreviewExport {
 
 export function installBrowserPreview(runFolder: string): void {
   const base = `/${runFolder.replace(/^\/+|\/+$/g, "")}`;
+  const freshSetup = new URLSearchParams(window.location.search).get("setup") === "fresh";
   let cancelled = false;
   let model: string | null = null;
   let pending: { path: string; chunks: Uint8Array[] } | null = null;
@@ -71,7 +91,8 @@ export function installBrowserPreview(runFolder: string): void {
     saved_command: null,
     saved_extra_args: null,
     resolved_program: null,
-    found: true,
+    // `&setup=fresh` in the URL: a computer the engine was never set up on (the first-launch screen).
+    found: !freshSetup,
     runs_dir: base,
   });
 
@@ -182,7 +203,7 @@ export function installBrowserPreview(runFolder: string): void {
       case "library_find":
         return null;
       case "setup_status":
-        return null;
+        return freshSetup ? FRESH_SETUP : null;
       case "playalong_load": {
         const read = async (name: string) => {
           const res = await fetch(`${base}/playalong/${name}`);
