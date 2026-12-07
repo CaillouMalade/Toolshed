@@ -221,7 +221,7 @@ failure. `&setup=fresh` on the preview URL shows the first-launch engine setup:
 ```sh
 node mock-engine/mock-engine.mjs process package.json --out mock-output/preview --json
 node mock-engine/mock-engine.mjs chords mock-output/preview    # then `tab` and `lyrics`, the same way
-node scripts/theme-shots.mjs --url "http://localhost:1420/?preview=mock-output/preview" --port 9222 --out screenshots/theme      # 13 screens, light and dark, switched live
+node scripts/theme-shots.mjs --url "http://localhost:1420/?preview=mock-output/preview" --port 9222 --out screenshots/theme      # 16 screens, light and dark, switched live
 node scripts/contrast-audit.mjs --url "http://localhost:1420/?preview=mock-output/preview" --port 9222 --out contrast.json      # every visible text against what is behind it
 ```
 

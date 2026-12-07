@@ -174,17 +174,21 @@ await key({ ...TAB, modifiers: 8 });
 await pair("06-focus-ring");
 await evaluate("document.activeElement.blur(), true");
 
-// 7. Play along: chords with their diagrams, lyrics, the tab canvas.
+// 7. Play along: it opens on Chords (sections, diagrams, the chord strip), then lyrics; the tab
+//    canvas is on its second view, Tab (v0.3).
 await scrollTo('[data-testid="playalong"]');
 await waitFor(`!!document.querySelector('[data-testid="chord-strip"]')`, 15000);
 await pair("07-playalong-chords");
 await scrollTo("#pa-lyrics-title");
 await pair("08-playalong-lyrics");
+await evaluate(`document.querySelector('[data-testid="pa-tab-tab"]').click(), true`);
 await waitFor(`!!document.querySelector("canvas.tab-canvas")`, 15000);
 await scrollTo(".tab-view", "center");
 await pair("09-playalong-tab", { expectCanvas: true });
+await evaluate(`document.querySelector('[data-testid="pa-tab-chords"]').click(), true`);
 
-// 8. Dialogs: export, settings, open a track (the library).
+// 8. Dialogs and menus: export, settings (the engine picker), the Fix menu and one of its
+//    dialogs, and the top bar's Library | New track.
 await evaluate("window.scrollTo(0, 0), true");
 await evaluate(`document.querySelector('[data-testid="open-export"]').click(), true`);
 await waitFor(`!!document.querySelector('[data-testid="export-mix"]')`, 5000);
@@ -194,15 +198,32 @@ await clickText("Settings");
 await waitFor(`['ready','error'].includes(document.querySelector('[data-testid="model-field"]')?.dataset.state)`, 30000);
 await pair("11-dialog-settings");
 await clickText("Close");
-await clickText("Open a track");
-await sleep(400);
-await pair("12-dialog-open-track");
-await key({ key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+const ESC = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 };
+await evaluate(`document.querySelector('[data-testid="fix-menu"]').click(), true`);
+await waitFor(`!!document.querySelector('[role="menu"]')`, 5000);
+await pair("12-fix-menu");
+await evaluate(`document.querySelector('[data-testid="fix-bleed"]').click(), true`);
+await waitFor(`!!document.querySelector("dialog[open].fix-dialog")`, 5000);
+await sleep(300);
+await pair("13-fix-dialog");
+await key(ESC);
+await waitFor(`!document.querySelector("dialog[open]")`, 5000);
+await evaluate(`document.querySelector('[data-testid="open-new"]').click(), true`);
+await waitFor(`!!document.querySelector("dialog[open]")`, 5000);
+await sleep(300);
+await pair("14-dialog-new-track");
+await key(ESC);
+await waitFor(`!document.querySelector("dialog[open]")`, 5000);
+await evaluate(`document.querySelector('[data-testid="open-library"]').click(), true`);
+await waitFor(`!!document.querySelector("dialog[open]")`, 5000);
+await sleep(300);
+await pair("15-dialog-library");
+await key(ESC);
 
 // 9. A status notice and an error.
 await evaluate(`void window.__musicEncoderTest.separateFile("missing-file.wav.missing"), true`);
 await waitFor(`window.__musicEncoderTest.state().phase === "error"`, 30000);
-await pair("13-error");
+await pair("16-error");
 
 await scheme("light");
 await dispatch({ type: "reset" });
