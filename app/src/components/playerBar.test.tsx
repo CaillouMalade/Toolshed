@@ -42,7 +42,7 @@ describe("player bar", () => {
     expect(html).toContain('<span class="pb-speed-value" data-testid="pb-speed">1.00x</span>');
     expect(html).toContain(">Set A</button>");
     expect(html).toContain(">Set B</button>");
-    // Comparing with the original is in the Fix menu now (and on O).
+    // Comparing with the original is the O key (v0.3.2: no longer in the Fix menu).
     expect(html).not.toContain("Original");
     expect(html).not.toContain("You hear");
   });

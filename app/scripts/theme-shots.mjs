@@ -202,8 +202,10 @@ const ESC = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 };
 await evaluate(`document.querySelector('[data-testid="fix-menu"]').click(), true`);
 await waitFor(`!!document.querySelector('[role="menu"]')`, 5000);
 await pair("12-fix-menu");
-await evaluate(`document.querySelector('[data-testid="fix-bleed"]').click(), true`);
+await evaluate(`document.querySelector('[data-testid="fix-part"]').click(), true`);
 await waitFor(`!!document.querySelector("dialog[open].fix-dialog")`, 5000);
+// The part highlighted in the mixer is picked; the first answer shows its repair under the question.
+await evaluate(`document.querySelector('dialog[open].fix-dialog input[name$="-problem"]')?.click(), true`);
 await sleep(300);
 await pair("13-fix-dialog");
 await key(ESC);

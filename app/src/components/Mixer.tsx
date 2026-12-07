@@ -89,8 +89,11 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
       {mixer.listen === "original" && (
         <p className="hint" data-testid="original-note">
           {player.hasOriginal
-            ? "You hear the original track. The parts below are silent until you go back to the parts (Fix menu, or O)."
-            : "You hear every part at full volume (this track's original was not kept). The settings below come back with the parts (Fix menu, or O)."}
+            ? "You hear the original track: the parts below are silent until you go back to them (O). "
+            : "You hear every part at full volume (this track's original was not kept): the settings below come back with the parts (O). "}
+          <button type="button" className="link" onClick={() => dispatch({ type: "set_listen", listen: "parts" })}>
+            Back to the parts
+          </button>
         </p>
       )}
       <Backing mixer={mixer} dispatch={dispatch} />

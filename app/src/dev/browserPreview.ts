@@ -96,6 +96,7 @@ export function installBrowserPreview(runFolder: string): void {
     runs_dir: base,
   });
 
+  let appearance = "system";
   mockWindows("main");
   mockIPC(async (cmd, args) => {
     const a = (args ?? {}) as Record<string, unknown>;
@@ -224,6 +225,18 @@ export function installBrowserPreview(runFolder: string): void {
       case "speech_model_ready":
         // As on a computer that has never transcribed: the download is asked about first.
         return false;
+      // Settings, Appearance: kept for the page only. The browser's own setting (or the CDP
+      // emulation the screenshot scripts use) decides the colours; the shell is what follows it.
+      case "get_appearance":
+        return appearance;
+      case "set_appearance":
+        appearance = a.appearance === "light" || a.appearance === "dark" ? a.appearance : "system";
+        return appearance;
+      // The activity log: as if saved where the user picked.
+      case "activity_save":
+        return "~/Desktop/toolshed-activity-preview.txt";
+      case "activity_note":
+        return null;
       default:
         // Event plugin (drag-drop listener) and anything else: no-op.
         return null;

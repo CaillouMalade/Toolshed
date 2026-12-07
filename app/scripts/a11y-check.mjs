@@ -241,10 +241,10 @@ check(
   await evaluate(`(() => { const b = document.querySelector('${FIX}'); const id = b.getAttribute('aria-controls'); return b.getAttribute('aria-expanded') === 'true' && !!id && document.getElementById(id)?.getAttribute('role') === 'menu'; })()`),
   "the Fix button names the menu it opens (aria-expanded, aria-controls)",
 );
-check(await evaluate("document.activeElement?.dataset.testid === 'fix-bleed'"), "Enter opens the menu on its first item");
+check(await evaluate("document.activeElement?.dataset.testid === 'fix-heavier'"), "Enter opens the menu on its first item");
 await auditTree("Fix menu");
 await key("ArrowDown", "ArrowDown", 40);
-check(await evaluate("document.activeElement?.dataset.testid === 'fix-redo'"), "Down moves to the next item");
+check(await evaluate("document.activeElement?.dataset.testid === 'fix-part'"), "Down moves to the next item");
 await key("End", "End", 35);
 const lastItem = await evaluate("[...document.querySelectorAll('[role=menu] [role^=menuitem]')].at(-1)?.dataset.testid");
 check(await evaluate(`document.activeElement?.dataset.testid === ${JSON.stringify(lastItem)}`), "End moves to the last item", lastItem);
@@ -252,9 +252,11 @@ await shot("fix-menu");
 await key("Escape", "Escape", 27);
 check(await evaluate(`!document.querySelector('[role=menu]') && document.activeElement === document.querySelector('${FIX}')`), "Escape closes the menu and gives the focus back to the Fix button");
 
-// One of its dialogs, opened from the keyboard: Enter on Fix, Enter on "Less bleed in a part…".
+// The part dialog, opened from the keyboard: Enter on Fix, Down, Enter on "One part isn't separated well…".
 await key("Enter", "Enter", 13);
-await waitFor("document.activeElement?.dataset.testid === 'fix-bleed'", 10000, "the Fix menu again");
+await waitFor("document.activeElement?.dataset.testid === 'fix-heavier'", 10000, "the Fix menu again");
+await key("ArrowDown", "ArrowDown", 40);
+await waitFor("document.activeElement?.dataset.testid === 'fix-part'", 10000, "its second item");
 await key("Enter", "Enter", 13);
 await waitFor("!!document.querySelector('dialog[open].fix-dialog')", 10000, "the Fix dialog");
 await sleep(300);

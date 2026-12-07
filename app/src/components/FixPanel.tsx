@@ -1,10 +1,12 @@
-// The Fix menu, in the top bar: when a part did not come out right. Less bleed in a part, redo a
-// part with the other 6-part model, pull the guitar or the piano out of Other, compare with the
-// original, and the changes made (undo). Each repair opens a small dialog; the engine does the
-// work (`rework`), the mixer keeps playing meanwhile, and the changed parts swap in where the
-// playhead is. v0.2 had a Fix button on every mixer row; one menu replaces them (next-round.md).
+// The Fix menu, in the top bar: when the parts did not come out right. Two items (v0.3.2): the
+// whole track again with the heavier model (HeavierModel.tsx), or one part, where the app picks
+// the repair from at most one question (less bleed, redo with the other model, pull the guitar
+// or the piano out of Other). The engine does the work (`rework`), the mixer keeps playing
+// meanwhile, and the changed parts swap in where the playhead is. The changes made, with undo,
+// are at the bottom of that dialog. v0.3.1 listed every repair in the menu, plus compare with
+// the original (the O key now) and the changes made.
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type Dispatch } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import type { EngineResult, ModelList } from "../contract";
 import { stemLabel, stemStyle } from "../describe";
 import {
@@ -26,7 +28,7 @@ import {
   type ReworkChange,
 } from "../fixes";
 import { formatEstimate } from "../estimate";
-import type { Action, MixerState, ReworkState } from "../state";
+import type { MixerState, ReworkState } from "../state";
 import type { ModelsState } from "./Panels";
 import { Icon } from "./Icon";
 import { Modal } from "./Modal";
@@ -50,7 +52,10 @@ export interface FixContext {
   hasOriginal: boolean;
 }
 
-export type FixMode = "bleed" | "redo" | "split" | "changes";
+export type FixMode = "part" | "heavier";
+
+/** The heavier of the two models the picker offers: slower, cleaner (fixes.ts MODEL_TITLES). */
+export const HEAVY_MODEL = "bs_roformer_sw";
 
 /** "Takes about 45 s." or nothing when the time is unknown. */
 function takes(seconds: number | null): string {
@@ -77,24 +82,52 @@ function otherSplits(list: ModelList | null, result: EngineResult) {
   return { finder: missingFinder(list, "other", runParts), split: splitModels(list, "other") };
 }
 
+/** What can be wrong with a part, each with its repair: bleed (less bleed), thin (redo with the other model), hiding (pull out of Other). */
+export type Problem = "bleed" | "thin" | "hiding";
+
+/**
+ * The problems the app can repair in `part`, in the words a musician would use. Less bleed
+ * always works; a redo needs the other model to make this part; only Other can hide an
+ * instrument. With one problem only, the app repairs it without asking.
+ */
+export function problemsFor(part: string, list: ModelList | null, result: EngineResult): { key: Problem; label: string }[] {
+  const the = partWords(part);
+  const out: { key: Problem; label: string }[] = [{ key: "bleed", label: `I can hear other instruments in ${the}` }];
+  if (redoableParts(list, result, otherSixPartModel(list, result.separator.name)).includes(part)) {
+    const plural = part === "drums" || part === "vocals";
+    out.push({ key: "thin", label: `${capitalise(the)} ${plural ? "sound" : "sounds"} thin or watery, or ${plural ? "have" : "has"} gaps` });
+  }
+  if (part === "other") {
+    const { finder, split } = otherSplits(list, result);
+    if (finder || split.length > 0) out.push({ key: "hiding", label: "A guitar or a piano is still mixed into it" });
+  }
+  return out;
+}
+
+function capitalise(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Why "separate again with the heavier model" cannot be offered, or null when it can. */
+export function heavierBlocked(fix: FixContext): string | null {
+  if (fix.result.separator.name === HEAVY_MODEL) return `These parts already come from it (${modelName(fix.models.status === "ready" ? fix.models.list : null, HEAVY_MODEL)}).`;
+  if (fix.rework.status === "running") return "Wait for the change in progress to finish.";
+  return null;
+}
+
 /**
  * The top bar's Fix button and its menu (the ARIA menu button pattern: Enter, Space or Down opens
- * it on the first item, the arrows move, Escape closes it and gives the focus back).
+ * it on the first item, the arrows move, Escape closes it and gives the focus back). Two items
+ * only (v0.3.2): the whole track again with the heavier model, or one part. Comparing with the
+ * original is the O key and the player's own business, not a repair.
  */
 export function FixMenu({
   fix,
-  mixer,
-  dispatch,
   onPick,
-  onAnotherModel,
   defaultOpen = false,
 }: {
   fix: FixContext;
-  mixer: Pick<MixerState, "listen">;
-  dispatch: Dispatch<Action>;
   onPick: (mode: FixMode) => void;
-  /** Separate the whole track again with the other model; null while a change runs. */
-  onAnotherModel: (() => void) | null;
   /** Tests render it open. */
   defaultOpen?: boolean;
 }) {
@@ -102,19 +135,11 @@ export function FixMenu({
   const menuId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLUListElement>(null);
-  const list = fix.models.status === "ready" ? fix.models.list : null;
-  const other = otherSixPartModel(list, fix.result.separator.name);
-  const hasOther = fix.result.stems.some((s) => s.name === "other");
-  const edits = fix.result.edits ?? [];
-  const original = mixer.listen === "original";
+  const blocked = heavierBlocked(fix);
 
-  const items: { key: string; label: string; run: () => void; checked?: boolean; disabled?: boolean }[] = [
-    { key: "bleed", label: "Less bleed in a part…", run: () => onPick("bleed") },
-    { key: "redo", label: `Redo a part with ${other ? modelName(list, other) : "the other model"}…`, run: () => onPick("redo"), disabled: !other },
-    ...(hasOther ? [{ key: "split", label: "Pull guitar or piano out of Other…", run: () => onPick("split") }] : []),
-    { key: "compare", label: "Compare with the original", checked: original, run: () => dispatch({ type: "set_listen", listen: original ? "parts" : "original" }) },
-    ...(edits.length > 0 ? [{ key: "changes", label: `Changes made (${edits.length})…`, run: () => onPick("changes") }] : []),
-    ...(onAnotherModel ? [{ key: "again", label: `Separate the whole track with ${other ? modelName(list, other) : "another model"}…`, run: onAnotherModel }] : []),
+  const items: { key: string; label: string; note?: string; run: () => void; disabled?: boolean }[] = [
+    { key: "heavier", label: "Sound not great? Separate again with the heavier model", note: blocked ?? undefined, run: () => onPick("heavier"), disabled: blocked !== null },
+    { key: "part", label: "One part isn’t separated well…", run: () => onPick("part") },
   ];
 
   const focusItem = (i: number) => {
@@ -160,7 +185,6 @@ export function FixMenu({
       >
         <Icon name="wrench" size={18} />
         Fix
-        {original && <span className="fix-menu-flag">original</span>}
       </button>
       {open && (
         <ul
@@ -187,21 +211,20 @@ export function FixMenu({
             <li key={it.key} role="none">
               <button
                 type="button"
-                role={it.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-                aria-checked={it.checked}
+                role="menuitem"
                 aria-disabled={it.disabled || undefined}
                 tabIndex={-1}
                 className="menu-item"
                 data-testid={`fix-${it.key}`}
                 onClick={() => {
                   if (it.disabled) return;
-                  close(it.key === "compare");
+                  close(false);
                   it.run();
                 }}
               >
-                {it.label}
-                {/* After the words, so the one checkable item lines up with the others. */}
-                {it.checked !== undefined && <span className="menu-check" aria-hidden>{it.checked ? <Icon name="tick" size={16} /> : null}</span>}
+                <span>{it.label}</span>
+                {/* Part of the item's name: why it cannot be picked is heard with it. */}
+                {it.note && <span className="menu-item-note">{it.note}</span>}
               </button>
             </li>
           ))}
@@ -214,15 +237,23 @@ export function FixMenu({
 /** The top bar's Fix button, where the focus returns when a repair's dialog closes. */
 export const FIX_BUTTON_ID = "fix-menu-button";
 
-const TITLES: Record<FixMode, string> = {
-  bleed: "Less bleed in a part",
-  redo: "Redo a part",
-  split: "Pull an instrument out of Other",
-  changes: "Changes made to the parts",
-};
-
-/** One repair from the Fix menu, in a dialog: the part to fix (where it is a choice), the action, its progress. */
-export function FixDialog({ mode, fix, mixer, onClose }: { mode: FixMode; fix: FixContext; mixer: MixerState; onClose: () => void }) {
+/**
+ * "One part isn't separated well": the part, then at most one question (what is wrong with it),
+ * then the repair that answers it. Where only one repair fits the part, there is no question.
+ * The changes made so far, with undo, are at the bottom.
+ */
+export function FixDialog({
+  fix,
+  mixer,
+  onClose,
+  initialProblem = null,
+}: {
+  fix: FixContext;
+  mixer: MixerState;
+  onClose: () => void;
+  /** Tests open it on an answer. */
+  initialProblem?: Problem | null;
+}) {
   const { result, rework } = fix;
   const edits = result.edits ?? [];
   const list: ModelList | null = fix.models.status === "ready" ? fix.models.list : null;
@@ -230,12 +261,18 @@ export function FixDialog({ mode, fix, mixer, onClose }: { mode: FixMode; fix: F
   const uid = useId();
   const titleId = `${uid}-title`;
   const other = otherSixPartModel(list, result.separator.name);
-  const parts = mode === "redo" ? redoableParts(list, result, other) : result.stems.map((s) => s.name);
-  // The part the dialog opens on: the one highlighted in the mixer, when it can be fixed here.
-  const [part, setPart] = useState<string>(() => (mixer.focused && parts.includes(mixer.focused) ? mixer.focused : (parts[0] ?? "")));
+  const parts = result.stems.map((s) => s.name);
+  // The part the dialog opens on: the one highlighted in the mixer.
+  const [part, setPart] = useState<string>(() => (mixer.focused && parts.includes(mixer.focused) ? mixer.focused : ""));
+  const problems = part ? problemsFor(part, list, result) : [];
+  const [asked, setAsked] = useState<Problem | null>(initialProblem);
+  // One fitting repair: no question. Otherwise the answer picks it.
+  const problem: Problem | null = problems.length === 1 ? problems[0].key : problems.some((p) => p.key === asked) ? asked : null;
+  // Another part: the question is asked again (not on the first render, which keeps `initialProblem`).
+  const firstPart = useRef(part);
   useEffect(() => {
-    if (!parts.includes(part) && parts[0]) setPart(parts[0]);
-  }, [parts, part]);
+    if (part !== firstPart.current) setAsked(null);
+  }, [part]);
 
   // ---- bleed ----
   const inForce = currentBleed(edits, part);
@@ -270,7 +307,7 @@ export function FixDialog({ mode, fix, mixer, onClose }: { mode: FixMode; fix: F
     <Modal titleId={titleId} closeLabel="Close" className="fix-dialog" onClose={onClose} returnFocus={FIX_BUTTON_ID}>
       <h2 id={titleId} ref={headingRef} tabIndex={-1}>
         <Icon name="wrench" size={22} />
-        {TITLES[mode]}
+        One part isn’t separated well
       </h2>
       {/* The mixer's own announcement is behind the dialog, out of reach of a screen reader
           while the dialog is open: the dialog says each change start, end or fail itself. */}
@@ -278,21 +315,33 @@ export function FixDialog({ mode, fix, mixer, onClose }: { mode: FixMode; fix: F
         {reworkAnnouncement(rework, list)}
       </p>
 
-      {(mode === "bleed" || mode === "redo") && parts.length > 0 && (
-        <fieldset className="part-choices">
-          <legend className="label">Part</legend>
-          {parts.map((p) => (
-            <label key={p} className={`btn btn-sm part-chip part-choice${p === part ? " on" : ""}`} style={stemStyle(p) as CSSProperties}>
-              <input type="radio" name={`${uid}-part`} value={p} checked={p === part} onChange={() => setPart(p)} className="visually-hidden" />
-              {p === part ? <Icon name="tick" size={16} /> : <span className="swatch" aria-hidden />}
-              {stemLabel(p)}
+      <fieldset className="part-choices" data-testid="fix-which-part">
+        <legend className="label">Which part?</legend>
+        {parts.map((p) => (
+          <label key={p} className={`btn btn-sm part-chip part-choice${p === part ? " on" : ""}`} style={stemStyle(p) as CSSProperties}>
+            <input type="radio" name={`${uid}-part`} value={p} checked={p === part} onChange={() => setPart(p)} className="visually-hidden" />
+            {p === part ? <Icon name="tick" size={16} /> : <span className="swatch" aria-hidden />}
+            {stemLabel(p)}
+          </label>
+        ))}
+      </fieldset>
+
+      {part && problems.length > 1 && (
+        <fieldset className="field fix-question" data-testid="fix-question">
+          <legend className="label">What’s wrong with {partWords(part)}?</legend>
+          {problems.map((p) => (
+            <label key={p.key} className="check">
+              <input type="radio" name={`${uid}-problem`} value={p.key} checked={problem === p.key} onChange={() => setAsked(p.key)} />
+              {p.label}
             </label>
           ))}
         </fieldset>
       )}
+      {part && problems.length === 1 && modelsPending && <ModelsPending fix={fix} />}
 
-      {mode === "bleed" && part && (
-        <div className="fix-group">
+      {problem === "bleed" && (
+        <div className="fix-group" data-testid="fix-bleed">
+          {problems.length === 1 && <p className="hint">The app takes out of {partWords(part)} the sound that belongs to the other parts.</p>}
           {/* One way only, from the part as separated to less bleed: "more complete" was dropped
               in cycle 6 (app.md 47), it did not help even a thin part on MUSDB. */}
           <div className="bleed-scale">
@@ -324,106 +373,90 @@ export function FixDialog({ mode, fix, mixer, onClose }: { mode: FixMode; fix: F
             <span className="soft hint-inline">{bleedWords(bleed)}</span>
           </div>
           <p className="hint" id={`${uid}-bleed-hint`}>
-            Takes out sound that belongs to the other parts. The more you take, the thinner the part can sound: try 50%, the mark, first. If the
-            part sounds thin or has gaps, redo it with the other model instead. {takes(fix.estimate("bleed", null))}
+            The more you take, the thinner the part can sound: try 50%, the mark, first. {takes(fix.estimate("bleed", null))}
           </p>
         </div>
       )}
 
-      {mode === "redo" &&
-        (modelsPending ? (
-          <ModelsPending fix={fix} />
-        ) : !other || parts.length === 0 ? (
-          <p className="hint">No other 6-part model can redo a part of this track.</p>
-        ) : (
-          <div className="fix-group">
-            <div className="fix-actions">
-              <button type="button" className="btn btn-sm btn-primary" disabled={running || !part} onClick={() => fix.onChange({ action: "redo", part, model: other })}>
-                Redo {partWords(part)} with {modelName(list, other)}
-              </button>
-            </div>
-            <p className="hint">
-              {modelName(list, other)} separates the original again and only this part is replaced; the difference goes back to the others.{" "}
-              {takes(fix.estimate("model", other))}
-            </p>
+      {problem === "thin" && other && (
+        <div className="fix-group" data-testid="fix-redo">
+          <div className="fix-actions">
+            <button type="button" className="btn btn-sm btn-primary" disabled={running} onClick={() => fix.onChange({ action: "redo", part, model: other })}>
+              Redo {partWords(part)} with {modelName(list, other)}
+            </button>
           </div>
-        ))}
+          <p className="hint">
+            {modelName(list, other)}, the other model, separates the original again and only this part is replaced; the difference goes back to the
+            others. {takes(fix.estimate("model", other))}
+          </p>
+        </div>
+      )}
 
-      {mode === "split" &&
-        (modelsPending ? (
-          <ModelsPending fix={fix} />
-        ) : split.length > 0 || finder ? (
-          <div className="fix-group">
-            <div className="fix-actions">
-              {finder && (
-                <button type="button" className="btn btn-sm btn-primary" disabled={running} onClick={() => fix.onChange({ action: "split", part: "other", model: finder.model.name })}>
-                  Find {instrumentsWords(finder.finds)} in Other
-                </button>
-              )}
-              {split.map((m) => (
-                <button key={m.name} type="button" className="btn btn-sm" disabled={running} onClick={() => fix.onChange({ action: "split", part: "other", model: m.name })}>
-                  Find the {stemLabel(specialistTarget(m)).toLowerCase()} in Other
-                </button>
-              ))}
-            </div>
+      {problem === "hiding" && (
+        <div className="fix-group" data-testid="fix-split">
+          <div className="fix-actions">
             {finder && (
-              <p className="hint" data-testid="finder-hint">
-                {modelName(list, finder.model.name)} looks for {instrumentsWords(finder.finds)}; each becomes its own part, and the other parts stay
-                as they are. {takes(fix.estimate("model", finder.model.name))}
-              </p>
+              <button type="button" className="btn btn-sm btn-primary" disabled={running} onClick={() => fix.onChange({ action: "split", part: "other", model: finder.model.name })}>
+                Find {instrumentsWords(finder.finds)} in Other
+              </button>
             )}
-            {split.length > 0 && (
-              <p className="hint">
-                {finder ? "The other buttons look for one instrument: what they find" : "What it finds"} becomes its own part
-                {result.stems.some((s) => split.some((m) => specialistTarget(m) === s.name)) ? ", or is added to it" : ""}.{" "}
-                {takes(fix.estimate("model", split[0].name))}
-              </p>
-            )}
+            {split.map((m) => (
+              <button key={m.name} type="button" className="btn btn-sm" disabled={running} onClick={() => fix.onChange({ action: "split", part: "other", model: m.name })}>
+                Find the {stemLabel(specialistTarget(m)).toLowerCase()} in Other
+              </button>
+            ))}
           </div>
-        ) : (
-          <p className="hint">No model can look inside Other for this track.</p>
-        ))}
-
-      {mode === "changes" && (
-        <div className="fix-changes">
-          {edits.length === 0 ? (
-            <p className="hint">None yet: these are the parts as first separated.</p>
-          ) : (
-            <>
-              <ol className="change-list">
-                {edits.map((e) => (
-                  <li key={e.id}>{editLabel(e, list)}</li>
-                ))}
-              </ol>
-              {confirmReset ? (
-                <div className="fix-actions" role="group" aria-label="Go back to the first separation?">
-                  <span className="hint-inline">
-                    {new Intl.PluralRules("en").select(edits.length) === "one" ? "This removes the change." : `This removes all ${edits.length} changes.`}
-                  </span>
-                  <button type="button" className="btn btn-sm btn-danger" disabled={running} onClick={() => fix.onChange({ action: "reset" })}>
-                    Remove the changes
-                  </button>
-                  <button type="button" className="btn btn-sm btn-ghost" autoFocus onClick={() => setConfirmReset(false)}>
-                    Keep them
-                  </button>
-                </div>
-              ) : (
-                <div className="fix-actions">
-                  <button type="button" className="btn btn-sm" disabled={running} onClick={() => fix.onChange({ action: "undo" })}>
-                    <Icon name="undo" size={18} />
-                    Undo the last change
-                  </button>
-                  <button type="button" className="btn btn-sm btn-ghost" disabled={running} onClick={() => setConfirmReset(true)}>
-                    Back to the first separation…
-                  </button>
-                </div>
-              )}
-            </>
+          {finder && (
+            <p className="hint" data-testid="finder-hint">
+              {modelName(list, finder.model.name)} looks for {instrumentsWords(finder.finds)}; each becomes its own part, and the other parts stay as
+              they are. {takes(fix.estimate("model", finder.model.name))}
+            </p>
+          )}
+          {split.length > 0 && (
+            <p className="hint">
+              {finder ? "The other buttons look for one instrument: what they find" : "What it finds"} becomes its own part
+              {result.stems.some((s) => split.some((m) => specialistTarget(m) === s.name)) ? ", or is added to it" : ""}.{" "}
+              {takes(fix.estimate("model", split[0].name))}
+            </p>
           )}
         </div>
       )}
 
       <ReworkStatus rework={rework} models={list} onCancel={fix.onCancel} onDismiss={fix.onDismiss} />
+
+      {edits.length > 0 && (
+        <details className="fix-changes" data-testid="fix-changes" open={rework.status === "idle" && !!rework.done ? true : undefined}>
+          <summary>Changes made ({edits.length})</summary>
+          <ol className="change-list">
+            {edits.map((e) => (
+              <li key={e.id}>{editLabel(e, list)}</li>
+            ))}
+          </ol>
+          {confirmReset ? (
+            <div className="fix-actions" role="group" aria-label="Go back to the first separation?">
+              <span className="hint-inline">
+                {new Intl.PluralRules("en").select(edits.length) === "one" ? "This removes the change." : `This removes all ${edits.length} changes.`}
+              </span>
+              <button type="button" className="btn btn-sm btn-danger" disabled={running} onClick={() => fix.onChange({ action: "reset" })}>
+                Remove the changes
+              </button>
+              <button type="button" className="btn btn-sm btn-ghost" autoFocus onClick={() => setConfirmReset(false)}>
+                Keep them
+              </button>
+            </div>
+          ) : (
+            <div className="fix-actions">
+              <button type="button" className="btn btn-sm" disabled={running} onClick={() => fix.onChange({ action: "undo" })}>
+                <Icon name="undo" size={18} />
+                Undo the last change
+              </button>
+              <button type="button" className="btn btn-sm btn-ghost" disabled={running} onClick={() => setConfirmReset(true)}>
+                Back to the first separation…
+              </button>
+            </div>
+          )}
+        </details>
+      )}
 
       <div className="actions">
         <button type="button" className="btn" onClick={onClose}>

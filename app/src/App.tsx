@@ -54,7 +54,7 @@ import { ACCEPTED_EXTENSIONS, DropZone, ErrorPanel, SettingsPanel, type ModelsSt
 import { LinkCard, LinkField } from "./components/LinkPanel";
 import { LibraryPanel, type LibraryState } from "./components/Library";
 import { Modal } from "./components/Modal";
-import { AnotherModelDialog } from "./components/AnotherModel";
+import { HeavierModelDialog } from "./components/HeavierModel";
 import { OpenTrackPill } from "./components/OpenTrackPill";
 import { FixDialog, FixMenu, type FixContext, type FixMode } from "./components/FixPanel";
 import { PracticeCard } from "./components/PracticeCard";
@@ -112,7 +112,6 @@ export function App() {
     });
   };
   const [exportOpen, setExportOpen] = useState(false);
-  const [anotherModelOpen, setAnotherModelOpen] = useState(false);
   const [letterShortcuts, setLetterShortcuts] = useState(readLetterShortcuts);
   const [models, setModels] = useState<ModelsState>({ status: "idle" });
   const [dragging, setDragging] = useState(false);
@@ -162,8 +161,7 @@ export function App() {
   const { keepPitch, transpose, metronome } = state.mixer;
   const practiceMixer = useMemo(() => ({ keepPitch, transpose, metronome }), [keepPitch, transpose, metronome]);
   const openExport = useCallback(() => setExportOpen(true), []);
-  const openAnotherModel = useCallback(() => setAnotherModelOpen(true), []);
-  // The repair picked in the Fix menu, in its dialog.
+  // The Fix menu's pick, in its dialog: the heavier model, or one part.
   const [fixMode, setFixMode] = useState<FixMode | null>(null);
   const tauri = inTauri();
 
@@ -214,12 +212,12 @@ export function App() {
     [tauri, commandKey, status],
   );
   useEffect(() => {
-    const when = whenToListModels({ phase: state.phase, engineFound: status?.found === true, panelOpen: settingsOpen || anotherModelOpen });
+    const when = whenToListModels({ phase: state.phase, engineFound: status?.found === true, panelOpen: settingsOpen || fixMode === "heavier" });
     if (when === "now") loadModels();
     if (when !== "later") return;
     const t = window.setTimeout(() => loadModels(), MODELS_AFTER_LAUNCH_MS);
     return () => window.clearTimeout(t);
-  }, [settingsOpen, anotherModelOpen, state.phase, status?.found, loadModels]);
+  }, [settingsOpen, fixMode, state.phase, status?.found, loadModels]);
 
   // When the engine said how long the track is: the time left counts from there.
   const runStartedAt = useRef<number | null>(null);
@@ -308,7 +306,7 @@ export function App() {
     setLibraryProblem(null);
     setCancelling(false);
     setLinkDialogOpen(false);
-    setAnotherModelOpen(false);
+    setFixMode(null);
     runStartedAt.current = null;
     runModel.current = opts.model ?? null;
     dispatch({ type: "run_requested", inputPath: input, label: opts.label ?? null, isLink: opts.isLink ?? false });
@@ -549,7 +547,7 @@ export function App() {
   }, [openLink, settingsOpen, exportOpen]);
 
   // Mixer keyboard shortcuts (the rules are in mixer/shortcuts.ts). Off while a dialog is open.
-  const dialogOpen = settingsOpen || exportOpen || linkDialogOpen || anotherModelOpen || fixMode !== null;
+  const dialogOpen = settingsOpen || exportOpen || linkDialogOpen || fixMode !== null;
   useEffect(() => {
     if (state.phase !== "ready" || dialogOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -608,7 +606,7 @@ export function App() {
   useEffect(() => {
     if (state.phase !== "ready") {
       setExportOpen(false);
-      setAnotherModelOpen(false);
+      setFixMode(null);
     }
   }, [state.phase]);
 
@@ -804,13 +802,7 @@ export function App() {
           )}
           <div className="topbar-actions">
             {state.phase === "ready" && fixContext && (
-              <FixMenu
-                fix={fixContext}
-                mixer={state.mixer}
-                dispatch={dispatch}
-                onPick={setFixMode}
-                onAnotherModel={state.rework.status !== "running" ? openAnotherModel : null}
-              />
+              <FixMenu fix={fixContext} onPick={setFixMode} />
             )}
             {(state.phase === "ready" || state.phase === "error") && (
               <OpenTrackPill
@@ -992,19 +984,19 @@ export function App() {
         <ExportPanel result={state.result} inputPath={state.inputPath} mixer={state.mixer} player={player} onClose={() => setExportOpen(false)} />
       )}
 
-      {fixMode && fixContext && state.phase === "ready" && (
-        <FixDialog mode={fixMode} fix={fixContext} mixer={state.mixer} onClose={() => setFixMode(null)} />
+      {fixMode === "part" && fixContext && state.phase === "ready" && (
+        <FixDialog fix={fixContext} mixer={state.mixer} onClose={() => setFixMode(null)} />
       )}
 
-      {anotherModelOpen && state.phase === "ready" && state.result && (
-        <AnotherModelDialog
+      {fixMode === "heavier" && state.phase === "ready" && state.result && (
+        <HeavierModelDialog
           models={models}
           current={state.result.separator.name}
           estimate={(model) => estimateRun(model, device, trackS, entries)}
           wording={(model) => estimateWording(model, device, entries)}
           onReload={() => loadModels(true)}
           onStart={separateWith}
-          onClose={() => setAnotherModelOpen(false)}
+          onClose={() => setFixMode(null)}
         />
       )}
 

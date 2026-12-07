@@ -2668,10 +2668,8 @@ fieldset.field > legend {
   margin: var(--space-4) 0 0;
 }
 
+/* A disclosure since v0.3.2: spaced with margins, as older WebKit lays a <details> out as a block. */
 .fix-changes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
   margin-top: var(--space-5);
   padding-top: var(--space-4);
   background: var(--tex-stroke) no-repeat top / 100% 6px;
@@ -2689,9 +2687,9 @@ fieldset.field > legend {
   color: var(--color-ink-muted);
 }
 
-/* ---------- Separating the whole track again with another model ---------- */
-.another-model {
-  width: min(92%, 620px);
+/* ---------- Separating the whole track again with the heavier model (Fix menu) ---------- */
+.heavier-model {
+  width: min(92%, 560px);
 }
 
 .model-choices {
@@ -3142,12 +3140,6 @@ main > .setup-done {
   inset-inline-end: auto;
 }
 
-.fix-menu-flag {
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  color: var(--color-ink-soft);
-}
-
 .menu {
   --wash: var(--color-paper-raised);
   position: absolute;
@@ -3198,11 +3190,40 @@ main > .setup-done {
   }
 }
 
-.menu-check {
-  display: inline-flex;
-  width: 16px;
-  flex: none;
-  margin-inline-start: auto;
+/* A second line under an item: why it cannot be picked now (the heavier model already used). */
+.menu-item:has(.menu-item-note) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  padding-block: var(--space-2);
+}
+
+.menu-item-note {
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+}
+
+/* "What's wrong with the bass?": the answers stacked, one per line. */
+.fix-question {
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+}
+
+.fix-question > legend {
+  margin-bottom: var(--space-2);
+}
+
+.fix-dialog .fix-group {
+  margin-top: var(--space-4);
+}
+
+.fix-changes > summary {
+  cursor: pointer;
+  font-weight: var(--weight-semibold);
+}
+
+.fix-changes > * + * {
+  margin-top: var(--space-2);
 }
 
 /* ---------- v0.3: a repair from the Fix menu, in a dialog ---------- */

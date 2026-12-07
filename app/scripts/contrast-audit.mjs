@@ -91,8 +91,12 @@ await evaluate(`[...document.querySelectorAll("button")].find(b => b.textContent
 await evaluate(`[...document.querySelectorAll("button")].find(b => b.textContent.trim()==="Close").click(), true`);
 await evaluate(`document.querySelector('[data-testid="fix-menu"]').click(), true`);
 await waitFor(`!!document.querySelector('[role="menu"]')`, 5000); await audit("fix menu");
-await evaluate(`document.querySelector('[data-testid="fix-bleed"]').click(), true`);
-await waitFor(`!!document.querySelector("dialog[open].fix-dialog")`, 5000); await sleep(300); await audit("fix dialog (less bleed)");
+await evaluate(`document.querySelector('[data-testid="fix-part"]').click(), true`);
+await waitFor(`!!document.querySelector("dialog[open].fix-dialog")`, 5000); await sleep(300);
+// The first part, then the first answer: the question and the less-bleed repair are both on screen.
+await evaluate(`document.querySelector("dialog[open].fix-dialog .part-choice input")?.click(), true`); await sleep(200);
+await evaluate(`document.querySelector('dialog[open].fix-dialog input[name$="-problem"]')?.click(), true`); await sleep(300);
+await audit("fix dialog (one part)");
 await esc(); await closed();
 await evaluate(`document.querySelector('[data-testid="open-new"]').click(), true`);
 await waitFor(`!!document.querySelector("dialog[open]")`, 5000); await sleep(300); await audit("new track dialog");
