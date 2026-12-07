@@ -9,12 +9,13 @@
 // - clicks: time from pressing a control to the frame that shows the change, while playing.
 //
 //   node scripts/perf-check.mjs --url <http://host:port/?preview=<run>> [--port 9222]
-//        [--seconds 5] [--throttle 1] [--scale 2] [--out result.json] [--file <path>]
+//        [--seconds 5] [--throttle 1] [--scale 2] [--scheme light|dark] [--out result.json] [--file <path>]
 //
 // It drives a Chromium browser (Edge) started with --remote-debugging-port, through the
 // development hooks (window.__musicEncoderTest), so the page must be a development build or a
 // production build made with VITE_TEST_HOOKS=1. `--throttle 4` slows the CPU four times
-// (a busier or slower machine); `--scale 2` draws at a Retina pixel density.
+// (a busier or slower machine); `--scale 2` draws at a Retina pixel density; `--scheme dark`
+// makes the page see a dark system setting (prefers-color-scheme) from its first line on.
 // It checks nothing: it prints the numbers, and writes them to --out as JSON.
 
 import { writeFileSync } from "node:fs";
@@ -28,6 +29,7 @@ const seconds = Number(flag("--seconds", 5));
 const throttle = Number(flag("--throttle", 1));
 const scale = Number(flag("--scale", 2));
 const out = flag("--out");
+const scheme = flag("--scheme");
 // The file to open: in the browser preview a name its mock knows; in the desktop app (started
 // with WebView2's --remote-debugging-port) a real path, separated by whatever engine it runs.
 const file = flag("--file", "perf-track.wav");
@@ -43,6 +45,7 @@ await send("Runtime.enable");
 await send("Performance.enable", { timeDomain: "threadTicks" }).catch(() => send("Performance.enable"));
 await send("Emulation.setDeviceMetricsOverride", { width: 1360, height: 900, deviceScaleFactor: scale, mobile: false });
 await send("Emulation.setCPUThrottlingRate", { rate: throttle });
+if (scheme) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
 
 // Recorded from the first line of the page on: when the start screen shows, and every click's
 // time to the frame that shows its effect.
@@ -63,7 +66,7 @@ await send("Page.addScriptToEvaluateOnNewDocument", {
   `,
 });
 
-const result = { url, throttle, scale, seconds, when: new Date().toISOString() };
+const result = { url, throttle, scale, seconds, scheme: scheme ?? "system", when: new Date().toISOString() };
 
 // ---------- startup ----------
 await send("Page.navigate", { url });
@@ -72,6 +75,8 @@ await sleep(1500);
 result.startup = await evaluate(`({
   shellMs: Math.round(window.__perf.shell),
   domContentLoadedMs: Math.round(performance.getEntriesByType("navigation")[0].domContentLoadedEventEnd),
+  firstPaintMs: Math.round(performance.getEntriesByName("first-paint")[0]?.startTime ?? -1),
+  firstContentfulPaintMs: Math.round(performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? -1),
   calls: (window.__musicEncoderPreview?.calls ?? []).map((c) => c.cmd),
 })`);
 console.log("startup", JSON.stringify(result.startup));
