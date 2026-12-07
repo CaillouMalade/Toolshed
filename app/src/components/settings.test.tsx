@@ -183,14 +183,15 @@ describe("the engine line on the start screen", () => {
     renderToStaticMarkup(<DropZone onChoose={() => {}} dragging={false} status={st} models={models} onOpenSettings={() => {}} />);
 
   it("names the model in use, never the engine's path or id", () => {
+    // The two offered models by the names the picker gives them (v0.3), not the engine's longer labels.
     let html = line(status(null), list);
-    expect(html).toContain("Ready<span data-testid=\"engine-model\">: separating with BS-RoFormer SW (6 parts, best quality)</span>.");
+    expect(html).toContain("Ready<span data-testid=\"engine-model\">: separating with BS-RoFormer SW</span>.");
     expect(html).not.toContain("music-encoder-engine");
     expect(html).not.toContain("engine default");
     html = line(status(null, { extra_args: ["--device", "cpu"] }), list);
-    expect(html).toContain("separating with HT Demucs (6 parts, fast)");
+    expect(html).toContain("separating with HT Demucs 6");
     html = line(status("htdemucs_6s"), list);
-    expect(html).toContain("separating with HT Demucs (6 parts, fast)");
+    expect(html).toContain("separating with HT Demucs 6");
   });
 
   it("says Ready alone until the models are listed, and offers the setup when no engine is found", () => {

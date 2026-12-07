@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeAt, chordName, chordsOverLine, inWindow, indexAt, keyName, keyUsesFlats, lineEnds, namedSections, nowAndNext, sectionAt, sectionOpenedBy, stripView, syllables, tabAsText, timeAtX } from "./timeline";
+import { activeAt, chordKeyTarget, chordName, chordsOverLine, inWindow, indexAt, keyName, keyUsesFlats, lineEnds, namedSections, nowAndNext, sectionAt, sectionOpenedBy, stripView, syllables, tabAsText, timeAtX } from "./timeline";
 import type { ChordSegment, KeyInfo, LyricLine, SectionsResult, TabResult } from "./types";
 
 const seg = (start: number, end: number, root: number | null, quality: "maj" | "min" | "5" | null, label: string): ChordSegment => ({ start, end, root, quality, label });
@@ -197,5 +197,32 @@ describe("sections", () => {
     expect(sectionOpenedBy(lines, named)).toEqual(["Verse 1", null, "Chorus", null, "Verse 2", "Chorus"]);
     expect(sectionAt(named, 17)).toBe(2);
     expect(sectionAt(named, 50)).toBe(-1);
+  });
+});
+
+describe("chordKeyTarget", () => {
+  const chords = [
+    { start: 0, label: "N" },
+    { start: 2, label: "Am" },
+    { start: 4, label: "F" },
+    { start: 6, label: "N" },
+    { start: 8, label: "C" },
+  ];
+  it("goes chord by chord from the one playing, over the stretches with no chord", () => {
+    expect(chordKeyTarget(chords, 4.5, "ArrowRight")).toBe(4);
+    expect(chordKeyTarget(chords, 4.5, "ArrowLeft")).toBe(1);
+    expect(chordKeyTarget(chords, 6.5, "ArrowLeft")).toBe(1); // in a gap: the chord before it is "playing"
+    expect(chordKeyTarget(chords, 6.5, "ArrowRight")).toBe(4);
+    expect(chordKeyTarget(chords, 0.5, "ArrowRight")).toBe(1); // before the first chord
+  });
+  it("stops at the ends, and Home and End go there", () => {
+    expect(chordKeyTarget(chords, 9, "ArrowRight")).toBe(4);
+    expect(chordKeyTarget(chords, 2, "ArrowLeft")).toBe(1);
+    expect(chordKeyTarget(chords, 5, "Home")).toBe(1);
+    expect(chordKeyTarget(chords, 0, "End")).toBe(4);
+  });
+  it("leaves other keys alone, and does nothing without chords", () => {
+    expect(chordKeyTarget(chords, 3, "Enter")).toBeNull();
+    expect(chordKeyTarget([{ start: 0, label: "N" }], 3, "ArrowRight")).toBeNull();
   });
 });

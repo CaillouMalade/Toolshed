@@ -4,7 +4,7 @@
 // single-instrument ones to pull a part out of Other. They are just not offered for a new run.
 
 import type { EngineModel, ModelList } from "../contract";
-import { isSpecialist, modelName } from "../fixes";
+import { isSpecialist, MODEL_TITLES, modelName } from "../fixes";
 
 /** Offered for a new run, in this order. */
 export const PICKER_MODELS = ["bs_roformer_sw", "htdemucs_6s"] as const;
@@ -25,7 +25,7 @@ export interface ModelFacts {
 
 export const MODEL_FACTS: Record<string, ModelFacts> = {
   bs_roformer_sw: {
-    title: "BS-RoFormer SW",
+    title: MODEL_TITLES.bs_roformer_sw,
     speed: 1,
     quality: 5,
     subtitle: "Slower but better.",
@@ -33,7 +33,7 @@ export const MODEL_FACTS: Record<string, ModelFacts> = {
     mac: "up to 5 min on a Mac",
   },
   htdemucs_6s: {
-    title: "HT Demucs 6",
+    title: MODEL_TITLES.htdemucs_6s,
     speed: 5,
     quality: 2,
     subtitle: "Quick backing tracks; weak on single instruments.",

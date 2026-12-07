@@ -198,8 +198,9 @@ export function FixMenu({
                   it.run();
                 }}
               >
-                {it.checked !== undefined && <span className="menu-check" aria-hidden>{it.checked ? <Icon name="tick" size={16} /> : null}</span>}
                 {it.label}
+                {/* After the words, so the one checkable item lines up with the others. */}
+                {it.checked !== undefined && <span className="menu-check" aria-hidden>{it.checked ? <Icon name="tick" size={16} /> : null}</span>}
               </button>
             </li>
           ))}
@@ -244,12 +245,33 @@ export function FixDialog({ mode, fix, mixer, onClose }: { mode: FixMode; fix: F
   const { finder, split } = otherSplits(list, result);
   const modelsPending = fix.models.status !== "ready";
 
+  // A repair starts: the pressed button is now disabled, so the focus goes to Stop. It ends (or
+  // the last change is removed and its buttons go): the focus goes to the dialog's title, not
+  // to the page behind the dialog.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const seen = useRef({ running, edits: edits.length });
+  useEffect(() => {
+    // Only on a change: the dialog places the focus itself when it opens.
+    if (seen.current.running === running && seen.current.edits === edits.length) return;
+    seen.current = { running, edits: edits.length };
+    const a = document.activeElement;
+    const lost = !a || a === document.body || (a instanceof HTMLButtonElement && a.disabled);
+    const box = headingRef.current?.closest<HTMLElement>(".fix-dialog");
+    if (running && (lost || box?.contains(a))) box?.querySelector<HTMLButtonElement>("[data-stop]")?.focus();
+    else if (!running && lost) headingRef.current?.focus();
+  }, [running, edits.length]);
+
   return (
     <Modal titleId={titleId} closeLabel="Close" className="fix-dialog" onClose={onClose}>
-      <h2 id={titleId}>
+      <h2 id={titleId} ref={headingRef} tabIndex={-1}>
         <Icon name="wrench" size={22} />
         {TITLES[mode]}
       </h2>
+      {/* The mixer's own announcement is behind the dialog, out of reach of a screen reader
+          while the dialog is open: the dialog says each change start, end or fail itself. */}
+      <p className="visually-hidden" role="status" data-testid="fix-dialog-announcement">
+        {reworkAnnouncement(rework, list)}
+      </p>
 
       {(mode === "bleed" || mode === "redo") && parts.length > 0 && (
         <fieldset className="part-choices">

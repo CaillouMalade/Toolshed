@@ -1,5 +1,5 @@
-// The moving parts of the play-along card: the chord strip, the tab, the lyrics and the list of
-// every chord. Each follows the playhead itself (playhead.ts): the strips and the tab move on
+// The moving parts of the play-along card: the chord strip, the tab and the lyrics. Each follows
+// the playhead itself (playhead.ts): the strips and the tab move on
 // every frame without React, and a list re-renders only when its current item changes. In
 // v0.1 the whole card re-rendered on every frame. Speed, the A-B loop and seeking need nothing
 // of their own: everything follows wherever the playhead goes.
@@ -13,7 +13,7 @@ import { usePlayheadFrame, usePlayheadValue, type Playhead } from "../playhead";
 import { drawTab, TAB_PX_PER_S, TAB_ROW_PX, type TabColours } from "./tabCanvas";
 import { TEST_HOOKS } from "../testHooks";
 import type { ChordSegment, LyricLine, TabResult } from "./types";
-import { indexAt, stripView, timeAtX, type WordWithChord } from "./timeline";
+import { chordKeyTarget, clock, indexAt, stripView, timeAtX, type WordWithChord } from "./timeline";
 
 const isBrowser = typeof window !== "undefined";
 const useIsoLayoutEffect = isBrowser ? useLayoutEffect : useEffect;
@@ -61,8 +61,9 @@ const labelWidth = (text: string) => 12 + 10 * text.length;
 /**
  * The chord line: a box per chord, moving under a fixed playhead (or paged with reduced
  * motion). Every box is laid out once; playing only moves the line (a transform) and, when the
- * chord changes, marks the new one. Pointer only: the keyboard way to the same places is the
- * list of every chord.
+ * chord changes, marks the new one. One keyboard stop, a slider over the chords: ← and → play
+ * from the chord before or after the one playing, Home and End from the first or the last, and a
+ * screen reader hears the chord's full name and time (v0.2's list of every chord was cut).
  */
 export const ChordStrip = memo(function ChordStrip({
   chords,
@@ -91,19 +92,36 @@ export const ChordStrip = memo(function ChordStrip({
     }
     if (headRef.current) headRef.current.style.transform = `translateX(${view.playheadX}px)`;
   });
+  const count = chords.filter((c) => c.label !== "N").length;
+  const order = chords.slice(0, now + 1).filter((c) => c.label !== "N").length;
+  const current = now >= 0 && chords[now].label !== "N" ? chords[now] : null;
   return (
     <div
       ref={ref}
       className="pa-strip chord-strip"
-      aria-hidden="true"
-      title="Click to play from here"
+      role="slider"
+      tabIndex={count > 0 ? 0 : -1}
+      aria-label="Chord line"
+      aria-valuemin={count > 0 ? 1 : 0}
+      aria-valuemax={count}
+      aria-valuenow={current ? order : 0}
+      aria-valuetext={current ? `${name(current)}, ${clock(current.start)}, chord ${order} of ${count}` : "no chord"}
+      title="Click to play from here; ← and → go chord by chord"
       onClick={(e: MouseEvent<HTMLElement>) => {
         const rect = e.currentTarget.getBoundingClientRect();
         onSeek(timeAtX(e.clientX - rect.left, { shift: shift.current }, CHORD_PX_PER_S));
       }}
+      onKeyDown={(e: KeyboardEvent<HTMLElement>) => {
+        const to = chordKeyTarget(chords, playhead.get(), e.key);
+        if (to === null) return;
+        // The arrows here move along the chords, not the page or the player.
+        e.preventDefault();
+        e.stopPropagation();
+        onSeek(chords[to].start);
+      }}
       data-testid="chord-strip"
     >
-      <div className="pa-strip-track" ref={trackRef}>
+      <div className="pa-strip-track" ref={trackRef} aria-hidden="true">
         {chords.map((c, i) => {
           if (c.label === "N") return null;
           const w = Math.max(8, (c.end - c.start) * CHORD_PX_PER_S - 4);
@@ -118,7 +136,7 @@ export const ChordStrip = memo(function ChordStrip({
           );
         })}
       </div>
-      <span className="pa-playhead" ref={headRef} />
+      <span className="pa-playhead" ref={headRef} aria-hidden="true" />
     </div>
   );
 });

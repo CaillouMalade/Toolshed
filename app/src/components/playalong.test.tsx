@@ -182,6 +182,15 @@ describe("play along: after the interface review", () => {
     expect(strip).toContain('title="A#m">…</span>'); // its name shows on hover
   });
 
+  it("makes the chord line one keyboard stop that says the chord playing, its time and place", () => {
+    const html = render(state({ chords: CHORDS }), { position: 3 });
+    const tag = html.slice(html.lastIndexOf("<div", html.indexOf('data-testid="chord-strip"')), html.indexOf('data-testid="chord-strip"'));
+    expect(tag).toContain('role="slider" tabindex="0" aria-label="Chord line"');
+    expect(tag).toMatch(/aria-valuenow="1" aria-valuetext="Am, 0:00, chord 1 of \d+"/);
+    // The drawn boxes stay out of the reading order: the slider says what they show.
+    expect(html).toContain('<div class="pa-strip-track" aria-hidden="true">');
+  });
+
   it("says why the singing cannot be transcribed, next to the disabled button", () => {
     const result = bandResult();
     const html = render(state(), { result: { ...result, stems: result.stems.map((s) => (s.name === "vocals" ? { ...s, present: false } : s)) } });

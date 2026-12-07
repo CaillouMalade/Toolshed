@@ -50,7 +50,9 @@
   display: inline-flex;
 }
 
-.info-tip-pop {
+/* Two classes: `.sketch` (styles.css) sets position: relative, and which sheet loads last differs
+   between builds; with one class the note could open inside the layout and push it down. */
+.info-tip .info-tip-pop {
   position: absolute;
   inset-block-start: calc(100% + var(--space-2));
   inset-inline-start: 0;
@@ -597,18 +599,25 @@
   font-weight: var(--weight-semibold);
 }
 
+/* The start time on a section's wash: the muted ink falls under 4.5:1 on sky and lavender. */
+.section-go .seek-time {
+  color: var(--color-ink-soft);
+}
+
 .section-now .section-name {
   font-weight: var(--weight-bold);
 }
 
 .section-go:focus-visible,
-.section-loop:focus-visible {
+.section-loop:focus-visible,
+.chord-strip:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
+/* White, not the selection's butter: a Chorus is butter already, and the pressed loop must show on it. */
 .section-loop.on {
-  --wash: var(--color-selection);
+  --wash: var(--color-paper-raised);
   text-decoration: none;
 }
 

@@ -136,7 +136,8 @@ export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchC
 
 /**
  * A small "?" that shows the keyboard shortcuts under it. A disclosure, not a tooltip: it stays
- * until closed (Escape, the button again, or a click elsewhere), so it can be read and reached.
+ * until closed (Escape, the button again, a click elsewhere, or the focus moving on), so it can
+ * be read.
  */
 function ShortcutsHelp() {
   const [open, setOpen] = useState(false);
@@ -148,19 +149,28 @@ function ShortcutsHelp() {
     const away = (e: PointerEvent) => {
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
+    // Escape from anywhere: a click on "?" does not focus it in every web view (WebKit), so
+    // the focus may not be inside to hear the key.
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+      if (wrap.current?.contains(document.activeElement)) button.current?.focus();
+    };
     document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", escape, true);
+    };
   }, [open]);
   return (
     <div
       className="shortcuts-help"
       ref={wrap}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && open) {
-          e.stopPropagation();
-          setOpen(false);
-          button.current?.focus();
-        }
+      // Tabbing out closes it: open, it covers the Practice controls the focus goes to next.
+      onBlur={(e) => {
+        if (open && !wrap.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
       }}
     >
       <button

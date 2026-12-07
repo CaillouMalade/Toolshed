@@ -274,3 +274,31 @@ export function sectionOpenedBy(lines: readonly LyricLine[], sections: readonly 
 export function sectionAt(sections: readonly Section[], t: number): number {
   return sections.findIndex((s) => t >= s.start && t < s.end);
 }
+
+/**
+ * The chord line from the keyboard: the index (in `chords`) of the chord a key goes to from the
+ * time `t`, or null for a key that does nothing. ← goes to the chord before the one playing,
+ * → to the next, Home to the first and End to the last; "no chord" stretches are skipped.
+ */
+export function chordKeyTarget(chords: readonly { start: number; label: string }[], t: number, key: string): number | null {
+  const real = chords.map((c, i) => (c.label === "N" ? -1 : i)).filter((i) => i >= 0);
+  if (real.length === 0) return null;
+  const at = indexAt(chords, t);
+  // Where the playhead is among the real chords: the last one started (a gap counts as after it).
+  let pos = -1;
+  for (let k = 0; k < real.length && real[k] <= at; k++) pos = k;
+  switch (key) {
+    case "ArrowRight":
+    case "ArrowUp":
+      return real[Math.min(real.length - 1, pos + 1)];
+    case "ArrowLeft":
+    case "ArrowDown":
+      return real[Math.max(0, pos - 1)];
+    case "Home":
+      return real[0];
+    case "End":
+      return real[real.length - 1];
+    default:
+      return null;
+  }
+}

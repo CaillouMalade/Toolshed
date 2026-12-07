@@ -69,7 +69,7 @@ describe("the Fix menu", () => {
     const html = menu(fix({ result: sixPart() }));
     expect(html).toMatch(/aria-expanded="true" aria-controls="[^"]+" data-testid="fix-menu"/);
     expect(html).toContain('role="menu" aria-label="Fix"');
-    const items = [...html.matchAll(/role="menuitem(?:checkbox)?"[^>]*>(?:<span[^>]*>(?:<svg.*?<\/svg>)?<\/span>)?([^<]+)<\/button>/g)].map((m) => m[1]);
+    const items = [...html.matchAll(/role="menuitem(?:checkbox)?"[^>]*>([^<]+)(?:<span[^>]*>(?:<svg.*?<\/svg>)?<\/span>)?<\/button>/g)].map((m) => m[1]);
     // The sample run was made by HT Demucs 6: the other 6-part model is BS-RoFormer SW.
     expect(items).toEqual([
       "Less bleed in a part…",
@@ -79,6 +79,10 @@ describe("the Fix menu", () => {
       "Separate the whole track with BS-RoFormer SW…",
     ]);
     expect(html).toMatch(/role="menuitemcheckbox" aria-checked="false"/);
+    // From a BS-RoFormer SW run, HT Demucs 6 is named as Settings and About name it.
+    const fromSw = sixPart();
+    fromSw.separator = { ...fromSw.separator, name: "bs_roformer_sw" };
+    expect(menu(fix({ result: fromSw }))).toContain("Redo a part with HT Demucs 6…");
   });
 
   it("checks Compare while the original plays, and says so on the button", () => {
@@ -156,6 +160,17 @@ describe("a repair from the Fix menu", () => {
     expect(reworkAnnouncement({ status: "idle", stopped: true }, list)).toBe("Stopped.");
     expect(reworkAnnouncement({ status: "running", change: { action: "undo" }, percent: 0, message: "", cancelling: false }, list)).toBe("Undoing the last change.");
     expect(reworkAnnouncement({ status: "idle", done: { action: "reset" } }, list)).toBe("The parts are back to the first separation.");
+  });
+
+  it("announces from inside the dialog too: behind a modal dialog the mixer's region is not heard", () => {
+    const running: ReworkState = { status: "running", change: { action: "undo" }, percent: 0, message: "", cancelling: false };
+    expect(dialog("changes", fix({ rework: running }))).toContain(
+      '<p class="visually-hidden" role="status" data-testid="fix-dialog-announcement">Undoing the last change.</p>',
+    );
+    // Always there, empty when idle, so the first message is heard.
+    expect(dialog("bleed")).toContain('<p class="visually-hidden" role="status" data-testid="fix-dialog-announcement"></p>');
+    // Its title can take the focus when a change ends and the pressed button is gone.
+    expect(dialog("bleed")).toMatch(/<h2 id="[^"]+" tabindex="-1">/);
   });
 
   it("picks the other 6-part model, and the parts it can redo", () => {
