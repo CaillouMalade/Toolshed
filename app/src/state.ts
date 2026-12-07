@@ -51,8 +51,6 @@ export interface MixerState {
   transpose: number;
   /** The A-B loop; belongs to the track. */
   loop: LoopState;
-  /** Count in one bar before the music when play is pressed; a preference kept across tracks. */
-  countIn: boolean;
   /** A click on every beat while it plays; a preference kept across tracks. */
   metronome: boolean;
   /** What plays: the parts as mixed, or the original track (the A/B). Belongs to the track. */
@@ -109,7 +107,6 @@ export type Action =
   | { type: "loop_region"; start: number; end: number; duration: number }
   | { type: "loop_off" }
   | { type: "clear_loop" }
-  | { type: "set_count_in"; on: boolean }
   | { type: "set_metronome"; on: boolean }
   | { type: "toggle_focused"; what: "mute" | "solo" }
   | { type: "set_speed"; speed: number }
@@ -140,7 +137,7 @@ export const initialState: AppState = {
   result: null,
   error: null,
   stderrTail: [],
-  mixer: { channels: [], speed: 1, keepPitch: true, focused: null, transpose: 0, loop: NO_LOOP, countIn: false, metronome: false, listen: "parts" },
+  mixer: { channels: [], speed: 1, keepPitch: true, focused: null, transpose: 0, loop: NO_LOOP, metronome: false, listen: "parts" },
   warnings: [],
   fromLibrary: null,
   rework: { status: "idle" },
@@ -169,7 +166,7 @@ export function channelsAfterChange(old: ChannelState[], result: EngineResult): 
 
 /** What a new track keeps from the last one: the listener's preferences, not the track's settings. */
 function keptPreferences(mixer: MixerState): MixerState {
-  return { ...initialState.mixer, speed: mixer.speed, keepPitch: mixer.keepPitch, countIn: mixer.countIn, metronome: mixer.metronome };
+  return { ...initialState.mixer, speed: mixer.speed, keepPitch: mixer.keepPitch, metronome: mixer.metronome };
 }
 
 function withMixer(state: AppState, patch: Partial<MixerState>): AppState {
@@ -335,9 +332,6 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "clear_loop":
       return withMixer(state, { loop: NO_LOOP });
-
-    case "set_count_in":
-      return withMixer(state, { countIn: action.on });
 
     case "set_metronome":
       return withMixer(state, { metronome: action.on });

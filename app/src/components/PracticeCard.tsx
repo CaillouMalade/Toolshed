@@ -1,26 +1,23 @@
-// The Practice card, under About in the left column: Keep pitch, Transpose, Count-in and the
-// Metronome, the tools for playing along. Play, the speed and the A-B loop are in the player bar,
+// The Practice card, under About in the left column: Keep pitch, Transpose and the Metronome,
+// the tools for playing along (Count-in went in v0.3.2: the metronome does its job better). Play, the speed and the A-B loop are in the player bar,
 // always in view. The keyboard shortcuts are behind a small "?" (they took two lines in the mixer).
 
 import { memo, useEffect, useId, useRef, useState, type Dispatch } from "react";
-import { COUNT_IN_BEATS, countInBeatSeconds, displaySemitones, MAX_SEMITONES, MIN_SEMITONES, semitoneWords } from "../mixer/practice";
+import { displaySemitones, MAX_SEMITONES, MIN_SEMITONES, semitoneWords } from "../mixer/practice";
 import { SHORTCUT_HELP } from "../mixer/shortcuts";
 import type { Action, MixerState } from "../state";
 import { Icon } from "./Icon";
 
 interface Props {
-  mixer: Pick<MixerState, "keepPitch" | "transpose" | "countIn" | "metronome">;
+  mixer: Pick<MixerState, "keepPitch" | "transpose" | "metronome">;
   dispatch: Dispatch<Action>;
   /** The pitch corrector started (else keep pitch and transpose cannot work). */
   pitchCorrectionAvailable: boolean;
-  /** The track's tempo, for the count-in (null = not found). */
-  tempoBpm: number | null;
   /** The track has beat times, for the metronome. */
   hasBeats: boolean;
 }
 
-export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchCorrectionAvailable: shifter, tempoBpm, hasBeats }: Props) {
-  const canCount = countInBeatSeconds(tempoBpm, 1) !== null;
+export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchCorrectionAvailable: shifter, hasBeats }: Props) {
   return (
     <section className="sketch card practice-card" aria-labelledby="practice-title">
       <div className="practice-head">
@@ -96,23 +93,6 @@ export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchC
         </div>
 
         <div className="practice-group clicks">
-          <span className="check-text">
-            <label className="check" title={`${COUNT_IN_BEATS} clicks at the track's tempo before the music, each time you press play`}>
-              <input
-                type="checkbox"
-                checked={mixer.countIn && canCount}
-                disabled={!canCount}
-                aria-describedby={canCount ? undefined : "count-in-why"}
-                onChange={(e) => dispatch({ type: "set_count_in", on: e.target.checked })}
-              />
-              Count-in
-            </label>
-            {!canCount && (
-              <span id="count-in-why" className="check-sub soft">
-                no tempo found
-              </span>
-            )}
-          </span>
           <span className="check-text">
             <label className="check">
               <input

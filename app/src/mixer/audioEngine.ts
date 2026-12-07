@@ -11,7 +11,7 @@
 //
 //   source -> stem gain -> mix bus -> dry ---------------------------> limiter -> speakers
 //                                  \-> pitch corrector -> wet -------/
-//   count-in clicks -------------------------------------------------/
+//   metronome clicks ------------------------------------------------/
 //
 // - The context runs at the device's own rate (no `sampleRate` option): the stems arrive
 //   already converted to it (read_stem_pcm), so no part of the browser resamples anything.
@@ -37,7 +37,7 @@ import { ClockAnchor, positionAt, stoppedAt, withRate, clamp } from "./clock";
 import type { StemAudio } from "./exportMix";
 import { limiterCurve, LIMITER_HEADROOM } from "./limiter";
 import { isUnityRatio, shifterLatencyFrames } from "./phaseVocoder";
-import { countInSchedule, loopFrames, loopSeam, METRONOME_LOOKAHEAD_S, metronomeTimes, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
+import { loopFrames, loopSeam, METRONOME_LOOKAHEAD_S, metronomeTimes, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
 import workletUrl from "./pitchCorrector.worklet.ts?worker&url";
 
 /** Scheduling headroom so all sources get the same start time even if the main thread is busy. */
@@ -45,12 +45,7 @@ export const START_DELAY_S = 0.025;
 const GAIN_SMOOTHING_S = 0.015;
 /** The crossfade between the plain sound and the pitch corrector's. */
 export const CORRECTOR_FADE_S = 0.02;
-/** Count-in click: the first beat higher, like a metronome's bar accent. */
-const CLICK_HZ_ACCENT = 1568; // G6
-const CLICK_HZ = 1047; // C6
-const CLICK_SECONDS = 0.05;
-const CLICK_LEVEL = 0.3;
-/** Metronome click: a lower, shorter tick than the count-in's, under the music rather than over it. */
+/** Metronome click: a short tick, under the music rather than over it. */
 const METRONOME_HZ = 880; // A5
 const METRONOME_SECONDS = 0.035;
 const METRONOME_LEVEL = 0.22;
@@ -99,11 +94,6 @@ export class AudioEngine {
   private loop: LoopRegion | null = null;
   /** The region last asked for (before rounding to whole samples), to ignore repeats. */
   private requestedLoop: LoopRegion | null = null;
-  /** Seconds per count-in beat at 1.00x; null = no count-in. */
-  private countInBeat: number | null = null;
-  private clicks: OscillatorNode[] = [];
-  /** Context time the music comes in after a count-in (0 = no count-in under way). */
-  private countInUntil = 0;
   /** The metronome: the track's beat times (track seconds), whether it clicks, what is scheduled. */
   private beats: number[] = [];
   private metronome = false;
@@ -331,11 +321,8 @@ export class AudioEngine {
     return this.wetOn;
   }
 
-  /**
-   * Start playing. `countIn` (the user pressed play) clicks the count-in first, when one is
-   * set; a restart after a seek or a loop change never counts in again.
-   */
-  async play(opts: { countIn?: boolean } = {}): Promise<void> {
+  /** Start playing from where the playhead is. */
+  async play(): Promise<void> {
     if (this.anchor.playing || this.disposed || this.tracks.size === 0) return;
     const request = ++this.transport;
     if (this.ctx.state !== "running" && !isOffline(this.ctx)) {
@@ -347,13 +334,7 @@ export class AudioEngine {
     let offset = this.anchor.offset;
     if (offset >= this.duration - 0.01) offset = 0;
     const rate = this.anchor.rate;
-    let when = this.startTime();
-    this.countInUntil = 0;
-    if (opts.countIn && this.countInBeat !== null) {
-      when = this.onFrame(this.scheduleCountIn(when, this.countInBeat / rate));
-      this.countInUntil = when;
-    }
-    this.startAll(when, offset, rate);
+    this.startAll(this.startTime(), offset, rate);
   }
 
   /**
@@ -407,15 +388,6 @@ export class AudioEngine {
     source.start(when, trackOffset);
     track.source = source;
     track.scheduled = { when, offset: trackOffset };
-  }
-
-  /** Schedule the count-in clicks from `when`; returns when the music comes in. */
-  private scheduleCountIn(when: number, beatSeconds: number): number {
-    const { clicks, musicAt } = countInSchedule(beatSeconds);
-    clicks.forEach((t, i) => {
-      this.clicks.push(this.ping(when + t, i === 0 ? CLICK_HZ_ACCENT : CLICK_HZ, CLICK_LEVEL, CLICK_SECONDS));
-    });
-    return when + musicAt;
   }
 
   /** One short ping at context time `at`, straight to the output (never pitch-shifted). */
@@ -503,16 +475,6 @@ export class AudioEngine {
     this.stopSources();
     this.anchor = stoppedAt(pos, this.anchor.rate);
     this.restartMetronome();
-  }
-
-  /** The count-in is still clicking: play was pressed but the music has not come in yet. */
-  get countingIn(): boolean {
-    return this.anchor.playing && this.ctx.currentTime < this.countInUntil;
-  }
-
-  /** Count in before playing: `beatSeconds` at 1.00x (null = no count-in). Takes effect at the next play. */
-  setCountIn(beatSeconds: number | null): void {
-    this.countInBeat = beatSeconds !== null && beatSeconds > 0 ? beatSeconds : null;
   }
 
   /** The loop's copy of one track: one memory copy, then the seam written over its end. */
@@ -687,7 +649,6 @@ export class AudioEngine {
       keepPitch: this.keepPitch,
       semitones: this.semitones,
       loop: this.loop,
-      countInBeat: this.countInBeat,
       metronome: this.metronomeOn,
       metronomeScheduled: this.metronomeClicks.map((c) => c.at),
       listenOriginal: this.listenOriginal,
@@ -700,7 +661,6 @@ export class AudioEngine {
             loopLength: this.original.loopBuffer?.length ?? null,
           }
         : null,
-      countingIn: this.countingIn,
       correctorRatio: this.corrector?.parameters.get("ratio")?.value ?? null,
       tracks,
     };
@@ -767,13 +727,6 @@ export class AudioEngine {
 
   /** Stop every running source, now or at context time `at` (a handover to new sources). */
   private stopSources(at?: number): void {
-    for (const osc of this.clicks.splice(0)) {
-      try {
-        osc.stop();
-      } catch {
-        // already stopped
-      }
-    }
     for (const track of this.liveTracks()) this.stopTrack(track, at);
   }
 

@@ -33,7 +33,8 @@ export function positionAt(anchor: ClockAnchor, now: number, duration: number): 
 
 /**
  * Re-anchor at `now` with a new rate so the position does not jump. Before a scheduled
- * start (a count-in), the start time stays: the music has not begun moving yet.
+ * start (play is scheduled a few milliseconds ahead), the start time stays: the music has not
+ * begun moving yet.
  */
 export function withRate(
   anchor: ClockAnchor,

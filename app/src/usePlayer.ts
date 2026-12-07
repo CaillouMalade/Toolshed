@@ -10,7 +10,7 @@ import type { StemAudio } from "./mixer/exportMix";
 import { effectiveGains } from "./mixer/gains";
 import { parsePcm, type StemPcm } from "./mixer/pcm";
 import { normalizeTogether } from "./mixer/peaks";
-import { countInBeatSeconds, loopRegion } from "./mixer/practice";
+import { loopRegion } from "./mixer/practice";
 import { PlayheadStore, type Playhead } from "./playhead";
 import type { Action, AppState } from "./state";
 import { TEST_HOOKS } from "./testHooks";
@@ -199,8 +199,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
   }, [result, hasMixer, dispatch, publish]);
 
   // Mixer state -> audio graph.
-  const { channels, speed, keepPitch, transpose, loop, countIn, metronome, listen } = state.mixer;
-  const tempo = result?.description.tempo_bpm ?? null;
+  const { channels, speed, keepPitch, transpose, loop, metronome, listen } = state.mixer;
   useEffect(() => {
     engineRef.current?.setGains(effectiveGains(channels));
   }, [channels, hasMixer]);
@@ -213,10 +212,6 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
   useEffect(() => {
     engineRef.current?.setSemitones(transpose);
   }, [transpose, hasMixer]);
-  useEffect(() => {
-    // The beat at 1.00x: the engine divides by the speed in force when play is pressed.
-    engineRef.current?.setCountIn(countIn ? countInBeatSeconds(tempo, 1) : null);
-  }, [countIn, tempo, hasMixer]);
   useEffect(() => {
     engineRef.current?.setBeats(beats ?? []);
   }, [beats, hasMixer]);
@@ -286,7 +281,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
     } else {
       // The button changes at once; the sound follows as soon as the context is awake.
       setPlaying(true);
-      void engine.play({ countIn: true }).then(() => setPlaying(engine.playing));
+      void engine.play().then(() => setPlaying(engine.playing));
     }
   }, [publish]);
 

@@ -1,4 +1,4 @@
-// Practice tools: transpose, the A-B loop and the count-in. Pure functions only; the
+// Practice tools: transpose, the A-B loop and the metronome's clicks. Pure functions only; the
 // audio graph that uses them is in audioEngine.ts, the reasons in
 // docs/justification/app.md section 20.
 
@@ -177,24 +177,6 @@ export function loopSeam(src: Float32Array, sampleRate: number, region: LoopRegi
     samples[j] = read(b + j) * Math.cos(theta) + read(a + j) * Math.sin(theta);
   }
   return { at: 0, samples };
-}
-
-// ---------- Count-in ----------
-
-/** One bar of four: the description has a tempo but no time signature, and 4/4 is the common case. */
-export const COUNT_IN_BEATS = 4;
-
-/** Seconds per count-in click at this playback speed, or null when the tempo is unknown. */
-export function countInBeatSeconds(tempoBpm: number | null | undefined, speed: number): number | null {
-  if (tempoBpm == null || !Number.isFinite(tempoBpm) || tempoBpm <= 0) return null;
-  if (!Number.isFinite(speed) || speed <= 0) return null;
-  return 60 / (tempoBpm * speed);
-}
-
-/** Times of the clicks relative to the first one, and when the music comes in. */
-export function countInSchedule(beatSeconds: number, beats = COUNT_IN_BEATS): { clicks: number[]; musicAt: number } {
-  const clicks = Array.from({ length: beats }, (_, i) => i * beatSeconds);
-  return { clicks, musicAt: beats * beatSeconds };
 }
 
 /** How far ahead the metronome's clicks are scheduled: enough for a busy main thread, little enough to follow a change at once. */

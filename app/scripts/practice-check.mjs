@@ -10,9 +10,9 @@
 // from the audio graph's gains;
 // transpose (the shifter's ratio, and in an exported file by how far its spectrum moved);
 // the A-B loop during real playback (the playhead wraps, every stem plays a looping copy
-// of the same length); a seek outside the loop turns it off; the count-in holds the
-// playhead for one bar at the track's tempo; the metronome (v0.3, in the Practice card) clicks
-// on the track's beats while it plays.
+// of the same length); a seek outside the loop turns it off; play starts the music at once
+// (no count-in since v0.3.2); the metronome (v0.3, in the Practice card) clicks on the track's
+// beats while it plays.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -344,26 +344,17 @@ await clickButton("Clear the loop");
 await sleep(200);
 check((await mixer()).loop.a === null && (await engine()).loop === null, "Clear removes the loop");
 
-// 6. Count-in: one bar at the track's tempo, the playhead waits for it. Its box is in the
-// Practice card (v0.3), beside the metronome's.
-const COUNT_IN = ".practice-card .clicks .check-text:first-child input";
+// 6. Play starts the music at once: there is no count-in any more (v0.3.2).
 const METRONOME = '.practice-card input[aria-describedby="metronome-why"]';
 await evaluate("window.__musicEncoderTest.player().playing && document.querySelector('.btn-play').click()", { gesture: true });
-await clickAt(COUNT_IN);
-check((await mixer()).countIn === true, "the count-in box turns it on");
+check(!(await evaluate("[...document.querySelectorAll('.practice-card label')].some((l) => /count-in/i.test(l.textContent))")), "the Practice card has no count-in box");
 await evaluate("window.__musicEncoderEngine.seek(4)");
 await sleep(200);
-const beat = 60 / tempo;
 await clickAt(".btn-play");
-const start = Date.now();
-await sleep(beat * 1000 * 2);
+await sleep(600);
 e = await engine();
-check(e.countingIn && Math.abs(e.position - 4) < 0.01, "half-way through the count-in the playhead has not moved", `${e.position.toFixed(3)} s after ${Date.now() - start} ms`);
-await sleep(beat * 1000 * 2 + 600);
-e = await engine();
-check(!e.countingIn && e.position > 4.2, "after one bar the music plays", `${e.position.toFixed(2)} s`);
+check(e.position > 4.2, "play starts the music at once", `${e.position.toFixed(2)} s after 600 ms`);
 await clickAt(".btn-play");
-await clickAt(COUNT_IN);
 
 // 6b. The metronome: it clicks on the track's beats (the engine's, else the chords'), while playing.
 if (await evaluate(`!!document.querySelector('${METRONOME}') && !document.querySelector('${METRONOME}').disabled`)) {

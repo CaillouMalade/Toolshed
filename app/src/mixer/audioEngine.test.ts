@@ -170,7 +170,7 @@ describe("AudioEngine.play while the audio context is waking up", () => {
   });
 });
 
-describe("AudioEngine loop and count-in", () => {
+describe("AudioEngine loop and metronome", () => {
   beforeEach(() => {
     vi.stubGlobal("AudioContext", FakeContext);
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -211,41 +211,17 @@ describe("AudioEngine loop and count-in", () => {
     expect(last.buffer?.length).toBe(441000);
   });
 
-  it("changing the loop while playing restarts the stems once, without a count-in", async () => {
+  it("changing the loop while playing restarts the stems once, and clicks nothing on play (no count-in since v0.3.2)", async () => {
     const { engine, ctx } = await running();
-    engine.setCountIn(0.5);
-    await engine.play({ countIn: true });
-    expect(ctx.clicks).toHaveLength(4);
+    await engine.play();
+    expect(ctx.clicks).toHaveLength(0);
     const before = ctx.started;
     engine.setLoop({ start: 1, end: 2 });
     await Promise.resolve();
     expect(ctx.started - before).toBe(2);
-    expect(ctx.clicks).toHaveLength(4);
     engine.setLoop({ start: 1, end: 2 }); // the same loop again: nothing restarts
     expect(ctx.started - before).toBe(2);
-  });
-
-  it("counts in one bar at the speed in force, accent first, then starts the music on the next beat", async () => {
-    const { engine, ctx } = await running();
-    engine.setRate(0.5);
-    engine.setCountIn(0.5); // 120 BPM at 1.00x -> 1 s per click at 0.50x
-    await engine.play({ countIn: true });
-    ctx.clicks.forEach((c, i) => expect(c.at - ctx.clicks[0].at).toBeCloseTo(i, 9));
-    expect(ctx.clicks[0].frequency).toBeGreaterThan(ctx.clicks[1].frequency);
-    const musicAt = ctx.sources[0].startedWith!.when;
-    expect(musicAt - ctx.clicks[0].at).toBeCloseTo(4, 9);
-    expect(engine.countingIn).toBe(true);
-    expect(engine.position).toBe(0); // the playhead waits for the music
-  });
-
-  it("does not count in without a tempo, nor on a restart after a seek", async () => {
-    const { engine, ctx } = await running();
-    engine.setCountIn(null);
-    await engine.play({ countIn: true });
-    expect(ctx.clicks).toHaveLength(0);
-    engine.setCountIn(0.5);
-    await engine.seek(3);
-    expect(ctx.clicks).toHaveLength(0);
+    expect("setCountIn" in engine).toBe(false);
   });
 
   it("clicks the metronome on the beats while playing, and stops clicking on pause", async () => {

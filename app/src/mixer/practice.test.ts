@@ -3,8 +3,6 @@ import { positionAt, withRate } from "./clock";
 import {
   buildLoopChannels,
   clampSemitones,
-  countInBeatSeconds,
-  countInSchedule,
   formatLoopTime,
   displaySemitones,
   formatSemitones,
@@ -165,22 +163,12 @@ describe("the playhead while looping", () => {
     expect(positionAt(faster, 14, 100)).toBe(11);
   });
 
-  it("does not move during a count-in, even if the speed changes", () => {
+  it("does not move before its scheduled start, even if the speed changes", () => {
     const anchor = { ctxTime: 5, offset: 10, rate: 1, playing: true, loop };
     const changed = withRate(anchor, 2, 0.5, 100);
     expect(changed.ctxTime).toBe(5);
     expect(positionAt(changed, 4, 100)).toBe(10);
     expect(positionAt(changed, 7, 100)).toBe(11);
-  });
-});
-
-describe("count-in", () => {
-  it("clicks one bar at the track's tempo, scaled by the speed", () => {
-    expect(countInBeatSeconds(120, 1)).toBe(0.5);
-    expect(countInBeatSeconds(120, 0.5)).toBe(1);
-    expect(countInBeatSeconds(null, 1)).toBeNull();
-    expect(countInBeatSeconds(0, 1)).toBeNull();
-    expect(countInSchedule(0.5)).toEqual({ clicks: [0, 0.5, 1, 1.5], musicAt: 2 });
   });
 });
 
@@ -210,7 +198,7 @@ describe("the metronome's clicks", () => {
 
   it("is silent when paused, before the music starts, or with no beats", () => {
     expect(metronomeTimes(anchor({ playing: false }), beats, 10, 11)).toEqual([]);
-    expect(metronomeTimes(anchor({ ctxTime: 12 }), beats, 10, 11)).toEqual([]); // a count-in: the music starts at 12
+    expect(metronomeTimes(anchor({ ctxTime: 12 }), beats, 10, 11)).toEqual([]); // the music starts at 12
     expect(metronomeTimes(anchor(), [], 10, 11)).toEqual([]);
     expect(METRONOME_LOOKAHEAD_S).toBeLessThanOrEqual(0.25);
   });

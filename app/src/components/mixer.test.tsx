@@ -35,9 +35,9 @@ function ready(actions: Action[] = []): AppState {
 const render = (s: AppState, p: Partial<Player> = {}) =>
   renderToStaticMarkup(<Mixer stems={s.result!.stems} mixer={s.mixer} player={player(p)} dispatch={() => {}} onExport={() => {}} fix={null} />);
 
-const practice = (s: AppState, p: Partial<Player> = {}, tempo: number | null = 120, hasBeats = true) =>
+const practice = (s: AppState, p: Partial<Player> = {}, hasBeats = true) =>
   renderToStaticMarkup(
-    <PracticeCard mixer={s.mixer} dispatch={() => {}} pitchCorrectionAvailable={player(p).pitchCorrectionAvailable} tempoBpm={tempo} hasBeats={hasBeats} />,
+    <PracticeCard mixer={s.mixer} dispatch={() => {}} pitchCorrectionAvailable={player(p).pitchCorrectionAvailable} hasBeats={hasBeats} />,
   );
 
 /** The opening tag of the first button whose text is `text`. */
@@ -121,11 +121,12 @@ describe("the Practice card", () => {
     expect(html).not.toContain("You hear the parts");
   });
 
-  it("offers the count-in only when the description found a tempo, and says why not", () => {
-    expect(practice(ready(), {}, 120)).not.toContain("no tempo found");
-    const html = practice(ready(), {}, null);
-    expect(html).toContain("no tempo found");
-    expect(html).toMatch(/<input type="checkbox" disabled="" aria-describedby="count-in-why"/);
+  it("has no count-in any more (v0.3.2): Keep pitch, Transpose and the Metronome only", () => {
+    const html = practice(ready());
+    expect(html).not.toMatch(/count-in/i);
+    expect(html).toContain("Keep pitch");
+    expect(html).toContain("Transpose");
+    expect(html).toContain("Metronome");
   });
 
   it("says what Keep pitch does in view, not only in a tooltip, and ties it to the box", () => {
@@ -151,7 +152,7 @@ describe("the Practice card", () => {
     let html = practice(ready([{ type: "set_metronome", on: true }]));
     expect(html).toMatch(/<input type="checkbox" aria-describedby="metronome-why" checked=""\/>Metronome/);
     expect(html).toContain("clicks on the track&#x27;s beats");
-    html = practice(ready([{ type: "set_metronome", on: true }]), {}, 120, false);
+    html = practice(ready([{ type: "set_metronome", on: true }]), {}, false);
     expect(html).toMatch(/<input type="checkbox" disabled="" aria-describedby="metronome-why"\/>Metronome/);
     expect(html).toContain("no beat times for this track");
   });

@@ -139,8 +139,8 @@ export function App() {
     () => ({ peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal }),
     [peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal],
   );
-  const { keepPitch, transpose, countIn, metronome } = state.mixer;
-  const practiceMixer = useMemo(() => ({ keepPitch, transpose, countIn, metronome }), [keepPitch, transpose, countIn, metronome]);
+  const { keepPitch, transpose, metronome } = state.mixer;
+  const practiceMixer = useMemo(() => ({ keepPitch, transpose, metronome }), [keepPitch, transpose, metronome]);
   const openExport = useCallback(() => setExportOpen(true), []);
   const openAnotherModel = useCallback(() => setAnotherModelOpen(true), []);
   // The repair picked in the Fix menu, in its dialog.
@@ -953,7 +953,6 @@ export function App() {
                 mixer={practiceMixer}
                 dispatch={dispatch}
                 pitchCorrectionAvailable={pitchCorrectionAvailable}
-                tempoBpm={state.result.description.tempo_bpm}
                 hasBeats={beats !== null}
               />
             </div>

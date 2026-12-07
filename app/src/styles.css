@@ -1240,7 +1240,7 @@ html:has(.player-bar) {
   }
 }
 
-/* ---------- Practice: speed, transpose, loop, count-in ----------
+/* ---------- Practice: keep pitch, transpose, metronome ----------
    One line of small groups. Inside a group the controls sit 8px apart; between groups there is
    24px and a faint drawn tick, so each label clearly belongs to the controls after it. */
 .practice {

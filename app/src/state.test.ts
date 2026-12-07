@@ -131,13 +131,12 @@ describe("mixer actions", () => {
       focused: null,
       transpose: 0,
       loop: { a: null, b: null, on: false },
-      countIn: false,
       metronome: false,
       listen: "parts",
     });
   });
 
-  it("keeps the metronome on for the next track, like the count-in", () => {
+  it("keeps the metronome on for the next track", () => {
     let s = apply([{ type: "set_metronome", on: true }], ready);
     expect(s.mixer.metronome).toBe(true);
     s = reducer(s, { type: "run_requested", inputPath: "y" });
@@ -145,20 +144,21 @@ describe("mixer actions", () => {
     expect(reducer(s, { type: "set_metronome", on: false }).mixer.metronome).toBe(false);
   });
 
-  it("keeps the count-in preference but not the track's transpose and loop", () => {
+  it("keeps the metronome preference but not the track's transpose and loop", () => {
     let s = apply(
       [
-        { type: "set_count_in", on: true },
+        { type: "set_metronome", on: true },
         { type: "set_transpose", semitones: 3 },
         { type: "set_loop_point", which: "a", time: 10, duration: 183 },
         { type: "set_loop_point", which: "b", time: 20, duration: 183 },
       ],
       ready,
     );
-    expect(s.mixer).toMatchObject({ countIn: true, transpose: 3, loop: { a: 10, b: 20, on: true } });
+    expect(s.mixer).toMatchObject({ metronome: true, transpose: 3, loop: { a: 10, b: 20, on: true } });
     s = reducer(s, { type: "run_requested", inputPath: "y" });
-    expect(s.mixer).toMatchObject({ countIn: true, transpose: 0, loop: { a: null, b: null, on: false } });
-    expect(reducer(s, { type: "reset" }).mixer.countIn).toBe(true);
+    expect(s.mixer).toMatchObject({ metronome: true, transpose: 0, loop: { a: null, b: null, on: false } });
+    expect(reducer(s, { type: "reset" }).mixer.metronome).toBe(true);
+    expect("countIn" in s.mixer).toBe(false);
   });
 
   it("clamps transpose to whole semitones within an octave", () => {
