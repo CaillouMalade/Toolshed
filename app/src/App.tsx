@@ -50,7 +50,9 @@ import { LinkCard, LinkField } from "./components/LinkPanel";
 import { LibraryPanel, type LibraryState } from "./components/Library";
 import { Modal } from "./components/Modal";
 import { AnotherModelDialog } from "./components/AnotherModel";
-import type { FixContext } from "./components/FixPanel";
+import { FixDialog, FixMenu, type FixContext, type FixMode } from "./components/FixPanel";
+import { PracticeCard } from "./components/PracticeCard";
+import type { ChordsResult } from "./playalong/types";
 
 /** Whether `el` shows a keyboard focus ring (false after a click); true where the browser cannot say. */
 function focusVisible(el: Element): boolean {
@@ -104,7 +106,15 @@ export function App() {
   // Focus the card's main button when a lookup started from the keyboard or a paste ends.
   const [focusCard, setFocusCard] = useState(false);
   const lookupSeq = useRef(0);
-  const player = usePlayer(state, dispatch);
+  // The chords Play along read or made for this track: their key stands in for a key the track
+  // has not got, their beats for the metronome on tracks separated before engine 0.3.0.
+  const [chords, setChords] = useState<ChordsResult | null>(null);
+  const beats = useMemo(() => {
+    const own = state.result?.description.beats;
+    if (own && own.length > 1) return own;
+    return chords && chords.beats.length > 1 ? chords.beats : null;
+  }, [state.result, chords]);
+  const player = usePlayer(state, dispatch, beats);
   const playerRef = useRef(player);
   playerRef.current = player;
   // What the mixer and Play along need of the player, without `playing`: pressing play and
@@ -114,8 +124,12 @@ export function App() {
     () => ({ peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal }),
     [peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal],
   );
+  const { keepPitch, transpose, countIn, metronome } = state.mixer;
+  const practiceMixer = useMemo(() => ({ keepPitch, transpose, countIn, metronome }), [keepPitch, transpose, countIn, metronome]);
   const openExport = useCallback(() => setExportOpen(true), []);
   const openAnotherModel = useCallback(() => setAnotherModelOpen(true), []);
+  // The repair picked in the Fix menu, in its dialog.
+  const [fixMode, setFixMode] = useState<FixMode | null>(null);
   const tauri = inTauri();
 
   const refreshStatus = useCallback(() => {
@@ -521,7 +535,7 @@ export function App() {
   }, [openLink, settingsOpen, exportOpen]);
 
   // Mixer keyboard shortcuts (the rules are in mixer/shortcuts.ts). Off while a dialog is open.
-  const dialogOpen = settingsOpen || exportOpen || linkDialogOpen || anotherModelOpen;
+  const dialogOpen = settingsOpen || exportOpen || linkDialogOpen || anotherModelOpen || fixMode !== null;
   useEffect(() => {
     if (state.phase !== "ready" || dialogOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -774,6 +788,15 @@ export function App() {
             </span>
           )}
           <div className="topbar-actions">
+            {state.phase === "ready" && fixContext && (
+              <FixMenu
+                fix={fixContext}
+                mixer={state.mixer}
+                dispatch={dispatch}
+                onPick={setFixMode}
+                onAnotherModel={state.rework.status !== "running" ? openAnotherModel : null}
+              />
+            )}
             {(state.phase === "ready" || state.phase === "error") && (
               <button
                 type="button"
@@ -912,18 +935,20 @@ export function App() {
 
         {state.phase === "ready" && state.result && (
           <div className="results">
-            <DescriptionPanel result={state.result} models={modelList} />
-            <Mixer
-              stems={state.result.stems}
-              mixer={state.mixer}
-              player={mixerPlayer}
-              dispatch={dispatch}
-              onExport={openExport}
-              tempoBpm={state.result.description.tempo_bpm}
-              fix={fixContext}
-              onTryAnotherModel={tauri && state.rework.status !== "running" ? openAnotherModel : null}
-            />
-            {state.runDir && <PlayAlong runDir={state.runDir} result={state.result} player={mixerPlayer} transpose={state.mixer.transpose} />}
+            <div className="results-side">
+              <DescriptionPanel result={state.result} models={modelList} chordsKey={chords?.key ?? null} />
+              <PracticeCard
+                mixer={practiceMixer}
+                dispatch={dispatch}
+                pitchCorrectionAvailable={pitchCorrectionAvailable}
+                tempoBpm={state.result.description.tempo_bpm}
+                hasBeats={beats !== null}
+              />
+            </div>
+            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} />
+            {state.runDir && (
+              <PlayAlong runDir={state.runDir} result={state.result} player={mixerPlayer} transpose={state.mixer.transpose} onChords={setChords} />
+            )}
           </div>
         )}
 
@@ -959,6 +984,10 @@ export function App() {
 
       {exportOpen && state.phase === "ready" && state.result && (
         <ExportPanel result={state.result} inputPath={state.inputPath} mixer={state.mixer} player={player} onClose={() => setExportOpen(false)} />
+      )}
+
+      {fixMode && fixContext && state.phase === "ready" && (
+        <FixDialog mode={fixMode} fix={fixContext} mixer={state.mixer} onClose={() => setFixMode(null)} />
       )}
 
       {anotherModelOpen && state.phase === "ready" && state.result && (

@@ -81,61 +81,39 @@ describe("notices and icons", () => {
 describe("description panel", () => {
   const html = renderToStaticMarkup(<DescriptionPanel result={sampleResult()} />);
 
-  it("gives each part its wash and says in words where it plays", () => {
-    expect(html).toContain('<li class="part" style="--wash:var(--stem-bass);--hatch:var(--stem-bass-hatch)">');
-    expect(html).toContain('role="img" aria-label="Drums active 0:00–1:35, 1:41–3:03"');
-    expect(html).toContain('<li class="part part-absent" style="--wash:var(--stem-piano);--hatch:var(--stem-piano-hatch)">');
-    expect(html).toContain("not detected");
+  it("opens on pills: key, tempo, length and the model, then the parts in the track, loudest first", () => {
+    expect(html).toMatch(/<li class="pill" data-testid="pill-key"><span class="pill-label">Key<\/span> A minor/);
+    expect(html).toContain('<li class="pill" data-testid="pill-tempo"><span class="pill-label">Tempo</span> 120 BPM</li>');
+    expect(html).toContain('<span class="pill-label">Length</span> 3:03</li>');
+    expect(html).toMatch(/data-testid="pill-model"[^>]*><span class="pill-label">Model<\/span> /);
+    // Plain coloured pills, no percentages, and no pill for a part the track lacks.
+    expect(html).toMatch(/<li class="pill part-pill" style="--wash:var\(--stem-bass\)[^"]*">Bass<\/li>/);
+    expect(html).not.toMatch(/part-pill[^<]*<span class="pill-label">\d+%/);
+    expect(html).not.toContain("No piano");
+    const order = [...html.matchAll(/class="pill part-pill"[^>]*>([A-Za-z]+)</g)].map((m) => m[1]);
+    const shares = Object.fromEntries(sampleResult().stems.map((st) => [st.name, st.energy_share]));
+    const byShare = sampleResult().stems.filter((st) => st.present).sort((x, y) => y.energy_share - x.energy_share).map((st) => st.name);
+    expect(order.map((o) => o.toLowerCase())).toEqual(byShare);
+    expect(Object.keys(shares).length).toBeGreaterThan(0);
   });
 
-  it("lists every section of a part behind a +N more button, not only in a tooltip", () => {
-    const result = sampleResult();
-    const ranges: [number, number][] = Array.from({ length: 12 }, (_, i) => [i * 15, i * 15 + 10]);
-    result.stems[0] = { ...result.stems[0], active_ranges: ranges };
-    const many = renderToStaticMarkup(<DescriptionPanel result={result} />);
-    // One section and the button: two were cut off by the button at the panel's usual width.
-    expect(many).toContain('<span class="part-ranges-text">0:00–0:10</span>');
-    expect(many).toMatch(/<button type="button" class="link part-more" aria-expanded="false" aria-controls="([^"]+)">\+11 more<span class="visually-hidden"> sections of the drums<\/span><\/button>/);
-    const id = many.match(/aria-controls="([^"]+)"/)![1];
-    expect(many).toContain(`<span id="${id}" class="part-all" hidden="">0:00–0:10, 0:15–0:25, 0:30–0:40`);
-    expect(many).toContain("2:45–2:55</span>");
-    expect(many).not.toContain('class="part-ranges" title=');
-    // Two sections fit without a button.
-    result.stems[0] = { ...result.stems[0], active_ranges: ranges.slice(0, 2) };
-    const two = renderToStaticMarkup(<DescriptionPanel result={result} />);
-    expect(two).toContain('<span class="part-ranges-text">0:00–0:10, 0:15–0:25</span>');
-    expect(two).not.toContain("part-more");
-    // The timeline reads every section out, however many there are.
-    expect(many).toContain("Drums active 0:00–0:10, 0:15–0:25, 0:30–0:40, 0:45–0:55, 1:00–1:10, 1:15–1:25, 1:30–1:40, 1:45–1:55, 2:00–2:10, 2:15–2:25, 2:30–2:40, 2:45–2:55\"");
-    // Two sections or fewer: no button.
-    expect(html).not.toContain("part-more");
+  it("has no Details drawer any more", () => {
+    expect(html).not.toContain("<details");
+    expect(html).not.toContain(sampleResult().description.summary);
+    expect(html).not.toContain("LUFS");
   });
 
-  it("opens on pills: key, tempo, length, then the parts in the track and the ones it lacks", () => {
-    const top = html.slice(0, html.indexOf("<details"));
-    expect(top).toMatch(/<li class="pill"><span class="pill-label">Key<\/span> A minor/);
-    expect(top).toContain('<li class="pill"><span class="pill-label">Tempo</span> 120 BPM</li>');
-    expect(top).toContain('<span class="pill-label">Length</span> 3:03</li>');
-    expect(top).toMatch(/<li class="pill part-pill" style="--wash:var\(--stem-bass\)[^"]*">Bass <span class="pill-label">\d+%<\/span><\/li>/);
-    expect(top).toContain('<li class="pill part-pill part-pill-absent">No piano</li>');
-    // The engine's sentence and the numbers wait behind Details, closed.
-    expect(top).not.toContain(sampleResult().description.summary);
-    expect(html).toMatch(/<details class="description-details"><summary>Details<\/summary><p class="summary">/);
-  });
-
-  it("says a key or a tempo was not found rather than guessing, and how sure the key is", () => {
+  it("says Key unclear rather than an error, or takes the chords' key and says so; how sure the key is", () => {
     const r = sampleResult();
     r.description = { ...r.description, key: null, tempo_bpm: null };
     const none = renderToStaticMarkup(<DescriptionPanel result={r} />);
-    expect(none).toContain('<li class="pill pill-missing"><span class="pill-label">Key</span> not found<span class="pill-label">(no pitched notes)</span></li>');
+    expect(none).toContain('<li class="pill pill-missing" data-testid="pill-key"><span class="pill-label">Key</span> unclear</li>');
+    expect(none).not.toContain("not found<span class=\"pill-label\">(no pitched notes)");
     expect(none).toContain('<span class="pill-label">Tempo</span> not found<span class="pill-label">(too few beats)</span>');
+    const fromChords = renderToStaticMarkup(<DescriptionPanel result={r} chordsKey={{ tonic: "E", mode: "minor", label: "E minor" }} />);
+    expect(fromChords).toContain('<li class="pill" data-testid="pill-key"><span class="pill-label">Key</span> E minor<span class="pill-label">(from the chords)</span></li>');
     const unsure = sampleResult();
     unsure.description = { ...unsure.description, key: { ...unsure.description.key!, confidence: 0.05 } };
     expect(renderToStaticMarkup(<DescriptionPanel result={unsure} />)).toContain("A minor<span class=\"pill-label\">(probably)</span>");
-  });
-
-  it("sets the technical details apart from the musical facts", () => {
-    expect(html.match(/class="fact fact-minor"/g)).toHaveLength(2);
-    expect(html).toMatch(/<div class="fact"><dt>Tempo<\/dt><dd>120 BPM<\/dd>/);
   });
 });

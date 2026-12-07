@@ -54,25 +54,9 @@ export function stageChecklist(currentStage: string, withFetch = false): { id: s
   });
 }
 
-export function formatRanges(ranges: readonly [number, number][], max = 3): string {
-  if (ranges.length === 0) return "never";
-  // An en dash between the two times, as ranges are written.
-  const shown = ranges.slice(0, max).map(([a, b]) => `${formatTime(a)}\u2013${formatTime(b)}`);
-  const more = ranges.length - shown.length;
-  return more > 0 ? `${shown.join(", ")} +${more} more` : shown.join(", ");
-}
-
 export function formatPercent(share: number): string {
   if (!Number.isFinite(share)) return "-";
   return `${Math.round(share * 100)}%`;
-}
-
-export interface Fact {
-  label: string;
-  value: string;
-  hint?: string;
-  /** A technical detail, shown smaller under the numbers a musician looks for first. */
-  minor?: boolean;
 }
 
 /** Compute devices as the engine names them, in a musician's words. */
@@ -82,51 +66,31 @@ export function deviceWords(device: string): string {
   return DEVICE_WORDS[device.toLowerCase()] ?? device;
 }
 
-/**
- * The numbers row of the description panel. Missing values are shown as "-", never invented.
- * `modelLabel` turns the separator's id into the name Settings shows (the id when not given).
- */
-export function describeFacts(result: EngineResult, modelLabel: (id: string) => string = (id) => id): Fact[] {
-  const d = result.description;
-  const facts: Fact[] = [
-    { label: "Duration", value: formatTime(d.duration_s) },
-    {
-      label: "Tempo",
-      value: d.tempo_bpm == null ? "-" : `${Math.round(d.tempo_bpm)} BPM`,
-      hint: d.tempo_bpm == null ? "fewer than 4 beats found" : `${d.beat_count} beats`,
-    },
-    {
-      label: "Key",
-      value: d.key ? d.key.label : "-",
-      hint: d.key
-        ? `${keyConfidenceWord(d.key.confidence)}${d.key.runner_up ? `; next best fit: ${d.key.runner_up.label}` : ""}`
-        : "no pitched content measured",
-    },
-    {
-      label: "Loudness",
-      value: d.loudness_lufs == null ? "-" : `${d.loudness_lufs.toFixed(1)} LUFS`,
-      hint: `peak ${d.peak_dbfs.toFixed(1)} dBFS`,
-    },
-    { label: "Sample rate", value: `${(d.sample_rate / 1000).toFixed(1)} kHz`, minor: true },
-    { label: "Model", value: modelLabel(result.separator.name), hint: `on ${deviceWords(result.separator.device)}`, minor: true },
-  ];
-  return facts;
-}
-
 export interface Pill {
   label: string;
   /** null when the engine could not tell (said as "not found", never guessed). */
   value: string | null;
   /** How sure, or why there is none, in a word or a few: shown small after the value. */
   note?: string;
+  /** The word shown when there is no value ("not found" when not given). */
+  missing?: string;
 }
 
-/** The pills at the top of About this track: key, tempo, length. */
-export function trackPills(result: EngineResult): Pill[] {
+/**
+ * The pills at the top of About this track: key, tempo, length. A key the track has not got
+ * (too flat to tell, or from before engine 0.3.0 read off the whole mix) is taken from the
+ * chords when Play along has them, said so, else "unclear": never an error, never a guess.
+ */
+export function trackPills(result: EngineResult, chordsKey: { label: string } | null = null): Pill[] {
   const d = result.description;
   const sure = d.key ? keyConfidenceWord(d.key.confidence) : null;
+  const key: Pill = d.key
+    ? { label: "Key", value: d.key.label, note: sure === "likely" ? undefined : (sure ?? undefined) }
+    : chordsKey
+      ? { label: "Key", value: chordsKey.label, note: "from the chords" }
+      : { label: "Key", value: null, missing: "unclear" };
   return [
-    { label: "Key", value: d.key ? d.key.label : null, note: d.key ? (sure === "likely" ? undefined : sure ?? undefined) : "no pitched notes" },
+    key,
     { label: "Tempo", value: d.tempo_bpm == null ? null : `${Math.round(d.tempo_bpm)} BPM`, note: d.tempo_bpm == null ? "too few beats" : undefined },
     { label: "Length", value: formatTime(d.duration_s) },
   ];

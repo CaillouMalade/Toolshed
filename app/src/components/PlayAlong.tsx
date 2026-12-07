@@ -22,7 +22,7 @@ import {
   type PlayAlongState,
 } from "../playalong/state";
 import { chordName, chordsOverLine, clock, keyName, lineEnds, nowAndNext, tabAsText } from "../playalong/timeline";
-import type { ChordSegment, Job, LyricLine, LyricsQuery, LyricsResult } from "../playalong/types";
+import type { ChordSegment, ChordsResult, Job, LyricLine, LyricsQuery, LyricsResult } from "../playalong/types";
 import { ChordList, ChordStrip, LyricsList, TabView, useReducedMotion } from "../playalong/views";
 import { ChordShapes } from "../playalong/ChordDiagrams";
 import "../playalong/playalong.css";
@@ -43,6 +43,8 @@ interface Props {
   initial?: PlayAlongState;
   /** Tests say whether the speech model is downloaded instead of asking the app. */
   speechReady?: boolean;
+  /** The chords of this track as they are read or made (null without): their key and beats serve About and the metronome. */
+  onChords?: (chords: ChordsResult | null) => void;
 }
 
 const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", lyrics: "pa-lyrics-title" };
@@ -54,9 +56,12 @@ const READY_WORDS: Record<Job, string> = {
   lyrics: "The lyrics are ready.",
 };
 
-export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven }: Props) {
+export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven, onChords }: Props) {
   const stems = result.stems;
   const [state, dispatch] = useReducer(playAlongReducer, initial ?? { ...initialPlayAlong, runDir, part: defaultPart(stems) });
+  useEffect(() => {
+    onChords?.(state.chords);
+  }, [state.chords, onChords]);
   const [announce, setAnnounce] = useState("");
   const reduced = useReducedMotion();
   // Whether the speech model is downloaded: transcribing the singing never starts its first
