@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { EngineModel, ModelList } from "../contract";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
+import { sampleModels } from "../test/modelFixtures";
+import { MODEL_FACTS, ModelPicker, pickerModels } from "./ModelPicker";
 import { modelDownloadNote, modelOptionLabel, offeredModels } from "./Panels";
 
 const model = (over: Partial<EngineModel>): EngineModel => ({
@@ -36,5 +40,36 @@ describe("model picker", () => {
     expect(offeredModels(list, null, false).map((m) => m.name)).toEqual(["a"]);
     expect(offeredModels(list, "dev", false).map((m) => m.name)).toEqual(["a", "dev"]);
     expect(offeredModels(list, null, true).map((m) => m.name)).toEqual(["a", "dev"]);
+  });
+
+  it("offers only the two 6-part models, the best first", () => {
+    expect(pickerModels(sampleModels(), false).map((m) => m.name)).toEqual(["bs_roformer_sw", "htdemucs_6s"]);
+    expect(MODEL_FACTS.bs_roformer_sw).toMatchObject({ speed: 1, quality: 5, subtitle: "Slower but better." });
+    expect(MODEL_FACTS.htdemucs_6s).toMatchObject({ speed: 5, quality: 2, subtitle: "Quick backing tracks; weak on single instruments." });
+  });
+
+  it("shows each model's gauges, subtitle and time: this computer's own when it has runs, else the measured one", () => {
+    const list = sampleModels();
+    const html = renderToStaticMarkup(
+      createElement(ModelPicker, {
+        list,
+        models: pickerModels(list, false),
+        value: "htdemucs_6s",
+        name: "m",
+        legend: "Separation model",
+        onChange: () => {},
+        timing: (m: string) => (m === "htdemucs_6s" ? "about 10 s for a 3-min song on this computer" : null),
+      }),
+    );
+    expect(html).toContain('aria-label="Speed: 1 out of 5"');
+    expect(html).toContain('aria-label="Quality: 5 out of 5"');
+    expect(html).toContain('aria-label="Speed: 5 out of 5"');
+    expect(html).toContain('aria-label="Quality: 2 out of 5"');
+    expect(html).toContain("Slower but better.");
+    expect(html).toContain("42 s for a 3-min song on an RTX 4050; up to 5 min on a Mac.");
+    expect(html).toContain("About 10 s for a 3-min song on this computer.");
+    expect(html).not.toContain("6.5 s");
+    expect((html.match(/pip-on/g) ?? []).length).toBe(1 + 5 + 5 + 2);
+    expect(html).toMatch(/checked="" value="htdemucs_6s"|value="htdemucs_6s" checked=""/);
   });
 });

@@ -2,7 +2,7 @@
 // transpose, chords placed over lyric words, what a scrolling strip shows, and a text tab.
 // No React and no audio, so all of it is unit-tested.
 
-import type { ChordSegment, KeyInfo, LyricLine, TabNote, TabResult } from "./types";
+import type { ChordSegment, KeyInfo, LyricLine, Section, SectionsResult, TabNote, TabResult } from "./types";
 
 const SHARPS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FLATS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
@@ -63,7 +63,7 @@ export function chordName(chord: Pick<ChordSegment, "root" | "quality" | "label"
   if (chord.root === null || chord.quality === null) return "N";
   if (semitones === 0 && chord.label) return chord.label;
   const flats = key ? keyUsesFlats(key, semitones) : false;
-  return (flats ? FLATS : SHARPS)[mod12(chord.root + semitones)] + (chord.quality === "min" ? "m" : "");
+  return (flats ? FLATS : SHARPS)[mod12(chord.root + semitones)] + (chord.quality === "min" ? "m" : chord.quality === "5" ? "5" : "");
 }
 
 /** The chord in force and the next different one, for the "now / next" display. */
@@ -105,6 +105,7 @@ export interface WordWithChord {
  */
 /** A chord changing this close before the next line goes with that line. */
 const NEXT_LINE_S = 0.5;
+const AFTER_LINE_S = 1;
 
 export function chordsOverLine(line: LyricLine, lineEnd: number, chords: readonly ChordSegment[], name: (c: ChordSegment) => string): WordWithChord[] {
   const words = line.words && line.words.length > 0 ? line.words : spreadWords(line, lineEnd);
@@ -120,6 +121,8 @@ export function chordsOverLine(line: LyricLine, lineEnd: number, chords: readonl
     // word sung seconds before it.
     const lastWord = words[words.length - 1];
     if (c.start > lastWord.start && lineEnd - c.start <= NEXT_LINE_S) continue;
+    // Changes in the gap after the line (a solo, the band's turn) are not sung over any word.
+    if (c.start > lastWord.end + AFTER_LINE_S) continue;
     // The word sung nearest the change (a chord sheet puts it over that syllable).
     let w = Math.max(0, indexAt(words, c.start));
     if (w + 1 < words.length && Math.abs(words[w + 1].start - c.start) < Math.abs(c.start - words[w].start)) w += 1;
@@ -128,14 +131,33 @@ export function chordsOverLine(line: LyricLine, lineEnd: number, chords: readonl
   return out;
 }
 
+/** A rough syllable count: groups of vowels, a silent final "e" left out, at least one
+ *  (engine wordtimes.syllables). */
+export function syllables(word: string): number {
+  const w = word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  if (!w) return 1;
+  let n = (w.match(/[aeiouyàâäéèêëîïôöùûüœæáíóúãõåø]+/g) ?? []).length;
+  if (w.endsWith("e") && !w.endsWith("le") && !w.endsWith("ee") && n > 1) n -= 1;
+  return Math.max(1, n);
+}
+
+/** A sung syllable, for lines with no word times (lyrics made before engine 0.3.0). */
+const SYLLABLE_S = 0.3;
+
+/**
+ * Word times for a line that has none: its words share the time by syllables, from the line's
+ * start, for no longer than they take to sing (SYLLABLE_S a syllable). Spread up to the next
+ * line instead, a line followed by a solo had its words, and the chords over them, seconds late.
+ */
 function spreadWords(line: LyricLine, lineEnd: number): { start: number; end: number; text: string }[] {
   const texts = line.text.split(/\s+/).filter(Boolean);
-  const total = texts.reduce((n, w) => n + w.length + 1, 0);
-  const span = Math.max(0.5, Math.min(lineEnd, line.end > line.start ? line.end : lineEnd) - line.start);
+  const weights = texts.map(syllables);
+  const total = weights.reduce((a, b) => a + b, 0);
+  const span = Math.max(0.5, Math.min(lineEnd - line.start, total * SYLLABLE_S));
   let at = 0;
-  return texts.map((text) => {
+  return texts.map((text, i) => {
     const start = line.start + (at / total) * span;
-    at += text.length + 1;
+    at += weights[i];
     return { start, end: line.start + (at / total) * span, text };
   });
 }
@@ -222,4 +244,61 @@ export function stripView(t: number, pxPerSecond: number, width: number, lead: n
 /** The time under a point `x` px from a strip's start edge (where a click seeks to). */
 export function timeAtX(x: number, view: Pick<StripView, "shift">, pxPerSecond: number): number {
   return Math.max(0, (x + view.shift) / pxPerSecond);
+}
+
+/** The sections to show, with their names: "Verse 1", "Verse 2" (numbered when there are
+ *  several), "Chorus" (the same each time), "Intro"... None when they are unsure. */
+export function namedSections(result: SectionsResult | null | undefined): (Section & { name: string })[] {
+  if (!result || !result.confident) return [];
+  const total: Record<string, number> = {};
+  for (const s of result.sections) total[s.label] = (total[s.label] ?? 0) + 1;
+  const seen: Record<string, number> = {};
+  return result.sections.map((s) => {
+    seen[s.label] = (seen[s.label] ?? 0) + 1;
+    const numbered = total[s.label] > 1 && s.label !== "Chorus";
+    return { ...s, name: numbered ? `${s.label} ${seen[s.label]}` : s.label };
+  });
+}
+
+/** For each lyric line, the name of the section it opens (its first line), else null. */
+export function sectionOpenedBy(lines: readonly LyricLine[], sections: readonly (Section & { name: string })[]): (string | null)[] {
+  const out: (string | null)[] = lines.map(() => null);
+  for (const s of sections) {
+    const i = lines.findIndex((l) => l.start >= s.start - 0.5 && l.start < s.end);
+    if (i >= 0 && out[i] === null && (i === 0 || lines[i - 1].start < s.start - 0.5)) out[i] = s.name;
+  }
+  return out;
+}
+
+/** The section playing at `t`, as an index, or -1. */
+export function sectionAt(sections: readonly Section[], t: number): number {
+  return sections.findIndex((s) => t >= s.start && t < s.end);
+}
+
+/**
+ * The chord line from the keyboard: the index (in `chords`) of the chord a key goes to from the
+ * time `t`, or null for a key that does nothing. ← goes to the chord before the one playing,
+ * → to the next, Home to the first and End to the last; "no chord" stretches are skipped.
+ */
+export function chordKeyTarget(chords: readonly { start: number; label: string }[], t: number, key: string): number | null {
+  const real = chords.map((c, i) => (c.label === "N" ? -1 : i)).filter((i) => i >= 0);
+  if (real.length === 0) return null;
+  const at = indexAt(chords, t);
+  // Where the playhead is among the real chords: the last one started (a gap counts as after it).
+  let pos = -1;
+  for (let k = 0; k < real.length && real[k] <= at; k++) pos = k;
+  switch (key) {
+    case "ArrowRight":
+    case "ArrowUp":
+      return real[Math.min(real.length - 1, pos + 1)];
+    case "ArrowLeft":
+    case "ArrowDown":
+      return real[Math.max(0, pos - 1)];
+    case "Home":
+      return real[0];
+    case "End":
+      return real[real.length - 1];
+    default:
+      return null;
+  }
 }

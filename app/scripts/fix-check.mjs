@@ -4,21 +4,25 @@
 // Screenshots at 1440x900 (and one at 400 px wide).
 //
 //   node scripts/fix-check.mjs <input-file | --link <url>> [--port 9222] [--out screenshots/fix]
-//        [--redo-model bs_roformer_4stems_ft] [--split-model melband_guitar] [--runs-dir <dir>]
+//        [--redo-model <name>] [--split-model melband_guitar] [--runs-dir <dir>]
 //
 // Start the app as for e2e-cdp.mjs (dev build, remote debugging on, the real engine). Checks:
-// - the run keeps its original (mix.wav), and O switches between the original and the parts,
-//   read back from the audio graph's gains, while it plays;
-// - the Fix button of a row opens its panel (keyboard: Enter opens, Escape closes and gives the
-//   focus back); the bleed (less bleed), a redo with another model and a split by the guitar
-//   specialist each change the parts while playback goes on, with only the changed parts' new
-//   files; the time each took against the estimate shown;
+// - the run keeps its original (mix.wav), and O, or "Compare with the original" in the Fix
+//   menu, switches between the original and the parts, read back from the audio graph's gains,
+//   while it plays;
+// - the Fix menu in the top bar (v0.3; v0.2 had a Fix button on every row): Enter opens it on its
+//   first item, Escape closes it and gives the focus back; each repair opens a dialog, and
+//   Escape closes that and gives the focus back to the Fix button; the bleed (less bleed), a redo
+//   with the other 6-part model and a split by the guitar specialist each change the parts while
+//   playback goes on, with only the changed parts' new files; the time each took against the
+//   estimate shown;
 // - undo, and back to the first separation, remove the changes and their files;
 // - a change that cannot be made says why and what next; Stop stops a change and leaves the
 //   parts as they were;
-// - "Try another model…" separates the whole track again with another model, shows the time
-//   left while it runs, and the first separation stays in the library;
-// - 400 px wide: no sideways scrolling with a panel open.
+// - "Separate the whole track with…" (the Fix menu) separates the whole track again with the
+//   other model (--redo-model, by default the 6-part model that did not make the parts), shows
+//   the time left while it runs, and the first separation stays in the library;
+// - 400 px wide: no sideways scrolling with a Fix dialog open.
 // The run folders of the runs this script starts are deleted at the end; nothing else is touched.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -33,7 +37,10 @@ const outDir = resolve(flag("--out") ?? "screenshots/fix");
 // The runs folder: --runs-dir, else asked of the running app once connected (a development
 // build keeps its runs in its own folder per checkout, src-tauri/src/config.rs `data_dirs`).
 let runsDir = flag("--runs-dir") && resolve(flag("--runs-dir"));
-const redoModel = flag("--redo-model") ?? "bs_roformer_4stems_ft";
+// A part is redone with the other 6-part model of the picker (v0.3), the one that did not make the
+// parts; --redo-model only chooses the model of the whole-track separation at the end.
+const SIX_PART = ["bs_roformer_sw", "htdemucs_6s"];
+const askedModel = flag("--redo-model");
 const splitModel = flag("--split-model") ?? "melband_guitar";
 const link = flag("--link");
 if (!input && !link) {
@@ -137,6 +144,27 @@ const KEYS = {
   ArrowRight: { key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 },
   o: { key: "o", code: "KeyO", windowsVirtualKeyCode: 79, text: "o" },
 };
+// The Fix menu in the top bar and the dialog each repair opens (v0.3).
+const FIX = '[data-testid="fix-menu"]';
+const panel = "dialog.fix-dialog";
+/** Open the Fix menu with a click and pick its item `key` (bleed, redo, split, compare, changes, again). */
+async function fixItem(key) {
+  if (!(await evaluate(`!!document.querySelector('[data-testid="fix-${key}"]')`))) await clickAt(FIX);
+  await waitFor(`!!document.querySelector('[data-testid="fix-${key}"]')`, 5000, `the Fix menu's ${key} item`);
+  await clickAt(`[data-testid="fix-${key}"]`);
+}
+/** Close the Fix dialog with its Done (or "Close (it keeps going)") button. */
+async function closeDialog() {
+  if (!(await evaluate(`!!document.querySelector(${JSON.stringify(panel)})`))) return;
+  const label = await evaluate(`[...document.querySelectorAll('${panel} .actions button')].map(b => b.textContent.trim())[0]`);
+  await clickButton(label, panel);
+  await waitFor(`!document.querySelector(${JSON.stringify(panel)})`, 5000, "the Fix dialog to close");
+}
+/** Choose the part a Fix dialog works on: its chip (a radio inside a label). */
+async function choosePart(part) {
+  await clickAt(`${panel} label.part-choice:has(input[value="${part}"])`);
+  await waitFor(`document.querySelector('${panel} input[value="${part}"]')?.checked`, 3000, `the ${part} chosen in the dialog`);
+}
 async function press(name) {
   const k = KEYS[name];
   await send("Input.dispatchKeyEvent", { type: k.text ? "keyDown" : "rawKeyDown", ...k });
@@ -196,6 +224,8 @@ try {
   check(existsSync(join(runDir, "mix.wav")) && !!s.result.mix, "the run kept its original as mix.wav", s.result.mix?.path);
   await waitFor(`${T}.player().hasOriginal`, 20000, "the original in the player");
   const firstFiles = stemFiles(runDir);
+  const otherModel = SIX_PART.find((n) => n !== s.result.separator.name);
+  const redoModel = askedModel ?? otherModel;
 
   // ---------- 2. the A/B with O ----------
   await evaluate(`${T}.player().toggle()`);
@@ -207,33 +237,53 @@ try {
   h = await heard();
   s = await state();
   check(s.mixer.listen === "original" && h.parts.length === 0 && h.original > 0.99, "O plays the original alone", JSON.stringify(h));
-  check((await evaluate(`document.querySelector('[data-testid="listen-original"]').getAttribute('aria-pressed')`)) === "true", "the Original button is pressed");
+  // The player bar's Original button moved into the Fix menu in v0.3: its "Compare with the
+  // original" item is checked, and the Fix button itself says "original".
+  check(await evaluate(`!!document.querySelector('${FIX} .fix-menu-flag')`), "the Fix button says the original is playing");
+  await clickAt(FIX);
+  await waitFor(`!!document.querySelector('[data-testid="fix-compare"]')`, 5000, "the Fix menu");
+  check((await evaluate(`document.querySelector('[data-testid="fix-compare"]').getAttribute('aria-checked')`)) === "true", "the Fix menu's Compare with the original is checked");
   const g = await graph();
   check(g.original?.scheduled !== null, "the original runs in step with the parts", `scheduled ${JSON.stringify(g.original?.scheduled)}`);
   await shot("01-original.png");
+  await clickAt('[data-testid="fix-compare"]');
+  h = await heard();
+  check((await state()).mixer.listen === "parts" && h.parts.length === parts.length && h.original === 0, "Compare with the original again: back to the parts", JSON.stringify(h));
+  await press("o");
+  check((await state()).mixer.listen === "original", "O plays the original again");
   await press("o");
   h = await heard();
   check((await state()).mixer.listen === "parts" && h.parts.length === parts.length && h.original === 0, "O again: back to the parts", JSON.stringify(h));
 
-  // ---------- 3. the panel, from the keyboard ----------
+  // ---------- 3. the Fix menu and its dialog, from the keyboard ----------
   const target = parts.includes("bass") ? "bass" : parts[0];
-  const fixSel = `button[aria-label="Fix the ${target}"]`;
-  await evaluate(`document.querySelector(${JSON.stringify(fixSel)}).focus()`);
+  await evaluate(`document.querySelector('${FIX}').focus()`);
   await press("Enter");
-  await waitFor(`!!document.querySelector('#fix-${target}')`, 20000, "the fix panel");
-  check((await evaluate(`document.querySelector(${JSON.stringify(fixSel)}).getAttribute('aria-expanded')`)) === "true", "Enter on Fix opens the panel; aria-expanded true");
-  await waitFor(`${T}.models().status === "ready"`, 60000, "the model list");
-  await sleep(300);
-  await shot("02-fix-panel.png");
-  await evaluate(`document.querySelector('#fix-${target} input.bleed').focus()`);
+  await waitFor(`document.activeElement?.dataset.testid === "fix-bleed"`, 5000, "the Fix menu, on its first item");
+  check((await evaluate(`document.querySelector('${FIX}').getAttribute('aria-expanded')`)) === "true", "Enter on Fix opens its menu on the first item; aria-expanded true");
   await press("Escape");
   check(
-    (await evaluate(`!document.querySelector('#fix-${target}') && document.activeElement?.getAttribute('aria-label') === ${JSON.stringify(`Fix the ${target}`)}`)) === true,
-    "Escape closes it and gives the focus back to its Fix button",
+    (await evaluate(`!document.querySelector('[role=menu]') && document.activeElement?.dataset.testid === "fix-menu"`)) === true,
+    "Escape closes the menu and gives the focus back to the Fix button",
   );
-  await clickAt(fixSel);
-  await waitFor(`!!document.querySelector('#fix-${target}')`, 5000, "the fix panel again");
-  const panel = `#fix-${target}`;
+  await press("Enter");
+  await waitFor(`document.activeElement?.dataset.testid === "fix-bleed"`, 5000, "the Fix menu again");
+  await press("Enter");
+  await waitFor(`!!document.querySelector(${JSON.stringify(panel)})`, 20000, "the Less bleed dialog");
+  await waitFor(`${T}.models().status === "ready"`, 60000, "the model list");
+  await choosePart(target);
+  await sleep(300);
+  await shot("02-fix-panel.png");
+  await evaluate(`document.querySelector('${panel} input.bleed').focus()`);
+  await press("Escape");
+  check(
+    (await evaluate(`!document.querySelector(${JSON.stringify(panel)}) && document.activeElement?.dataset.testid === "fix-menu"`)) === true,
+    "Escape closes the dialog and gives the focus back to the Fix button",
+    await evaluate(`document.activeElement?.tagName + ' ' + (document.activeElement?.dataset.testid ?? '')`),
+  );
+  await fixItem("bleed");
+  await waitFor(`!!document.querySelector(${JSON.stringify(panel)})`, 5000, "the Less bleed dialog again");
+  await choosePart(target);
 
   // ---------- 4. less bleed, while playing ----------
   await evaluate(`document.querySelector('${panel} input.bleed').focus()`);
@@ -241,7 +291,8 @@ try {
   await press("ArrowRight");
   check((await evaluate(`document.querySelector('${panel} input.bleed').getAttribute('aria-valuetext')`)) === "Less bleed, 50%", "the bleed slider moves with the arrow keys", "Less bleed, 50%");
   const posBefore = (await evaluate(`${T}.player()`)).position;
-  const bleed = await change("less bleed on the " + target, "Apply", panel, `${panel} [id$="-bleed-hint"]`);
+  const applyLabel = await evaluate(`[...document.querySelectorAll('${panel} button')].map(b => b.textContent.trim()).find(t => t.startsWith('Apply to '))`);
+  const bleed = await change("less bleed on the " + target, applyLabel, panel, `${panel} [id$="-bleed-hint"]`);
   s = bleed.s;
   const p = await evaluate(`${T}.player()`);
   check(p.playing && p.position > posBefore, "playback went on through the change", `${posBefore.toFixed(1)} s -> ${p.position.toFixed(1)} s`);
@@ -254,32 +305,33 @@ try {
   check(/^Applied to the /.test((await hint('[data-testid="rework-done"]')) ?? ""), "it says what was done", await hint('[data-testid="rework-done"]'));
   await shot("03-after-bleed.png");
 
-  // ---------- 5. redo with another model ----------
-  const options = await evaluate(`[...document.querySelectorAll('${panel} select option')].map(o => o.value)`);
-  console.log(`models offered to redo the ${target}: ${options.join(", ")}`);
-  check(options.includes(redoModel), `${redoModel} is offered to redo the ${target}`);
-  await evaluate(`(() => { const s = document.querySelector('${panel} select');
-    const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, ${JSON.stringify(redoModel)});
-    s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-  await sleep(200);
+  // ---------- 5. redo with the other 6-part model ----------
+  // v0.3: no choice of model; the menu item names the other 6-part model.
+  await closeDialog();
+  await fixItem("redo");
+  await waitFor(`!!document.querySelector(${JSON.stringify(panel)})`, 5000, "the Redo dialog");
+  const redoable = await evaluate(`[...document.querySelectorAll('${panel} .part-choice input')].map(i => i.value)`);
+  console.log(`parts the other model can redo: ${redoable.join(", ")}`);
+  check(redoable.includes(target), `${otherModel} is offered to redo the ${target}`, redoable.join(", "));
+  if (redoable.includes(target)) await choosePart(target);
   const redoLabel = await evaluate(`[...document.querySelectorAll('${panel} button')].map(b => b.textContent.trim()).find(t => t.startsWith('Redo '))`);
-  const redoHintSel = `${panel} .fix-group:nth-child(3) .hint`;
+  const redoHintSel = `${panel} .fix-group .hint`;
   await evaluate(`${T}.player().seek(0)`); // a short track must not end during the redo
-  const redo = await change(`redo the ${target} with ${redoModel}`, redoLabel, panel, redoHintSel);
+  const redo = await change(`redo the ${target} with ${otherModel}`, redoLabel, panel, redoHintSel);
   const e2 = redo.s.result.edits?.at(-1);
-  check(redo.edits === 1 && e2?.action === "redo" && e2.model === redoModel, "one more edit: redo", JSON.stringify(e2 && { label: e2.label, seconds: e2.seconds }));
+  check(redo.edits === 1 && e2?.action === "redo" && e2.model === otherModel, "one more edit: redo", JSON.stringify(e2 && { label: e2.label, seconds: e2.seconds }));
   check((await evaluate(`${T}.player().playing`)) === true, "still playing after the redo");
   await shot("04-after-redo.png");
 
   // ---------- 6. the guitar specialist inside "other" ----------
   if (parts.includes("other")) {
-    await clickButton("Close fixing the " + target, panel);
-    await clickAt(`button[aria-label="Fix Other"]`);
-    await waitFor(`!!document.querySelector('#fix-other')`, 5000, "the panel of the rest");
-    const splitButton = await evaluate(`[...document.querySelectorAll('#fix-other button')].map(b => b.textContent.trim()).find(t => t.startsWith('Find the'))`);
+    await closeDialog();
+    await fixItem("split");
+    await waitFor(`!!document.querySelector(${JSON.stringify(panel)}) && ${T}.models().status === "ready"`, 5000, "the dialog of the rest");
+    const splitButton = await evaluate(`[...document.querySelectorAll('${panel} button')].map(b => b.textContent.trim()).find(t => t.startsWith('Find the'))`);
     check(!!splitButton, "the rest offers a specialist", splitButton);
     if (splitButton) {
-      const split = await change(`${splitButton} (${splitModel})`, splitButton, "#fix-other", "#fix-other .fix-group:nth-child(4) .hint");
+      const split = await change(`${splitButton} (${splitModel})`, splitButton, panel, `${panel} .fix-group .hint:not([data-testid="finder-hint"])`);
       const e3 = split.s.result.edits?.at(-1);
       check(split.edits === 1 && e3?.action === "split" && e3.model === splitModel, "one more edit: split", JSON.stringify(e3 && { label: e3.label, changed: e3.changed }));
       const names = split.s.result.stems.map((x) => x.name);
@@ -287,7 +339,8 @@ try {
       await shot("05-after-split.png");
     }
   }
-  const openPanel = parts.includes("other") ? "#fix-other" : panel;
+  // The dialog left open (the split's, else the redo's) shows the changes' progress and errors.
+  const openPanel = panel;
 
   // ---------- 7. a change that cannot be made, then Stop ----------
   await evaluate(`void ${T}.rework({ action: "redo", part: "drums", model: ${JSON.stringify(splitModel)} })`);
@@ -299,7 +352,7 @@ try {
   check((await state()).rework.status === "idle", "Dismiss clears it");
 
   const editsBeforeStop = (await state()).result.edits.length;
-  await evaluate(`void ${T}.rework({ action: "redo", part: "drums", model: ${JSON.stringify(redoModel)} })`);
+  await evaluate(`void ${T}.rework({ action: "redo", part: "drums", model: ${JSON.stringify(otherModel)} })`);
   await waitFor(`${T}.state().rework.status === "running" && ${T}.state().rework.percent > 5`, 120000, "a change under way");
   const tStop = performance.now();
   await clickButton("Stop", openPanel);
@@ -309,6 +362,10 @@ try {
   check(resultOf(runDir).edits.length === editsBeforeStop, "result.json is unchanged on disk");
 
   // ---------- 8. undo, and back to the first separation ----------
+  // In the "Changes made (n)…" dialog of the Fix menu (v0.3).
+  await closeDialog();
+  await fixItem("changes");
+  await waitFor(`!!document.querySelector(${JSON.stringify(panel)})`, 5000, "the Changes made dialog");
   await clickButton("Undo the last change", openPanel);
   await waitFor(`${T}.state().rework.status === "idle" && ${T}.state().result.edits.length === ${editsBeforeStop - 1}`, 120000, "undo");
   check(true, "Undo removes the last change", `${editsBeforeStop} -> ${editsBeforeStop - 1}`);
@@ -321,7 +378,11 @@ try {
   await clickButton("Remove the changes", openPanel);
   await waitFor(`${T}.state().rework.status === "idle" && ${T}.state().result.edits.length === 0`, 120000, "reset");
   await sleep(200);
-  check((await evaluate(`document.activeElement?.tagName === "H3" && document.activeElement.closest('.fix-panel') !== null`)) === true, "after the reset the focus is on the panel's title, not lost");
+  check(
+    (await evaluate(`document.activeElement !== document.body && document.activeElement?.closest(${JSON.stringify(panel)}) !== null`)) === true,
+    "after the reset the focus stays in the dialog, not lost",
+    await evaluate(`document.activeElement?.tagName + ' ' + (document.activeElement?.textContent ?? '').trim().slice(0, 40)`),
+  );
   s = await state();
   check(JSON.stringify(stemFiles(runDir)) === JSON.stringify(firstFiles), "back to the first separation: only the first files remain", stemFiles(runDir).join(", "));
   check(JSON.stringify(s.result.stems.map((x) => x.name)) === JSON.stringify(parts), "the first parts are back", s.result.stems.map((x) => x.name).join(", "));
@@ -329,18 +390,20 @@ try {
   // ---------- 9. narrow ----------
   await send("Emulation.setDeviceMetricsOverride", { width: 400, height: 900, deviceScaleFactor: 1, mobile: false });
   await sleep(500);
-  await evaluate(`document.querySelector('${openPanel}').closest('li').previousElementSibling.scrollIntoView({ block: 'start' })`);
-  const overflow = await evaluate(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
-  const wide = await evaluate(`[...document.querySelectorAll('main *')].filter(e => !e.closest('.waveform-wrap') && e.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
+  // The Changes made dialog is still open; the page behind it and the dialog itself are measured.
+  const overflow = await evaluate(`Math.max(document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    (() => { const d = document.querySelector('${openPanel} .dialog-scroll'); return d ? d.scrollWidth - d.clientWidth : 0; })())`);
+  const wide = await evaluate(`[...document.querySelectorAll('main *, ${openPanel} *')].filter(e => !e.closest('.waveform-wrap') && e.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
     .slice(0, 6).map(e => e.tagName.toLowerCase() + '.' + [...e.classList].join('.') + ' ' + Math.round(e.getBoundingClientRect().right))`);
-  check(overflow <= 0, "400 px wide with a panel open: no sideways scrolling", overflow > 0 ? `${overflow} px; ${wide.join(", ")}` : "0 px");
+  check(overflow <= 0, "400 px wide with a Fix dialog open: no sideways scrolling", overflow > 0 ? `${overflow} px; ${wide.join(", ")}` : "0 px");
   await shot("08-narrow.png");
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await sleep(300);
 
   // ---------- 10. the whole track with another model ----------
   await evaluate(`${T}.player().playing && ${T}.player().toggle()`);
-  await clickAt('[data-testid="try-another-model"]');
+  await closeDialog();
+  await fixItem("again");
   await waitFor(`!!document.querySelector('.another-model input[type=radio]')`, 60000, "the models in the dialog");
   const offered = await evaluate(`[...document.querySelectorAll('.another-model input[type=radio]')].map(r => r.value)`);
   check(offered.includes(redoModel) && !offered.includes(s.result.separator.name), "the dialog offers the other whole-track models", offered.join(", "));

@@ -78,6 +78,9 @@ pub struct Saved {
     pub tab_guitar: Option<serde_json::Value>,
     pub tab_bass: Option<serde_json::Value>,
     pub lyrics: Option<serde_json::Value>,
+    /// Verse, chorus... (engine 0.3.0 on): written by the chords and the lyrics commands, never
+    /// run on its own.
+    pub sections: Option<serde_json::Value>,
     /// Artist and title for the lyrics lookup: from `track.json`, or "Artist - Title" in a
     /// file's name. The user can change them before asking.
     pub artist: Option<String>,
@@ -134,6 +137,21 @@ fn read_json(path: &Path, job: Job) -> Option<serde_json::Value> {
 }
 
 /// The shape the UI relies on: schema 1, the right kind, the list it draws.
+/// `sections.json`, as the engine writes it (CONTRACT.md, "Play along").
+pub const SECTIONS_FILE: &str = "sections.json";
+
+fn read_sections(path: &Path) -> Option<serde_json::Value> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_RESULT_BYTES {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let ok = v.get("schema_version").and_then(|x| x.as_u64()) == Some(1)
+        && v.get("kind").and_then(|x| x.as_str()) == Some("sections")
+        && v.get("sections").map(|x| x.is_array()).unwrap_or(false);
+    ok.then_some(v)
+}
+
 fn valid(v: &serde_json::Value, job: Job) -> bool {
     let list = match job {
         Job::Chords => "chords",
@@ -183,6 +201,7 @@ pub fn load(run_dir: &Path) -> Saved {
         tab_guitar: get(Job::TabGuitar),
         tab_bass: get(Job::TabBass),
         lyrics: get(Job::Lyrics),
+        sections: read_sections(&dir.join(SECTIONS_FILE)),
         artist,
         title,
     }
@@ -530,11 +549,15 @@ mod tests {
         std::fs::write(dir.join("chords.json"), r#"{"schema_version":1,"kind":"chords","chords":[]}"#).unwrap();
         std::fs::write(dir.join("tab-bass.json"), r#"{"schema_version":1,"kind":"chords","notes":[]}"#).unwrap();
         std::fs::write(dir.join("lyrics.json"), "not json").unwrap();
+        std::fs::write(dir.join("sections.json"), r#"{"schema_version":1,"kind":"sections","confident":true,"sections":[{"start":0,"end":5,"label":"Intro"}]}"#).unwrap();
         library::write_track_info(&run, &library::TrackInfo { input: "C:/x/The Band - A Song.mp3".into(), title: Some("The Band - A Song".into()), ..Default::default() }).unwrap();
         let saved = load(&run);
         assert!(saved.chords.is_some());
         assert!(saved.tab_bass.is_none(), "a file of the wrong kind is ignored");
         assert!(saved.lyrics.is_none() && saved.tab_guitar.is_none());
+        assert_eq!(saved.sections.as_ref().and_then(|v| v["sections"][0]["label"].as_str()), Some("Intro"));
+        std::fs::write(dir.join("sections.json"), r#"{"schema_version":1,"kind":"chords","sections":[]}"#).unwrap();
+        assert!(load(&run).sections.is_none(), "a sections file of the wrong kind is ignored");
         assert_eq!((saved.artist.as_deref(), saved.title.as_deref()), (Some("The Band"), Some("A Song")));
     }
 

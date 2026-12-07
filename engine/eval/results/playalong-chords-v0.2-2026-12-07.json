@@ -1,0 +1,154 @@
+{
+ "date": "2026-12-07",
+ "songs_per_set": 10,
+ "onset_tolerance_s": 0.05,
+ "chords": {
+  "triads_clean": {
+   "majmin": {
+    "median": 0.969,
+    "mean": 0.975,
+    "min": 0.968,
+    "max": 0.987,
+    "n": 10
+   },
+   "root": {
+    "median": 0.969,
+    "mean": 0.975,
+    "min": 0.968,
+    "max": 0.987,
+    "n": 10
+   }
+  },
+  "sevenths_clean": {
+   "majmin": {
+    "median": 0.969,
+    "mean": 0.961,
+    "min": 0.915,
+    "max": 0.988,
+    "n": 10
+   },
+   "root": {
+    "median": 0.976,
+    "mean": 0.967,
+    "min": 0.915,
+    "max": 0.988,
+    "n": 10
+   }
+  },
+  "triads_bleed15": {
+   "majmin": {
+    "median": 0.984,
+    "mean": 0.98,
+    "min": 0.968,
+    "max": 0.989,
+    "n": 10
+   },
+   "root": {
+    "median": 0.984,
+    "mean": 0.98,
+    "min": 0.968,
+    "max": 0.989,
+    "n": 10
+   }
+  },
+  "triads_2_beats": {
+   "majmin": {
+    "median": 0.967,
+    "mean": 0.96,
+    "min": 0.898,
+    "max": 0.979,
+    "n": 10
+   },
+   "root": {
+    "median": 0.967,
+    "mean": 0.963,
+    "min": 0.936,
+    "max": 0.979,
+    "n": 10
+   }
+  },
+  "triads_1_beat": {
+   "majmin": {
+    "median": 0.898,
+    "mean": 0.907,
+    "min": 0.86,
+    "max": 0.954,
+    "n": 10
+   },
+   "root": {
+    "median": 0.899,
+    "mean": 0.911,
+    "min": 0.88,
+    "max": 0.954,
+    "n": 10
+   }
+  },
+  "triads_no_key": {
+   "majmin": {
+    "median": 0.969,
+    "mean": 0.967,
+    "min": 0.882,
+    "max": 0.987,
+    "n": 10
+   },
+   "root": {
+    "median": 0.969,
+    "mean": 0.975,
+    "min": 0.968,
+    "max": 0.987,
+    "n": 10
+   }
+  },
+  "power_chords": {
+   "majmin": {
+    "median": 0.0,
+    "mean": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "n": 10
+   },
+   "root": {
+    "median": 0.978,
+    "mean": 0.978,
+    "min": 0.972,
+    "max": 0.981,
+    "n": 10
+   }
+  },
+  "power_chords_2_beats": {
+   "majmin": {
+    "median": 0.0,
+    "mean": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "n": 10
+   },
+   "root": {
+    "median": 0.958,
+    "mean": 0.956,
+    "min": 0.944,
+    "max": 0.963,
+    "n": 10
+   }
+  },
+  "power_chords_no_key": {
+   "majmin": {
+    "median": 0.0,
+    "mean": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "n": 10
+   },
+   "root": {
+    "median": 0.978,
+    "mean": 0.978,
+    "min": 0.972,
+    "max": 0.981,
+    "n": 10
+   }
+  }
+ },
+ "notes": {},
+ "fretting": {},
+ "elapsed_s": 240.4
+}

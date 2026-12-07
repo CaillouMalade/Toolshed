@@ -3,8 +3,11 @@
 // "Play along"), kept in the track's run folder so they reopen at once, and drawn in step with
 // the player. One job runs at a time. Play, the speed and the loop are in the player bar at the
 // bottom of the window, always in view.
+//
+// v0.3: two tabs, Chords (the shapes, the chord line and the lyrics under them) first, and Tab,
+// marked Beta. The lyrics are looked up by themselves when the track has an artist and a title.
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from "react";
 import type { AppError, EngineResult } from "../contract";
 import { stemLabel } from "../describe";
 import { copyText } from "../clipboard";
@@ -17,13 +20,15 @@ import {
   playAlongError,
   playAlongReducer,
   runningWords,
+  shouldFetchLyrics,
   tabStem,
   transposeAdvice,
   type PlayAlongState,
 } from "../playalong/state";
-import { chordName, chordsOverLine, clock, keyName, lineEnds, nowAndNext, tabAsText } from "../playalong/timeline";
-import type { ChordSegment, Job, LyricLine, LyricsQuery, LyricsResult } from "../playalong/types";
-import { ChordList, ChordStrip, LyricsList, TabView, useReducedMotion } from "../playalong/views";
+import { chordName, chordsOverLine, clock, keyName, lineEnds, namedSections, nowAndNext, sectionAt, sectionOpenedBy, tabAsText } from "../playalong/timeline";
+import type { ChordSegment, ChordsResult, Job, LyricLine, LyricsQuery, LyricsResult, Section } from "../playalong/types";
+import type { LoopState } from "../mixer/practice";
+import { ChordStrip, LyricsList, TabView, useReducedMotion } from "../playalong/views";
 import { ChordShapes } from "../playalong/ChordDiagrams";
 import "../playalong/playalong.css";
 import type { Player } from "../usePlayer";
@@ -43,6 +48,12 @@ interface Props {
   initial?: PlayAlongState;
   /** Tests say whether the speech model is downloaded instead of asking the app. */
   speechReady?: boolean;
+  /** The chords of this track as they are read or made (null without): their key and beats serve About and the metronome. */
+  onChords?: (chords: ChordsResult | null) => void;
+  /** The mixer's A-B loop, to show which section loops. */
+  loop?: LoopState;
+  /** Loop a section (again: stop looping it). */
+  onLoop?: (start: number, end: number) => void;
 }
 
 const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", lyrics: "pa-lyrics-title" };
@@ -54,9 +65,12 @@ const READY_WORDS: Record<Job, string> = {
   lyrics: "The lyrics are ready.",
 };
 
-export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven }: Props) {
+export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven, onChords, loop, onLoop }: Props) {
   const stems = result.stems;
   const [state, dispatch] = useReducer(playAlongReducer, initial ?? { ...initialPlayAlong, runDir, part: defaultPart(stems) });
+  useEffect(() => {
+    onChords?.(state.chords);
+  }, [state.chords, onChords]);
   const [announce, setAnnounce] = useState("");
   const reduced = useReducedMotion();
   // Whether the speech model is downloaded: transcribing the singing never starts its first
@@ -103,10 +117,11 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
       target?.focus();
     });
 
-  const start = async (job: Job, lyrics?: LyricsQuery) => {
+  /** `auto`: started by itself (the lyrics lookup), so the focus is left where it is. */
+  const start = async (job: Job, lyrics?: LyricsQuery, auto = false) => {
     if (state.running) return;
     const dir = runDir;
-    dispatch({ type: "started", job });
+    dispatch({ type: "started", job, auto });
     setAnnounce("");
     setAskDownload(null);
     try {
@@ -116,7 +131,14 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
       if (dirRef.current !== dir) return;
       dispatch({ type: "finished", job, value });
       setAnnounce(READY_WORDS[job]);
-      refocus(job);
+      // The engine wrote the sections again with the new chords or lyrics.
+      if (job === "chords" || job === "lyrics") {
+        loadPlayAlong(dir).then(
+          (saved) => dirRef.current === dir && dispatch({ type: "sections", runDir: dir, sections: saved.sections ?? null }),
+          () => undefined,
+        );
+      }
+      if (!auto) refocus(job);
       if (job === "lyrics") refreshSpeech();
     } catch (err) {
       if (dirRef.current !== dir) return;
@@ -125,7 +147,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
       // The lookup found nothing and transcribing would download the speech model: ask.
       if (job === "lyrics" && lyrics?.source === "lrclib" && error.engine_error_type === "source") setAskDownload("not_found");
       setAnnounce(error.kind === "cancelled" ? "Stopped." : `${playAlongError(job, error).title}.`);
-      refocus(job);
+      if (!auto) refocus(job);
     }
   };
 
@@ -159,18 +181,63 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
   );
   const busyWith = (job: Job) => (state.running && state.running.job !== job ? state.running.job : null);
 
+  // The lyrics of a named track are looked up by themselves, once per track.
+  const hasVocals = stems.some((s) => s.name === "vocals");
+  const fetchedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (initial || fetchedFor.current === runDir || !shouldFetchLyrics(state, hasVocals)) return;
+    fetchedFor.current = runDir;
+    void start("lyrics", lyricsQuery(state, "lrclib"), true);
+    // Runs when the saved results are in, or once a job that was running ends.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.loaded, state.namesKnown, state.running === null, runDir]);
+
+  const sections = useMemo(() => namedSections(state.sections), [state.sections]);
+  const [view, setView] = useState<"chords" | "tab">("chords");
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const views = ["chords", "tab"] as const;
+  const onTabKey = (e: ReactKeyboardEvent, i: number) => {
+    const to = e.key === "ArrowRight" ? (i + 1) % 2 : e.key === "ArrowLeft" ? (i + 1) % 2 : e.key === "Home" ? 0 : e.key === "End" ? 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    setView(views[to]);
+    tabs.current[to]?.focus();
+  };
+
   return (
     <section ref={cardRef} className="sketch card playalong" aria-labelledby="playalong-title" data-testid="playalong">
       <div className="pa-head">
         <h2 id="playalong-title">Play along</h2>
-        <p className="hint pa-intro">
-          Chords, lyrics and a tab for this track, saved with it. They follow the player: its speed, the loop and where you jump to.
-        </p>
+        <div className="pa-tabs" role="tablist" aria-label="Play along">
+          {views.map((v, i) => (
+            <button
+              key={v}
+              ref={(el) => {
+                tabs.current[i] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`pa-tab-${v}`}
+              aria-selected={view === v}
+              aria-controls={`pa-panel-${v}`}
+              tabIndex={view === v ? 0 : -1}
+              className={`btn btn-sm btn-toggle-text pa-tab${view === v ? " on" : ""}`}
+              data-testid={`pa-tab-${v}`}
+              onClick={() => setView(v)}
+              onKeyDown={(e) => onTabKey(e, i)}
+            >
+              {v === "chords" ? "Chords" : "Tab"}
+              {v === "tab" && <span className="badge-beta">Beta</span>}
+            </button>
+          ))}
+        </div>
       </div>
       <p className="visually-hidden" role="status">
         {state.running ? runningWords(state.running.job, state.running.message) : announce}
       </p>
 
+      <div role="tabpanel" id="pa-panel-chords" aria-labelledby="pa-tab-chords" hidden={view !== "chords"}>
+        {sections.length > 0 && <SectionsBar sections={sections} playhead={player.playhead} onSeek={player.seek} loop={loop} onLoop={onLoop} />}
       {/* ---------- Chords ---------- */}
       <section className="pa-section" aria-labelledby="pa-chords-title">
         <div className="pa-section-head">
@@ -183,6 +250,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
               {transpose !== 0 ? " (transposed)" : ""}
             </span>
           )}
+          {state.chords && <InfoTip label="About the shapes">{SHAPES_NOTE}</InfoTip>}
         </div>
         {state.chords && state.running?.job !== "chords" ? (
           <ChordsView chords={state.chords.chords} playhead={player.playhead} transpose={transpose} name={name} onSeek={player.seek} paged={reduced} />
@@ -204,7 +272,8 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
       {/* ---------- Lyrics ---------- */}
       <LyricsSection
         state={state}
-        hasVocals={stems.some((s) => s.name === "vocals")}
+        hasVocals={hasVocals}
+        sections={sections}
         vocalsHeard={stems.some((s) => s.name === "vocals" && s.present)}
         playhead={player.playhead}
         name={name}
@@ -224,8 +293,12 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
         }}
       />
 
+      </div>
+
       {/* ---------- Tab ---------- */}
-      <TabSection state={state} stems={stems} playhead={player.playhead} transpose={transpose} reduced={reduced} onSeek={player.seek} onStart={start} busyWith={busyWith} jobArea={jobArea} dispatch={dispatch} />
+      <div role="tabpanel" id="pa-panel-tab" aria-labelledby="pa-tab-tab" hidden={view !== "tab"}>
+        <TabSection state={state} stems={stems} playhead={player.playhead} transpose={transpose} reduced={reduced} onSeek={player.seek} onStart={start} busyWith={busyWith} jobArea={jobArea} dispatch={dispatch} />
+      </div>
     </section>
   );
 }
@@ -250,7 +323,7 @@ function StartJob({ text, action, onStart, busyWith, loaded }: { text: string; a
 /** Progress with a Stop button while the job runs; what went wrong, and Try again, after. */
 function JobArea({ job, state, onStop, onRetry }: { job: Job; state: PlayAlongState; onStop: () => void; onRetry: () => void }) {
   const stopRef = useRef<HTMLButtonElement>(null);
-  const running = state.running?.job === job;
+  const running = state.running?.job === job && !state.running.auto;
   // The button that started the job is gone: the focus goes to the one that stops it, without
   // scrolling the page (v0.1 used autoFocus, which jumped the page to it).
   useEffect(() => {
@@ -304,6 +377,98 @@ function JobArea({ job, state, onStop, onRetry }: { job: Job; state: PlayAlongSt
   );
 }
 
+export const SHAPES_NOTE =
+  "Shapes in standard tuning (E A D G B E). Major, minor and power chords (E5: root and fifth): a seventh or a richer chord shows as the chord it is built on.";
+
+/** A small (i) button that shows a note beside it: open on click, closed on Escape or a click elsewhere. */
+export function InfoTip({ label, children, defaultOpen = false }: { label: string; children: string; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const id = useId();
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc, true);
+    };
+  }, [open]);
+  return (
+    <span className="info-tip" ref={box}>
+      <button type="button" className="btn btn-icon btn-ghost btn-sm" aria-label={label} aria-expanded={open} aria-controls={id} title={children} onClick={() => setOpen((o) => !o)}>
+        <Icon name="info" size={18} />
+      </button>
+      <span id={id} className="sketch info-tip-pop" role="note" hidden={!open}>
+        {children}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * The song's sections in order: a click plays from a section's start, its loop button loops it
+ * (the A-B loop of the player bar), pressed while that section loops. The one playing is marked.
+ */
+export function SectionsBar({
+  sections,
+  playhead,
+  onSeek,
+  loop,
+  onLoop,
+}: {
+  sections: (Section & { name: string })[];
+  playhead: Playhead;
+  onSeek: (t: number) => void;
+  loop?: LoopState;
+  onLoop?: (start: number, end: number) => void;
+}) {
+  const now = usePlayheadValue(playhead, (t) => sectionAt(sections, t));
+  const looping = (s: Section) => !!loop?.on && loop.a !== null && loop.b !== null && Math.abs(loop.a - s.start) < 0.01 && Math.abs(loop.b - s.end) < 0.01;
+  return (
+    <section className="pa-sections" aria-labelledby="pa-sections-title" data-testid="sections">
+      <h3 id="pa-sections-title" className="visually-hidden">
+        Sections
+      </h3>
+      <ol className="section-list">
+        {sections.map((s, i) => {
+          const on = looping(s);
+          return (
+            <li key={`${s.start}-${s.label}`} className={`section-item section-${s.label.toLowerCase()}${i === now ? " section-now" : ""}`}>
+              <button type="button" className="section-go" aria-current={i === now ? "true" : undefined} onClick={() => onSeek(s.start)} title={`Play from ${clock(s.start)}`}>
+                <span className="section-name">{s.name}</span>
+                <span className="seek-time">{clock(s.start)}</span>
+              </button>
+              {onLoop && (
+                <button
+                  type="button"
+                  className={`btn btn-icon btn-ghost btn-sm section-loop${on ? " on" : ""}`}
+                  aria-pressed={on}
+                  // With its times: a song has several choruses, and each button must be told apart.
+                  aria-label={`Loop ${s.name}, ${clock(s.start)} to ${clock(s.end)}`}
+                  title={on ? `Stop looping ${s.name}` : `Loop ${s.name} (${clock(s.start)} to ${clock(s.end)})`}
+                  onClick={() => onLoop(s.start, s.end)}
+                >
+                  <Icon name="loop" size={16} />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 /** No chord: a dash to see, "none" to hear. */
 function None() {
   return (
@@ -336,13 +501,6 @@ function ChordsView({
       <ChordShapes chords={real} transpose={transpose} name={name} playhead={playhead} />
       <NowAndNext chords={chords} playhead={playhead} name={name} />
       <ChordStrip chords={chords} playhead={playhead} name={name} onSeek={onSeek} paged={paged} />
-      <details className="pa-more">
-        <summary>Every chord, in order ({real.length})</summary>
-        <ChordList chords={real} playhead={playhead} name={name} onSeek={onSeek} time={clock} />
-      </details>
-      <p className="hint">
-        Shapes in standard tuning. Major and minor chords only: a seventh or a richer chord shows as the major or minor chord it is built on.
-      </p>
     </>
   );
 }
@@ -505,6 +663,7 @@ const noteCount = (n: number) => `${new Intl.NumberFormat("en").format(n)} ${NOT
 function LyricsSection({
   state,
   hasVocals,
+  sections,
   vocalsHeard,
   playhead,
   name,
@@ -521,6 +680,7 @@ function LyricsSection({
 }: {
   state: PlayAlongState;
   hasVocals: boolean;
+  sections: (Section & { name: string })[];
   vocalsHeard: boolean;
   playhead: Playhead;
   name: (c: ChordSegment) => string;
@@ -550,7 +710,11 @@ function LyricsSection({
     return lines.map((l, i) => chordsOverLine(l, ends[i], chords, name));
   }, [lines, chords, name]);
   const withChords = chords.length > 0;
-  const lineName = useCallback((line: LyricLine, i: number) => lyricLineName(clock(line.start), placed[i], withChords), [placed, withChords]);
+  const opens = useMemo(() => sectionOpenedBy(lines, sections), [lines, sections]);
+  const lineName = useCallback(
+    (line: LyricLine, i: number) => (opens[i] ? `${opens[i]}: ` : "") + lyricLineName(clock(line.start), placed[i], withChords),
+    [placed, withChords, opens],
+  );
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -631,11 +795,12 @@ function LyricsSection({
               reduced={reduced}
               time={clock}
               lineName={lineName}
+              sectionOf={(i) => opens[i] ?? null}
               pointer={<Icon name="pointer" size={18} className="lyric-pointer" />}
             />
           )}
-          <details className="pa-more" ref={moreRef}>
-            <summary>Other lyrics: look the song up again or transcribe it</summary>
+          <details className="pa-more pa-wrong" ref={moreRef}>
+            <summary>Wrong lyrics?</summary>
             {form}
             {download}
           </details>

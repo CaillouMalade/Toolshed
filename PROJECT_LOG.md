@@ -1392,6 +1392,73 @@ and the reasons in `docs/justification/app.md` section 50.
   the bar sticky in windows under 500 px tall, ↑/↓ on the page body, `.seek-list` hover); the
   first paint about 20 ms slower; Arthur's ears on a Mac.
 
+## 2026-12-07: Toolshed v0.3 (branch `v0.3`)
+
+Arthur tested v0.2 on his Mac: the sound "perfect", no freezes, "super smooth", icon and colours
+kept; "actually super useful". His list for v0.3 (`next-round.md`) is quality of life: no engine
+speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons in
+`docs/justification/app.md` section 51 and `engine.md` section 22.
+
+- **Bugs from testing.** The estimate knows an Apple GPU: BS-RoFormer SW says "up to 5 min" on a
+  Mac until it has runs of its own (it said about 20 min for a 4:45 song). The key is read from
+  the pitched parts (not drums, not vocals), then the mix, then the chord line; "Key unclear"
+  when none finds one. Words of synced lyrics are timed from the vocal part: median word-start
+  error 0.955 to 0.009 s on generated singing (0.012 s with 15 % bleed), so chords sit over the
+  right words.
+- **Features.** A metronome on the track's own beats in the Practice card. The model picker keeps
+  BS-RoFormer SW and HT Demucs 6, as cards with Speed and Quality gauges and the decided
+  subtitles (the engine keeps the others; old tracks open). Chords: key prior 0.06, the key from
+  the chord line when the parts give none, power chords (E5; 12 new shapes written for the
+  project); no-key triads 0.967 to 0.975, power chords named 0 to 0.25, sevenths 0.961 to 0.947,
+  15 % bleed 0.980 to 0.971. Sections (verse, chorus, bridge, instrumental, intro, outro) from
+  synced lyrics, the vocal part and the chords, no model: on 9 generated songs shown 9/9 with
+  lyrics, accuracy 0.989 median (0.850 min), 0.875 of starts within a beat; nothing shown without
+  lyrics or a voice (by design); a sound-only path was tried (0.286 of starts) and left out. Not
+  tested on real songs. In Play along: play from a section, loop it. One Fix menu in the top bar
+  with a dialog per repair.
+- **Polish.** Library | New track as one split pill. Play along opens on Chords, Tab is Beta,
+  lyrics are looked up by themselves when artist and title are known (artist, title and length
+  sent), "Wrong lyrics?" for the fields, the blurb gone, the tuning note behind (i). Left column:
+  About (pills, model included, parts loudest first) and Practice (Keep pitch, Transpose,
+  Count-in, Metronome, shortcuts behind "?"). Mixer rows 84 px with full-width waveforms. The
+  v0.2 lows: "Set A"/"Set B", the speed as text, the bar not sticky under 500 px tall, ↑/↓ scroll
+  the page, hover only on hover devices, the textures encoded after the first frame.
+- **Not shipped: the whole-song overview waveform.** Six overlapped parts on one scale: the drums
+  filled the height and the rest became stripes; per-part scales would have lied about levels.
+  Left out, as the plan said, with screenshots.
+- **Cuts.** 4-part and single-stem models from the picker; Original from the player bar (in the
+  Fix menu and on O); "Every chord, in order" (the chord line is a keyboard stop instead); M and S
+  buttons (chips grey rows out, double-click to solo; the M and S keys stay); the Details drawer.
+- **Reviews.** Guitarist pass: no guitar, loop the chorus, metronome are one click each; 0.70x is
+  six clicks on "−" (open). A fresh interface review: five high, four medium, one low, all fixed and
+  checked live. The updated check scripts found two more (focus lost after a repair dialog; the top
+  bar 92 px too wide between 400 and 560 px), fixed.
+- **Speed kept** (release app, same script and track as v0.2, five runs at 1x and two at 4x, each
+  version in turn): opening a track 3.2-3.9 s (v0.2 3.3-4.0 s); playing at 102-104 fps with the
+  longest frame gap 11-12 ms at 1x and at 4x (v0.2 94-103 fps, gaps up to 134-143 ms); main
+  thread 32-43 ms/s (29-48); clicks 11-15 ms median at 1x (15-26) and 68-71 ms at 4x (68-79);
+  360 DOM nodes (425). DOM changes while playing 52 to 106 per second: the waveforms are twice as
+  wide. First paint of the window: a 12 ms PNG encoding moved after the first frame; the shell
+  in 54-58 ms against v0.2's 56-80 and v0.1.1's 43-49, first contentful paint the same for all
+  three (28-40 ms): the gap to v0.1.1 is narrowed, about 10 ms left. JS 466.0 to 477.8 kB (147.1
+  kB gzip), installer 2.42 MiB (2.40).
+- **Verified.** Engine `pytest`: 255 passed. App `npx vitest run`: 565 passed, 1 skipped; `tsc`
+  clean. `cargo test`: 101 passed; clippy clean. `migrate-check.mjs` passes. `npx tauri build`
+  makes `Toolshed_0.3.0_x64-setup.exe` (2.42 MiB). Preview: `e2e-cdp.mjs` 66/66, `a11y-check`,
+  `playalong-check` and `practice-check` pass. End to end in the release app with the real
+  engine 0.3.0 (CUDA): a generated 60 s file (`e2e-cdp.mjs` 62 pass, the one failure the
+  development-only model check; separation 13.5 s; `playalong-check.mjs` 22 of 22) and a Creative
+  Commons SoundCloud link (`practice-check.mjs` 29 of 29). That run found a real bug, fixed: the
+  Rust shell dropped the engine's beat times, so the metronome waited for the chords on a new
+  track. Downloads and runs deleted after.
+- **Only a Mac can confirm:** the "up to 5 min" estimate against a real run; the metronome and
+  the sound in WKWebView; WebKit's drawing speed with the wider waveforms; the texture deferral
+  and the popover and dialog focus in WebKit; `Toolshed.app` and the `.dmg` for 0.3.0.
+- **Open:** 0.70x takes six clicks; bridges are named only when their chords differ from the
+  verse's (1-2 of 3 on generated songs); sections untested on real songs; DOM changes while
+  playing doubled with the wider waveforms (frame rate and main thread unchanged); the first
+  paint still about 10 ms behind v0.1.1 (first contentful paint the same); Arthur's ears on a Mac.
+
 ## 2026-12-07: night paper, the dark theme (branch `dark-mode`, from `main`)
 
 - **What.** Toolshed follows the system's light or dark setting, live. Dark is "night paper": the

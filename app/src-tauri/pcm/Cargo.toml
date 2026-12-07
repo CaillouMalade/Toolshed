@@ -1,6 +1,6 @@
 [package]
 name = "toolshed-pcm"
-version = "0.2.0"
+version = "0.3.0"
 description = "Toolshed: read a stem WAV and convert it to the audio device's sample rate"
 edition = "2021"
 rust-version = "1.80"

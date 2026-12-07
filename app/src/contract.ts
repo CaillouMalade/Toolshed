@@ -60,7 +60,11 @@ export interface TrackDescription {
   sample_rate: number;
   tempo_bpm: number | null;
   beat_count: number;
+  /** Beat times in seconds, ascending (engine 0.3.0 on; older results have none). */
+  beats?: number[];
   key: KeyEstimate | null;
+  /** What the key was read from (engine 0.3.0 on): the parts without drums and vocals, or the whole mix. */
+  key_source?: "pitched_parts" | "mix" | null;
   loudness_lufs: number | null;
   peak_dbfs: number;
   summary: string;
@@ -208,6 +212,8 @@ export interface ModelList {
   default_cpu?: string | null;
   /** Why the default is what it is, when the engine has something to say (e.g. no CUDA graphics card). */
   note?: string | null;
+  /** The graphics accelerator `process --device auto` would use: "cuda", "mps" (Apple GPU) or null. */
+  accelerator?: "cuda" | "mps" | null;
   models: EngineModel[];
 }
 

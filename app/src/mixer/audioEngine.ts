@@ -37,7 +37,7 @@ import { ClockAnchor, positionAt, stoppedAt, withRate, clamp } from "./clock";
 import type { StemAudio } from "./exportMix";
 import { limiterCurve, LIMITER_HEADROOM } from "./limiter";
 import { isUnityRatio, shifterLatencyFrames } from "./phaseVocoder";
-import { countInSchedule, loopFrames, loopSeam, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
+import { countInSchedule, loopFrames, loopSeam, METRONOME_LOOKAHEAD_S, metronomeTimes, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
 import workletUrl from "./pitchCorrector.worklet.ts?worker&url";
 
 /** Scheduling headroom so all sources get the same start time even if the main thread is busy. */
@@ -50,6 +50,12 @@ const CLICK_HZ_ACCENT = 1568; // G6
 const CLICK_HZ = 1047; // C6
 const CLICK_SECONDS = 0.05;
 const CLICK_LEVEL = 0.3;
+/** Metronome click: a lower, shorter tick than the count-in's, under the music rather than over it. */
+const METRONOME_HZ = 880; // A5
+const METRONOME_SECONDS = 0.035;
+const METRONOME_LEVEL = 0.22;
+/** How often the metronome's scheduler looks ahead (the clicks themselves are on the audio clock). */
+const METRONOME_PUMP_MS = 50;
 
 /** Decoded samples of one file, at `sampleRate`. */
 export interface PcmAudio {
@@ -98,6 +104,12 @@ export class AudioEngine {
   private clicks: OscillatorNode[] = [];
   /** Context time the music comes in after a count-in (0 = no count-in under way). */
   private countInUntil = 0;
+  /** The metronome: the track's beat times (track seconds), whether it clicks, what is scheduled. */
+  private beats: number[] = [];
+  private metronome = false;
+  private metronomeClicks: { osc: OscillatorNode; at: number }[] = [];
+  private metronomeUntil = 0;
+  private metronomeTimer: ReturnType<typeof setInterval> | null = null;
   private disposed = false;
   /** Counts play/pause/seek requests, so a play() that was waiting knows it is out of date. */
   private transport = 0;
@@ -374,6 +386,7 @@ export class AudioEngine {
     for (const track of this.tracks.values()) this.startTrack(track, when, offset, rate);
     if (this.original && this.listenOriginal) this.startTrack(this.original, when, offset, rate);
     this.anchor = { ctxTime: when, offset, rate, playing: true, loop };
+    this.restartMetronome();
   }
 
   /** One source for one track; all tracks get the same `when` and `offset`, so they play aligned to the sample. */
@@ -400,22 +413,82 @@ export class AudioEngine {
   private scheduleCountIn(when: number, beatSeconds: number): number {
     const { clicks, musicAt } = countInSchedule(beatSeconds);
     clicks.forEach((t, i) => {
-      const at = when + t;
-      const osc = this.ctx.createOscillator();
-      osc.frequency.value = i === 0 ? CLICK_HZ_ACCENT : CLICK_HZ;
-      const env = this.ctx.createGain();
-      // A short ping: 2 ms attack (no click of its own), then an exponential fall.
-      env.gain.setValueAtTime(0, at);
-      env.gain.linearRampToValueAtTime(CLICK_LEVEL, at + 0.002);
-      env.gain.exponentialRampToValueAtTime(0.0005, at + CLICK_SECONDS);
-      osc.connect(env);
-      env.connect(this.out);
-      osc.start(at);
-      osc.stop(at + CLICK_SECONDS + 0.01);
-      osc.onended = () => env.disconnect();
-      this.clicks.push(osc);
+      this.clicks.push(this.ping(when + t, i === 0 ? CLICK_HZ_ACCENT : CLICK_HZ, CLICK_LEVEL, CLICK_SECONDS));
     });
     return when + musicAt;
+  }
+
+  /** One short ping at context time `at`, straight to the output (never pitch-shifted). */
+  private ping(at: number, hz: number, level: number, seconds: number): OscillatorNode {
+    const osc = this.ctx.createOscillator();
+    osc.frequency.value = hz;
+    const env = this.ctx.createGain();
+    // 2 ms attack (no click of its own), then an exponential fall.
+    env.gain.setValueAtTime(0, at);
+    env.gain.linearRampToValueAtTime(level, at + 0.002);
+    env.gain.exponentialRampToValueAtTime(0.0005, at + seconds);
+    osc.connect(env);
+    env.connect(this.out);
+    osc.start(at);
+    osc.stop(at + seconds + 0.01);
+    osc.onended = () => env.disconnect();
+    return osc;
+  }
+
+  /** The track's beat times (track seconds), for the metronome. */
+  setBeats(beats: readonly number[]): void {
+    this.beats = [...beats].filter((b) => Number.isFinite(b) && b >= 0).sort((a, b) => a - b);
+    this.restartMetronome();
+  }
+
+  /** A click on every beat of the track while it plays, following the speed and the loop. */
+  setMetronome(on: boolean): void {
+    this.metronome = on;
+    this.restartMetronome();
+  }
+
+  get metronomeOn(): boolean {
+    return this.metronome && this.beats.length > 0;
+  }
+
+  /**
+   * Forget the clicks scheduled from now on and schedule again from the clock as it is: after a
+   * start, a seek, a loop or speed change, the old ones would click on the old beats.
+   */
+  private restartMetronome(): void {
+    const now = this.ctx.currentTime;
+    this.metronomeClicks = this.metronomeClicks.filter(({ osc, at }) => {
+      if (at < now) return false;
+      try {
+        osc.stop();
+      } catch {
+        // not started yet or already stopped
+      }
+      return false;
+    });
+    this.metronomeUntil = now;
+    const wanted = this.metronomeOn && this.anchor.playing && !this.disposed;
+    if (wanted && this.metronomeTimer === null && !isOffline(this.ctx)) {
+      this.metronomeTimer = setInterval(() => this.pumpMetronome(), METRONOME_PUMP_MS);
+    } else if (!wanted && this.metronomeTimer !== null) {
+      clearInterval(this.metronomeTimer);
+      this.metronomeTimer = null;
+    }
+    this.pumpMetronome();
+  }
+
+  /** Schedule the clicks of the next METRONOME_LOOKAHEAD_S. Called by a timer while playing. */
+  pumpMetronome(): void {
+    if (!this.metronomeOn || !this.anchor.playing) return;
+    const now = this.ctx.currentTime;
+    const to = now + METRONOME_LOOKAHEAD_S;
+    const from = Math.max(this.metronomeUntil, now);
+    const delay = this.wetOn ? this.correctorDelay() : 0;
+    for (const at of metronomeTimes(this.anchor, this.beats, from, to, delay)) {
+      this.metronomeClicks.push({ osc: this.ping(at, METRONOME_HZ, METRONOME_LEVEL, METRONOME_SECONDS), at });
+    }
+    this.metronomeClicks = this.metronomeClicks.filter((c) => c.at >= now - 1);
+    this.metronomeUntil = to;
   }
 
   /**
@@ -429,6 +502,7 @@ export class AudioEngine {
     const pos = this.heardPosition;
     this.stopSources();
     this.anchor = stoppedAt(pos, this.anchor.rate);
+    this.restartMetronome();
   }
 
   /** The count-in is still clicking: play was pressed but the music has not come in yet. */
@@ -518,17 +592,20 @@ export class AudioEngine {
     for (const track of this.liveTracks()) track.source?.playbackRate.setValueAtTime(rate, now);
     this.anchor = withRate(this.anchor, now, rate, this.duration);
     this.updateCorrector();
+    this.restartMetronome();
   }
 
   setKeepPitch(keep: boolean): void {
     this.keepPitch = keep;
     this.updateCorrector();
+    this.restartMetronome();
   }
 
   /** Transpose everything by whole semitones (through the same master-bus shifter). */
   setSemitones(semitones: number): void {
     this.semitones = semitones;
     this.updateCorrector();
+    this.restartMetronome();
   }
 
   /** Linear gains by stem name (see gains.ts for the mute/solo rules). */
@@ -573,6 +650,7 @@ export class AudioEngine {
     if (this.anchor.playing && !this.anchor.loop && this.position >= this.duration - 1e-3) {
       this.stopSources();
       this.anchor = stoppedAt(this.duration, this.anchor.rate);
+      this.restartMetronome();
       return true;
     }
     return false;
@@ -610,6 +688,8 @@ export class AudioEngine {
       semitones: this.semitones,
       loop: this.loop,
       countInBeat: this.countInBeat,
+      metronome: this.metronomeOn,
+      metronomeScheduled: this.metronomeClicks.map((c) => c.at),
       listenOriginal: this.listenOriginal,
       original: this.original
         ? {
@@ -629,6 +709,7 @@ export class AudioEngine {
   async dispose(): Promise<void> {
     this.disposed = true;
     this.stopSources();
+    this.restartMetronome();
     if (this.unplugTimer) clearTimeout(this.unplugTimer);
     if (!isOffline(this.ctx)) await (this.ctx as AudioContext).close().catch(() => undefined);
   }

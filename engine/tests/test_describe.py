@@ -160,7 +160,12 @@ def test_parallel_describe_equals_serial_and_the_separate_functions():
     # Sharing one resampled signal between tempo and key changes neither.
     mono = d.to_mono(mix)
     assert (desc["tempo_bpm"], desc["beat_count"]) == d.tempo(mono, SR)
-    assert desc["key"] == d.key(mono, SR)
+    # The key is read from the pitched parts (here the bass and the chords, not the drums).
+    pitched = d.to_mono(stems["bass"] + stems["chords"])
+    assert desc["key"] == d.key(pitched, SR)
+    assert desc["key_source"] == "pitched_parts"
+    assert desc["beats"] and desc["beat_count"] == len(desc["beats"])
+    assert desc["beats"] == sorted(desc["beats"])
     assert desc["loudness_lufs"] == d.loudness_lufs(mix, SR)
     assert activity == d.stem_activity(mix, stems, SR)
 
@@ -173,3 +178,30 @@ def test_warm_up_is_best_effort(monkeypatch):
 
     monkeypatch.setattr(d, "describe", boom)
     assert d.warm_up() is None  # a failed warm-up must never fail a run
+
+
+def test_dense_distorted_song_key_comes_from_the_pitched_parts():
+    """Distorted power chords under a cymbal wash and a shouted, noisy voice: the whole mix is
+    too flat for any key (v0.2 said "Key not found"); without the drums and the voice the key
+    is found, and it is the song's (E minor)."""
+    parts = synth.dense_distorted_band(30.0, SR)
+    mix = sum(parts.values())
+    gain = 0.95 / float(np.max(np.abs(mix)))
+    stems = {name: synth.to_stereo(p * gain) for name, p in parts.items()}
+    stereo = synth.to_stereo(mix * gain)
+    assert d.key(d.to_mono(stereo), SR) is None  # what v0.2 did: the mix alone
+    desc, _ = d.describe(stereo, SR, stems)
+    assert desc["key"] is not None
+    assert desc["key"]["label"] == "E minor"
+    assert desc["key_source"] == "pitched_parts"
+    assert d.pitched_parts(stems) == ["bass", "guitar"]
+
+
+def test_key_falls_back_to_the_mix_and_says_when_there_is_none():
+    tone = synth.to_stereo(synth.chord([60, 64, 67], 6.0, SR, harmonics=4))
+    # Only drums and vocals: nothing pitched to read but the mix.
+    found, source = d.key_of_track(tone, SR, {"drums": tone * 0, "vocals": tone})
+    assert source == "mix" and found["label"] == "C major"
+    rng = np.random.default_rng(1)
+    noise = synth.to_stereo((0.1 * rng.standard_normal(SR * 6)).astype(np.float32))
+    assert d.key_of_track(noise, SR, {"other": noise}) == (None, None)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
@@ -27,12 +27,12 @@ import { toAppError } from "./contract";
 import { baseName } from "./describe";
 import { errorMessage, explainError } from "./errors";
 import { phaseChange } from "./runAnnounce";
-import { ENGINE_START_S, estimateChange, estimateRun, likelyDevice } from "./estimate";
+import { ENGINE_START_S, estimateChange, estimateRun, estimateWording, likelyDevice, ownTiming } from "./estimate";
 import { modelName, type ReworkChange } from "./fixes";
 import { entryLabel, entryMeta, formatCreated } from "./library";
 import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
-import { shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
+import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
 import { readLetterShortcuts, writeLetterShortcuts } from "./prefs";
 import { initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
@@ -50,7 +50,10 @@ import { LinkCard, LinkField } from "./components/LinkPanel";
 import { LibraryPanel, type LibraryState } from "./components/Library";
 import { Modal } from "./components/Modal";
 import { AnotherModelDialog } from "./components/AnotherModel";
-import type { FixContext } from "./components/FixPanel";
+import { OpenTrackPill } from "./components/OpenTrackPill";
+import { FixDialog, FixMenu, type FixContext, type FixMode } from "./components/FixPanel";
+import { PracticeCard } from "./components/PracticeCard";
+import type { ChordsResult } from "./playalong/types";
 
 /** Whether `el` shows a keyboard focus ring (false after a click); true where the browser cannot say. */
 function focusVisible(el: Element): boolean {
@@ -95,16 +98,38 @@ export function App() {
   const [dragging, setDragging] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [link, linkDispatch] = useReducer(linkReducer, initialLinkState);
-  // "Open a track" over the mixer: the field, a file button and the library in a dialog, so a
-  // paste never throws away the loaded track.
-  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  // Over the mixer, the top bar's split pill opens the library ("Library") or the search field
+  // and a file button ("New track") in a dialog, so a paste never throws away the loaded track.
+  const [linkDialog, setLinkDialog] = useState<"library" | "new" | null>(null);
+  const linkDialogOpen = linkDialog !== null;
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const setLinkDialogOpen = useCallback((open: boolean) => setLinkDialog(open ? "new" : null), []);
   const [library, setLibrary] = useState<LibraryState>({ status: "loading" });
   // A library track that could not be opened (its folder was removed outside the app...).
   const [libraryProblem, setLibraryProblem] = useState<string | null>(null);
   // Focus the card's main button when a lookup started from the keyboard or a paste ends.
   const [focusCard, setFocusCard] = useState(false);
   const lookupSeq = useRef(0);
-  const player = usePlayer(state, dispatch);
+  // The chords Play along read or made for this track: their key stands in for a key the track
+  // has not got, their beats for the metronome on tracks separated before engine 0.3.0.
+  const [chords, setChords] = useState<ChordsResult | null>(null);
+  const beats = useMemo(() => {
+    const own = state.result?.description.beats;
+    if (own && own.length > 1) return own;
+    return chords && chords.beats.length > 1 ? chords.beats : null;
+  }, [state.result, chords]);
+  const player = usePlayer(state, dispatch, beats);
+  // A section of Play along looped from its button: the A-B loop of the player bar, from its start.
+  const loopSection = useCallback(
+    (start: number, end: number) => {
+      const p = playerRef.current;
+      const { loop } = stateRef.current.mixer;
+      const stopping = loop.on && loop.a !== null && loop.b !== null && Math.abs(loop.a - start) < 0.01 && Math.abs(loop.b - end) < 0.01;
+      dispatch({ type: "loop_region", start, end, duration: p.duration });
+      if (!stopping) p.seek(start);
+    },
+    [],
+  );
   const playerRef = useRef(player);
   playerRef.current = player;
   // What the mixer and Play along need of the player, without `playing`: pressing play and
@@ -114,8 +139,12 @@ export function App() {
     () => ({ peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal }),
     [peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal],
   );
+  const { keepPitch, transpose, countIn, metronome } = state.mixer;
+  const practiceMixer = useMemo(() => ({ keepPitch, transpose, countIn, metronome }), [keepPitch, transpose, countIn, metronome]);
   const openExport = useCallback(() => setExportOpen(true), []);
   const openAnotherModel = useCallback(() => setAnotherModelOpen(true), []);
+  // The repair picked in the Fix menu, in its dialog.
+  const [fixMode, setFixMode] = useState<FixMode | null>(null);
   const tauri = inTauri();
 
   const refreshStatus = useCallback(() => {
@@ -521,7 +550,7 @@ export function App() {
   }, [openLink, settingsOpen, exportOpen]);
 
   // Mixer keyboard shortcuts (the rules are in mixer/shortcuts.ts). Off while a dialog is open.
-  const dialogOpen = settingsOpen || exportOpen || linkDialogOpen || anotherModelOpen;
+  const dialogOpen = settingsOpen || exportOpen || linkDialogOpen || anotherModelOpen || fixMode !== null;
   useEffect(() => {
     if (state.phase !== "ready" || dialogOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -538,7 +567,7 @@ export function App() {
         focusVisible: target ? focusVisible(target) : undefined,
       }, {
         letters: letterShortcuts,
-        outsideMixer: target !== null && target !== document.body && !target.closest(".mixer"),
+        outsideMixer: outsideMixer(target),
       });
       if (!shortcut) return;
       e.preventDefault();
@@ -622,7 +651,7 @@ export function App() {
   // ---------- how long things take (estimate.ts) ----------
   const entries = library.status === "ready" ? library.library.entries : [];
   const modelList = models.status === "ready" ? models.list : null;
-  const device = likelyDevice(status?.extra_args ?? [], entries, modelList?.default ?? null);
+  const device = likelyDevice(status?.extra_args ?? [], entries, modelList?.default ?? null, modelList?.accelerator ?? null);
   /** The model a new run will use: the one asked for, else Settings', else the engine's default, else the latest run's. */
   const nextModel = (asked: string | null) =>
     asked ?? status?.model ?? (modelList ? (device === "cpu" ? (modelList.default_cpu ?? modelList.default) : modelList.default) : null) ?? entries[0]?.model ?? null;
@@ -635,6 +664,10 @@ export function App() {
     const m = nextModel(model);
     return m ? estimateRun(m, device, durationS, entries) : null;
   };
+  const runWording = (model: string | null = null) => {
+    const m = nextModel(model);
+    return m ? estimateWording(m, device, entries) : "about";
+  };
   // The clock of the time left starts when the engine says how long the track is.
   const durationKnown = state.phase === "running" ? state.progress.durationS : null;
   useEffect(() => {
@@ -643,7 +676,8 @@ export function App() {
   // That clock starts after the engine has started and decoded: its start is behind us.
   const fullRun = durationKnown !== null ? runEstimate(durationKnown, runModel.current) : null;
   const progressSeconds = fullRun !== null ? Math.max(1, fullRun - ENGINE_START_S) : null;
-  const progressEstimate = progressSeconds !== null && runStartedAt.current !== null ? { seconds: progressSeconds, since: runStartedAt.current } : null;
+  const progressEstimate =
+    progressSeconds !== null && runStartedAt.current !== null ? { seconds: progressSeconds, since: runStartedAt.current, wording: runWording(runModel.current) } : null;
 
   const trackS = state.result?.audio.duration_s ?? 0;
   // One object while nothing it shows changes, so the memoised mixer is not re-rendered by play
@@ -713,6 +747,7 @@ export function App() {
         onBackToCollection={() => linkDispatch({ type: "back_to_collection" })}
         onClear={() => linkDispatch({ type: "clear" })}
         estimateFor={(d) => runEstimate(d)}
+        estimateWording={runWording()}
         modelDownloadMb={pendingDownloadMb(nextModel(null))}
       />
     ) : null;
@@ -723,10 +758,11 @@ export function App() {
 
   // The words in the field narrow the library too; a link does not.
   const libraryFilter = linkFromText(link.text) ? "" : link.text;
-  const libraryPanel = (headingLevel: 2 | 3) => (
+  const libraryPanel = (headingLevel: 2 | 3, filter = libraryFilter, find: ReactNode = null) => (
     <LibraryPanel
+      find={find}
       state={library}
-      filter={libraryFilter}
+      filter={filter}
       openRunDir={state.phase === "ready" ? state.runDir : null}
       onOpen={(entry) => void openEntry(entry)}
       onDelete={deleteRuns}
@@ -768,19 +804,24 @@ export function App() {
             </span>
           )}
           <div className="topbar-actions">
+            {state.phase === "ready" && fixContext && (
+              <FixMenu
+                fix={fixContext}
+                mixer={state.mixer}
+                dispatch={dispatch}
+                onPick={setFixMode}
+                onAnotherModel={state.rework.status !== "running" ? openAnotherModel : null}
+              />
+            )}
             {(state.phase === "ready" || state.phase === "error") && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  refreshLibrary();
-                  setLinkDialogOpen(true);
-                }}
+              <OpenTrackPill
                 disabled={!tauri}
-              >
-                <Icon name="shelf" size={18} />
-                Open a track
-              </button>
+                onLibrary={() => {
+                  refreshLibrary();
+                  setLinkDialog("library");
+                }}
+                onNew={() => setLinkDialog("new")}
+              />
             )}
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => { refreshStatus(); setSettingsOpen(true); }} disabled={!tauri}>
               <Icon name="settings" size={18} />
@@ -906,18 +947,28 @@ export function App() {
 
         {state.phase === "ready" && state.result && (
           <div className="results">
-            <DescriptionPanel result={state.result} models={modelList} />
-            <Mixer
-              stems={state.result.stems}
-              mixer={state.mixer}
-              player={mixerPlayer}
-              dispatch={dispatch}
-              onExport={openExport}
-              tempoBpm={state.result.description.tempo_bpm}
-              fix={fixContext}
-              onTryAnotherModel={tauri && state.rework.status !== "running" ? openAnotherModel : null}
-            />
-            {state.runDir && <PlayAlong runDir={state.runDir} result={state.result} player={mixerPlayer} transpose={state.mixer.transpose} />}
+            <div className="results-side">
+              <DescriptionPanel result={state.result} models={modelList} chordsKey={chords?.key ?? null} />
+              <PracticeCard
+                mixer={practiceMixer}
+                dispatch={dispatch}
+                pitchCorrectionAvailable={pitchCorrectionAvailable}
+                tempoBpm={state.result.description.tempo_bpm}
+                hasBeats={beats !== null}
+              />
+            </div>
+            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} />
+            {state.runDir && (
+              <PlayAlong
+                runDir={state.runDir}
+                result={state.result}
+                player={mixerPlayer}
+                transpose={state.mixer.transpose}
+                onChords={setChords}
+                loop={state.mixer.loop}
+                onLoop={loopSection}
+              />
+            )}
           </div>
         )}
 
@@ -955,20 +1006,25 @@ export function App() {
         <ExportPanel result={state.result} inputPath={state.inputPath} mixer={state.mixer} player={player} onClose={() => setExportOpen(false)} />
       )}
 
+      {fixMode && fixContext && state.phase === "ready" && (
+        <FixDialog mode={fixMode} fix={fixContext} mixer={state.mixer} onClose={() => setFixMode(null)} />
+      )}
+
       {anotherModelOpen && state.phase === "ready" && state.result && (
         <AnotherModelDialog
           models={models}
           current={state.result.separator.name}
           estimate={(model) => estimateRun(model, device, trackS, entries)}
+          wording={(model) => estimateWording(model, device, entries)}
           onReload={() => loadModels(true)}
           onStart={separateWith}
           onClose={() => setAnotherModelOpen(false)}
         />
       )}
 
-      {linkDialogOpen && (
-        <Modal titleId="link-dialog-title" closeLabel="Close" className="link-dialog" onClose={() => setLinkDialogOpen(false)}>
-          <h2 id="link-dialog-title">Open a track</h2>
+      {linkDialog === "new" && (
+        <Modal titleId="link-dialog-title" closeLabel="Close" className="link-dialog" initialFocus="link-input" onClose={() => setLinkDialog(null)}>
+          <h2 id="link-dialog-title">New track</h2>
           <p className="hint">The track in the mixer stays until the new one opens.</p>
           {linkField()}
           <p className="dialog-file">
@@ -978,7 +1034,37 @@ export function App() {
             </button>
           </p>
           {linkCard(true)}
-          {libraryPanel(3)}
+        </Modal>
+      )}
+
+      {linkDialog === "library" && (
+        <Modal titleId="library-title" closeLabel="Close" className="link-dialog" onClose={() => setLinkDialog(null)}>
+          {libraryPanel(
+            2,
+            libraryQuery,
+            <p className="library-find">
+              <label className="label" htmlFor="library-find">
+                Find in your library
+              </label>
+              <input
+                id="library-find"
+                className="input"
+                type="text"
+                placeholder="Artist or song"
+                autoComplete="off"
+                spellCheck={false}
+                value={libraryQuery}
+                onChange={(e) => setLibraryQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  // Escape empties the field first, then closes the dialog (as in the link field).
+                  if (e.key === "Escape" && libraryQuery) {
+                    e.preventDefault();
+                    setLibraryQuery("");
+                  }
+                }}
+              />
+            </p>,
+          )}
         </Modal>
       )}
 
@@ -995,6 +1081,7 @@ export function App() {
             setStatus(await setEngineModel(model));
           }}
           onReloadModels={() => loadModels(true)}
+          modelTiming={(m) => ownTiming(m, device, entries)}
           letterShortcuts={letterShortcuts}
           onLetterShortcuts={(on) => {
             setLetterShortcuts(on);

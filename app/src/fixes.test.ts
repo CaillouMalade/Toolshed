@@ -161,6 +161,6 @@ describe("the engine's progress in plain words", () => {
       "No CUDA graphics card for this run: using HT Demucs 6, because BS-RoFormer SW is very slow on a processor",
     );
     expect(progressWords(list, "Decoded 40.0 s of audio")).toBe("Decoded 40.0 s of audio");
-    expect(progressWords(null, "Loading bs_roformer_sw on cuda")).toBe("bs_roformer_sw, on the graphics card");
+    expect(progressWords(null, "Loading bs_roformer_sw on cuda")).toBe("BS-RoFormer SW, on the graphics card") // the offered two are named even without the list;
   });
 });

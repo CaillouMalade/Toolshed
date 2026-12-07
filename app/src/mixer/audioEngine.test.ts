@@ -248,6 +248,41 @@ describe("AudioEngine loop and count-in", () => {
     expect(ctx.clicks).toHaveLength(0);
   });
 
+  it("clicks the metronome on the beats while playing, and stops clicking on pause", async () => {
+    const { engine, ctx } = await running();
+    engine.setBeats([0, 0.5, 1, 1.5, 2]);
+    engine.setMetronome(true);
+    expect(ctx.clicks).toHaveLength(0); // not before play
+    await engine.play();
+    const start = ctx.sources[0].startedWith!.when;
+    for (let t = 0; t <= 1.6; t += 0.05) {
+      ctx.currentTime = start + t;
+      engine.pumpMetronome();
+    }
+    expect(ctx.clicks.map((c) => c.at - start).map((t) => Math.round(t * 1000) / 1000)).toEqual([0, 0.5, 1, 1.5]);
+    expect(ctx.clicks.every((c) => c.frequency === 880)).toBe(true);
+    expect(engine.debugSnapshot()).toMatchObject({ metronome: true });
+    engine.pause();
+    const n = ctx.clicks.length;
+    ctx.currentTime += 1;
+    engine.pumpMetronome();
+    expect(ctx.clicks).toHaveLength(n);
+    engine.setMetronome(false);
+    await engine.play();
+    ctx.currentTime += 1;
+    engine.pumpMetronome();
+    expect(ctx.clicks).toHaveLength(n);
+    expect(engine.metronomeOn).toBe(false);
+    engine.dispose();
+  });
+
+  it("has no metronome without beat times", async () => {
+    const { engine } = await running();
+    engine.setMetronome(true);
+    expect(engine.metronomeOn).toBe(false);
+    engine.dispose();
+  });
+
   it("never stops at the end of the track while looping", async () => {
     const { engine, ctx } = await running();
     engine.setLoop({ start: 9, end: 10 });

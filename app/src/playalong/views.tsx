@@ -1,5 +1,5 @@
-// The moving parts of the play-along card: the chord strip, the tab, the lyrics and the list of
-// every chord. Each follows the playhead itself (playhead.ts): the strips and the tab move on
+// The moving parts of the play-along card: the chord strip, the tab and the lyrics. Each follows
+// the playhead itself (playhead.ts): the strips and the tab move on
 // every frame without React, and a list re-renders only when its current item changes. In
 // v0.1 the whole card re-rendered on every frame. Speed, the A-B loop and seeking need nothing
 // of their own: everything follows wherever the playhead goes.
@@ -14,7 +14,7 @@ import { usePlayheadFrame, usePlayheadValue, type Playhead } from "../playhead";
 import { drawTab, TAB_PX_PER_S, TAB_ROW_PX, type TabColours } from "./tabCanvas";
 import { TEST_HOOKS } from "../testHooks";
 import type { ChordSegment, LyricLine, TabResult } from "./types";
-import { indexAt, stripView, timeAtX, type WordWithChord } from "./timeline";
+import { chordKeyTarget, clock, indexAt, stripView, timeAtX, type WordWithChord } from "./timeline";
 
 const isBrowser = typeof window !== "undefined";
 const useIsoLayoutEffect = isBrowser ? useLayoutEffect : useEffect;
@@ -62,8 +62,9 @@ const labelWidth = (text: string) => 12 + 10 * text.length;
 /**
  * The chord line: a box per chord, moving under a fixed playhead (or paged with reduced
  * motion). Every box is laid out once; playing only moves the line (a transform) and, when the
- * chord changes, marks the new one. Pointer only: the keyboard way to the same places is the
- * list of every chord.
+ * chord changes, marks the new one. One keyboard stop, a slider over the chords: ← and → play
+ * from the chord before or after the one playing, Home and End from the first or the last, and a
+ * screen reader hears the chord's full name and time (v0.2's list of every chord was cut).
  */
 export const ChordStrip = memo(function ChordStrip({
   chords,
@@ -92,32 +93,51 @@ export const ChordStrip = memo(function ChordStrip({
     }
     if (headRef.current) headRef.current.style.transform = `translateX(${view.playheadX}px)`;
   });
+  const count = chords.filter((c) => c.label !== "N").length;
+  const order = chords.slice(0, now + 1).filter((c) => c.label !== "N").length;
+  const current = now >= 0 && chords[now].label !== "N" ? chords[now] : null;
   return (
     <div
       ref={ref}
       className="pa-strip chord-strip"
-      aria-hidden="true"
-      title="Click to play from here"
+      role="slider"
+      tabIndex={count > 0 ? 0 : -1}
+      aria-label="Chord line"
+      aria-valuemin={count > 0 ? 1 : 0}
+      aria-valuemax={count}
+      aria-valuenow={current ? order : 0}
+      aria-valuetext={current ? `${name(current)}, ${clock(current.start)}, chord ${order} of ${count}` : "no chord"}
+      title="Click to play from here; ← and → go chord by chord"
       onClick={(e: MouseEvent<HTMLElement>) => {
         const rect = e.currentTarget.getBoundingClientRect();
         onSeek(timeAtX(e.clientX - rect.left, { shift: shift.current }, CHORD_PX_PER_S));
       }}
+      onKeyDown={(e: KeyboardEvent<HTMLElement>) => {
+        const to = chordKeyTarget(chords, playhead.get(), e.key);
+        if (to === null) return;
+        // The arrows here move along the chords, not the page or the player.
+        e.preventDefault();
+        e.stopPropagation();
+        onSeek(chords[to].start);
+      }}
       data-testid="chord-strip"
     >
-      <div className="pa-strip-track" ref={trackRef}>
+      <div className="pa-strip-track" ref={trackRef} aria-hidden="true">
         {chords.map((c, i) => {
           if (c.label === "N") return null;
           const w = Math.max(8, (c.end - c.start) * CHORD_PX_PER_S - 4);
           const label = name(c);
-          // A cut name reads as another chord (A#m as A): a box too short for its name says "…".
+          // A cut name reads as another chord (A#m as A): a box too short for its name says "…",
+          // and the name shows when the pointer rests on it.
+          const fits = w >= labelWidth(label);
           return (
-            <span key={c.start} className={i === now ? "chord-box chord-box-now" : "chord-box"} style={{ left: c.start * CHORD_PX_PER_S, width: w }}>
-              {w >= labelWidth(label) ? label : "…"}
+            <span key={c.start} className={i === now ? "chord-box chord-box-now" : "chord-box"} style={{ left: c.start * CHORD_PX_PER_S, width: w }} title={fits ? undefined : label}>
+              {fits ? label : "…"}
             </span>
           );
         })}
       </div>
-      <span className="pa-playhead" ref={headRef} />
+      <span className="pa-playhead" ref={headRef} aria-hidden="true" />
     </div>
   );
 });
@@ -316,25 +336,6 @@ function columnsOf(list: HTMLOListElement | null): number {
   return n;
 }
 
-/** The list of every chord, its current one following the music. */
-export function ChordList({ chords, playhead, name, onSeek, time }: { chords: readonly ChordSegment[]; playhead: Playhead; name: (c: ChordSegment) => string; onSeek: (t: number) => void; time: (s: number) => string }) {
-  const current = usePlayheadValue(playhead, (t) => indexAt(chords, t));
-  return (
-    <SeekList
-      className="seek-list chord-list"
-      items={chords}
-      current={current}
-      label="Chords: choose one to play from there"
-      onSeek={onSeek}
-      render={(c) => (
-        <>
-          <span className="seek-time">{time(c.start)}</span> {name(c)}
-        </>
-      )}
-    />
-  );
-}
-
 /** Where the current line and word are: line * 4096 + the first word still to come, or -1. */
 function lyricPosition(lines: readonly LyricLine[], placed: readonly WordWithChord[][], t: number): number {
   const i = indexAt(lines, t);
@@ -364,6 +365,7 @@ export function LyricsList({
   reduced,
   time,
   lineName,
+  sectionOf,
   pointer,
 }: {
   lines: readonly LyricLine[];
@@ -376,6 +378,8 @@ export function LyricsList({
   reduced: boolean;
   time: (s: number) => string;
   lineName: (line: LyricLine, i: number) => string;
+  /** The name of the section a line opens ("Chorus"), shown over it; null for the others. */
+  sectionOf?: (i: number) => string | null;
   pointer: ReactNode;
 }) {
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -407,7 +411,15 @@ export function LyricsList({
         }}
         itemLabel={(item) => lineName(item.line, item.i)}
         render={(item) => (
-          <LyricLineView words={placed[item.i]} at={time(item.line.start)} current={item.i === current} ahead={item.i === current ? ahead : -1} withChords={withChords} pointer={pointer} />
+          <LyricLineView
+            words={placed[item.i]}
+            at={time(item.line.start)}
+            current={item.i === current}
+            ahead={item.i === current ? ahead : -1}
+            withChords={withChords}
+            pointer={pointer}
+            section={sectionOf?.(item.i) ?? null}
+          />
         )}
       />
     </div>
@@ -421,6 +433,7 @@ const LyricLineView = memo(function LyricLineView({
   ahead,
   withChords,
   pointer,
+  section,
 }: {
   words: readonly WordWithChord[];
   at: string;
@@ -429,9 +442,15 @@ const LyricLineView = memo(function LyricLineView({
   ahead: number;
   withChords: boolean;
   pointer: ReactNode;
+  section: string | null;
 }) {
   return (
     <>
+      {section && (
+        <span className="lyric-section" aria-hidden="true">
+          {section}
+        </span>
+      )}
       {current && pointer}
       <span className="seek-time">{at}</span>
       <span className="lyric-words">

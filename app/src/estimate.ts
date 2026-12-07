@@ -11,7 +11,7 @@ import type { LibraryEntry } from "./contract";
  * 8945HS with a 2:57 file (engine.md 11.4 and 11.7). Models not measured on a device give no
  * estimate there.
  */
-export const MEASURED_SPEED: Record<string, Partial<Record<"cuda" | "cpu", number>>> = {
+export const MEASURED_SPEED: Record<string, Partial<Record<Device, number>>> = {
   bs_roformer_sw: { cuda: 42.4 / 177, cpu: 777 / 177 },
   htdemucs_6s: { cuda: 6.5 / 177, cpu: 50 / 177 },
   htdemucs_ft: { cuda: 25.7 / 177 },
@@ -20,6 +20,17 @@ export const MEASURED_SPEED: Record<string, Partial<Record<"cuda" | "cpu", numbe
   melband_vocals_kj: { cuda: 32.9 / 177 },
   melband_guitar: { cuda: 17.5 / 177 },
 };
+
+/**
+ * The Apple GPU ("mps"): no timing was measured there, only Arthur's Mac running BS-RoFormer SW
+ * on a 4:45 song in under 5 minutes (next-round.md, 2026-12-07). Until this Mac has runs of its
+ * own, a run there is said as "up to" 5 minutes, never "about" (longer for a song longer than
+ * that one, at the same pace).
+ */
+export const MAC_UPPER_BOUND_S: Record<string, number> = {
+  bs_roformer_sw: 300,
+};
+const MAC_BOUND_SONG_S = 285;
 
 /** Everything but the separation in a whole run (decode, load, write, describe), when no past run says. */
 export const DEFAULT_OVERHEAD_S = 8;
@@ -37,7 +48,7 @@ export const LOAD_S_PER_S = 0.03;
 const AFTER_SEPARATION_FIXED_S = 0.3;
 const AFTER_SEPARATION_S_PER_S = 0.009;
 
-export type Device = "cuda" | "cpu";
+export type Device = "cuda" | "mps" | "cpu";
 
 function median(values: number[]): number | null {
   if (values.length === 0) return null;
@@ -75,13 +86,35 @@ export function overheadOf(device: Device, entries: LibraryEntry[]): number {
  * The device the next run will use: the CPU when Settings forces it, else the one the latest
  * runs used, else the graphics card when the engine's default model is the GPU one.
  */
-export function likelyDevice(extraArgs: string[], entries: LibraryEntry[], defaultModel: string | null): Device {
+export function likelyDevice(extraArgs: string[], entries: LibraryEntry[], defaultModel: string | null, accelerator: "cuda" | "mps" | null = null): Device {
   const i = extraArgs.indexOf("--device");
   const forced = i >= 0 ? extraArgs[i + 1] : extraArgs.find((a) => a.startsWith("--device="))?.slice(9);
-  if (forced === "cpu" || forced === "cuda") return forced;
-  const latest = entries.find((e) => e.device === "cuda" || e.device === "cpu");
+  if (forced === "cpu" || forced === "cuda" || forced === "mps") return forced;
+  const latest = entries.find((e) => e.device === "cuda" || e.device === "mps" || e.device === "cpu");
   if (latest) return latest.device as Device;
+  if (accelerator) return accelerator;
   return defaultModel === "htdemucs_6s" ? "cpu" : "cuda";
+}
+
+/** The reference song the model picker times its models on (3 minutes). */
+export const PICKER_SONG_S = 180;
+
+/**
+ * "About 45 s for a 3-min song on this computer" when this computer has runs of `model` on
+ * `device` of its own, else null (the picker then shows the measured reference).
+ */
+export function ownTiming(model: string, device: Device, entries: LibraryEntry[]): string | null {
+  if (pastRuns(entries, model, device).length === 0) return null;
+  const s = estimateRun(model, device, PICKER_SONG_S, entries);
+  return s === null ? null : `${formatEstimate(s)} for a 3-min song on this computer`;
+}
+
+/**
+ * "up to" when a run's time is only a bound (the Apple GPU before this Mac has runs of its own),
+ * else "about".
+ */
+export function estimateWording(model: string, device: Device, entries: LibraryEntry[]): "about" | "up to" {
+  return device === "mps" && pastRuns(entries, model, device).length === 0 && model in MAC_UPPER_BOUND_S ? "up to" : "about";
 }
 
 /**
@@ -90,8 +123,12 @@ export function likelyDevice(extraArgs: string[], entries: LibraryEntry[], defau
  * (said apart, in words: its time depends on the connection).
  */
 export function estimateRun(model: string, device: Device, durationS: number, entries: LibraryEntry[]): number | null {
+  if (!(durationS > 0)) return null;
+  if (estimateWording(model, device, entries) === "up to") {
+    return MAC_UPPER_BOUND_S[model] * Math.max(1, durationS / MAC_BOUND_SONG_S);
+  }
   const speed = speedOf(model, device, entries);
-  if (speed === null || !(durationS > 0)) return null;
+  if (speed === null) return null;
   return ENGINE_START_S + speed * durationS + overheadOf(device, entries) + LOAD_S_PER_S * durationS;
 }
 
@@ -126,17 +163,20 @@ export function estimateChange(kind: "model" | "bleed", model: string | null, de
   return speed === null ? null : speed * durationS + 6 + durationS / 20;
 }
 
-/** "about 45 s", "about 2 min", "about 2.5 min": rounded so the words do not promise precision. */
-export function formatEstimate(seconds: number): string {
-  if (seconds < 10) return "a few seconds";
-  if (seconds < 60) return `about ${Math.max(10, Math.round(seconds / 5) * 5)} s`;
+/**
+ * "about 45 s", "about 2 min", "about 2.5 min": rounded so the words do not promise precision.
+ * With "up to", a bound: "up to 5 min".
+ */
+export function formatEstimate(seconds: number, wording: "about" | "up to" = "about"): string {
+  if (seconds < 10) return wording === "up to" ? "up to 10 s" : "a few seconds";
+  if (seconds < 60) return `${wording} ${Math.max(10, Math.round(seconds / 5) * 5)} s`;
   const minutes = Math.round(seconds / 30) / 2;
-  return `about ${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(minutes)} min`;
+  return `${wording} ${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(minutes)} min`;
 }
 
 /** What is left of an estimate after `elapsed` seconds: words, or null once it is overdue. */
-export function remainingWords(estimate: number, elapsed: number): string | null {
+export function remainingWords(estimate: number, elapsed: number, wording: "about" | "up to" = "about"): string | null {
   const left = estimate - elapsed;
   if (left <= 3) return null;
-  return `${formatEstimate(left)} left`;
+  return `${formatEstimate(left, wording)} left`;
 }

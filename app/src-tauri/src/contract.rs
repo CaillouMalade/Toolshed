@@ -144,7 +144,13 @@ pub struct Description {
     pub sample_rate: u32,
     pub tempo_bpm: Option<f64>,
     pub beat_count: u32,
+    /// The beat times in seconds (engine 0.3.0 on), for the metronome. Older results have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beats: Option<Vec<f64>>,
     pub key: Option<KeyEstimate>,
+    /// What the key was read from (engine 0.3.0 on): "pitched_parts" or "mix".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_source: Option<String>,
     pub loudness_lufs: Option<f64>,
     pub peak_dbfs: f64,
     pub summary: String,
@@ -476,6 +482,29 @@ mod tests {
         assert_eq!(r.description.key.as_ref().unwrap().label, "A minor");
         assert_eq!(r.stems[0].active_ranges[1], [101.0, 183.42]);
         assert_eq!(r.timings["total_s"], 41.2);
+    }
+
+    #[test]
+    fn passes_the_beats_and_the_keys_source_on_to_the_app() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("stems")).unwrap();
+        std::fs::write(dir.path().join("stems").join("drums.wav"), b"RIFF").unwrap();
+        // Engine 0.3.0 writes both; the metronome needs the beats.
+        let json = CONTRACT_EXAMPLE.replace(
+            r#""beat_count": 365,"#,
+            r#""beat_count": 3, "beats": [0.5, 1.0, 1.5], "key_source": "pitched_parts","#,
+        );
+        let r = load_result(&json, dir.path()).unwrap();
+        assert_eq!(r.description.beats.as_deref(), Some(&[0.5, 1.0, 1.5][..]));
+        assert_eq!(r.description.key_source.as_deref(), Some("pitched_parts"));
+        let sent = serde_json::to_value(&r).unwrap();
+        assert_eq!(sent["description"]["beats"], serde_json::json!([0.5, 1.0, 1.5]));
+        assert_eq!(sent["description"]["key_source"], "pitched_parts");
+        // An older result has neither, and the app is sent neither (not nulls).
+        let old = load_result(CONTRACT_EXAMPLE, dir.path()).unwrap();
+        assert!(old.description.beats.is_none() && old.description.key_source.is_none());
+        let sent = serde_json::to_value(&old).unwrap();
+        assert!(sent["description"].get("beats").is_none() && sent["description"].get("key_source").is_none());
     }
 
     #[test]

@@ -5,6 +5,7 @@ import { reducer, initialState, type Action, type AppState } from "../state";
 import { sampleResult } from "../test/fixtures";
 import type { Player } from "../usePlayer";
 import { Mixer } from "./Mixer";
+import { PracticeCard } from "./PracticeCard";
 
 const player = (over: Partial<Player> = {}): Player => ({
   playing: false,
@@ -31,8 +32,13 @@ function ready(actions: Action[] = []): AppState {
   return [...start, ...actions].reduce(reducer, initialState);
 }
 
-const render = (s: AppState, p: Partial<Player> = {}, tempo: number | null = 120) =>
-  renderToStaticMarkup(<Mixer stems={s.result!.stems} mixer={s.mixer} player={player(p)} dispatch={() => {}} onExport={() => {}} tempoBpm={tempo} fix={null} onTryAnotherModel={null} />);
+const render = (s: AppState, p: Partial<Player> = {}) =>
+  renderToStaticMarkup(<Mixer stems={s.result!.stems} mixer={s.mixer} player={player(p)} dispatch={() => {}} onExport={() => {}} fix={null} />);
+
+const practice = (s: AppState, p: Partial<Player> = {}, tempo: number | null = 120, hasBeats = true) =>
+  renderToStaticMarkup(
+    <PracticeCard mixer={s.mixer} dispatch={() => {}} pitchCorrectionAvailable={player(p).pitchCorrectionAvailable} tempoBpm={tempo} hasBeats={hasBeats} />,
+  );
 
 /** The opening tag of the first button whose text is `text`. */
 function buttonTag(html: string, text: string): string {
@@ -64,31 +70,49 @@ describe("mixer: backing track", () => {
     for (const part of ["drums", "bass", "piano"]) expect(html).toMatch(new RegExp(`aria-pressed="true"[^>]*data-testid="chip-${part}"`));
     html = render(ready([{ type: "toggle_heard", name: "bass" }]));
     expect(html).toMatch(/aria-pressed="false"[^>]*data-testid="chip-bass"/);
-    expect(html).toContain('aria-label="Bass, muted"');
-    // A solo shows as the parts it leaves heard.
-    html = render(ready([{ type: "toggle_solo", name: "piano" }]));
+    // The row of a part not heard is greyed and says so.
+    expect(html).toContain('aria-label="Bass, not heard"');
+    expect(html).toMatch(/class="channel channel-silent[^"]*" data-stem="bass"/);
+    // A solo (a double-click on a chip) shows as the parts it leaves heard.
+    html = render(ready([{ type: "hear_alone", name: "piano" }]));
     expect(html).toMatch(/aria-pressed="false"[^>]*data-testid="chip-drums"/);
     expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="chip-piano"/);
+    expect(html).toMatch(/title="[^"]*double-click: hear every part"[^>]*data-testid="chip-piano"/);
+    expect(html).toMatch(/title="[^"]*double-click: hear it alone"[^>]*data-testid="chip-drums"/);
+  });
+
+  it("has no mute, solo or Fix button on the rows: a name, the volume and the waveform", () => {
+    const html = render(ready());
+    expect(html).not.toContain('aria-label="Mute ');
+    expect(html).not.toContain('aria-label="Solo ');
+    expect(html).not.toContain(">Fix</button>");
+    expect(html).not.toContain("Clear solo");
+    expect(html).toContain('aria-label="Bass volume"');
+    expect(html).toContain('aria-label="Bass waveform"');
+    // The practice tools and the shortcuts moved to the Practice card in the left column.
+    expect(html).not.toContain("Keep pitch");
+    expect(html).not.toContain("Keyboard shortcuts");
   });
 });
 
-describe("mixer: practice", () => {
+describe("the Practice card", () => {
   it("names the transpose buttons and value, and disables them at the ends or without the shifter", () => {
-    let html = render(ready([{ type: "set_transpose", semitones: 12 }]));
+    let html = practice(ready([{ type: "set_transpose", semitones: 12 }]));
     expect(html).toMatch(/aria-label="Up a semitone"[^>]*disabled/);
     expect(html).toContain('<span aria-hidden="true">+12</span><span class="visually-hidden">Up 12 semitones</span></output>');
-    expect(render(ready([{ type: "set_transpose", semitones: -3 }]))).toContain(">\u22123</span>");
-    html = render(ready(), { pitchCorrectionAvailable: false });
+    expect(practice(ready([{ type: "set_transpose", semitones: -3 }]))).toContain(">\u22123</span>");
+    html = practice(ready(), { pitchCorrectionAvailable: false });
     expect(html).toMatch(/aria-label="Down a semitone"[^>]*disabled/);
     expect(html).toMatch(/aria-label="Down a semitone"[^>]*aria-describedby="shifter-why"/);
     expect(html).toContain('id="shifter-why"');
     expect(html).toContain("transpose is off");
-    expect(render(ready())).not.toContain("shifter-why");
-    expect(render(ready())).toContain('<span class="visually-hidden">Original key</span>');
+    expect(practice(ready())).not.toContain("shifter-why");
+    expect(practice(ready())).toContain('<span class="visually-hidden">Original key</span>');
   });
 
   it("leaves play, the seek line, the speed and the loop to the player bar", () => {
-    const html = render(ready([{ type: "set_loop_point", which: "a", time: 32.46, duration: 183.42 }]));
+    const html = practice(ready([{ type: "set_loop_point", which: "a", time: 32.46, duration: 183.42 }]));
+    expect(html).toContain('<h2 id="practice-title">Practice</h2>');
     expect(html).not.toContain('id="speed"'); // one speed control, the bar's
     expect(html).toContain("Keep pitch"); // how a speed other than 1.00x sounds stays here
     expect(html).not.toContain('aria-label="Play"');
@@ -98,27 +122,37 @@ describe("mixer: practice", () => {
   });
 
   it("offers the count-in only when the description found a tempo, and says why not", () => {
-    expect(render(ready(), {}, 120)).not.toContain("no tempo found");
-    const html = render(ready(), {}, null);
+    expect(practice(ready(), {}, 120)).not.toContain("no tempo found");
+    const html = practice(ready(), {}, null);
     expect(html).toContain("no tempo found");
     expect(html).toMatch(/<input type="checkbox" disabled="" aria-describedby="count-in-why"/);
   });
 
   it("says what Keep pitch does in view, not only in a tooltip, and ties it to the box", () => {
-    let html = render(ready());
+    let html = practice(ready());
     expect(html).toMatch(/<input type="checkbox" aria-describedby="keep-pitch-why" checked=""\/>/);
     expect(html).toContain('<span id="keep-pitch-why" class="check-sub soft">same key at any speed</span>');
-    html = render(ready([{ type: "set_keep_pitch", keepPitch: false }]));
+    html = practice(ready([{ type: "set_keep_pitch", keepPitch: false }]));
     expect(html).toContain(">pitch follows the speed</span>");
     // Without the corrector the box is off and the reason is given instead.
-    html = render(ready(), { pitchCorrectionAvailable: false });
+    html = practice(ready(), { pitchCorrectionAvailable: false });
     expect(html).not.toContain("keep-pitch-why");
     expect(html).toContain('aria-describedby="shifter-why"');
   });
 
-  it("keeps the keyboard shortcuts folded under a summary", () => {
-    const html = render(ready());
-    expect(html).toMatch(/<details class="shortcuts"><summary>Keyboard shortcuts<\/summary>/);
-    expect(html).toContain("<kbd>[ ]</kbd> loop start / end");
+  it("keeps the keyboard shortcuts behind a small ? that says what it opens", () => {
+    const html = practice(ready());
+    expect(html).toMatch(/<button type="button" class="btn btn-icon btn-sm btn-ghost help-toggle" aria-expanded="false" aria-controls="[^"]+" aria-label="Keyboard shortcuts"/);
+    expect(html).toMatch(/class="sketch shortcuts-pop" hidden=""/);
+    expect(html).toContain("<dt><kbd>[ ]</kbd></dt><dd>loop start / end</dd>");
+  });
+
+  it("offers the metronome when the track has beat times, and says why not", () => {
+    let html = practice(ready([{ type: "set_metronome", on: true }]));
+    expect(html).toMatch(/<input type="checkbox" aria-describedby="metronome-why" checked=""\/>Metronome/);
+    expect(html).toContain("clicks on the track&#x27;s beats");
+    html = practice(ready([{ type: "set_metronome", on: true }]), {}, 120, false);
+    expect(html).toMatch(/<input type="checkbox" disabled="" aria-describedby="metronome-why"\/>Metronome/);
+    expect(html).toContain("no beat times for this track");
   });
 });

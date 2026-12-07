@@ -4,8 +4,10 @@
 //   Space        play / pause
 //   Left, Right  back / forward 10 seconds
 //   -  +         slower / faster
-//   Up, Down     move the highlight to the previous / next part
-//   M, S         mute / solo the highlighted part
+//   Up, Down     move the highlight to the previous / next part (focus in the mixer; on the
+//                page itself they scroll, as everywhere)
+//   M            take the highlighted part out of the mix and back (its chip in "Parts heard")
+//   S            hear the highlighted part alone, and everything again (a double-click on the chip)
 //   [ ]  L       set the loop's start / end, loop on or off
 //   O            hear the original track instead of the parts, and back (the A/B)
 //
@@ -51,9 +53,9 @@ export const SHORTCUT_HELP: { keys: string; action: string }[] = [
   { keys: "Space", action: "play / pause" },
   { keys: "← →", action: "back / forward 10 s" },
   { keys: "− +", action: "slower / faster" },
-  { keys: "↑ ↓", action: "choose a part" },
-  { keys: "M", action: "mute it" },
-  { keys: "S", action: "solo it" },
+  { keys: "↑ ↓", action: "choose a part (in the mixer)" },
+  { keys: "M", action: "take it out / back" },
+  { keys: "S", action: "hear it alone / everything" },
   { keys: "[ ]", action: "loop start / end" },
   { keys: "L", action: "loop on / off" },
   { keys: "O", action: "original / parts" },
@@ -103,7 +105,7 @@ export function shortcutFor(press: KeyPress, opts: { letters?: boolean; outsideM
     return key === "ArrowLeft" ? "seek_back" : "seek_forward";
   }
   // The row keys move the mixer's highlight: with the focus somewhere else on the page (the
-  // Play along lists, a heading), they are left to it.
+  // page itself, the Play along lists, a heading), they are left to it and scroll.
   if (key === "ArrowUp" || key === "ArrowDown") {
     if (opts.outsideMixer || focus === "slider" || focus === "toggle") return null;
     return key === "ArrowUp" ? "row_up" : "row_down";
@@ -119,6 +121,14 @@ export function shortcutFor(press: KeyPress, opts: { letters?: boolean; outsideM
   if (key === "[") return "loop_a";
   if (key === "]") return "loop_b";
   return null;
+}
+
+/**
+ * Whether a key press lands outside the mixer, for the row keys: anywhere but inside it,
+ * including the page itself (focus on the body, where ↑ and ↓ scroll).
+ */
+export function outsideMixer(target: { closest?: (selector: string) => unknown } | null): boolean {
+  return !target || typeof target.closest !== "function" || !target.closest(".mixer");
 }
 
 /**

@@ -160,6 +160,12 @@ def check_result(result_path: Path, check_files: bool = True) -> list[str]:
             problems.append("key.mode must be major or minor")
         if not 0 <= key.get("confidence", -1) <= 1:
             problems.append("key.confidence must be within 0..1")
+    beats = desc.get("beats")  # optional: results before engine 0.3.0 have none
+    if beats is not None and (not isinstance(beats, list) or not all(
+            isinstance(b, NUMBER) and not isinstance(b, bool) for b in beats) or beats != sorted(beats)):
+        problems.append("description.beats must be an ascending list of numbers")
+    if desc.get("key_source") not in (None, "pitched_parts", "mix"):
+        problems.append("description.key_source must be pitched_parts, mix or null")
     need(desc, "loudness_lufs", NUMBER, "description", nullable=True)
     need(desc, "peak_dbfs", NUMBER, "description")
     need(desc, "summary", str, "description")

@@ -15,6 +15,7 @@ so the play-along commands can be run on it unchanged.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -162,6 +163,44 @@ def chord_song(seed: int, duration: float = 32.0, sevenths: bool = False, beats_
     return song
 
 
+def power_song(seed: int, duration: float = 32.0, beats_per_chord: int = 4) -> Song:
+    """A distorted rock band: power chords (root, fifth, octave) chugged in eighths through a
+    tanh distortion on the diatonic roots of a random key, the bass on the roots, drums with
+    a cymbal wash. The truth is the root with the quality "5" (no third is played)."""
+    rng = np.random.default_rng(seed)
+    tonic = int(rng.integers(12))
+    mode = "major" if rng.random() < 0.5 else "minor"
+    bpm = float(rng.uniform(100, 170))
+    beat = 60 / bpm
+    degrees = [0, 2, 4, 5, 7, 9] if mode == "major" else [0, 3, 5, 7, 8, 10]
+    song = Song(duration, bpm, (PITCH_CLASSES[tonic], mode))
+    guitar, bass = _empty(duration), _empty(duration)
+    song.notes = {"bass": [], "guitar": []}
+    chord_len = beats_per_chord * beat
+    t, prev, first = 0.0, None, True
+    while t < duration - 0.5:
+        deg = degrees[0] if first else [d for d in degrees if d != prev][int(rng.integers(len(degrees) - 1))]
+        first, prev = False, deg
+        root = (tonic + deg) % 12
+        end = min(t + chord_len, duration)
+        song.chords.append((t, end, root, "5"))
+        low = 40 + (root - 4) % 12  # E2..D#3
+        for q in range(2 * beats_per_chord):
+            s = t + q * beat / 2
+            if s >= duration - 0.05:
+                break
+            n = int(beat / 2 * 0.95 * SR)
+            tt = np.arange(n) / SR
+            sig = sum(np.sin(2 * np.pi * midi_to_hz(m) * h * tt) / h for m in (low, low + 7, low + 12) for h in range(1, 5))
+            place(guitar, (np.tanh(5 * sig * np.exp(-tt * 2)) * 0.3).astype(np.float32), s, SR)
+            place(bass, pluck(midi_to_hz(low - 12), beat / 2 * 0.9, brightness=0.3, decay=0.998, rng=rng), s, SR, 0.5)
+        t += chord_len
+    drums = _drums(duration, bpm, rng)
+    drums += (0.08 * rng.standard_normal(len(drums))).astype(np.float32)
+    song.parts = {"drums": drums, "bass": bass, "guitar": guitar}
+    return song
+
+
 def riff_song(seed: int, duration: float = 24.0, part: str = "guitar", polyphonic: bool = False) -> Song:
     """A monophonic riff (or, with `polyphonic`, two- and three-note chords) on a plucked
     guitar or bass, with known notes. The other parts are left out: this measures the
@@ -200,10 +239,152 @@ def riff_song(seed: int, duration: float = 24.0, part: str = "guitar", polyphoni
     return song
 
 
-def write_run(song: Song, run_dir: Path, bleed: float = 0.0, seed: int = 0) -> Path:
+_WORDS = ("love", "the", "river", "running", "home", "tonight", "and", "I", "remember", "every",
+          "open", "window", "a", "summer", "evening", "we", "were", "dancing", "under", "lights")
+
+
+def sung_lines(seed: int, n_lines: int = 8, sr: int = SR) -> tuple[np.ndarray, list[dict]]:
+    """A voice singing lines of words, each syllable a vowel-like tone (a pitch with harmonics
+    and a soft attack), short breaths between words, and 1.5 to 4 s of silence (the band's
+    turn) between lines. Returns (audio, the true lines [{start, end, text, words}]); the LRC a
+    site publishes would carry each line's start only."""
+    from .wordtimes import syllables
+
+    rng = np.random.default_rng(seed)
+    lines: list[dict] = []
+    t = 1.0
+    chunks: list[tuple[float, np.ndarray]] = []
+    for _ in range(n_lines):
+        words = [str(w) for w in rng.choice(_WORDS, size=int(rng.integers(4, 9)))]
+        line_words = []
+        line_start = t
+        for w in words:
+            w_start = t
+            for _syl in range(syllables(w)):
+                dur = float(rng.uniform(0.18, 0.4))
+                n = int(dur * sr)
+                tt = np.arange(n) / sr
+                f0 = midi_to_hz(int(rng.integers(57, 69)))
+                env = np.minimum(1, tt / 0.02) * np.minimum(1, (dur - tt) / 0.04)
+                sig = sum(np.sin(2 * np.pi * f0 * h * tt) / h for h in range(1, 6)) * env * 0.25
+                chunks.append((t, sig.astype(np.float32)))
+                t += dur + float(rng.uniform(0.01, 0.05))
+            line_words.append({"start": round(w_start, 3), "end": round(t, 3), "text": w})
+            t += float(rng.uniform(0.03, 0.15))
+        lines.append({"start": round(line_start, 3), "end": round(t, 3), "text": " ".join(words), "words": line_words})
+        t += float(rng.uniform(1.5, 4.0))
+    audio = np.zeros(int((t + 1) * sr), dtype=np.float32)
+    for start, sig in chunks:
+        place(audio, sig, start, sr)
+    audio += (0.002 * rng.standard_normal(len(audio))).astype(np.float32)
+    return audio, lines
+
+
+STRUCTURES = (
+    ("Intro", "Verse", "Chorus", "Verse", "Chorus", "Bridge", "Chorus", "Outro"),
+    ("Intro", "Verse", "Verse", "Chorus", "Verse", "Chorus", "Instrumental", "Chorus", "Outro"),
+    ("Verse", "Chorus", "Verse", "Chorus", "Chorus", "Outro"),
+)
+SECTION_BARS = {"Intro": 4, "Verse": 8, "Chorus": 8, "Bridge": 8, "Instrumental": 8, "Outro": 4}
+SUNG = ("Verse", "Chorus", "Bridge")
+
+
+def structured_song(seed: int, voice: bool = True, same_chords: bool = False) -> tuple[Song, list[tuple[float, float, str]], list[dict]]:
+    """A song with a known structure (one of STRUCTURES): each kind of section on its own 4-chord
+    progression (or, `same_chords`, all on the verse's), the chorus louder (full drums, the
+    guitar strumming every beat, the pad), the verse quieter, an instrumental with a lead
+    guitar. The voice sings a line every 2 bars, the chorus the same 4 lines each time, every
+    verse and the bridge lines of their own. Returns (song, true sections [(start, end, label)],
+    the sung lines [{start, end, text}] as synced lyrics would time them)."""
+    rng = np.random.default_rng(seed)
+    structure = STRUCTURES[seed % len(STRUCTURES)]
+    tonic = int(rng.integers(12))
+    bpm = float(rng.uniform(90, 130))
+    beat = 60 / bpm
+    bar = 4 * beat
+    degrees = [(0, "maj"), (2, "min"), (4, "min"), (5, "maj"), (7, "maj"), (9, "min")]
+
+    def progression() -> list[tuple[int, str]]:
+        idx = rng.permutation(len(degrees))[:4]
+        return [degrees[i] for i in idx]
+
+    progs = {"Verse": progression(), "Chorus": progression(), "Bridge": progression(), "Instrumental": progression()}
+    progs["Intro"] = progs["Outro"] = progs["Verse"]
+    if same_chords:
+        progs = {k: progs["Verse"] for k in progs}
+    words = list(_WORDS)
+
+    def line() -> str:
+        return " ".join(str(w) for w in rng.choice(words, size=int(rng.integers(4, 7))))
+
+    chorus_lines = [line() for _ in range(4)]
+    duration = sum(SECTION_BARS[k] for k in structure) * bar + 1.0
+    song = Song(duration, bpm, (PITCH_CLASSES[tonic], "major"))
+    parts = {k: _empty(duration) for k in ("drums", "bass", "guitar", "piano")}
+    if voice:
+        parts["vocals"] = _empty(duration)
+    k_, sn, hat = kick(SR), noise_burst(SR, 0.18, 25, rng), noise_burst(SR, 0.05, 80, rng)
+    sections: list[tuple[float, float, str]] = []
+    lines: list[dict] = []
+    t = 0.0
+    for kind in structure:
+        n_bars = SECTION_BARS[kind]
+        start = t
+        loud = kind in ("Chorus", "Instrumental")
+        sung_lines_here = chorus_lines if kind == "Chorus" else [line() for _ in range(n_bars // 2)]
+        for b in range(n_bars):
+            deg, q = progs[kind][b % 4]
+            root = (tonic + deg) % 12
+            tones = TRIADS[q]
+            bt = t + b * bar
+            song.chords.append((bt, bt + bar, root, q))
+            for i in range(4):
+                s = bt + i * beat
+                place(parts["drums"], k_ if i % 2 == 0 else sn, s, SR, (0.9 if i % 2 == 0 else 0.5) * (1.0 if loud else 0.45))
+                if loud:
+                    place(parts["drums"], hat, s + beat / 2, SR, 0.15)
+                place(parts["bass"], pluck(midi_to_hz(28 + (root - 4) % 12), beat * 0.9, brightness=0.3, decay=0.998, rng=rng), s, SR,
+                      0.55 if loud else 0.3)
+                if loud or i % 2 == 0:
+                    for j, iv in enumerate(tones):
+                        m = 52 + (root - 4) % 12 + iv
+                        place(parts["guitar"], pluck(midi_to_hz(m), 2 * beat, brightness=0.6, rng=rng), s + 0.012 * j, SR,
+                              0.28 if loud else 0.16)
+            if loud:
+                pad = sum(tone(midi_to_hz(60 + root + iv), bar, SR, harmonics=6) for iv in tones) / 3
+                place(parts["piano"], pad, bt, SR, 0.14)
+            if kind == "Instrumental":
+                for i in range(8):
+                    m = 64 + (root + tones[int(rng.integers(3))]) % 12 + 12
+                    place(parts["guitar"], pluck(midi_to_hz(m), beat / 2, brightness=0.9, rng=rng), bt + i * beat / 2, SR, 0.3)
+        if voice and kind in SUNG:
+            for li, text in enumerate(sung_lines_here):
+                ls = t + li * 2 * bar + 0.05
+                at = ls
+                for w in text.split():
+                    if at - ls > 6.5 * beat:  # a line fits its 2 bars, with a breath after
+                        break
+                    for _syl in range(max(1, len(re.findall(r"[aeiouy]+", w)))):
+                        dur = beat * float(rng.uniform(0.6, 0.9))
+                        n = int(dur * SR)
+                        tt = np.arange(n) / SR
+                        f0 = midi_to_hz(60 + (tonic + MAJOR[int(rng.integers(7))]) % 12)
+                        env = np.minimum(1, tt / 0.02) * np.minimum(1, (dur - tt) / 0.04)
+                        sig = sum(np.sin(2 * np.pi * f0 * h * tt) / h for h in range(1, 6)) * env * 0.3
+                        place(parts["vocals"], sig.astype(np.float32), at, SR)
+                        at += beat
+                lines.append({"start": round(ls, 3), "end": round(at, 3), "text": text})
+        t += n_bars * bar
+        sections.append((round(start, 3), round(t, 3), kind))
+    song.parts = parts
+    return song, sections, lines
+
+
+def write_run(song: Song, run_dir: Path, bleed: float = 0.0, seed: int = 0, known_key: bool = True) -> Path:
     """Write the song's parts as stems of a run folder, with a result.json like `process`
     writes (the fields the play-along commands read). `bleed` adds that fraction of the
-    other parts (and a little noise) into each stem, to imitate an imperfect separation."""
+    other parts (and a little noise) into each stem, to imitate an imperfect separation.
+    `known_key=False` writes no key, as a run whose key was not found."""
     run_dir = Path(run_dir)
     (run_dir / "stems").mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
@@ -234,7 +415,9 @@ def write_run(song: Song, run_dir: Path, bleed: float = 0.0, seed: int = 0) -> P
         "stems": stems,
         "description": {"duration_s": n / SR, "sample_rate": SR, "tempo_bpm": round(song.bpm, 1),
                         "beat_count": 0, "key": {"tonic": tonic, "mode": mode, "label": f"{tonic} {mode}",
-                                                 "correlation": 0.9, "confidence": 0.1, "runner_up": None}},
+                                                 "correlation": 0.9, "confidence": 0.1, "runner_up": None}
+                        if known_key else None,
+                        "key_source": "pitched_parts" if known_key else None},
     }
     (run_dir / "result.json").write_text(json.dumps(result), encoding="utf-8")
     return run_dir

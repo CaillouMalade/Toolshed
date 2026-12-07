@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { initialState, reducer, STDERR_TAIL_LINES, type Action, type AppState } from "./state";
 import { sampleResult } from "./test/fixtures";
+import { isAudible } from "./mixer/gains";
 import { libraryEntry } from "./test/linkFixtures";
 
 const apply = (actions: Action[], from: AppState = initialState) => actions.reduce(reducer, from);
@@ -131,8 +132,17 @@ describe("mixer actions", () => {
       transpose: 0,
       loop: { a: null, b: null, on: false },
       countIn: false,
+      metronome: false,
       listen: "parts",
     });
+  });
+
+  it("keeps the metronome on for the next track, like the count-in", () => {
+    let s = apply([{ type: "set_metronome", on: true }], ready);
+    expect(s.mixer.metronome).toBe(true);
+    s = reducer(s, { type: "run_requested", inputPath: "y" });
+    expect(s.mixer.metronome).toBe(true);
+    expect(reducer(s, { type: "set_metronome", on: false }).mixer.metronome).toBe(false);
   });
 
   it("keeps the count-in preference but not the track's transpose and loop", () => {
@@ -231,12 +241,17 @@ describe("keyboard focus on mixer rows", () => {
     expect(reducer(s, { type: "focus_channel", name: "no-such-stem" })).toBe(s);
   });
 
-  it("mutes and solos the focused row only", () => {
-    let s = apply([{ type: "focus_channel", name: "bass" }, { type: "toggle_focused", what: "mute" }, { type: "toggle_focused", what: "solo" }], ready());
-    expect(s.mixer.channels.find((c) => c.name === "bass")).toMatchObject({ muted: true, solo: true });
-    expect(s.mixer.channels.filter((c) => c.name !== "bass").every((c) => !c.muted && !c.solo)).toBe(true);
+  it("M takes the highlighted part out and back like its chip; S hears it alone, then everything", () => {
+    let s = apply([{ type: "focus_channel", name: "bass" }, { type: "toggle_focused", what: "mute" }], ready());
+    const heard = (st: AppState) => st.mixer.channels.filter((c) => isAudible(c, st.mixer.channels.some((x) => x.solo))).map((c) => c.name);
+    expect(heard(s)).toEqual(["drums", "piano"]);
     s = reducer(s, { type: "toggle_focused", what: "mute" });
-    expect(s.mixer.channels.find((c) => c.name === "bass")?.muted).toBe(false);
+    expect(heard(s)).toEqual(["drums", "bass", "piano"]);
+    s = reducer(s, { type: "toggle_focused", what: "solo" });
+    expect(heard(s)).toEqual(["bass"]);
+    expect(s.mixer.listen).toBe("parts");
+    s = reducer(s, { type: "toggle_focused", what: "solo" });
+    expect(heard(s)).toEqual(["drums", "bass", "piano"]);
   });
 
   it("does nothing before a track is ready", () => {
@@ -331,5 +346,22 @@ describe("fixing parts (rework) and the A/B", () => {
     s = reducer(s, { type: "engine_event", event: { event: "progress", stage: "decode", percent: 3, message: "", duration_s: 183.4 } });
     s = reducer(s, ev("separate", 10));
     expect(s.progress.durationS).toBe(183.4);
+  });
+});
+
+describe("looping a section", () => {
+  const ready = () =>
+    apply([
+      { type: "run_requested", inputPath: "x" },
+      { type: "run_succeeded", outcome: { run_dir: "d", result: sampleResult() } },
+      { type: "audio_loaded" },
+    ]);
+  it("sets A and B to the section and turns the loop on; the same section again turns it off", () => {
+    let s = reducer(ready(), { type: "loop_region", start: 10, end: 20, duration: 183.42 });
+    expect(s.mixer.loop).toEqual({ a: 10, b: 20, on: true });
+    s = reducer(s, { type: "loop_region", start: 10, end: 20, duration: 183.42 });
+    expect(s.mixer.loop).toEqual({ a: 10, b: 20, on: false });
+    s = reducer(s, { type: "loop_region", start: 30, end: 40, duration: 183.42 });
+    expect(s.mixer.loop).toEqual({ a: 30, b: 40, on: true });
   });
 });

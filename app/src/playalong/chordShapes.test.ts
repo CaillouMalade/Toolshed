@@ -14,9 +14,19 @@ describe("chord shapes", () => {
     }
   });
 
+  it("every power chord plays its root and fifth only, the root in the bass, on three strings", () => {
+    for (let root = 0; root < 12; root++) {
+      const { frets, barre } = chordShape(root, "5");
+      expect(shapePitchClasses(frets), `${root}5`).toEqual([root, (root + 7) % 12].sort((a, b) => a - b));
+      expect(shapeBass(frets), `${root}5`).toBe(root);
+      expect(frets.filter((f) => f >= 0)).toHaveLength(3);
+      expect(barre).toBeNull();
+    }
+  });
+
   it("fits every shape in the diagram's frets", () => {
     for (let root = 0; root < 12; root++) {
-      for (const quality of ["maj", "min"] as const) {
+      for (const quality of ["maj", "min", "5"] as const) {
         const { frets, baseFret } = chordShape(root, quality);
         for (const f of frets) if (f > 0) expect(f - baseFret).toBeLessThan(DIAGRAM_FRETS);
       }

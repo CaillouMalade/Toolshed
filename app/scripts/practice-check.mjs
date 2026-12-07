@@ -11,7 +11,8 @@
 // transpose (the shifter's ratio, and in an exported file by how far its spectrum moved);
 // the A-B loop during real playback (the playhead wraps, every stem plays a looping copy
 // of the same length); a seek outside the loop turns it off; the count-in holds the
-// playhead for one bar at the track's tempo.
+// playhead for one bar at the track's tempo; the metronome (v0.3, in the Practice card) clicks
+// on the track's beats while it plays.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -343,9 +344,12 @@ await clickButton("Clear the loop");
 await sleep(200);
 check((await mixer()).loop.a === null && (await engine()).loop === null, "Clear removes the loop");
 
-// 6. Count-in: one bar at the track's tempo, the playhead waits for it.
+// 6. Count-in: one bar at the track's tempo, the playhead waits for it. Its box is in the
+// Practice card (v0.3), beside the metronome's.
+const COUNT_IN = ".practice-card .clicks .check-text:first-child input";
+const METRONOME = '.practice-card input[aria-describedby="metronome-why"]';
 await evaluate("window.__musicEncoderTest.player().playing && document.querySelector('.btn-play').click()", { gesture: true });
-await clickAt(".count-in input");
+await clickAt(COUNT_IN);
 check((await mixer()).countIn === true, "the count-in box turns it on");
 await evaluate("window.__musicEncoderEngine.seek(4)");
 await sleep(200);
@@ -359,7 +363,26 @@ await sleep(beat * 1000 * 2 + 600);
 e = await engine();
 check(!e.countingIn && e.position > 4.2, "after one bar the music plays", `${e.position.toFixed(2)} s`);
 await clickAt(".btn-play");
-await clickAt(".count-in input");
+await clickAt(COUNT_IN);
+
+// 6b. The metronome: it clicks on the track's beats (the engine's, else the chords'), while playing.
+if (await evaluate(`!!document.querySelector('${METRONOME}') && !document.querySelector('${METRONOME}').disabled`)) {
+  await clickAt(METRONOME);
+  check((await mixer()).metronome === true, "the metronome box turns it on");
+  // From the first beat: a quiet intro can have none (the CC test track's start at 16 s), and
+  // the metronome clicks only where the track has beats.
+  const firstBeat = await evaluate("window.__musicEncoderTest.state().result?.description?.beats?.[0] ?? 0");
+  if (firstBeat > 0) await evaluate(`window.__musicEncoderEngine.seek(${Number(firstBeat)})`);
+  await clickAt(".btn-play");
+  await sleep(1200);
+  e = await engine();
+  check(e.metronome === true && e.metronomeScheduled.length > 0, "while playing the metronome's clicks are scheduled", `${e.metronomeScheduled.length} click(s) ahead, the first at ${e.metronomeScheduled[0]?.toFixed(3)}`);
+  await clickAt(METRONOME);
+  await sleep(200);
+  e = await engine();
+  check((await mixer()).metronome === false && e.metronome === false, "the box again turns it off");
+  await clickAt(".btn-play");
+} else console.log(`the metronome is off for this track: ${await evaluate(`document.querySelector('#metronome-why')?.textContent ?? 'no box'`)}`);
 
 // 7. Export with a transpose: the file name says it, the length stays, the pitch moves.
 if (exportDir) {

@@ -27,12 +27,23 @@ export function partWords(part: string): string {
 }
 
 /**
- * A model's name for people: "the guitar model" for a specialist (its label says the same in
- * more words, which reads badly inside a sentence), else its label from the engine, else its
- * technical name.
+ * The short names of the two models the picker offers (v0.3), used everywhere a model is named,
+ * so Settings, About, the Fix menu and its dialogs agree. The engine's labels say more ("HT
+ * Demucs (6 parts, fast)"); the picker says the rest beside the name.
+ */
+export const MODEL_TITLES: Readonly<Record<string, string>> = {
+  bs_roformer_sw: "BS-RoFormer SW",
+  htdemucs_6s: "HT Demucs 6",
+};
+
+/**
+ * A model's name for people: its short title for the two offered models; "the guitar model" for
+ * a specialist (its label says the same in more words, which reads badly inside a sentence);
+ * else its label from the engine, else its technical name.
  */
 export function modelName(models: ModelList | null, name: string | null | undefined): string {
   if (!name) return "another model";
+  if (MODEL_TITLES[name]) return MODEL_TITLES[name];
   const m = models?.models.find((x) => x.name === name);
   if (m && isSpecialist(m)) return `the ${stemLabel(specialistTarget(m)).toLowerCase()} model`;
   return m?.label?.trim() || name;

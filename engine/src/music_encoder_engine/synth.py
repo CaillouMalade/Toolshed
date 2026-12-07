@@ -117,5 +117,55 @@ def band_mix(duration: float, sr: int = 44100, bpm: float = 120.0, seed: int = 0
     return {"drums": drums * gain, "bass": bass * gain, "chords": chords * gain}
 
 
+def _harmonic_tone(freq: float, duration: float, sr: int, harmonics: int) -> np.ndarray:
+    t = np.arange(int(round(duration * sr))) / sr
+    return sum(np.sin(2 * np.pi * freq * k * t) / k for k in range(1, harmonics + 1) if freq * k < sr / 2)
+
+
+def dense_distorted_band(duration: float, sr: int = 44100, bpm: float = 150.0, seed: int = 0) -> dict[str, np.ndarray]:
+    """A dense, distorted 'rock band' in E minor, each part mono: the kind of mix whose key
+    the whole mix hides (docs/justification/engine.md, section 22).
+
+      guitar : power chords (root, fifth, octave) chugged in eighths through a tanh distortion,
+               E5 G5 D5 A5 E5 C5 D5 B5, one per bar
+      bass   : the roots, in eighths
+      drums  : kick and snare, and a cymbal wash ringing all through (broadband noise)
+      vocals : a shouted line on the E minor scale: a distorted tone plus noise
+    """
+    rng = np.random.default_rng(seed)
+    n = int(round(duration * sr))
+    beat = 60.0 / bpm
+    guitar, bass, drums, vocals = (np.zeros(n, np.float32) for _ in range(4))
+    progression = [40, 43, 38, 45, 40, 36, 38, 35]
+    t, i = 0.0, 0
+    while t < duration:
+        root = progression[i % len(progression)]
+        for q in range(8):
+            s = t + q * beat / 2
+            sig = sum(_harmonic_tone(midi_to_hz(m), beat / 2 * 0.95, sr, 4) for m in (root + 12, root + 19, root + 24))
+            env = np.exp(-np.arange(len(sig)) / sr * 2)
+            place(guitar, np.tanh(6 * sig * env).astype(np.float32), s, sr, 0.4)
+            place(bass, _harmonic_tone(midi_to_hz(root), beat / 2 * 0.9, sr, 3).astype(np.float32), s, sr, 0.4)
+        t += 4 * beat
+        i += 1
+    k, snare = kick(sr), noise_burst(sr, 0.2, 15, rng)
+    t, j = 0.0, 0
+    while t < duration:
+        place(drums, k if j % 2 == 0 else snare, t, sr, 1.0 if j % 2 == 0 else 0.8)
+        t += beat
+        j += 1
+    drums += (1.4 * rng.standard_normal(n)).astype(np.float32)
+    scale = [64, 66, 67, 69, 71, 72, 74]
+    t = 0.0
+    while t < duration:
+        m = scale[int(rng.integers(len(scale)))]
+        tt = np.arange(int(beat * sr)) / sr
+        v = np.tanh(4 * sum(np.sin(2 * np.pi * midi_to_hz(m) * h * tt) / h for h in range(1, 8)))
+        v = v + 0.5 * rng.standard_normal(len(tt))
+        place(vocals, (0.3 * v).astype(np.float32), t, sr)
+        t += beat
+    return {"drums": drums, "bass": bass, "guitar": guitar, "vocals": vocals}
+
+
 def to_stereo(mono: np.ndarray) -> np.ndarray:
     return np.stack([mono, mono]).astype(np.float32)

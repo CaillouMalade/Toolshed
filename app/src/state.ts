@@ -5,6 +5,7 @@
 import type { AppError, EngineEvent, EngineResult, LibraryEntry, RunOutcome } from "./contract";
 import { SUPPORTED_SCHEMA_VERSION } from "./contract";
 import { applyPreset, PRESETS, toggleHeard, type PresetId } from "./mixer/backing";
+import { isAudible } from "./mixer/gains";
 import { ChannelState, clampDb, clampSpeed, SPEED_STEP } from "./mixer/gains";
 import { clampSemitones, NO_LOOP, setLoopPoint, toggleLoop, type LoopState } from "./mixer/practice";
 import type { ReworkChange } from "./fixes";
@@ -52,6 +53,8 @@ export interface MixerState {
   loop: LoopState;
   /** Count in one bar before the music when play is pressed; a preference kept across tracks. */
   countIn: boolean;
+  /** A click on every beat while it plays; a preference kept across tracks. */
+  metronome: boolean;
   /** What plays: the parts as mixed, or the original track (the A/B). Belongs to the track. */
   listen: "parts" | "original";
 }
@@ -102,9 +105,12 @@ export type Action =
   | { type: "set_transpose"; semitones: number }
   | { type: "set_loop_point"; which: "a" | "b"; time: number; duration: number }
   | { type: "toggle_loop" }
+  /** Loop a whole region (a section of the song); the same region again turns the loop off. */
+  | { type: "loop_region"; start: number; end: number; duration: number }
   | { type: "loop_off" }
   | { type: "clear_loop" }
   | { type: "set_count_in"; on: boolean }
+  | { type: "set_metronome"; on: boolean }
   | { type: "toggle_focused"; what: "mute" | "solo" }
   | { type: "set_speed"; speed: number }
   /** Slower or faster by one step (the player bar, the - and + keys). */
@@ -134,7 +140,7 @@ export const initialState: AppState = {
   result: null,
   error: null,
   stderrTail: [],
-  mixer: { channels: [], speed: 1, keepPitch: true, focused: null, transpose: 0, loop: NO_LOOP, countIn: false, listen: "parts" },
+  mixer: { channels: [], speed: 1, keepPitch: true, focused: null, transpose: 0, loop: NO_LOOP, countIn: false, metronome: false, listen: "parts" },
   warnings: [],
   fromLibrary: null,
   rework: { status: "idle" },
@@ -163,7 +169,7 @@ export function channelsAfterChange(old: ChannelState[], result: EngineResult): 
 
 /** What a new track keeps from the last one: the listener's preferences, not the track's settings. */
 function keptPreferences(mixer: MixerState): MixerState {
-  return { ...initialState.mixer, speed: mixer.speed, keepPitch: mixer.keepPitch, countIn: mixer.countIn };
+  return { ...initialState.mixer, speed: mixer.speed, keepPitch: mixer.keepPitch, countIn: mixer.countIn, metronome: mixer.metronome };
 }
 
 function withMixer(state: AppState, patch: Partial<MixerState>): AppState {
@@ -315,6 +321,15 @@ export function reducer(state: AppState, action: Action): AppState {
     case "toggle_loop":
       return withMixer(state, { loop: toggleLoop(state.mixer.loop) });
 
+    case "loop_region": {
+      const { loop } = state.mixer;
+      if (loop.on && loop.a !== null && loop.b !== null && Math.abs(loop.a - action.start) < 0.01 && Math.abs(loop.b - action.end) < 0.01) {
+        return withMixer(state, { loop: { ...loop, on: false } });
+      }
+      const set = setLoopPoint(setLoopPoint(NO_LOOP, "a", action.start, action.duration), "b", action.end, action.duration);
+      return withMixer(state, { loop: set.a !== null && set.b !== null ? { ...set, on: true } : set });
+    }
+
     case "loop_off":
       return state.mixer.loop.on ? withMixer(state, { loop: { ...state.mixer.loop, on: false } }) : state;
 
@@ -324,10 +339,19 @@ export function reducer(state: AppState, action: Action): AppState {
     case "set_count_in":
       return withMixer(state, { countIn: action.on });
 
+    case "set_metronome":
+      return withMixer(state, { metronome: action.on });
+
     case "toggle_focused": {
       const name = state.mixer.focused;
       if (state.phase !== "ready" || name === null) return state;
-      return updateChannel(state, name, (c) => (action.what === "mute" ? { ...c, muted: !c.muted } : { ...c, solo: !c.solo }));
+      // M is the part's chip ("Parts heard"); S is a double-click on it: that part alone, or,
+      // when it already plays alone, every part again.
+      if (action.what === "mute") return withMixer(state, { channels: toggleHeard(state.mixer.channels, name) });
+      const anySolo = state.mixer.channels.some((c) => c.solo);
+      const heard = state.mixer.channels.filter((c) => isAudible(c, anySolo));
+      if (heard.length === 1 && heard[0].name === name && state.mixer.channels.length > 1) return reducer(state, { type: "apply_preset", id: "all" });
+      return reducer(state, { type: "hear_alone", name });
     }
 
     case "set_speed":

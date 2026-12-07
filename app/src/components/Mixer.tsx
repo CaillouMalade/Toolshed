@@ -1,14 +1,11 @@
-import { Fragment, memo, useEffect, useRef, useState, type CSSProperties, type Dispatch } from "react";
+import { memo, useEffect, useRef, type CSSProperties, type Dispatch } from "react";
 import type { StemInfo } from "../contract";
 import { stemLabel, stemStyle } from "../describe";
 import { presetMatches, presetsFor, type Preset } from "../mixer/backing";
 import { formatDb, isAudible, MAX_DB, MIN_DB } from "../mixer/gains";
-import { COUNT_IN_BEATS, countInBeatSeconds, displaySemitones, MAX_SEMITONES, MIN_SEMITONES, semitoneWords } from "../mixer/practice";
-import { SHORTCUT_HELP } from "../mixer/shortcuts";
 import type { Action, MixerState } from "../state";
 import type { Player } from "../usePlayer";
-import { partWords } from "../fixes";
-import { FixPanel, reworkAnnouncement, ReworkStatus, type FixContext } from "./FixPanel";
+import { reworkAnnouncement, ReworkStatus, type FixContext } from "./FixPanel";
 import { Icon } from "./Icon";
 import { Waveform } from "./Waveform";
 
@@ -16,15 +13,11 @@ interface Props {
   stems: StemInfo[];
   mixer: MixerState;
   /** What the mixer needs of the player: not `playing`, so play and pause do not re-render it. */
-  player: Pick<Player, "peaks" | "playhead" | "duration" | "seek" | "pitchCorrectionAvailable" | "hasOriginal">;
+  player: Pick<Player, "peaks" | "playhead" | "duration" | "seek" | "hasOriginal">;
   dispatch: Dispatch<Action>;
   onExport: () => void;
-  /** The track's tempo from the description, for the count-in (null = not found). */
-  tempoBpm: number | null;
-  /** Fixing parts (`rework`); null where it cannot run (a plain browser). */
+  /** Changes to the parts (`rework`), for their progress and outcome; null where they cannot run. */
   fix: FixContext | null;
-  /** Opens the dialog that separates the whole track again with another model. */
-  onTryAnotherModel: (() => void) | null;
 }
 
 /** Where a value sits on its slider, 0..1: places the drawn reference tick (0 dB, 1.00x). */
@@ -39,37 +32,32 @@ function loopFractions(mixer: MixerState, duration: number): { a: number; b: num
   return { a: a / duration, b: b === null ? null : b / duration, on };
 }
 
-export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExport, tempoBpm, fix, onTryAnotherModel }: Props) {
+/**
+ * The parts: the backing presets and a chip per part (click: in or out of the mix; double-click:
+ * that part alone), then a row per part with its volume and a big waveform. A part not heard is
+ * greyed. Mute and solo buttons and the per-row Fix are gone (v0.3): the chips do what they did,
+ * and the Fix menu in the top bar holds the repairs.
+ */
+export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExport, fix }: Props) {
   const anySolo = mixer.channels.some((c) => c.solo);
   const info = new Map(stems.map((s) => [s.name, s]));
   const loop = loopFractions(mixer, player.duration);
 
-  // The part whose "Fix" panel is open (one at a time, under its row).
-  const [fixing, setFixing] = useState<string | null>(null);
-  const fixButtons = useRef(new Map<string, HTMLButtonElement>());
-  const openFix = fix && fixing !== null && mixer.channels.some((c) => c.name === fixing) ? fixing : null;
-  const closeFix = () => {
-    const part = openFix;
-    setFixing(null);
-    if (part) fixButtons.current.get(part)?.focus();
-  };
-
-  // A change to the parts ends, is stopped or dismissed, or takes away the part whose Fix panel
-  // was open: its Stop, Dismiss or Undo button goes with it. If the focus fell to the page, the
-  // mixer's title takes it (only on a change: opening a track places the focus itself).
+  // A change to the parts ends, is stopped or dismissed: its Stop or Dismiss button goes with
+  // it. If the focus fell to the page, the mixer's title takes it.
   const reworkStatus = fix?.rework.status;
-  const before = useRef({ reworkStatus, openFix });
+  const before = useRef(reworkStatus);
   const lastFocused = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const was = before.current;
-    before.current = { reworkStatus, openFix };
-    if (was.reworkStatus === reworkStatus && was.openFix === openFix) return;
+    before.current = reworkStatus;
+    if (was === reworkStatus) return;
     const active = document.activeElement;
     const last = lastFocused.current;
     // Only when the control the user was on in the mixer went away: a click on the Play along
     // strips also leaves the focus on the page, and the page must not scroll back to the mixer.
     if ((!active || active === document.body) && last && !last.isConnected) document.getElementById("mixer-title")?.focus();
-  }, [reworkStatus, openFix]);
+  }, [reworkStatus]);
 
   // When the arrow keys move the highlight while a row itself has the keyboard
   // focus, move the focus with it, so Tab continues from the highlighted row.
@@ -91,25 +79,6 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
     >
       <div className="mixer-head">
         <h2 id="mixer-title" tabIndex={-1}>Mixer</h2>
-        {anySolo && (
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => {
-              // The button goes away with the solo: the focus goes to the mixer's title.
-              dispatch({ type: "clear_solo" });
-              requestAnimationFrame(() => document.getElementById("mixer-title")?.focus());
-            }}
-          >
-            Clear solo
-          </button>
-        )}
-        {onTryAnotherModel && (
-          <button type="button" className="btn btn-sm btn-ghost" data-testid="try-another-model" onClick={onTryAnotherModel}>
-            <Icon name="retry" size={18} />
-            Try another model…
-          </button>
-        )}
         <button type="button" className="btn btn-sm btn-secondary mixer-export" data-testid="open-export" onClick={onExport}>
           <Icon name="export" size={18} />
           Export…
@@ -120,31 +89,21 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
       {mixer.listen === "original" && (
         <p className="hint" data-testid="original-note">
           {player.hasOriginal
-            ? "You hear the original track. The parts below are silent until Original is off (O)."
-            : "You hear every part at full volume (this track's original was not kept). The settings below come back when Original is off (O)."}
+            ? "You hear the original track. The parts below are silent until you go back to the parts (Fix menu, or O)."
+            : "You hear every part at full volume (this track's original was not kept). The settings below come back with the parts (Fix menu, or O)."}
         </p>
       )}
       <Backing mixer={mixer} dispatch={dispatch} />
-      <Practice mixer={mixer} pitchCorrectionAvailable={player.pitchCorrectionAvailable} dispatch={dispatch} tempoBpm={tempoBpm} />
-
-      {/* Folded: eight shortcuts take two lines, which the rows need more once a track is loaded. */}
-      <details className="shortcuts">
-        <summary>Keyboard shortcuts</summary>
-        <p className="shortcut-help">
-          {SHORTCUT_HELP.map((s) => (
-            <span key={s.keys}>
-              <kbd>{s.keys}</kbd> {s.action}
-            </span>
-          ))}
-        </p>
-      </details>
 
       {/* Always there, so screen readers hear each change start, end or fail. */}
       <p className="visually-hidden" role="status" data-testid="rework-announcement">
         {fix ? reworkAnnouncement(fix.rework, fix.models.status === "ready" ? fix.models.list : null) : ""}
       </p>
-      {fix && openFix === null && fix.rework.status !== "idle" && (
-        <ReworkStatus rework={fix.rework} models={fix.models.status === "ready" ? fix.models.list : null} onCancel={fix.onCancel}
+      {fix && fix.rework.status !== "idle" && (
+        <ReworkStatus
+          rework={fix.rework}
+          models={fix.models.status === "ready" ? fix.models.list : null}
+          onCancel={fix.onCancel}
           onDismiss={() => {
             fix.onDismiss();
             requestAnimationFrame(() => document.getElementById("mixer-title")?.focus());
@@ -158,16 +117,15 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
           const audible = isAudible(c, anySolo);
           const focused = mixer.focused === c.name;
           const label = stemLabel(c.name);
-          const panelId = `fix-${c.name}`;
           return (
-            <Fragment key={c.name}>
             <li
+              key={c.name}
               className={`channel${audible ? "" : " channel-silent"}${focused ? " channel-focused" : ""}`}
               data-stem={c.name}
               style={stemStyle(c.name) as CSSProperties}
               tabIndex={0}
               aria-current={focused ? "true" : undefined}
-              aria-label={`${label}${c.muted ? ", muted" : ""}${c.solo ? ", solo" : ""}`}
+              aria-label={`${label}${audible ? "" : ", not heard"}`}
               // Focus from the keyboard (Tab) or a click anywhere in the row makes it the row M and S act on.
               onFocus={() => dispatch({ type: "focus_channel", name: c.name })}
               onMouseDown={() => dispatch({ type: "focus_channel", name: c.name })}
@@ -176,71 +134,27 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
               <div className="channel-name">
                 <span className="swatch" aria-hidden />
                 <span className="channel-label">
-                  <span className={c.muted ? "strike" : undefined}>{label}</span>
+                  <span className={audible ? undefined : "strike"}>{label}</span>
                   {stem && !stem.present && <span className="channel-note">not detected</span>}
                 </span>
               </div>
-              <button
-                type="button"
-                className={`btn btn-toggle mute${c.muted ? " on" : ""}`}
-                aria-pressed={c.muted}
-                aria-label={`Mute ${label}`}
-                title="Mute (M)"
-                onClick={() => dispatch({ type: "toggle_mute", name: c.name })}
-              >
-                M
-              </button>
-              <button
-                type="button"
-                className={`btn btn-toggle solo${c.solo ? " on" : ""}`}
-                aria-pressed={c.solo}
-                aria-label={`Solo ${label}`}
-                title="Solo (S)"
-                onClick={() => dispatch({ type: "toggle_solo", name: c.name })}
-              >
-                S
-              </button>
-              <input
-                type="range"
-                className="slider volume"
-                style={sliderMark(0, MIN_DB, MAX_DB)}
-                min={MIN_DB}
-                max={MAX_DB}
-                step={0.5}
-                value={c.volumeDb}
-                aria-label={`${label} volume`}
-                aria-valuetext={formatDb(c.volumeDb)}
-                title="Double-click to reset to 0 dB"
-                onChange={(e) => dispatch({ type: "set_volume", name: c.name, db: Number(e.target.value) })}
-                onDoubleClick={() => dispatch({ type: "set_volume", name: c.name, db: 0 })}
-              />
-              <span className="db">{formatDb(c.volumeDb)}</span>
-              {fix ? (
-                <button
-                  type="button"
-                  ref={(el) => {
-                    if (el) fixButtons.current.set(c.name, el);
-                    else fixButtons.current.delete(c.name);
-                  }}
-                  className={`btn btn-sm btn-ghost fix-toggle${openFix === c.name ? " on" : ""}`}
-                  aria-expanded={openFix === c.name}
-                  aria-controls={openFix === c.name ? panelId : undefined}
-                  aria-label={`Fix ${partWords(c.name)}`}
-                  title="Compare with the original, change the bleed, or redo this part"
-                  onClick={() => {
-                    if (openFix === c.name) closeFix();
-                    else {
-                      fix.onOpen();
-                      setFixing(c.name);
-                    }
-                  }}
-                >
-                  <Icon name="wrench" size={18} />
-                  Fix
-                </button>
-              ) : (
-                <span aria-hidden />
-              )}
+              <div className="channel-volume">
+                <input
+                  type="range"
+                  className="slider volume"
+                  style={sliderMark(0, MIN_DB, MAX_DB)}
+                  min={MIN_DB}
+                  max={MAX_DB}
+                  step={0.5}
+                  value={c.volumeDb}
+                  aria-label={`${label} volume`}
+                  aria-valuetext={formatDb(c.volumeDb)}
+                  title="Double-click to reset to 0 dB"
+                  onChange={(e) => dispatch({ type: "set_volume", name: c.name, db: Number(e.target.value) })}
+                  onDoubleClick={() => dispatch({ type: "set_volume", name: c.name, db: 0 })}
+                />
+                <span className="db">{formatDb(c.volumeDb)}</span>
+              </div>
               <Waveform
                 peaks={player.peaks[c.name]}
                 playhead={player.playhead}
@@ -251,22 +165,6 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
                 onSeekFraction={(f) => player.seek(f * player.duration)}
               />
             </li>
-            {fix && openFix === c.name && (
-              <li
-                className="fix-row"
-                // The part's colour for the panel's edge only: --wash itself would colour its buttons.
-                style={{ "--part-wash": stemStyle(c.name)["--wash"] } as CSSProperties}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.stopPropagation();
-                    closeFix();
-                  }
-                }}
-              >
-                <FixPanel part={c.name} id={panelId} mixer={mixer} dispatch={dispatch} fix={fix} onClose={closeFix} />
-              </li>
-            )}
-            </Fragment>
           );
         })}
       </ul>
@@ -275,117 +173,17 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
 });
 
 /**
- * Keep pitch, transpose and the count-in: the tools for practising along. Play, the speed and
- * the loop are in the player bar, always in view.
- */
-function Practice({ mixer, pitchCorrectionAvailable: shifter, dispatch, tempoBpm }: Pick<Props, "mixer" | "dispatch" | "tempoBpm"> & { pitchCorrectionAvailable: boolean }) {
-  const canCount = countInBeatSeconds(tempoBpm, 1) !== null;
-  return (
-    <div className="practice" role="group" aria-label="Practice">
-      {/* The speed itself is in the player bar (its steps, and the keys - and +): one control,
-          always in view. Here is how a speed other than 1.00x sounds. */}
-      <div className="practice-group keep">
-        {/* The line saying what the box does sits outside its label: inside, it was read twice,
-            once in the box's name and once as its description. */}
-        <span className="check-text">
-          <label className="check keep-pitch">
-            <input
-              type="checkbox"
-              checked={mixer.keepPitch && shifter}
-              disabled={!shifter}
-              aria-describedby={shifter ? "keep-pitch-why" : "shifter-why"}
-              onChange={(e) => dispatch({ type: "set_keep_pitch", keepPitch: e.target.checked })}
-            />
-            Keep pitch
-          </label>
-          {/* What the box does, in view: it was only in a tooltip, which a keyboard or touch user never sees. */}
-          {shifter && (
-            <span id="keep-pitch-why" className="check-sub soft">
-              {mixer.keepPitch ? "same key at any speed" : "pitch follows the speed"}
-            </span>
-          )}
-        </span>
-        {!shifter && (
-          <span id="shifter-why" className="soft hint-inline">
-            pitch correction could not start, so speed changes the pitch and transpose is off
-          </span>
-        )}
-      </div>
-
-      <div className="practice-group transpose" role="group" aria-labelledby="transpose-label">
-        <span id="transpose-label" className="label">
-          Transpose
-        </span>
-        <button
-          type="button"
-          className="btn btn-icon btn-sm btn-step"
-          aria-label="Down a semitone"
-          title="Down a semitone"
-          disabled={!shifter}
-          aria-disabled={mixer.transpose <= MIN_SEMITONES || undefined}
-          aria-describedby={shifter ? undefined : "shifter-why"}
-          onClick={mixer.transpose <= MIN_SEMITONES ? undefined : () => dispatch({ type: "set_transpose", semitones: mixer.transpose - 1 })}
-        >
-          <Icon name="minus" size={18} />
-        </button>
-        {/* An <output> announces its own text when it changes: the words are for the screen
-            reader, the number for the eye. */}
-        <output
-          className="transpose-value"
-          title="Semitones; double-click to go back to the original key"
-          onDoubleClick={() => dispatch({ type: "set_transpose", semitones: 0 })}
-        >
-          <span aria-hidden>{displaySemitones(mixer.transpose)}</span>
-          <span className="visually-hidden">
-            {mixer.transpose === 0 ? "Original key" : `${mixer.transpose > 0 ? "Up" : "Down"} ${semitoneWords(mixer.transpose)}`}
-          </span>
-        </output>
-        <button
-          type="button"
-          className="btn btn-icon btn-sm btn-step"
-          aria-label="Up a semitone"
-          title="Up a semitone"
-          disabled={!shifter}
-          aria-disabled={mixer.transpose >= MAX_SEMITONES || undefined}
-          aria-describedby={shifter ? undefined : "shifter-why"}
-          onClick={mixer.transpose >= MAX_SEMITONES ? undefined : () => dispatch({ type: "set_transpose", semitones: mixer.transpose + 1 })}
-        >
-          <Icon name="plus" size={18} />
-        </button>
-        <span className="soft unit" aria-hidden>
-          semitones
-        </span>
-      </div>
-
-      <div className="practice-group count-in">
-        <label className="check" title={`${COUNT_IN_BEATS} clicks at the track's tempo before the music, each time you press play`}>
-          <input
-            type="checkbox"
-            checked={mixer.countIn && canCount}
-            disabled={!canCount}
-            aria-describedby={canCount ? undefined : "count-in-why"}
-            onChange={(e) => dispatch({ type: "set_count_in", on: e.target.checked })}
-          />
-          Count-in
-        </label>
-        {!canCount && (
-          <span id="count-in-why" className="soft hint-inline">
-            no tempo found
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
  * The backing track: one-click presets, and a chip per part that takes it out of the mix or
- * brings it back at once (v0.1 had parts selected first, then "Only these" pressed).
+ * brings it back at once (v0.1 had parts selected first, then "Only these" pressed). A
+ * double-click on a chip hears that part alone, and again, everything.
  */
 function Backing({ mixer, dispatch }: Pick<Props, "mixer" | "dispatch">) {
   const names = mixer.channels.map((c) => c.name);
   const presets = presetsFor(names);
   const anySolo = mixer.channels.some((c) => c.solo);
+  // The one part heard, when only one is (a double-click on its chip brings everything back).
+  const heardNow = mixer.channels.filter((c) => isAudible(c, anySolo));
+  const alone = heardNow.length === 1 && mixer.channels.length > 1 ? heardNow[0].name : null;
   const pressPreset = (p: Preset, active: boolean) =>
     // Pressing the active preset again goes back to hearing everything, like a toggle.
     dispatch({ type: "apply_preset", id: active && p.id !== "all" ? "all" : p.id });
@@ -424,9 +222,10 @@ function Backing({ mixer, dispatch }: Pick<Props, "mixer" | "dispatch">) {
               className={`btn btn-sm part-chip${heard ? " on" : ""}`}
               style={stemStyle(c.name) as CSSProperties}
               aria-pressed={heard}
-              title={heard ? `Take the ${stemLabel(c.name).toLowerCase()} out of the mix` : `Bring the ${stemLabel(c.name).toLowerCase()} back`}
+              title={`${heard ? `Take the ${stemLabel(c.name).toLowerCase()} out of the mix` : `Bring the ${stemLabel(c.name).toLowerCase()} back`}; double-click: ${alone === c.name ? "hear every part" : "hear it alone"}`}
               data-testid={`chip-${c.name}`}
               onClick={() => dispatch({ type: "toggle_heard", name: c.name })}
+              onDoubleClick={() => dispatch(alone === c.name ? { type: "apply_preset", id: "all" } : { type: "hear_alone", name: c.name })}
             >
               {heard ? <Icon name="tick" size={16} /> : <span className="swatch" aria-hidden />}
               <span className={heard ? undefined : "strike"}>{stemLabel(c.name)}</span>

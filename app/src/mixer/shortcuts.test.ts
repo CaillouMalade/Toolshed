@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seekKeyTarget, shortcutFor, SKIP_SECONDS, type KeyPress } from "./shortcuts";
+import { outsideMixer, seekKeyTarget, shortcutFor, SKIP_SECONDS, type KeyPress } from "./shortcuts";
 
 const on = (tagName: string, type?: string) => ({ tagName, type });
 const press = (key: string, extra: Partial<KeyPress> = {}): KeyPress => ({ key, code: key === " " ? "Space" : undefined, ...extra });
@@ -90,6 +90,12 @@ describe("the row keys outside the mixer", () => {
     expect(shortcutFor(press(" "), { outsideMixer: true })).toBe("toggle_play");
     expect(shortcutFor(press("ArrowLeft"), { outsideMixer: true })).toBe("seek_back");
     expect(shortcutFor(press("m"), { outsideMixer: true })).toBe("mute");
+    // The page itself is outside: ↑ and ↓ scroll it (v0.2 moved the mixer's row).
+    const inMixer = { closest: (sel: string) => (sel === ".mixer" ? {} : null) };
+    const body = { closest: () => null };
+    expect(outsideMixer(body)).toBe(true);
+    expect(outsideMixer(null)).toBe(true);
+    expect(outsideMixer(inMixer)).toBe(false);
   });
 });
 

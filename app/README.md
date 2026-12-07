@@ -7,21 +7,27 @@ description of the track and a mixer with every separated part. Design decisions
 
 What it does:
 
-- **Mixer:** one row per part with its waveform, volume, mute and solo; one speed control for
-  everything, with or without keeping the pitch.
-- **Backing track:** select parts (click a name, Ctrl-click or Shift-click, or the row's checkbox),
-  then "Only these" or "All except these"; or a preset: Everything, No vocals, No guitar, No drums,
-  No bass, Drums and bass (shown only when the track has those parts). Volumes are kept.
-- **Practice:** transpose (-12 to +12 semitones), an A-B loop (Set A, Set B at the playhead; a seek
-  outside the loop turns it off), a one-bar count-in at the track's tempo (off when no tempo was
-  found). Transpose is in the exported mix too.
-- **Keyboard:** Space plays or pauses; Up and Down choose a row; M mutes and S solos that row;
-  Enter selects it, Shift+Up/Down selects more, Ctrl+A and Escape select all and none; `[` and `]`
-  set the loop start and end at the playhead, L turns the loop on and off.
-- **Export:** "Export…" saves the mix you hear (chosen parts, volumes, mute/solo, speed) as one
+- **About this track** (left column): key, tempo, length and the model as pills, then the parts
+  present, loudest first. "Key unclear" when no key was found.
+- **Mixer:** one row per part with its volume and a big waveform (click to jump); a row greys
+  out when its part is not heard. The player bar at the bottom holds play, skip, the seek line,
+  the speed (0.5x to 1.5x, with or without keeping the pitch) and the A-B loop.
+- **Backing track:** a preset (Everything, No vocals, No guitar, No drums, No bass, Drums and
+  bass, shown only when the track has those parts), or a part's chip: click takes it out of the
+  mix or brings it back, double-click hears it alone (again: everything). Volumes are kept.
+- **Practice** (left column): keep pitch, transpose (-12 to +12 semitones), a one-bar count-in at
+  the track's tempo, and a metronome that clicks on the track's own beats (it follows the speed
+  and the loop). The keyboard shortcuts are behind its "?". Transpose is in the exported mix too.
+- **Keyboard:** Space plays or pauses; left and right skip 10 s; Up and Down choose a mixer row
+  from inside the mixer (elsewhere they scroll the page); M takes that row's part out or back and
+  S hears it alone; `[` and `]` set the loop start and end at the playhead, L turns the loop on
+  and off; - and + change the speed; O switches between the parts and the original.
+- **Export:** "Export…" saves the mix you hear (the parts heard, volumes, speed) as one
   WAV, 16-bit or 32-bit float, or copies chosen parts to a folder as separate files.
-- **Model choice:** Settings lists the separation models the engine reports
-  (`music-encoder-engine models --json`). A model added to the engine appears there by itself.
+- **Model choice:** Settings offers two models as cards with a speed and a quality gauge:
+  BS-RoFormer SW ("Slower but better") and HT Demucs 6 (quick backing tracks), with the time for
+  a 3-minute song (this computer's own once it has runs). Tracks made with the engine's other
+  models still open.
 - **Links:** paste a YouTube, YouTube Music, SoundCloud, Bandcamp or Deezer link in the field
   next to "Choose a file…", or press Ctrl+V anywhere in the window, or drop a browser's `.url`
   shortcut. The engine's `resolve` answer is shown as a card (picture, title, artist, length,
@@ -37,19 +43,27 @@ What it does:
   results" returns to the list.
 - **Library:** every finished run (`%APPDATA%\dev.musicencoder.app\runs\<run>`, with a
   `track.json` saying what it was) is a track in "Your library", on the start screen and in the
-  "Open a track" dialog over the mixer: picture, title, artist, length, tempo, key, date, size.
+  dialog the top bar's "Library" opens over the mixer: picture, title, artist, length, tempo,
+  key, date, size. "New track", beside it, opens the search and link field.
   The words in the field narrow it. A file separated before opens from the library at once
   (unless Settings names a different model); a link separated before shows "Already in your
   library" with "Open from your library" and "Separate again". Tracks are deleted only by the
   user, one at a time, after a confirmation; the run in progress and the track in the mixer
   cannot be. Runs that did not finish are listed apart, with a button to remove them.
-- **When a part did not come out right:** "Original" in the transport (or O) plays the original
-  track instead of the parts, at the same point. Each row's **Fix** button opens a panel: hear
-  the part alone, less bleed / more complete, redo the part with another model, let the guitar
-  specialist look inside it, and the list of changes with undo. Changes run while the mixer
-  plays and only the changed parts are read again. "Try another model…" separates the whole
-  track again from its kept original into a new library track. A failed run in the model or
-  the graphics card offers the lighter model in one click.
+- **When a part did not come out right:** the **Fix** menu in the top bar: less bleed in a part,
+  redo a part with the other model, pull guitar or piano out of Other, compare with the original
+  (or O: plays the original track instead of the parts, at the same point), the list of changes
+  with undo, and separating the whole track again with the other model into a new library
+  track. Each repair opens a dialog with a part picker; changes run while the mixer plays and
+  only the changed parts are read again. A failed run in the model or the graphics card offers
+  the lighter model in one click.
+- **Play along:** opens on Chords: a guitar shape for each chord of the song (power chords
+  too), Now and Next, the chord line (a keyboard slider: left and right go chord by chord), and
+  the lyrics with the chords over the words. Lyrics come from lrclib.net by themselves when the
+  artist and title are known; "Wrong lyrics?" corrects them; a local transcription is offered
+  otherwise. When the lyrics show a chorus that comes back, the sections (Intro, Verse, Chorus,
+  Bridge, Instrumental, Outro) sit above the chords: the name plays from there, the loop button
+  loops it. Tab (Beta) draws a guitar or bass tab.
 - **Time estimates:** from this machine's own past runs (else the speeds measured on the
   development laptop), on a link's card before it starts, as the time left while a run goes,
   next to each fix and each model. Settings can turn the letter-key shortcuts off.

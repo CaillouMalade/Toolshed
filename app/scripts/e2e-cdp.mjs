@@ -137,6 +137,18 @@ const chooseOption = (selector, value) =>
   evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)});
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, ${JSON.stringify(value)});
     el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+// The model picker in Settings: one radio card per model (v0.3; v0.2 had a <select id="model-select">).
+// The field says what is saved (data-saved, empty for the engine default) and is busy while it saves.
+const MODEL_RADIO = 'input[name="separation-model"]';
+const pickModelRadio = (value) => evaluate(`document.querySelector(${JSON.stringify(`${MODEL_RADIO}[value="${value}"]`)}).click()`, { gesture: true });
+const modelSaved = (value) =>
+  `(() => { const f = document.querySelector('[data-testid="model-field"]'); return !!f && f.dataset.saved === ${JSON.stringify(value)} && !f.hasAttribute('aria-busy'); })()`;
+/** The radio cards: value, checked, the model's shown name and the card's whole text. */
+const modelCards = () =>
+  evaluate(`[...document.querySelectorAll(${JSON.stringify(`[data-testid="model-field"] ${MODEL_RADIO}`)})].map(i => ({
+    value: i.value, checked: i.checked,
+    name: i.closest('label').querySelector('.model-choice-name')?.textContent ?? '',
+    text: i.closest('label').textContent }))`);
 const isPreview = async () => evaluate("!!window.__musicEncoderPreview");
 
 // ---------- reading audio back, for the export checks ----------
@@ -238,29 +250,37 @@ const stems = s.result.stems.map((x) => x.name);
 check(stems.length > 0, "result lists stems", stems.join(", "));
 check(s.mixer.channels.length === stems.length, "one mixer row per stem");
 
+// About this track is pills only in v0.3: the summary sentence, the loudness and the Details
+// drawer with its facts were cut.
+const present = s.result.stems.filter((x) => x.present).length;
 const dom = await evaluate(`({
-  summary: document.querySelector('.summary')?.textContent ?? '',
-  facts: [...document.querySelectorAll('.fact dt')].map(e => e.textContent),
-  parts: document.querySelectorAll('.part').length,
+  pills: [...document.querySelectorAll('.description .pills:not(.part-pills) .pill-label:first-child')].map(e => e.textContent),
+  parts: document.querySelectorAll('.description .part-pill').length,
   rows: document.querySelectorAll('.channel').length,
   canvases: document.querySelectorAll('canvas.waveform').length,
 })`);
-check(dom.summary.length > 20, "summary sentence is shown", dom.summary.slice(0, 80) + "...");
-check(dom.facts.includes("Tempo") && dom.facts.includes("Key") && dom.facts.includes("Loudness"), "facts row shows tempo, key, loudness");
-check(dom.parts === stems.length && dom.rows === stems.length && dom.canvases === stems.length, "parts list, rows and waveforms rendered", JSON.stringify(dom));
+check(["Key", "Tempo", "Length", "Model"].every((l) => dom.pills.includes(l)), "About this track shows key, tempo, length and model", dom.pills.join(", "));
+check(dom.parts === present && dom.rows === stems.length && dom.canvases === stems.length, "parts heard, rows and waveforms rendered", JSON.stringify(dom));
 
 let e = await engine();
 check(Object.keys(e.tracks).length === stems.length, "every stem decoded into an AudioBuffer", `ctx ${e.sampleRate} Hz`);
 const lengths = Object.values(e.tracks).map((t) => t.length);
 check(new Set(lengths).size === 1, "all stems have the same length in samples", `${lengths[0]}`);
 check(e.correctorRatio !== null, "pitch-corrector worklet loaded");
-// About this track names the model as Settings does, without Settings ever being opened.
+// About this track names the model by its readable name, without Settings ever being opened
+// (the device it ran on was in the Details drawer, cut in v0.3).
 const modelFact = await waitFor(
-  `(() => { const f = [...document.querySelectorAll('.fact')].find((x) => x.querySelector('dt')?.textContent === 'Model'); const v = f?.querySelector('dd')?.textContent ?? ''; return v && !/_/.test(v) ? f.textContent : null; })()`,
+  `(() => { const v = document.querySelector('[data-testid="pill-model"]')?.textContent ?? ''; return v.replace(/^Model/, '').trim() && !/_/.test(v) ? v : null; })()`,
   30000,
   "the model's readable name in About this track",
 ).catch(() => null);
-check(!!modelFact, "About this track names the model by its readable name and the device in words", modelFact ?? "");
+check(!!modelFact, "About this track names the model by its readable name", modelFact ?? "");
+// The metronome can be turned on straight after separating: the engine's own beat times reach the
+// app (engine 0.3.0 on; before the Rust shell passed them on, it waited for the chords).
+const metronome = await evaluate(
+  `(() => { const b = document.querySelector('.practice-card input[aria-describedby="metronome-why"]'); return b ? { disabled: b.disabled, why: document.querySelector('#metronome-why')?.textContent ?? '' } : null; })()`,
+);
+check(metronome?.disabled === false, "the metronome is ready as soon as the track is separated", metronome?.why ?? "no box");
 await screenshot("03-mixer.png");
 
 // Play (CDP userGesture so the autoplay policy lets the AudioContext start).
@@ -287,7 +307,8 @@ check(Math.abs(q2.position - q1.position - 0.5) < 0.12, "playhead advances at 0.
 check(Math.abs(q2.correctorRatio - 2) < 1e-6, "pitch corrector ratio is 1/speed", `${q2.correctorRatio}`);
 await evaluate("window.__musicEncoderTest.dispatch({type: 'set_keep_pitch', keepPitch: false})");
 await sleep(100);
-check((await engine()).correctorRatio === 1, "keep pitch off -> corrector bypassed");
+// The corrector keeps its last ratio when it is taken out of the sound path (since v0.2).
+check((await engine()).correctorInPath === false, "keep pitch off -> corrector bypassed");
 await evaluate("window.__musicEncoderTest.dispatch({type: 'set_keep_pitch', keepPitch: true})");
 await evaluate("window.__musicEncoderTest.dispatch({type: 'set_speed', speed: 1.25})");
 await sleep(200);
@@ -364,6 +385,9 @@ await evaluate(`(() => { const d = window.__musicEncoderTest.dispatch;
 await evaluate("document.activeElement?.blur()");
 s = await state();
 check(s.mixer.focused === stems[0], "first row is highlighted for the keyboard", s.mixer.focused);
+// Up and Down move the highlight with the focus in the mixer; on the page itself they scroll
+// (v0.3), so the first row takes the focus first, as Tab would give it.
+await evaluate("document.querySelector('.channel').focus()");
 await pressKey("ArrowDown");
 check((await state()).mixer.focused === stems[1], "Down arrow moves the highlight to the next row", (await state()).mixer.focused);
 await pressKey("m");
@@ -389,12 +413,13 @@ check(rowClasses[0] === true && rowClasses.filter(Boolean).length === 1, "exactl
 await pressKey(" ");
 await sleep(200);
 check((await engine()).playing === false, "Space pauses playback");
-// Space on a focused button belongs to the button, not to play/pause.
-await evaluate("document.querySelector('.channel .btn-toggle').focus()");
+// Space on a focused button belongs to the button, not to play/pause. The rows' Mute buttons are
+// gone (v0.3): a part's chip in "Parts heard" takes it out of the mix.
+await evaluate(`document.querySelector('[data-testid="chip-${stems[0]}"]').focus()`);
 await pressKey(" ");
 await sleep(200);
 s = await state();
-check((await engine()).playing === false && s.mixer.channels[0].muted === true, "Space on the focused Mute button presses that button and does not start playback");
+check((await engine()).playing === false && s.mixer.channels[0].muted === true, "Space on the focused part chip presses that chip (out of the mix) and does not start playback");
 await dispatch({ type: "toggle_mute", name: stems[0] });
 await evaluate("document.activeElement?.blur()");
 await screenshot("06-shortcuts.png");
@@ -402,22 +427,32 @@ await screenshot("06-shortcuts.png");
 // ================= V2: model list in Settings =================
 await clickButton("Settings");
 await waitFor(`['ready','error'].includes(document.querySelector('[data-testid="model-field"]')?.dataset.state)`, 90000, "the engine's model list");
-const modelUi = await evaluate(`(() => { const f = document.querySelector('[data-testid="model-field"]');
-  return { state: f.dataset.state, options: [...f.querySelectorAll('option')].map(o => ({ value: o.value, text: o.textContent })), text: f.textContent }; })()`);
-check(modelUi.state === "ready", "Settings lists the engine's models", modelUi.options.map((o) => o.text).join(" | ") || modelUi.text);
-check(modelUi.options[0]?.value === "" && /^Engine default: [^_]+$/.test(modelUi.options[0].text), "first option is the engine default, named by its readable name", modelUi.options[0]?.text);
-check(modelUi.options.some((o) => /\[development\]/.test(o.text)), "development-only models are labelled (this is a development build)");
+// v0.3: two radio cards with Speed and Quality gauges, the two 6-part models only (4-part and
+// single-instrument models are no longer offered for a new run); a development build adds the
+// development helpers that separate a whole track.
+const PICKER = ["bs_roformer_sw", "htdemucs_6s"];
+const engineList = (await evaluate("window.__musicEncoderTest.models()"))?.list ?? { models: [] };
+const devOnly = new Set(engineList.models.filter((m) => m.development_only && !(m.sources?.length === 2 && m.sources.includes("other"))).map((m) => m.name));
+const modelState = await evaluate(`document.querySelector('[data-testid="model-field"]').dataset.state`);
+const cards = await modelCards();
+check(modelState === "ready" && cards.length > 0, "Settings lists the engine's models", cards.map((o) => o.name).join(" | "));
+const offered = cards.filter((o) => !devOnly.has(o.value)).map((o) => o.value);
+check(offered.length > 0 && offered.every((v) => PICKER.includes(v)), "the picker offers only the two 6-part models", offered.join(", "));
+check(await evaluate(`document.querySelectorAll('[data-testid="model-field"] .model-choice .gauge').length`) === 2 * offered.length, "each offered model has a Speed and a Quality gauge");
+const defaultCard = cards.find((o) => /The default on this computer\./.test(o.text));
+check(!!defaultCard && defaultCard.checked && !/_/.test(defaultCard.name), "with no choice saved the engine default is checked, named by its readable name", defaultCard?.name);
+if (devOnly.size > 0) check(cards.some((o) => devOnly.has(o.value)), "development-only models are offered (this is a development build)");
 // With a dialog open the mixer shortcuts are off.
 await pressKey("m");
 check((await state()).mixer.channels.every((x) => !x.muted), "shortcuts are disabled while a dialog is open");
-const otherModel = modelUi.options.find((o) => o.value !== "" && !/\[development\]/.test(o.text) && !/Engine default/.test(o.text) && o.value !== modelUi.options[1]?.value) ?? modelUi.options.find((o) => o.value !== "");
-if (otherModel) {
-  await chooseOption("#model-select", otherModel.value);
-  await waitFor(`document.querySelector('#model-select').value === ${JSON.stringify(otherModel.value)} && !document.querySelector('#model-select').hasAttribute('aria-disabled')`, 10000, "model choice saved");
+const otherModel = cards.find((o) => !o.checked && !devOnly.has(o.value));
+if (otherModel && defaultCard) {
+  await pickModelRadio(otherModel.value);
+  await waitFor(modelSaved(otherModel.value), 10000, "model choice saved");
   await screenshot("07-settings-model.png");
-  await chooseOption("#model-select", "");
-  await waitFor(`document.querySelector('#model-select').value === '' && !document.querySelector('#model-select').hasAttribute('aria-disabled')`, 10000, "model reset to default");
-  check(true, "a model can be chosen and reset to the engine default", otherModel.text);
+  await pickModelRadio(defaultCard.value);
+  await waitFor(modelSaved(""), 10000, "model reset to default");
+  check(true, "a model can be chosen and reset to the engine default", otherModel.name);
 }
 if (await isPreview()) {
   // An engine without the `models` command: a clear notice, not a broken dialog.
@@ -434,8 +469,13 @@ if (await isPreview()) {
   await evaluate("window.__musicEncoderPreview.noCuda = true");
   await evaluate("window.__musicEncoderTest.reloadModels()");
   await waitFor(`!!document.querySelector('[data-testid="model-list-note"]')`, 10000, "the engine's note about its default");
-  const noCuda = await evaluate(`({ first: document.querySelector('#model-select option').textContent, note: document.querySelector('[data-testid="model-list-note"]').textContent })`);
-  check(/^Engine default: HT Demucs/.test(noCuda.first) && /No CUDA/.test(noCuda.note), "without CUDA the engine default is the fast model and Settings says why", `${noCuda.first} | ${noCuda.note.slice(0, 60)}`);
+  const noCudaCard = (await modelCards()).find((o) => o.checked);
+  const noCudaNote = await evaluate(`document.querySelector('[data-testid="model-list-note"]').textContent`);
+  check(
+    noCudaCard?.value === "htdemucs_6s" && /The default on this computer\./.test(noCudaCard.text) && /No CUDA/.test(noCudaNote),
+    "without CUDA the engine default is the fast model and Settings says why",
+    `${noCudaCard?.name} | ${noCudaNote.slice(0, 60)}`,
+  );
   await evaluate("window.__musicEncoderPreview.noCuda = false");
   await evaluate("window.__musicEncoderTest.reloadModels()");
   await waitFor(`document.querySelector('[data-testid="model-field"]')?.dataset.state === 'ready' && !document.querySelector('[data-testid="model-list-note"]')`, 10000, "model list back to normal");
@@ -541,8 +581,9 @@ if (await isPreview()) {
   await click('[data-testid="open-export"]');
   await sleep(150);
   await click('[data-testid="export-mix"]');
-  await sleep(400);
-  const st = await exportStatus();
+  await sleep(100);
+  // The parts may be read again first (another device rate): wait for the end, not a fixed time.
+  const st = await waitExport("a dismissed save dialog");
   check(st.state === "idle" && (await evaluate("window.__musicEncoderPreview.exports.length")) === before, "closing the save dialog writes nothing and shows no error");
   await clickButton("Close");
 }
@@ -598,8 +639,9 @@ if (!resample.error) check(Object.values(resample).every((d) => d < 1e-3), "expo
 if (pickModel && !(await isPreview())) {
   await clickButton("Settings");
   await waitFor(`document.querySelector('[data-testid="model-field"]')?.dataset.state === 'ready'`, 90000, "model list");
-  await chooseOption("#model-select", pickModel);
-  await waitFor(`document.querySelector('#model-select').value === ${JSON.stringify(pickModel)} && !document.querySelector('#model-select').hasAttribute('aria-disabled')`, 10000, "model saved");
+  if (!(await modelCards()).some((o) => o.value === pickModel)) throw new Error(`--pick-model ${pickModel} is not offered in Settings (v0.3 offers ${PICKER.join(" and ")})`);
+  await pickModelRadio(pickModel);
+  await waitFor(`document.querySelector(${JSON.stringify(`${MODEL_RADIO}[value="${pickModel}"]`)}).checked && !document.querySelector('[data-testid="model-field"]').hasAttribute('aria-busy')`, 10000, "model saved");
   await clickButton("Close");
   await dispatch({ type: "reset" });
   await sleep(200);
@@ -609,9 +651,10 @@ if (pickModel && !(await isPreview())) {
   check(s.phase === "ready" && s.result.separator.name === pickModel, `the engine ran the model chosen in Settings (${pickModel})`, s.phase === "ready" ? `${s.result.separator.name}: ${s.result.stems.map((x) => x.name).join(", ")}` : JSON.stringify(s.error));
   await screenshot("11-picked-model.png");
   await clickButton("Settings");
-  await waitFor(`!!document.querySelector('#model-select')`, 90000, "model list");
-  await chooseOption("#model-select", "");
-  await waitFor(`document.querySelector('#model-select').value === '' && !document.querySelector('#model-select').hasAttribute('aria-disabled')`, 10000, "model reset");
+  await waitFor(`document.querySelector('[data-testid="model-field"]')?.dataset.state === 'ready'`, 90000, "model list");
+  const backTo = (await modelCards()).find((o) => /The default on this computer\./.test(o.text));
+  if (backTo) await pickModelRadio(backTo.value);
+  await waitFor(modelSaved(""), 10000, "model reset");
   await clickButton("Close");
 }
 

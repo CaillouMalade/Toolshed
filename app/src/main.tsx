@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { afterFirstPaint } from "./design/afterFirstPaint";
 import { installSketcher, rasteriseTextures } from "./design/sketcher";
 import { TEST_HOOKS } from "./testHooks";
 import "./design/fonts.css";
@@ -22,8 +23,9 @@ async function boot() {
       <App />
     </StrictMode>,
   );
-  // After the first paint: the textures as bitmaps (the same pixels, drawn once).
-  setTimeout(() => void rasteriseTextures(), 0);
+  // After the first paint: the textures as bitmaps (the same pixels, drawn once). A timeout of 0
+  // alone could run before the first frame, and the PNG encoding takes ~12 ms of main thread.
+  afterFirstPaint(() => void rasteriseTextures());
 }
 
 void boot();

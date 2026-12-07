@@ -6,7 +6,8 @@ export interface ChordSegment {
   end: number;
   /** Pitch class 0 (C) to 11 (B); null for "N" (no chord). */
   root: number | null;
-  quality: "maj" | "min" | null;
+  /** "5": a power chord (root and fifth), engine 0.3.0 on. */
+  quality: "maj" | "min" | "5" | null;
   label: string;
 }
 
@@ -20,6 +21,8 @@ export interface ChordsResult {
   schema_version: 1;
   kind: "chords";
   key: KeyInfo | null;
+  /** What the key was read from (engine 0.3.0 on): the track's, or the chord line itself. */
+  key_source?: "track" | "chords" | null;
   spelling: "sharps" | "flats";
   beats: number[];
   tempo_bpm: number | null;
@@ -76,6 +79,25 @@ export interface LyricsResult {
   lrclib: { id: number; artist: string; title: string; synced: boolean } | null;
   transcriber: { name: string; model: string; device: string; language: string } | null;
   lines: LyricLine[];
+  /** How the words of synced lines were timed (engine 0.3.0 on; older lyrics have none). */
+  word_times?: "vocals" | "syllables" | null;
+}
+
+/** A part of the song (engine 0.3.0 on, `sections.json`): Intro, Verse, Chorus, Bridge, Instrumental or Outro. */
+export interface Section {
+  start: number;
+  end: number;
+  label: string;
+}
+
+export interface SectionsResult {
+  schema_version: 1;
+  kind: "sections";
+  /** What they were found from: the lyrics (with the vocal part and the chords), or nothing. */
+  basis: "lyrics" | null;
+  /** False: no chorus that comes back was found; there are no sections to show. */
+  confident: boolean;
+  sections: Section[];
 }
 
 /** What `playalong_load` returns: whatever was made before, and the song's names if known. */
@@ -84,6 +106,8 @@ export interface SavedPlayAlong {
   tab_guitar: TabResult | null;
   tab_bass: TabResult | null;
   lyrics: LyricsResult | null;
+  /** Absent from an app before 0.3.0's Rust side, null when none were made. */
+  sections?: SectionsResult | null;
   artist: string | null;
   title: string | null;
 }

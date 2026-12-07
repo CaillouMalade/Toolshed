@@ -291,6 +291,7 @@ are **relative to `<out>`** with forward slashes.
     "sample_rate": 44100,
     "tempo_bpm": 120.1,
     "beat_count": 365,
+    "beats": [0.51, 1.01, 1.51, "..."],
     "key": {
       "tonic": "A",
       "mode": "minor",
@@ -299,6 +300,7 @@ are **relative to `<out>`** with forward slashes.
       "confidence": 0.07,
       "runner_up": {"label": "C major", "correlation": 0.74}
     },
+    "key_source": "pitched_parts",
     "loudness_lufs": -11.8,
     "peak_dbfs": -0.3,
     "summary": "3:03 long, about 120 BPM, probably A minor. Loudness -11.8 LUFS. Parts detected: drums (41% of the energy, most of the track), bass (...). Not detected: piano."
@@ -341,11 +343,16 @@ Field notes:
 - `active_ranges`: sorted, non-overlapping `[start, end]` pairs in seconds. Empty list when
   the stem is never active. `active_seconds` is their total length.
 - `tempo_bpm` and `beat_count`: `tempo_bpm` is `null` when fewer than 4 beats are found
-  (for example silence or free-time audio).
+  (for example silence or free-time audio). `beats` (since engine 0.3.0): the beat times in
+  seconds, ascending, `beat_count` of them; the app's metronome follows them. Older results have
+  no `beats`.
 - `key`: `null` when the track has no measurable pitched content. `correlation` is in -1 to 1
   (how well the best key template fits), `confidence` is in 0 to 1 (how far ahead of the
   runner-up the best key is; small values mean ambiguous). `tonic` uses sharps
-  (`C C# D D# E F F# G G# A A# B`), `mode` is `major` or `minor`.
+  (`C C# D D# E F F# G G# A A# B`), `mode` is `major` or `minor`. `key_source` (since engine
+  0.3.0) says what it was read from: `pitched_parts` (every stem but the drums and the vocals,
+  summed) or `mix` (the whole track, when there are no such stems or they are too flat to
+  tell); `null` with a `null` key.
 - `loudness_lufs`: integrated loudness (ITU-R BS.1770-4), `null` if the track is shorter than
   0.4 s or silent. `peak_dbfs`: sample peak of the decoded mix.
 - `summary`: one short plain-English paragraph generated from the numbers above (no LLM).
@@ -591,7 +598,8 @@ music-encoder-engine lyrics <run-dir> [--artist <name>] [--title <title>] [--sou
 
 `<run-dir>` is a folder `process` has finished (its `result.json` and every stem it lists must
 be there). Each command writes **one file** in `<run-dir>/playalong/` and nothing else:
-`chords.json`, `tab-guitar.json` / `tab-bass.json`, `lyrics.json`. Running a command again
+`chords.json`, `tab-guitar.json` / `tab-bass.json`, `lyrics.json`; since engine 0.3.0,
+`chords` and `lyrics` also write `sections.json` again (below). Running a command again
 replaces its file (written to a temporary name first, then renamed, so a reader never sees half
 a file). Deleting the run folder deletes them with it. An app reopening a track reads these
 files directly; there is nothing to run again.
@@ -623,9 +631,9 @@ model (486 MB). All three run on the CPU without CUDA; Whisper uses int8 there.
 
 ```json
 {"schema_version": 1, "kind": "chords", "engine": {"name": "music-encoder-engine", "version": "0.1.0"},
- "method": "chroma-templates-hmm", "vocabulary": "major-minor",
+ "method": "chroma-templates-hmm", "vocabulary": "major-minor-power",
  "stems": ["bass", "guitar", "piano", "other"], "bass_stem": "bass",
- "key": {"tonic": "F#", "mode": "major", "label": "F# major"}, "spelling": "sharps",
+ "key": {"tonic": "F#", "mode": "major", "label": "F# major"}, "key_source": "track", "spelling": "sharps",
  "beats": [0.51, 1.02], "tempo_bpm": 118.1, "duration_s": 190.76,
  "chords": [{"start": 0.0, "end": 0.51, "root": null, "quality": null, "label": "N"},
             {"start": 0.51, "end": 4.6, "root": 6, "quality": "maj", "label": "F#"}],
@@ -633,11 +641,15 @@ model (486 MB). All three run on the CPU without CUDA; Whisper uses int8 there.
 ```
 
 - `chords`: sorted, contiguous segments covering the track. `root` is a pitch class (0 = C,
-  ... 11 = B), `quality` `maj` or `min`; both `null` and `label` `"N"` where the harmonic parts
-  are near silent. `label` is spelled with sharps or flats as `spelling` says (flats in flat
+  ... 11 = B), `quality` `maj`, `min` or (since engine 0.3.0, `vocabulary`
+  `major-minor-power`) `5`, a power chord (root and fifth, no third; `label` like `"E5"`);
+  both `null` and `label` `"N"` where the harmonic parts are near silent. `label` is spelled with sharps or flats as `spelling` says (flats in flat
   keys: F, Bb, Eb, Ab, Db major; D, G, C, F, Bb, Eb minor). An app that transposes recomputes
   the name from `root` and `quality`.
-- `key`: the key `process` detected (`description.key`), or `null`. `stems`: the stems that
+- `key`: the key the chords favour, or `null`. `key_source` (since engine 0.3.0): `track` (the
+  run's `description.key`: read from the pitched parts since engine 0.3.0; from an older run,
+  only when the chord line has no key of its own), `chords` (the key of the chord line itself,
+  for a run whose key came from the whole mix or was not found), or `null`. `stems`: the stems that
   were listened to (every stem but drums and vocals). `beats`: beat times in seconds.
 
 ### `tab-<part>.json`
@@ -669,10 +681,14 @@ model (486 MB). All three run on the CPU without CUDA; Whisper uses int8 there.
  "lrclib": null,
  "transcriber": {"name": "faster-whisper", "model": "small", "device": "cuda", "language": "en", "language_probability": 0.996},
  "lines": [{"start": 23.38, "end": 26.16, "text": "...", "words": [{"start": 23.38, "end": 23.6, "text": "..."}]}],
+ "word_times": null,
  "timings": {"total_s": 26.45}}
 ```
 
-- `source`: `lrclib` (synced lyrics from lrclib.net, used as published; `words` is `null`),
+- `source`: `lrclib` (synced lyrics from lrclib.net, used as published; LRC times lines only,
+  so since engine 0.3.0 each word's time is estimated and `word_times` says from what: `vocals`
+  (where the vocal stem is sung: the line's voiced span shared by syllables, each word moved to
+  the nearest vocal onset) or `syllables` (no vocal stem); before 0.3.0 `words` was `null`),
   `lrclib_timed` (lrclib.net had the text without times: each word was given the time
   Whisper heard it at; `aligned_share` is the share of words matched), or `transcribed`
   (Whisper's own words, from the vocal stem).
@@ -686,3 +702,26 @@ model (486 MB). All three run on the CPU without CUDA; Whisper uses int8 there.
   `music-encoder-engine/<version>`, and the first download of the speech model from Hugging
   Face (`Systran/faster-whisper-small` at a pinned revision, into `HF_HOME`). The Basic Pitch
   weights (230 KB) are fetched once from GitHub into `MUSIC_ENCODER_CACHE`, pinned by SHA-256.
+
+
+### `sections.json` (engine 0.3.0 on)
+
+Written at the end of `chords` and of `lyrics` (no command of its own), from the files then in
+`playalong/` and the vocal stem. A failure here never fails the command; the file is then left
+as it was, and removed when the run has fewer than 8 beats.
+
+```json
+{"schema_version": 1, "kind": "sections", "engine": {...}, "method": "lyrics-vocals-harmony",
+ "inputs": {"chords": true, "lyrics": "lrclib"},
+ "basis": "lyrics", "confident": true,
+ "sections": [{"start": 0.0, "end": 7.535, "label": "Intro"}, {"start": 7.535, "end": 37.523, "label": "Verse"}]}
+```
+
+- `sections`: in order, covering the track, each start on a bar line. `label`: `Intro`,
+  `Verse`, `Chorus`, `Bridge`, `Instrumental` or `Outro`. Two of the same in a row are one
+  section (a double chorus).
+- Found from the timed lyrics (synced or transcribed): the lines sung again elsewhere make the
+  chorus; long unsung stretches of the vocal stem make the intro, instrumentals and outro; the
+  chords tell a bridge from a verse. `inputs.lyrics` is the lyrics' `source`, or `null`.
+- `confident: false`, `basis: null` and no sections when there are no timed lyrics, or no
+  chorus that comes back: an app shows nothing then. There is no guess from the sound alone.

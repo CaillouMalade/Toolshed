@@ -10,9 +10,11 @@
 //   2. "The engine is ready" (time, sizes on disk, the setup log);
 //   3. "Choose a file…": the Windows file dialog is answered with window messages (the path
 //      in its File name box, then OK), the file is separated and the mixer opens;
-//   4. "Open a track", a link typed into the field, Look up, Separate (again), the mixer;
-//   5. Play along on that track: Find the chords, Build the guitar tab, Transcribe the singing
-//      (the installed engine's onnxruntime, faster-whisper and their first model downloads).
+//   4. "New track" (the right half of the top bar's split pill), a link typed into the field,
+//      Look up, Separate (again), the mixer;
+//   5. Play along on that track: Find the chords, Build the guitar tab (on the Tab view),
+//      Transcribe the singing (the installed engine's onnxruntime, faster-whisper and their
+//      first model downloads; the speech model's download is accepted when it is asked about).
 //
 // The app gets its own data folder (MUSIC_ENCODER_DATA_DIR, --data, by default next to
 // --cache): the engine it sets up, its settings and its runs go there, so the engine already
@@ -351,8 +353,8 @@ try {
   const fileLabel = await currentFile();
 
   // ---------- 4. a link ----------
-  await clickButton("Open a track");
-  await waitFor(`!!document.querySelector('dialog[open] #link-input')`, 10000, "the Open a track dialog");
+  await clickButton("New track");
+  await waitFor(`document.activeElement?.id === "link-input"`, 10000, "the New track dialog, its field focused");
   await clickAt("dialog[open] #link-input");
   await send("Input.insertText", { text: link });
   await pressEnter();
@@ -376,7 +378,17 @@ try {
   results.playalong = {};
   const buttonState = (button) => evaluate(`(() => { const b = [...document.querySelectorAll('${PA} button')].find(b => b.textContent.trim() === ${JSON.stringify(button)});
     return b ? (b.disabled || b.getAttribute('aria-disabled') === 'true' ? 'disabled' : 'enabled') : 'missing'; })()`);
-  const job = async (button, done, error, label) => {
+  // v0.3: the card has two views, Chords (the chords and the lyrics) and Tab; a job's button is
+  // on its view. The lyrics of a named track are looked up by themselves when it opens, and
+  // "Transcribe the singing" then waits under "Wrong lyrics?".
+  const showView = async (view) => {
+    await clickAt(`[data-testid="pa-tab-${view}"]`);
+    await waitFor(`document.querySelector('[data-testid="pa-tab-${view}"]')?.getAttribute('aria-selected') === 'true'`, 5000, `the ${view} view`);
+  };
+  const job = async (button, done, error, label, view) => {
+    await showView(view);
+    await evaluate(`(() => { const b = [...document.querySelectorAll('${PA} button')].find(b => b.textContent.trim() === ${JSON.stringify(button)});
+      const d = b?.closest('details:not([open])'); if (d) d.open = true; })()`);
     // A job waits for the one before it (the button is disabled meanwhile). A button still
     // disabled after that has a reason on the card, such as no singing heard in the vocal
     // part: say so and skip it rather than wait for a result that cannot come.
@@ -393,6 +405,14 @@ try {
     }
     const t = performance.now();
     await clickButton(button, PA);
+    // The speech model is downloaded only once asked: say yes.
+    await sleep(500);
+    if (await evaluate(`!!document.querySelector('${PA} [data-testid="speech-download"]')`)) {
+      log(`${label}: the speech model's download is asked about; accepted`);
+      await clickAt(`${PA} [data-testid="speech-download"] .btn-primary`);
+    }
+    // Its progress first: a result already on the card (lyrics looked up) is not this job's.
+    await waitFor(`!!document.querySelector('${PA} [data-testid^="progress-"]') || !!document.querySelector('${error}')`, 30000, `${label} to start`).catch(() => null);
     await waitFor(`!!document.querySelector('${done}') || !!document.querySelector('${error}') || /No notes were found/.test(document.querySelector('${PA}').textContent)`,
       30 * 60 * 1000, label, async () => log(`${label}:`, await text(`${PA} [role="progressbar"]`)));
     const seconds = (performance.now() - t) / 1000;
@@ -400,9 +420,9 @@ try {
     check(!failed, `play along: ${label}`, failed ? failed : `${seconds.toFixed(1)} s (includes the model's first download)`);
     results.playalong[label] = Math.round(seconds * 10) / 10;
   };
-  await job("Find the chords", '[data-testid="chord-strip"]', '[data-testid="error-chords"]', "the chords");
-  await job("Build the guitar tab", '[data-testid="tab-strip"]', '[data-testid="error-tab_guitar"]', "the guitar tab");
-  await job("Transcribe the singing", '[data-testid="lyrics-source"]', '[data-testid="error-lyrics"]', "the lyrics, transcribed");
+  await job("Find the chords", '[data-testid="chord-strip"]', '[data-testid="error-chords"]', "the chords", "chords");
+  await job("Build the guitar tab", '[data-testid="tab-strip"]', '[data-testid="error-tab_guitar"]', "the guitar tab", "tab");
+  await job("Transcribe the singing", '[data-testid="lyrics-source"]', '[data-testid="error-lyrics"]', "the lyrics, transcribed", "chords");
   await shot("08-play-along.png");
 } catch (err) {
   failures++;

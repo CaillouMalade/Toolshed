@@ -10,7 +10,7 @@
 // - a separated file is listed in the library, with a track.json next to its result;
 // - the same file again, and a copy of it in another folder, open from the library without a
 //   new run, and how long that takes against separating;
-// - the "Open a track" dialog: the library in it, "Open now", the filter, a confirmation
+// - the Library dialog (the top bar's split pill): the library in it, "Open now", the filter, a confirmation
 //   opened from inside it that Escape closes alone, removing an unfinished run;
 // - search: words in the field and Enter list songs; picking one looks it up;
 // - a link: separated once, then looked up again it is offered from the library at once;
@@ -216,19 +216,22 @@ try {
   check(s2.fromLibrary?.run_dir === firstRunDir && s2.inputPath === moved, "a copy of the file in another folder opens from the library too");
   rmSync(movedDir, { recursive: true, force: true });
 
-  // ---------- the "Open a track" dialog over the mixer ----------
-  await clickButton("Open a track");
+  // ---------- the Library dialog over the mixer (the top bar's split pill, left half) ----------
+  await clickButton("Library");
   await waitFor(`!!document.querySelector('.link-dialog[open] [data-testid="library"]')`, 5000, "the library in the dialog");
   check(await evaluate(`document.querySelector('.link-dialog[open] .library-item-open')?.textContent.includes('Open now')`), "the dialog marks the track in the mixer as open now");
   await shot("04-dialog-library.png");
-  await typeInField("zzz-no-such-track");
-  check(await evaluate(`document.querySelectorAll('.link-dialog .library-item').length === 0`), "typing in the field narrows the library at once");
+  await clickAt("#library-find");
+  await send("Input.insertText", { text: "zzz-no-such-track" });
+  await sleep(150);
+  check(await evaluate(`document.querySelectorAll('.link-dialog .library-item').length === 0`), "typing in the find field narrows the library at once");
   // The count is read out once the typing pauses (half a second).
   const count = await waitFor(`document.querySelector('.link-dialog .library-filter-count')?.textContent.includes("No track in your library matches")`, 3000, "the count");
   check(!!count.value, "the count of matches follows when the typing pauses");
   await shot("05-dialog-filtered.png");
   await press("Escape"); // empties the field
-  check((await evaluate(`document.querySelector('#link-input').value`)) === "", "Escape in the field empties it");
+  check((await evaluate(`document.querySelector('#library-find').value`)) === "", "Escape in the find field empties it");
+  check(await evaluate(`!!document.querySelector('.link-dialog[open]')`), "and leaves the dialog open");
 
   // An unfinished run (a folder this script makes), removed from inside the dialog.
   const unfinished = join(runsDir, "20000101-000000-library-check-unfinished");

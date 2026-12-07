@@ -3327,3 +3327,260 @@ rather than scroll (older); `.seek-list` hover is not limited to hover devices (
 - `Toolshed.app`, the `.icns` icon and the `.dmg`. On a Mac nothing uninstalls `Music
   Encoder.app`: the data carries over (same identifier), but the old app has to be put in the Bin
   by hand, and the README says so, with the `xattr` line for `/Applications/Toolshed.app`.
+
+## 51. Toolshed v0.3: quality of life (2026-12-07, branch `v0.3`)
+
+Arthur used v0.2 on his Mac: the sound "perfect", no freezes, "super smooth", the look kept; "actually
+super useful". His list for this round (`next-round.md`, 2026-12-07) is quality of life: three bugs
+from testing, five features, polish and cuts, no engine speed or footprint work. Dark mode is
+deferred to v0.4. This section is what was done, what was left out and why, how it was measured,
+and what only a Mac can confirm. The engine side (key, chords, word times, sections) is in
+`engine.md` section 22.
+
+### 51.1 The items
+
+**Bugs from testing**
+
+1. **"Up to 5 min" on a Mac.** The estimate knew only "cuda" and "cpu", so an Apple GPU ("mps")
+   fell back to the processor's pace and said about 20 min for a 4:45 song. It now knows "mps"
+   (from Settings, the latest run or the engine's accelerator). BS-RoFormer SW there says "up to
+   5 min" (longer for a song over 5 min) until the Mac has runs of its own, then its own time; HT
+   Demucs 6, never timed on a Mac, says no time rather than a made-up one (`estimate.test.ts`).
+2. **The key from the pitched parts; "Key unclear".** The key was read from the whole mix, which on
+   dense distorted songs is too flat for any key ("Key not found (no pitched notes)"). It is now
+   read from every part but the drums and the vocals, summed, and from the mix only when there are
+   none or they are flat too; when that still finds nothing, the chords find the key whose chords
+   cover most of the chord line. About this track says "Key unclear" when neither finds one, and
+   "from the chords" when only the chords did. A generated dense distorted band in E minor gives no
+   key from the mix and E minor from the parts (`engine.md` 22.1).
+3. **Chords over the right words.** LRC lyrics time lines only; the app spread a line's words
+   evenly, so a chord could sit a word or two off. The engine now times the words of synced lines
+   from the vocal part (voiced spans shared by syllables, snapped to onsets): on generated singing
+   the median word-start error falls from 0.955 s to 0.009 s clean, 0.012 s with 15 % bleed, 0.122 s
+   with 30 % (`eval/eval_wordtimes.py`). Without word times the app spreads words by syllables, and
+   a change in the gap after a line no longer lands on its last word (`engine.md` 22.3).
+
+**Features**
+
+4. **Metronome** in the Practice card. A short 880 Hz tick on each of the run's beat times (the
+   beats the tempo was measured from, or the chords'), scheduled 200 ms ahead on the audio clock.
+   It follows the speed, the A-B loop (every time round), the pitch corrector's delay, and forgets
+   what it scheduled on any seek, pause or change; the switch is kept across tracks. Unit tests
+   place the ticks on the beat times (`practice.test.ts`, `audioEngine.test.ts`);
+   `practice-check.mjs` checks in the running app that the box turns it on and that clicks are
+   scheduled while it plays.
+5. **Two-model picker with gauges** (Settings, and "Separate the whole track with…"): BS-RoFormer SW
+   ("Slower but better.", Speed 1/5, Quality 5/5, 42 s for a 3-min song on an RTX 4050, "up to
+   5 min on a Mac") and HT Demucs 6 ("Quick backing tracks; weak on single instruments.", 5/5 and
+   2/5, 6.5 s), as radio cards; this computer's own time once it has runs. A saved model the picker
+   no longer offers is named, with none checked, until another is picked; picking the engine's
+   default saves no choice.
+6. **Smarter chords**, with no cap on how fast they change: a slightly stronger key prior (0.06),
+   the key from the chord line when the parts gave none, and power chords (a run of 2+ beats whose
+   third is nearly absent becomes "5", drawn and named E5; 12 new shapes written for the project).
+   On the generated eval (10 songs a set): no-key triads 0.967 to 0.975, power chords named 0.00 to
+   0.25 (roots 0.98 as before), 1- and 2-beat changes unchanged, sevenths 0.961 to 0.947 and 15 %
+   bleed 0.980 to 0.971, the cost of the power-chord rule (`engine.md` 22.2). Tighter alignment with
+   the lyrics is item 3.
+7. **Sections: verse, chorus and the rest.** No structure model (allin1's weights are CC BY-NC-SA):
+   synced lyrics give the chorus (the lines that come back, in blocks cut at stanza gaps); the
+   vocal part gives the intro, instrumentals and the outro (8 dB under the sung level, since a
+   separated vocal part still hears the band); the chords tell a bridge from a verse; edges sit on
+   bar lines. Without timed lyrics or a chorus that comes back, nothing is shown. In Play along a
+   row of sections sits above the chords: the name plays from there, the loop button sets the A-B
+   loop to it (again: off), named with its times so the choruses are told apart; lyric lines that
+   open a section carry its name.
+   Tested on 9 generated songs (`eval/eval_sections.py`, `eval/results/sections-2026-12-07.json`):
+
+   | | shown | accuracy, median (min) | section starts within a beat |
+   |---|---|---|---|
+   | synced lyrics, clean | 9/9 | 0.989 (0.850) | 0.875 median, 0.892 mean |
+   | synced lyrics, 15 % bleed | 9/9 | 0.989 (0.850) | 0.875, 0.892 |
+   | no lyrics | 0/9 (by design) | | |
+   | instrumental | 0/9 (by design) | | |
+
+   Instrumental breaks found 3 of 3; bridges named 1 of 3 clean, 2 of 3 with bleed (the generator
+   draws every section's chords from the same six, so its bridges share the verse's chords; real
+   bridges usually do not, but that is untested). A sound-only path (no lyrics) said something on
+   4 of 9 with 0.286 of starts found and 0.771 accuracy, and was left out: "stay quiet rather than
+   guess wrong". **Not tested on real songs**: there is no labelled set of real songs with synced
+   lyrics in the project, and none can be committed.
+8. **One Fix menu in the top bar**: less bleed in a part, redo a part with the other 6-part model,
+   pull guitar or piano out of Other, compare with the original (also on O), the changes made, and
+   separating the whole track with the other model. Each repair opens a dialog with a part picker;
+   its start, end or failure is announced inside the dialog, the focus goes to Stop while it runs,
+   to the dialog's title when it ends, and back to Fix when it closes. The per-row Fix buttons,
+   "Try another model…" and the Fix panel are gone.
+
+**Polish**
+
+9. **Library | New track**: one drawn pill split by a pencil line. Library (shelf icon) opens the
+   tracks already separated, with a find field of its own; New track (plus) opens the search and
+   link field, focused, with the file button.
+10. **Play along cleanup**: Chords first, Tab marked Beta; lyrics looked up on lrclib.net by
+    themselves for a track with an artist and a title (artist, title and length sent, as before;
+    never a transcription, never moving the focus), with Artist and Title behind "Wrong lyrics?"
+    (in view for an unnamed dropped file); the header blurb gone; the standard-tuning note behind
+    an (i) by the key. Diagrams, the active highlight, Now/Next and the chord line kept.
+11. **Left column**: About this track (key, tempo, length and the model as pills, then the parts
+    present, loudest first, no percentages, no "No piano"), then a compact Practice card (Keep
+    pitch, Transpose, Count-in, Metronome; the shortcuts behind "?"). Speed and A-B stay in the
+    player bar.
+12. **Bigger mixer waveforms**: rows 84 px tall, the waveform taking the whole width left by M, S
+    and Fix; the volume sliders unchanged.
+13. **Whole-song overview waveform: tried, not shipped.** A canvas under the mixer with the six
+    parts' peaks overlapped in their colours, clickable to seek. On one shared scale the drums
+    covered the full height and every other part became a thin stripe nested inside them; scaling
+    each part to its own height would have looked tidier but drawn quiet parts as loud as the
+    drums. Judged on the browser preview's mock track; not crisp, so left out as the plan said.
+    Screenshots: `app/screenshots/v0.3/overview-experiment/` (not in git).
+14. **Carried over from v0.2**: "Set A" and "Set B" instead of "A" and "B"; the speed is plain text
+    (with a small "1x" button beside it off 1.00x); the player bar is not sticky in windows under
+    500 px tall; ↑ and ↓ on the page scroll it (they move the mixer row only from inside the
+    mixer); `.seek-list` hover only where a pointer hovers; the first paint (51.2): the paper
+    textures are encoded after the first frame instead of possibly before it.
+
+**Cuts**: the 4-part and single-stem models from the picker (the engine keeps them; tracks made with
+them open as before); Original from the player bar (compare is in the Fix menu and on O); "Every
+chord, in order" (the chord line became a keyboard stop instead, 51.4); M and S on the mixer rows (a
+row greys out when its chip is off, a double-click on a chip hears that part alone; the M and S keys
+still work); the Details drawer in About.
+
+### 51.2 Measured before and after
+
+Same script and track as 50.2 (`scripts/perf-check.mjs`, the mock 180 s track, six parts), the
+release builds with test hooks (`VITE_TEST_HOOKS=1 npx tauri build --no-bundle`), WebView2 at
+display scale 2, 5 s of playback per view; v0.2.0 and v0.3 built the same way and run in turn.
+Five runs each at 1x, two each at 4x (DevTools' CPU throttle). Ranges are across runs, each the
+run's median where the script gives one.
+
+| desktop app (WebView2) | v0.2 | v0.3 |
+|---|---|---|
+| open a track (1x) | 3,322-3,961 ms | 3,160-3,925 ms |
+| open a track (4x) | 3,968-4,001 ms | 4,001-4,162 ms |
+| DOM nodes with the track open | 425 | 360 |
+| playing, mixer in view (1x): frames, longest gap | 99-103 fps, 11-143 ms | 102-104 fps, 11-12 ms |
+| playing, mixer in view (4x): frames, longest gap | 94-100 fps, 86-134 ms | 104 fps, 11-12 ms |
+| main thread while playing, mixer (1x / 4x) | 29-48 / 28-35 ms/s | 32-43 / 32-38 ms/s |
+| main thread while playing, tab (1x) | 26-50 ms/s | 27-40 ms/s |
+| main thread while playing, Play along on Chords (1x) | (not measured: v0.2 opened on Tab) | 31-38 ms/s, 102-104 fps |
+| DOM changes while playing | 49-52 /s | 106 /s |
+| style recalculations while playing | 2.6-2.8 /s | 5.8 /s |
+| click to painted frame, median (p90), 1x | 15-26 (19-43) ms | 11-15 (15-19) ms |
+| click to painted frame, median (p90), 4x | 68-79 (91-106) ms | 68-71 (97-103) ms |
+| play/pause to frame, 1x / 4x | 10-16 / 18-23 ms | 10 / 18-19 ms |
+
+The clicks are not the same clicks: v0.2's were the Mute buttons, v0.3's are the part chips that
+replaced them (the script clicks what each version has). The DOM changes doubled because each
+part's waveform is now about twice as wide: a waveform moves its playhead and hatching only when
+they move by a pixel or more, and twice the width is twice the pixels a second. That is still 1/37 of v0.1's 3,908 per second, and frames and main thread did
+not move.
+
+**First paint.** `paint.mjs` (scratch): 12 reloads of the start screen in the release app, three
+rounds, v0.1.1, v0.2 and v0.3 in turn; "shell" is the time to the drop zone in the DOM:
+
+| median of 12 reloads | v0.1.1 | v0.2 | v0.3 |
+|---|---|---|---|
+| shell, three rounds | 49 / 44 / 43 ms | 58 / 56 / 80 ms | 54 / 58 / 54 ms |
+| first contentful paint | 28 / 28 / 36 ms | 28 / 28 / 40 ms | 32 / 32 / 28 ms |
+
+A CPU profile of the start screen found the paper textures' PNG encoding (`toBlob`, about
+12 ms of main thread a load) started by a timeout of 0, which can run before the first frame; it
+now waits for a drawn frame and an idle moment (`afterFirstPaint.ts`). With that, v0.3 is at or
+a little under v0.2 (an earlier set of three rounds: v0.2 58-135 ms, v0.3 52-58 ms). It is still about
+10 ms behind v0.1.1 on the shell. First contentful paint is the same for all three; the rest is
+style, layout and paint of a bigger page and its larger bundle (the outlines drawn at launch
+since v0.2; 32 kB more JS and 3 kB more CSS than v0.1.1), with no one script function standing out. So the "~20 ms" carried over from v0.2 is narrowed,
+not closed.
+
+**Bundle** (gzip as `gzip -c` counts it): JS 466.0 kB (143.0 kB) to 477.8 kB (147.1 kB); CSS
+59.2 kB (11.9 kB) to 61.7 kB (12.3 kB); the pitch corrector worklet unchanged (10.9 kB). The
++12 kB of JS are the Fix menu and its dialogs, the metronome, the sections, the picker's gauges
+and the split pill. The installer is 2.42 MiB (2.40 MiB for v0.2).
+
+### 51.3 Guitarist pass
+
+A scripted pass as a guitarist practising a song (`guitarist.mjs`, browser preview, real clicks):
+take the guitar out, loop the chorus, slow it down, turn the metronome on. Taking the guitar out is
+one click on its chip ("No guitar" also one); looping the chorus is one click on its section's loop
+button (it seeks to 0:20 and loops 0:20-0:36); the metronome is one click. Going to 0.70x is six
+clicks on "−" (or six presses of −): left as is, since a preset row would crowd the player bar,
+but noted as open. The pass found two section loop buttons with the same name ("Loop Chorus"); they
+now carry their times.
+
+### 51.4 Interface review
+
+One fresh agent with the `interface-review` skill on the branch: five high, four medium, one low.
+All fixed and each checked live in the preview at 1360, 600 and 320 px:
+
+- Cutting "Every chord, in order" had left no keyboard way to the chords: the chord line is now one
+  keyboard stop, a slider over the chords (← → the chord before or after, Home and End), heard as
+  "F, 0:02, chord 2 of 90".
+- A repair's progress was announced in the mixer's region, hidden behind the modal dialog: it is
+  announced inside the dialog, with the focus on Stop while it runs and on the title when it ends.
+- The Fix menu ran off screen when the top bar wrapped: it opens from its button's start edge, and
+  the top bar's actions wrap at 320 px.
+- Section start times were 3.8:1 on the section washes (now 5.1-6.2:1); a looped Chorus's button did
+  not show on its butter wash (now white).
+- The shortcuts "?" stayed open when the focus moved on and closed on Escape only from inside; the
+  tuning note pushed the page down instead of floating.
+- The Fix menu, its dialogs and the start screen named the models differently from Settings and
+  About; one name each now ("HT Demucs 6", "BS-RoFormer SW"). The menu's tick sits after its words.
+
+The updated check scripts then found two more, fixed: a repair dialog opened from a menu item kept
+the page body as its opener, so closing it left the focus nowhere (it now returns to Fix); and
+between 400 and 560 px the top bar's actions ran up to 92 px past the window's edge (they wrap;
+no sideways scroll from 300 to 1000 px).
+
+### 51.5 Verification
+
+- `pytest` (engine, `--basetemp` in a scratch folder as since 2026-12-04): 255 passed.
+- `npx vitest run` (app): 565 passed, 1 skipped (`nsisStrings.test.mjs`'s 7 among them);
+  `tsc --noEmit` clean. New tests for each change: the estimate on "mps", the picker and its
+  gauges, the metronome's times, the Practice and About cards, the Fix menu and its dialogs
+  (announcement, focus), the split pill, Play along's views, sections and the chord line's keys,
+  `afterFirstPaint`, the model names.
+- `cargo test` (workspace): 101 passed (93 + 8), one of them new: the beats and the key's source
+  reach the app. `cargo clippy --workspace --all-targets -D warnings` clean.
+- `scripts/migrate-check.mjs`: all pass.
+- `npx tauri build`: `Toolshed_0.3.0_x64-setup.exe`, 2.42 MiB; the test hooks are not in its
+  bundle.
+- In the browser preview (headless Edge): `e2e-cdp.mjs` 66 of 66, `a11y-check.mjs` and
+  `playalong-check.mjs` all pass (400 px wide: no sideways scroll), `practice-check.mjs` pass.
+- End to end, the release app with test hooks, the real engine 0.3.0 on CUDA, a scratch data
+  folder:
+  - a generated file (`synth.band_mix`, 60 s WAV): `e2e-cdp.mjs` 62 checks pass, one fails by
+    design in a release build ("development-only models are offered"); the `/src` import of the
+    resampling comparison is development-only too, as in v0.2. BS-RoFormer SW separated it in
+    13.5 s (22.0 s in all); key C major from the pitched parts; 120 BPM, 119 beats; the picker
+    offers the two models with gauges; the mix export equals the stems' sum (1.37e-7), 16-bit
+    within one step, 0.5x and 0.8x exports, parts byte-identical to the stems; the metronome
+    ready at once. `playalong-check.mjs` all 22 pass (39 chord segments in C major, 213 bass
+    notes; at 1x, 0.5x and in a loop the chord, tab and line follow the player; transposed +2, G
+    is shown as A). No sections: the file has no voice and no lyrics, so nothing is shown, as
+    designed. The sections were not seen in the release app with real lyrics.
+  - a Creative Commons track from a link (SoundCloud, "Rainy Day" by Naan Moons, CC BY):
+    `practice-check.mjs` all 29 pass (link to mixer 52 s; chips by click and keyboard against
+    the audio graph's gains; presets; transpose and 0.5x ratios; the A-B loop; the count-in; the
+    metronome's clicks scheduled from the first beat; an export transposed +12 an octave up).
+  - The first of these runs found a real bug: the Rust shell dropped the engine's beat times
+    and key source (it reads result.json into typed fields), so the metronome stayed off on a
+    new track until Play along had found the chords. Fixed (3d4316c) and run again: pass. It
+    also found two faults in the check scripts, fixed (5e48178).
+  - The downloads, runs and exports were deleted after; the real data folders were not touched.
+- Screenshots (not in git): `app/screenshots/v0.3/`: `design/` (the preview, 1440x900),
+  `release-real/` (the release app with the real engine), `review/` (the interface review and the
+  guitarist pass), `overview-experiment/`.
+
+### 51.6 What only a Mac can confirm
+
+- The "up to 5 min" estimate against a real BS-RoFormer SW run on Arthur's Mac, and that "mps" is
+  what the engine reports there (it is read from Settings, the latest run or the engine's
+  accelerator; none of those ran on a Mac).
+- The metronome's timing in WKWebView (scheduled on the audio clock 200 ms ahead, as the parts are;
+  checked only in WebView2 and Edge).
+- The deferred texture work in WebKit: without `requestIdleCallback` it waits for a frame and
+  100 ms instead; the first paint was measured only in WebView2.
+- The shortcuts popover closing on blur and on Escape, and the Fix dialogs' focus return, in WebKit.
+- WebKit's drawing speed with the wider waveforms (DOM changes doubled while playing, 51.2).
+- `Toolshed.app` and the `.dmg` for 0.3.0 (built by the release workflow on a Mac runner, not here).

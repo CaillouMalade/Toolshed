@@ -209,11 +209,18 @@ export function installBrowserPreview(runFolder: string): void {
           const res = await fetch(`${base}/playalong/${name}`);
           return res.ok ? res.json().catch(() => null) : null;
         };
-        const [chords, tabGuitar, tabBass, lyrics] = await Promise.all([read("chords.json"), read("tab-guitar.json"), read("tab-bass.json"), read("lyrics.json")]);
-        return { chords, tab_guitar: tabGuitar, tab_bass: tabBass, lyrics, artist: null, title: null };
+        const [chords, tabGuitar, tabBass, lyrics, sections] = await Promise.all(
+          ["chords.json", "tab-guitar.json", "tab-bass.json", "lyrics.json", "sections.json"].map(read),
+        );
+        return { chords, tab_guitar: tabGuitar, tab_bass: tabBass, lyrics, sections, artist: null, title: null };
       }
       case "playalong_cancel":
         return false;
+      // Changing the parts runs the engine on real files: not in the preview. Said as a failure
+      // (a null outcome blanked the page).
+      case "rework_track":
+      case "separate_again":
+        throw { kind: "engine_failed", message: "Changing the parts needs the desktop app; the browser preview has no engine." } satisfies AppError;
       case "speech_model_ready":
         // As on a computer that has never transcribed: the download is asked about first.
         return false;

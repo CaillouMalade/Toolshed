@@ -659,6 +659,9 @@ async function main() {
       sample_rate: SR,
       tempo_bpm: BPM,
       beat_count: Math.floor(duration / beat),
+      // Since engine 0.3.0: the beat times (the metronome's clicks) and what the key came from.
+      beats: Array.from({ length: Math.floor(duration / beat) }, (_, i) => round(i * beat, 3)),
+      key_source: "pitched_parts",
       key: {
         tonic: "A",
         mode: "minor",

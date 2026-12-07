@@ -2,13 +2,15 @@
 // running, errors per result, the tab's part and the names used to look the lyrics up.
 
 import type { AppError, EngineEvent, StemInfo } from "../contract";
-import type { ChordsResult, Job, LyricsResult, SavedPlayAlong, TabResult } from "./types";
+import type { ChordsResult, Job, LyricsResult, SavedPlayAlong, SectionsResult, TabResult } from "./types";
 
 export interface JobProgress {
   job: Job;
   percent: number;
   message: string;
   cancelling: boolean;
+  /** Started by itself (the lyrics lookup of a named track): it never takes the focus. */
+  auto?: boolean;
 }
 
 export interface PlayAlongState {
@@ -18,19 +20,25 @@ export interface PlayAlongState {
   chords: ChordsResult | null;
   tabs: { guitar: TabResult | null; bass: TabResult | null };
   lyrics: LyricsResult | null;
+  /** Verse, chorus...: written by the engine with the chords and the lyrics. */
+  sections: SectionsResult | null;
   /** The job running for this track, if any (one at a time). */
   running: JobProgress | null;
   errors: Partial<Record<Job, AppError>>;
   part: "guitar" | "bass";
   artist: string;
   title: string;
+  /** The track came with an artist and a title (a link's, or a file's tags): the lyrics are
+   *  looked up by themselves, and the two fields stay behind "Wrong lyrics?". */
+  namesKnown: boolean;
 }
 
 export type PlayAlongAction =
   | { type: "open"; runDir: string | null; part: "guitar" | "bass" }
   | { type: "loaded"; runDir: string; saved: SavedPlayAlong }
   | { type: "load_failed"; runDir: string }
-  | { type: "started"; job: Job }
+  | { type: "sections"; runDir: string; sections: SectionsResult | null }
+  | { type: "started"; job: Job; auto?: boolean }
   | { type: "event"; event: EngineEvent }
   | { type: "cancelling" }
   | { type: "finished"; job: Job; value: unknown }
@@ -45,11 +53,13 @@ export const initialPlayAlong: PlayAlongState = {
   chords: null,
   tabs: { guitar: null, bass: null },
   lyrics: null,
+  sections: null,
   running: null,
   errors: {},
   part: "guitar",
   artist: "",
   title: "",
+  namesKnown: false,
 };
 
 export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction): PlayAlongState {
@@ -64,15 +74,19 @@ export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction)
         chords: action.saved.chords,
         tabs: { guitar: action.saved.tab_guitar, bass: action.saved.tab_bass },
         lyrics: action.saved.lyrics,
+        sections: action.saved.sections ?? null,
         artist: action.saved.artist ?? "",
         title: action.saved.title ?? "",
+        namesKnown: !!action.saved.artist?.trim() && !!action.saved.title?.trim(),
       };
+    case "sections":
+      return action.runDir === state.runDir ? { ...state, sections: action.sections } : state;
     case "load_failed":
       return action.runDir === state.runDir ? { ...state, loaded: true } : state;
     case "started": {
       const errors = { ...state.errors };
       delete errors[action.job];
-      return { ...state, errors, running: { job: action.job, percent: 0, message: "Starting…", cancelling: false } };
+      return { ...state, errors, running: { job: action.job, percent: 0, message: "Starting…", cancelling: false, ...(action.auto ? { auto: true } : {}) } };
     }
     case "event":
       if (!state.running || action.event.event !== "progress") return state;
@@ -224,4 +238,13 @@ export function playAlongError(job: Job, error: AppError): PlayAlongErrorView {
     default:
       return { title, message, hint: null, canRetry: true };
   }
+}
+
+/**
+ * Whether to look the lyrics up by themselves, once the track's saved results are read: it has
+ * a vocal part and its names, and no lyrics or failed attempt yet. A lookup only (lrclib.net):
+ * transcribing never starts without being asked.
+ */
+export function shouldFetchLyrics(state: PlayAlongState, hasVocals: boolean): boolean {
+  return state.loaded && hasVocals && state.namesKnown && !state.lyrics && !state.running && !state.errors.lyrics;
 }

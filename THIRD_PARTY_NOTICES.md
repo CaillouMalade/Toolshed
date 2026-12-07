@@ -21,11 +21,17 @@ It covers this repository's own code only; everything below keeps its own licenc
 The font is part of the app, in the installer too, so the interface never asks Google Fonts or any other server for
 it. Nothing else is copied: no audio, no video, no dataset, no model weights, no lyrics.
 
-**Chord shapes (v0.2).** The 24 guitar chord diagrams of Play along (`app/src/playalong/chordShapes.ts`:
-one shape for each major and minor chord in standard tuning) were written for this project from common
-guitar practice: the open chords and the E-shape and A-shape barre chords every method teaches. No chord
+**Chord shapes (v0.2, v0.3).** The 36 guitar chord diagrams of Play along (`app/src/playalong/chordShapes.ts`:
+one shape for each major, minor and, since v0.3, power chord in standard tuning) were written for this
+project from common guitar practice: the open chords, the E-shape and A-shape barre chords every method
+teaches, and the two- and three-string power-chord shapes rooted on the low E and A strings. No chord
 library, chord database, chord sheet or song was copied or consulted, and a test checks each shape plays
 exactly the notes of its chord. They are the project's own code, under its MIT licence.
+
+**Sections (v0.3).** Verse, chorus and the rest are found by the project's own rules
+(`engine/src/music_encoder_engine/playalong/sections.py`), from the lyrics, the vocal part and the chords.
+No structure model is used: the ones with published weights (allin1 and its kind) are licensed for
+non-commercial use only.
 
 ## 2. Model weights: downloaded by the user's machine, never shipped
 
@@ -238,10 +244,12 @@ Only when the user gives a link (engine.md section 14):
   and the project does not get around copy protection. The same track is looked for on YouTube
   instead. Spotify, Apple Music and Tidal links are refused.
 - Thumbnails and covers are fetched by the engine to show on the card, and not kept.
-- **lrclib.net** (play along, lyrics): only when the user asks for lyrics, the engine sends the
-  artist, the title and the length of the track to its public API (`/api/get`, then
-  `/api/search`), with the plain user agent `music-encoder-engine/<version>`, and honours
-  `Retry-After`. The site's documentation states no terms for the lyrics it serves; the words
+- **lrclib.net** (play along, lyrics): since v0.3, when a track with a known artist and title
+  (from its link, or from the file's own tags) is opened in Play along, the engine looks its
+  lyrics up by itself; for a track without them, only when the user types them and asks. It
+  sends the artist, the title and the length of the track to the site's public API
+  (`/api/get`, then `/api/search`), with the plain user agent `music-encoder-engine/<version>`,
+  and honours `Retry-After`. Nothing else is sent: no audio, no file name. The site's documentation states no terms for the lyrics it serves; the words
   of a song belong to their authors. They are kept in the track's run folder for the user's own
   practice, never in this repository. Transcribed lyrics are made on the user's machine; no
   audio leaves it.

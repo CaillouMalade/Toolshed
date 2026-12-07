@@ -17,7 +17,8 @@ interface Props {
   cancelling: boolean;
   stderrTail: string[];
   /** How long the run should take (seconds) and when that clock started (ms); null when unknown. */
-  estimate?: { seconds: number; since: number } | null;
+  /** `wording` "up to": the time is only a bound (estimate.ts, the Apple GPU). */
+  estimate?: { seconds: number; since: number; wording?: "about" | "up to" } | null;
   /** The engine's models, to name them in the progress line (null: their ids are shown). */
   models?: ModelList | null;
 }
@@ -52,10 +53,12 @@ export function TimeLeft({
   since,
   pace,
   durationS,
+  wording = "about",
   now: fixedNow,
 }: {
   seconds: number;
   since: number;
+  wording?: "about" | "up to";
   /** The separation's share done and when it started (ms), once it has started. */
   pace: { fraction: number; since: number } | null;
   durationS: number;
@@ -70,11 +73,13 @@ export function TimeLeft({
   }, [fixedNow]);
   const now = fixedNow ?? tick;
   const fromPace = pace ? remainingFromPace(pace.fraction, (now - pace.since) / 1000, durationS) : null;
-  const left = fromPace !== null ? remainingWords(fromPace, 0) : remainingWords(seconds, (now - since) / 1000);
+  const left = fromPace !== null ? remainingWords(fromPace, 0) : remainingWords(seconds, (now - since) / 1000, wording);
   const title =
     fromPace !== null
       ? "From the separation's pace so far"
-      : `Estimated from this machine's earlier runs: ${formatEstimate(seconds)} in all`;
+      : wording === "up to"
+        ? `No earlier runs on this Mac yet: ${formatEstimate(seconds, wording)} in all`
+        : `Estimated from this machine's earlier runs: ${formatEstimate(seconds)} in all`;
   return (
     <p className="progress-time soft" data-testid="time-left" title={title}>
       {left ? `${left[0].toUpperCase()}${left.slice(1)}` : fromPace !== null ? "Nearly there" : "Nearly there, or taking longer than usual"}
@@ -98,7 +103,7 @@ export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCance
         <ProgressBar fraction={progress.percent / 100} label="Processing progress" />
         <span className="progress-pct">{pct}%</span>
       </div>
-      {estimate && <TimeLeft seconds={estimate.seconds} since={estimate.since} pace={pace} durationS={progress.durationS ?? 0} />}
+      {estimate && <TimeLeft seconds={estimate.seconds} since={estimate.since} wording={estimate.wording} pace={pace} durationS={progress.durationS ?? 0} />}
       <p className="progress-message">
         <strong>{stageLabel(progress.stage)}</strong>
         {words ? ` - ${words}` : ""}

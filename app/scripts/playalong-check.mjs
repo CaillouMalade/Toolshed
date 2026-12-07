@@ -7,10 +7,14 @@
 //        [--out screenshots/playalong] [--timeout-min 15]
 //
 // Start the app as for e2e-cdp.mjs (dev build, remote debugging on), with the mock engine or
-// the real one. What it checks:
+// the real one. The browser preview works too for a run that already has its play-along files
+// (it cannot run a job): the stop and the first-make checks are then skipped. What it checks:
+// - the card opens on its Chords view; Tab is the second view, marked Beta (v0.3);
 // - a job can be stopped part-way: no error, its button is back;
 // - while one job runs its section shows progress and Stop, and the other buttons wait;
-// - the chords, the guitar (or bass) tab and the lyrics are made and shown; the tab says it is a draft;
+// - the chords, the guitar (or bass) tab and the lyrics are made and shown (the lyrics may come
+//   by themselves, v0.3); the tab says it is a draft;
+// - the sections bar: a section plays from its start, its loop button loops it;
 // - while playing, at 1x, at 0.5x, inside an A-B loop and after a seek: the chord named "now",
 //   the tab strip's position and the lyric line marked current all match the player's time
 //   (read back against the files the engine wrote);
@@ -135,6 +139,13 @@ async function clickPlayer(label) {
   if (!ok) throw new Error(`no "${label}" button in the player bar`);
   await clickAt("[data-pc]");
 }
+/** Show one of the card's two views, "chords" or "tab" (v0.3: the tab strip is drawn on the Tab view). */
+async function showView(view) {
+  if (await evaluate(`document.querySelector('[data-testid="pa-tab-${view}"]')?.getAttribute('aria-selected') === 'true'`)) return;
+  await clickAt(`[data-testid="pa-tab-${view}"]`);
+  await waitFor(`document.querySelector('[data-testid="pa-tab-${view}"]')?.getAttribute('aria-selected') === 'true'`, 3000, `the ${view} view`);
+  await sleep(200);
+}
 const KEYS = {
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
   ArrowDown: { key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 },
@@ -158,9 +169,14 @@ const indexAt = (items, t) => {
   for (let i = 0; i < items.length && items[i].start <= t; i++) found = i;
   return found;
 };
-const readResult = (runDir, file) => {
+/** A file the engine wrote in the run folder; in the browser preview the run folder is a path on the dev server. */
+const readResult = async (runDir, file) => {
   const p = join(runDir, "playalong", file);
-  return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : null;
+  if (existsSync(p)) return JSON.parse(readFileSync(p, "utf8"));
+  if (!runDir.startsWith("/") || !(await evaluate("!!window.__musicEncoderPreview"))) return null;
+  const res = await fetch(new URL(`${runDir}/playalong/${file}`, await evaluate("location.origin")));
+  // The dev server answers a missing file with the app's page: only JSON counts.
+  return res.ok && /json/.test(res.headers.get("content-type") ?? "") ? res.json() : null;
 };
 const TAB_PX = 140;
 
@@ -223,8 +239,14 @@ try {
   const stems = (await state()).result.stems;
   console.log(`run folder ${runDir}; parts: ${stems.map((s) => `${s.name}${s.present ? "" : " (silent)"}`).join(", ")}`);
   await waitFor(`!!document.querySelector('${PA}')`, 5000, "the play-along card");
-  const fresh = !readResult(runDir, "chords.json");
+  const fresh = !(await readResult(runDir, "chords.json"));
   if (!fresh) console.log("this run already has play-along results: the stop and the first-make checks are skipped");
+  const views = await evaluate(`[...document.querySelectorAll('${PA} [role="tab"]')].map(t => ({ id: t.dataset.testid, text: t.textContent.trim(), selected: t.getAttribute('aria-selected') }))`);
+  check(
+    views.length === 2 && views[0].id === "pa-tab-chords" && views[0].selected === "true" && views[1].id === "pa-tab-tab" && /Beta/.test(views[1].text),
+    "Play along opens on Chords; Tab is the second view, marked Beta",
+    views.map((v) => `${v.text}${v.selected === "true" ? " (selected)" : ""}`).join(", "),
+  );
   await shot("01-play-along-empty.png");
 
   // ---------- stop part-way ----------
@@ -234,19 +256,28 @@ try {
     await waitFor(`!!document.querySelector('[data-testid="progress-chords"]')`, 10000, "the chords' progress");
     // The part the card chose itself (the bass when the guitar part is silent).
     const chosen = await evaluate(`document.querySelector('input[name="pa-part"]:checked')?.value ?? "guitar"`);
+    await showView("tab");
     const tabButton = await buttonState(`Build the ${chosen} tab`);
     check(tabButton?.disabled === true, "while the chords are found, the tab waits", JSON.stringify(tabButton));
+    await showView("chords");
     await shot("02-finding-chords.png");
     await clickButton("Stop");
     await waitFor(`!document.querySelector('[data-testid="progress-chords"]')`, 30000, "the stop");
     const back = await buttonState("Find the chords");
     check(back?.disabled === false && !(await evaluate(`!!document.querySelector('[data-testid="error-chords"]')`)), "Stop: no error, and the button is back");
-    check(!readResult(runDir, "chords.json"), "Stop: nothing was written");
+    check(!(await readResult(runDir, "chords.json")), "Stop: nothing was written");
   }
 
   // ---------- make the three ----------
   // The part the card starts on (state.ts defaultPart: the guitar when one was heard, else the bass).
-  const part = (await evaluate(`document.querySelector('input[name="pa-part"]:checked')?.value ?? "guitar"`)) === "bass" ? "bass" : "guitar";
+  let part = (await evaluate(`document.querySelector('input[name="pa-part"]:checked')?.value ?? "guitar"`)) === "bass" ? "bass" : "guitar";
+  // A run made before: the part whose tab is there.
+  const otherPart = part === "guitar" ? "bass" : "guitar";
+  if (!fresh && !(await readResult(runDir, `tab-${part}.json`)) && (await readResult(runDir, `tab-${otherPart}.json`))) {
+    part = otherPart;
+    await showView("tab");
+    await clickAt(`input[name="pa-part"][value="${part}"]`);
+  }
   const timings = {};
   if (fresh) {
     let t0 = performance.now();
@@ -259,6 +290,7 @@ try {
     await sleep(200);
     check(await evaluate(`document.activeElement?.id === "pa-chords-title"`), "then the focus is on the Chords heading", await evaluate(`document.activeElement?.tagName + "#" + document.activeElement?.id`));
 
+    await showView("tab");
     if (part === "bass") await clickAt('input[name="pa-part"][value="bass"]');
     t0 = performance.now();
     await clickButton(`Build the ${part} tab`);
@@ -267,11 +299,17 @@ try {
     check(await evaluate(`!!document.querySelector('[data-testid="tab-strip"]')`), `the ${part} tab is shown`, `${timings.tab.toFixed(1)} s`);
 
     // A track with no singing (a generated one) gets no lyrics: the card says so, checked below.
+    // v0.3 looks the lyrics up by itself when the track has an artist and a title.
+    await showView("chords");
     if (stems.some((s) => s.name === "vocals" && s.present)) {
-      if (artist) await typeInto('input[name="artist"]', artist);
-      if (title) await typeInto('input[name="title"]', title);
       t0 = performance.now();
-      await clickButton("Get the lyrics");
+      if (await evaluate(`!!document.querySelector('[data-testid="lyrics-source"], [data-testid="progress-lyrics"]')`)) {
+        console.log("the lyrics were looked up by themselves when the track opened");
+      } else {
+        if (artist) await typeInto('input[name="artist"]', artist);
+        if (title) await typeInto('input[name="title"]', title);
+        await clickButton("Get the lyrics");
+      }
       await waitFor(`!!document.querySelector('[data-testid="lyrics-source"]') || !!document.querySelector('[data-testid="error-lyrics"]')`, jobTimeout, "the lyrics");
       timings.lyrics = (performance.now() - t0) / 1000;
       const source = await evaluate(`document.querySelector('[data-testid="lyrics-source"]')?.textContent ?? document.querySelector('[data-testid="error-lyrics"]')?.textContent`);
@@ -280,16 +318,47 @@ try {
   }
   check(await evaluate(`/A draft to correct/.test(document.querySelector('[data-testid="tab-draft"]')?.textContent ?? '')`), "the tab says it is a draft to correct");
 
-  const chords = readResult(runDir, "chords.json");
-  const tab = readResult(runDir, `tab-${part}.json`);
-  const lyrics = readResult(runDir, "lyrics.json");
+  const chords = await readResult(runDir, "chords.json");
+  const tab = await readResult(runDir, `tab-${part}.json`);
+  const lyrics = await readResult(runDir, "lyrics.json");
+  const sections = await readResult(runDir, "sections.json");
   console.log(
     `results: ${chords?.chords.length ?? 0} chord segments (key ${chords?.key?.label ?? "?"}), ${tab?.notes.length ?? 0} ${part} notes, ` +
       `${lyrics?.lines.length ?? 0} lyric lines (${lyrics?.source ?? "none"})`,
   );
   await shot("03-play-along-made.png");
 
+  // ---------- the sections bar (v0.3) ----------
+  // Shown on the Chords view when the engine is confident of the song's sections.
+  if (sections?.confident && sections.sections.length > 1) {
+    await showView("chords");
+    const items = await evaluate(`[...document.querySelectorAll('${PA} ol.section-list > li')].map(li => li.querySelector('.section-name')?.textContent ?? '')`);
+    check(items.length === sections.sections.length, "the sections bar lists every section", items.join(", "));
+    const i = Math.min(2, sections.sections.length - 1);
+    const sec = sections.sections[i];
+    await clickAt(`${PA} ol.section-list > li:nth-child(${i + 1}) .section-go`);
+    await sleep(300);
+    const at = (await player()).position;
+    check(Math.abs(at - sec.start) < 0.15, "a section plays from its start", `${items[i]}: ${at.toFixed(2)} s, starts at ${sec.start} s`);
+    check(await evaluate(`document.querySelector('${PA} ol.section-list > li:nth-child(${i + 1}) .section-go')?.getAttribute('aria-current') === 'true'`), "the section playing is marked");
+    await clickAt(`${PA} ol.section-list > li:nth-child(${i + 1}) .section-loop`);
+    await sleep(200);
+    const loop = (await state()).mixer.loop;
+    check(
+      loop.on && Math.abs(loop.a - sec.start) < 0.01 && Math.abs(loop.b - sec.end) < 0.01 && (await evaluate(`document.querySelector('${PA} ol.section-list > li:nth-child(${i + 1}) .section-loop')?.getAttribute('aria-pressed') === 'true'`)),
+      "its loop button loops the section (the player bar's A-B loop) and shows it pressed",
+      JSON.stringify(loop),
+    );
+    await clickAt(`${PA} ol.section-list > li:nth-child(${i + 1}) .section-loop`);
+    await sleep(200);
+    check(!(await state()).mixer.loop.on, "pressed again, the section stops looping");
+    await dispatch({ type: "clear_loop" });
+  } else console.log("no confident sections for this track: the sections bar is not checked");
+
   // ---------- in step with the player ----------
+  // On the Tab view, where the tab strip is drawn; the chord named "now" and the lyric line are
+  // read from the Chords view, which follows the music while it is not shown.
+  await showView("tab");
   const firstLine = lyrics?.lines?.[0]?.start ?? 0;
   const startAt = Math.max(0, Math.min(firstLine, (await player()).duration - 20));
   await evaluate(`${T}.player().seek(${startAt})`); // seek through the player, as the seek bar does
@@ -298,7 +367,7 @@ try {
   await waitFor(`${T}.player().playing`, 5000, "playback");
   await sleep(500);
   const rate1 = await syncCheck("1x", chords, tab, lyrics);
-  await shot("04-playing.png", ".lyric-list");
+  await shot("04-playing.png", '[data-testid="tab-strip"]');
 
   await dispatch({ type: "set_speed", speed: 0.5 });
   await sleep(400);
@@ -333,6 +402,7 @@ try {
 
   // ---------- keyboard on the lyrics ----------
   if (lyrics?.lines?.length > 2) {
+    await showView("chords");
     await evaluate(`${T}.player().seek(${lyrics.lines[1].start + 0.05})`);
     await sleep(400);
     await clickPlayer("Pause");
@@ -365,6 +435,7 @@ try {
 
   // ---------- reduced motion: pages ----------
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await showView("tab");
   // Without lyrics the keyboard part above is skipped and the player is still going.
   if (!(await player()).playing) await clickPlayer("Play");
   await sleep(600);
@@ -387,7 +458,13 @@ try {
   await evaluate(`${T}.processFile(${JSON.stringify(file)})`);
   await waitFor(`${T}.state().phase === "ready"`, 60000, "the track from the library");
   const ready = performance.now();
-  await waitFor(`!!document.querySelector('[data-testid="chord-strip"]') && !!document.querySelector('[data-testid="tab-draft"]')`, 5000, "the saved results");
+  await waitFor(`!!document.querySelector('[data-testid="chord-strip"]')`, 5000, "the saved chords");
+  // The card opens again on its own part: the one checked above may be the other.
+  if ((await evaluate(`document.querySelector('input[name="pa-part"]:checked')?.value`)) !== part) {
+    await showView("tab");
+    await clickAt(`input[name="pa-part"][value="${part}"]`);
+  }
+  await waitFor(`!!document.querySelector('[data-testid="tab-draft"]')`, 5000, "the saved tab");
   const shown = performance.now();
   check(!(await evaluate(`!!document.querySelector('${PA} [role="progressbar"]')`)), "opened again: no job runs");
   check(shown - ready < 1000, "opened again: the saved results show at once", `${(shown - ready).toFixed(0)} ms after the mixer (${((ready - t0) / 1000).toFixed(2)} s to the mixer)`);
