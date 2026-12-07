@@ -52,6 +52,14 @@ describe("night paper: the tokens", () => {
     expect(html).not.toMatch(/<style[\s>]/);
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);
   });
+
+  it("lets the desktop app show the rasterised textures (CSP: inline styles and blob: images)", () => {
+    const conf = JSON.parse(readFileSync(here("../../src-tauri/tauri.conf.json"), "utf8"));
+    const csp: string = conf.app.security.csp;
+    const directive = (name: string) => csp.split(";").map((d) => d.trim().split(/\s+/)).find((d) => d[0] === name) ?? [];
+    expect(directive("style-src")).toContain("'unsafe-inline'");
+    expect(directive("img-src")).toContain("blob:");
+  });
 });
 
 describe("night paper: contrast (WCAG 2.2 AA)", () => {
