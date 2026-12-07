@@ -21,8 +21,8 @@ describe("the logo", () => {
     const svg = iconSvg();
     expect(svg).toContain('width="1024" height="1024"');
     expect(svg).not.toContain("var(");
-    expect(svg).toContain("fill:#FFD3BF"); // the peach roof and wall
-    expect(svg).toContain("fill:#DED5F8"); // the lavender front and wrench
+    expect(svg).toContain("fill:#FFD3BF"); // the peach wave
+    expect(svg).toContain("fill:#DED5F8"); // the lavender wrench
     if (process.env.UPDATE_ICON) writeFileSync(ICON, svg);
     // Remake it with UPDATE_ICON=1, then `npx tauri icon src-tauri/icons/icon-source.svg`.
     expect(readFileSync(ICON, "utf8").replace(/\r\n/g, "\n")).toBe(svg);
