@@ -164,6 +164,10 @@ def check_result(result_path: Path, check_files: bool = True) -> list[str]:
     if beats is not None and (not isinstance(beats, list) or not all(
             isinstance(b, NUMBER) and not isinstance(b, bool) for b in beats) or beats != sorted(beats)):
         problems.append("description.beats must be an ascending list of numbers")
+    meter = desc.get("meter")  # optional: results before engine 0.3.2 have none; null = unclear
+    if meter is not None:
+        if not isinstance(meter, dict) or meter.get("beats_per_bar") not in (3, 4)                 or meter.get("label") != f"{meter.get('beats_per_bar')}/4"                 or not isinstance(meter.get("confidence"), NUMBER) or not 0 <= meter["confidence"] <= 1                 or not isinstance(meter.get("first_downbeat_s"), NUMBER):
+            problems.append("description.meter must be null or {beats_per_bar: 3|4, label, confidence 0..1, first_downbeat_s}")
     if desc.get("key_source") not in (None, "pitched_parts", "mix"):
         problems.append("description.key_source must be pitched_parts, mix or null")
     need(desc, "loudness_lufs", NUMBER, "description", nullable=True)

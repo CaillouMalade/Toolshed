@@ -89,9 +89,14 @@ export function trackPills(result: EngineResult, chordsKey: { label: string } | 
     : chordsKey
       ? { label: "Key", value: chordsKey.label, note: "from the chords" }
       : { label: "Key", value: null, missing: "unclear" };
+  // The time signature (engine 0.3.2 on): "Time 4/4", or "Time unclear" when the engine looked
+  // and could not tell. Not shown for older runs (never analysed) nor without a beat to count.
+  const time: Pill[] =
+    d.meter === undefined || d.tempo_bpm == null ? [] : [d.meter ? { label: "Time", value: d.meter.label } : { label: "Time", value: null, missing: "unclear" }];
   return [
     key,
     { label: "Tempo", value: d.tempo_bpm == null ? null : `${Math.round(d.tempo_bpm)} BPM`, note: d.tempo_bpm == null ? "too few beats" : undefined },
+    ...time,
     { label: "Length", value: formatTime(d.duration_s) },
   ];
 }

@@ -205,3 +205,46 @@ def test_key_falls_back_to_the_mix_and_says_when_there_is_none():
     rng = np.random.default_rng(1)
     noise = synth.to_stereo((0.1 * rng.standard_normal(SR * 6)).astype(np.float32))
     assert d.key_of_track(noise, SR, {"other": noise}) == (None, None)
+
+
+# --- time signature (engine 0.3.2) -------------------------------------------------------
+
+@pytest.mark.parametrize("per_bar", [4, 3])
+@pytest.mark.parametrize("bpm", [90, 120, 150])
+@pytest.mark.parametrize("lead_in", [0, 1, 2])
+def test_meter_of_generated_bands(per_bar, bpm, lead_in):
+    """4/4 (kick 1 and 3, snare 2 and 4) and 3/4 (oom-pah-pah), a chord per bar, starting
+    0 to 2 beats before the first bar: the meter and where its bars start."""
+    sr = 44100
+    parts = synth.meter_band(40, per_bar, sr, bpm, seed=bpm + lead_in, lead_in_beats=lead_in)
+    y = d.analysis_signal(sum(parts.values()), sr)
+    bpm_found, _, beats, found = d.tempo_meter_and_beats(y)
+    assert bpm_found == pytest.approx(bpm, abs=1)
+    assert found is not None and found["beats_per_bar"] == per_bar and found["label"] == f"{per_bar}/4"
+    # The first downbeat is the first beat of the first bar: 0.1 s plus the lead-in beats.
+    first_bar = 0.1 + lead_in * 60.0 / bpm
+    bar = per_bar * 60.0 / bpm
+    offset = (found["first_downbeat_s"] - first_bar) % bar
+    assert min(offset, bar - offset) < 0.06
+    assert 0.5 <= found["confidence"] <= 1.0
+
+
+def test_no_meter_for_even_clicks_noise_or_too_few_bars():
+    sr = 44100
+    # Every beat alike: nothing marks a bar.
+    assert d.tempo_meter_and_beats(d.analysis_signal(synth.click_track(120, 40, sr), sr))[3] is None
+    rng = np.random.default_rng(0)
+    assert d.tempo_meter_and_beats(d.analysis_signal((0.1 * rng.standard_normal(sr * 40)).astype(np.float32), sr))[3] is None
+    # Six seconds of 4/4: under METER_MIN_BARS bars, not judged.
+    short = synth.meter_band(6, 4, sr, 120)
+    assert d.tempo_meter_and_beats(d.analysis_signal(sum(short.values()), sr))[3] is None
+    assert d.meter(np.zeros(1000), []) is None
+
+
+def test_describe_reports_the_meter():
+    sr = 44100
+    parts = synth.meter_band(30, 3, sr, 120)
+    mix = synth.to_stereo(sum(parts.values()))
+    desc, _ = d.describe(mix, sr, {k: synth.to_stereo(v) for k, v in parts.items()})
+    assert desc["meter"]["label"] == "3/4"
+    assert isinstance(desc["meter"]["confidence"], float)

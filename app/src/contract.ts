@@ -55,6 +55,13 @@ export interface StemInfo {
   active_ranges: [number, number][];
 }
 
+export interface Meter {
+  beats_per_bar: 3 | 4;
+  label: string;
+  confidence: number;
+  first_downbeat_s: number;
+}
+
 export interface TrackDescription {
   duration_s: number;
   sample_rate: number;
@@ -62,6 +69,8 @@ export interface TrackDescription {
   beat_count: number;
   /** Beat times in seconds, ascending (engine 0.3.0 on; older results have none). */
   beats?: number[];
+  /** The time signature (engine 0.3.2 on): absent in older results, null when the engine could not tell. */
+  meter?: Meter | null;
   key: KeyEstimate | null;
   /** What the key was read from (engine 0.3.0 on): the parts without drums and vocals, or the whole mix. */
   key_source?: "pitched_parts" | "mix" | null;

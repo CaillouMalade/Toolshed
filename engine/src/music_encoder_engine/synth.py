@@ -117,6 +117,46 @@ def band_mix(duration: float, sr: int = 44100, bpm: float = 120.0, seed: int = 0
     return {"drums": drums * gain, "bass": bass * gain, "chords": chords * gain}
 
 
+def meter_band(duration: float, beats_per_bar: int, sr: int = 44100, bpm: float = 120.0, seed: int = 0,
+               lead_in_beats: int = 0) -> dict[str, np.ndarray]:
+    """A synthetic band in 4/4 or 3/4, to check the time signature: drums, bass and chords.
+
+      4/4: kick on 1 and 3, snare on 2 and 4, a hi-hat on every eighth note;
+      3/4: kick on 1, a lighter snare on 2 and 3 (oom-pah-pah), the same hi-hat;
+      bass: the chord's root on beat 1 of every bar;
+      chords: Am F C G, one per bar.
+    `lead_in_beats` hi-hat-only beats come first, so the first bar does not start on the
+    first sound (the meter's phase must be found, not assumed).
+    """
+    rng = np.random.default_rng(seed)
+    n = int(round(duration * sr))
+    beat = 60.0 / bpm
+    drums = np.zeros(n, np.float32)
+    bass = np.zeros(n, np.float32)
+    chords = np.zeros(n, np.float32)
+    k, snare, hat = kick(sr), noise_burst(sr, 0.18, 25, rng), noise_burst(sr, 0.05, 80, rng)
+    progression = [(57, [57, 60, 64]), (53, [53, 57, 60]), (48, [48, 52, 55]), (55, [55, 59, 62])]
+    t, i = 0.1, 0
+    while t < duration:
+        place(drums, hat, t, sr, 0.12)
+        place(drums, hat, t + beat / 2, sr, 0.08)
+        if i >= lead_in_beats:
+            pos = (i - lead_in_beats) % beats_per_bar
+            bar = (i - lead_in_beats) // beats_per_bar
+            if pos == 0 or (beats_per_bar == 4 and pos == 2):
+                place(drums, k, t, sr, 0.9)
+            else:
+                place(drums, snare, t, sr, 0.35 if beats_per_bar == 4 else 0.22)
+            if pos == 0:
+                root, triad = progression[bar % 4]
+                place(bass, tone(midi_to_hz(root - 24), beat * 0.9, sr, harmonics=4, decay=2.0), t, sr, 0.5)
+                place(chords, chord(triad, beats_per_bar * beat, sr, harmonics=6), t, sr, 0.3)
+        t += beat
+        i += 1
+    gain = 10 ** (-1 / 20) / max(float(np.max(np.abs(drums + bass + chords))), 1e-9)
+    return {"drums": drums * gain, "bass": bass * gain, "chords": chords * gain}
+
+
 def _harmonic_tone(freq: float, duration: float, sr: int, harmonics: int) -> np.ndarray:
     t = np.arange(int(round(duration * sr))) / sr
     return sum(np.sin(2 * np.pi * freq * k * t) / k for k in range(1, harmonics + 1) if freq * k < sr / 2)

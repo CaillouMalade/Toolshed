@@ -138,6 +138,20 @@ pub struct KeyEstimate {
     pub runner_up: Option<RunnerUp>,
 }
 
+/// `description.meter` (engine/CONTRACT.md).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Meter {
+    pub beats_per_bar: u32,
+    pub label: String,
+    pub confidence: f64,
+    pub first_downbeat_s: f64,
+}
+
+/// A key that is there, even as `null`, is `Some`: absent stays `None` (serde `default`).
+fn present_or_null<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+    Ok(Some(Option::deserialize(d)?))
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Description {
     pub duration_s: f64,
@@ -147,6 +161,10 @@ pub struct Description {
     /// The beat times in seconds (engine 0.3.0 on), for the metronome. Older results have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beats: Option<Vec<f64>>,
+    /// The time signature (engine 0.3.2 on). Absent in older results (`None`), `null` when the
+    /// engine could not tell (`Some(None)`): the app says "Time unclear" only for the second.
+    #[serde(default, deserialize_with = "present_or_null", skip_serializing_if = "Option::is_none")]
+    pub meter: Option<Option<Meter>>,
     pub key: Option<KeyEstimate>,
     /// What the key was read from (engine 0.3.0 on): "pitched_parts" or "mix".
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -505,6 +523,27 @@ mod tests {
         assert!(old.description.beats.is_none() && old.description.key_source.is_none());
         let sent = serde_json::to_value(&old).unwrap();
         assert!(sent["description"].get("beats").is_none() && sent["description"].get("key_source").is_none());
+    }
+
+    #[test]
+    fn passes_the_meter_on_and_keeps_unclear_apart_from_not_analysed() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("stems")).unwrap();
+        std::fs::write(dir.path().join("stems").join("drums.wav"), b"RIFF").unwrap();
+        let with = |meter: &str| CONTRACT_EXAMPLE.replace(r#""beat_count": 365,"#, &format!(r#""beat_count": 365, "meter": {meter},"#));
+        let found = load_result(&with(r#"{"beats_per_bar": 3, "label": "3/4", "confidence": 0.8, "first_downbeat_s": 0.51}"#), dir.path()).unwrap();
+        assert_eq!(found.description.meter.as_ref().unwrap().as_ref().unwrap().label, "3/4");
+        let sent = serde_json::to_value(&found).unwrap();
+        assert_eq!(sent["description"]["meter"]["beats_per_bar"], 3);
+        // Engine 0.3.2 could not tell: null is passed on as null ("Time unclear").
+        let unclear = load_result(&with("null"), dir.path()).unwrap();
+        assert_eq!(unclear.description.meter, Some(None));
+        let sent = serde_json::to_value(&unclear).unwrap();
+        assert!(sent["description"].get("meter").is_some_and(|m| m.is_null()));
+        // An older result was never analysed: nothing is sent.
+        let old = load_result(CONTRACT_EXAMPLE, dir.path()).unwrap();
+        assert_eq!(old.description.meter, None);
+        assert!(serde_json::to_value(&old).unwrap()["description"].get("meter").is_none());
     }
 
     #[test]

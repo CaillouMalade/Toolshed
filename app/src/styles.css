@@ -988,6 +988,15 @@ main > .alert {
 
 /* ---------- Description ---------- */
 /* ---------- About this track: key, tempo, length and the parts, as pills ---------- */
+/* "Instruments detected" over the part pills (v0.3.2): a small label, like a form's. */
+.pills-title {
+  margin: var(--space-2) 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-variation-settings: var(--vary-ui);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink-soft);
+}
+
 .pills {
   display: flex;
   flex-wrap: wrap;

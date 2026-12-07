@@ -662,6 +662,8 @@ async function main() {
       // Since engine 0.3.0: the beat times (the metronome's clicks) and what the key came from.
       beats: Array.from({ length: Math.floor(duration / beat) }, (_, i) => round(i * beat, 3)),
       key_source: "pitched_parts",
+      // Since engine 0.3.2: the time signature (null when the engine cannot tell).
+      meter: { beats_per_bar: 4, label: "4/4", confidence: 0.82, first_downbeat_s: 0 },
       key: {
         tonic: "A",
         mode: "minor",

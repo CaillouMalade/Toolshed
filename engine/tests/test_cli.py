@@ -35,6 +35,16 @@ def test_json_mode_follows_contract(tmp_path):
     assert check_result(result_path) == []
     result = json.loads(result_path.read_text(encoding="utf-8"))
     assert result["separator"]["device"] == "cpu"
+    # Ten seconds is under METER_MIN_BARS bars: the meter is there, and null ("unclear").
+    assert "meter" in result["description"] and result["description"]["meter"] is None
+    # The check accepts a found meter and refuses a malformed one.
+    for meter, ok in (({"beats_per_bar": 4, "label": "4/4", "confidence": 0.8, "first_downbeat_s": 0.5}, True),
+                      ({"beats_per_bar": 5, "label": "5/4", "confidence": 0.8, "first_downbeat_s": 0.5}, False),
+                      ({"beats_per_bar": 3, "label": "3/4", "confidence": 1.5, "first_downbeat_s": 0.5}, False)):
+        edited = dict(result, description=dict(result["description"], meter=meter))
+        path = out / "edited.json"
+        path.write_text(json.dumps(edited), encoding="utf-8")
+        assert (check_result(path) == []) is ok, meter
     assert result["separator"]["first_download"] is False  # hpss-baseline has no weights
     assert result["input"]["audio_codec"] == "aac"
     assert {s["name"] for s in result["stems"]} == {"drums", "bass", "other"}

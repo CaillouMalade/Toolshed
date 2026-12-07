@@ -292,6 +292,7 @@ are **relative to `<out>`** with forward slashes.
     "tempo_bpm": 120.1,
     "beat_count": 365,
     "beats": [0.51, 1.01, 1.51, "..."],
+    "meter": {"beats_per_bar": 4, "label": "4/4", "confidence": 0.82, "first_downbeat_s": 0.51},
     "key": {
       "tonic": "A",
       "mode": "minor",
@@ -346,6 +347,12 @@ Field notes:
   (for example silence or free-time audio). `beats` (since engine 0.3.0): the beat times in
   seconds, ascending, `beat_count` of them; the app's metronome follows them. Older results have
   no `beats`.
+- `meter` (since engine 0.3.2): the time signature read from those beats, `4/4` or `3/4`, or
+  `null` when it is not clear (even accents, free time, too few bars, another meter). A bar's
+  first beat is found as the beat most marked by the kick and bass and by chord changes;
+  `confidence` (0 to 1) is how far that grouping wins over the other; `first_downbeat_s` is a
+  beat that starts a bar (the bar lines are every `beats_per_bar` beats from it). Results before
+  0.3.2 have no `meter` key at all: absent means "not analysed", `null` means "unclear".
 - `key`: `null` when the track has no measurable pitched content. `correlation` is in -1 to 1
   (how well the best key template fits), `confidence` is in 0 to 1 (how far ahead of the
   runner-up the best key is; small values mean ambiguous). `tonic` uses sharps

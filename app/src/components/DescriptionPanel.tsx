@@ -6,8 +6,9 @@ import type { KeyInfo } from "../playalong/types";
 import { MODEL_FACTS } from "./ModelPicker";
 
 /**
- * What a musician looks for first, as pills: the key, the tempo, the length and the model; then
- * the parts in the track, loudest first, in their colours. v0.2's Details drawer (the engine's
+ * What a musician looks for first, as pills: the key, the tempo, the time signature, the length
+ * and the model; then, under "Instruments detected", the parts in the track, loudest first, in
+ * their colours. v0.2's Details drawer (the engine's
  * sentence, loudness, where each part plays) is gone: the mixer's waveforms show where each part
  * plays, bigger, and the percentages read as a score nobody needed.
  */
@@ -29,13 +30,18 @@ export function DescriptionPanel({ result, models = null, chordsKey = null }: { 
         </li>
       </ul>
       {stems.length > 0 && (
-        <ul className="pills part-pills" aria-label="Parts in the track, loudest first">
-          {stems.map((s) => (
-            <li key={s.name} className="pill part-pill" style={stemStyle(s.name) as CSSProperties}>
-              {stemLabel(s.name)}
-            </li>
-          ))}
-        </ul>
+        <>
+          <p className="pills-title" id="parts-title">
+            Instruments detected
+          </p>
+          <ul className="pills part-pills" aria-labelledby="parts-title">
+            {stems.map((s) => (
+              <li key={s.name} className="pill part-pill" style={stemStyle(s.name) as CSSProperties}>
+                {stemLabel(s.name)}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

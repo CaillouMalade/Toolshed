@@ -29,6 +29,12 @@ PRESENT_MIN_S = 2.0  # a stem is "present" with at least this much active time
 
 # Tempo and key
 MIN_BEATS = 4
+# Time signature (meter, since engine 0.3.2): see meter().
+METER_CANDIDATES = (4, 3)  # beats per bar the engine can say; anything else is "unclear"
+METER_MIN_BARS = 8  # full bars of the candidate needed before saying anything
+METER_MIN_T = 4.0  # the winning downbeat accent, in standard errors above the bar's other beats
+METER_MARGIN = 1.6  # ...and this many times the other candidate's
+METER_LOW_HZ = 150.0  # the kick drum and the bass: where a bar's first beat is usually heard
 TEMPO_HOP = 256  # 11.6 ms onset frames at 22.05 kHz
 KEY_MIN_DBFS = -60.0  # mix quieter than this (RMS): no key
 KEY_MIN_PEAKINESS = 0.3  # std/mean of the 12-bin chroma profile; flatter = noise-like, no key
@@ -84,7 +90,7 @@ def loudness_lufs(mix: np.ndarray, sr: int) -> float | None:
     return None if not math.isfinite(value) else round(float(value), 1)
 
 
-# --- tempo ----------------------------------------------------------------------------
+# --- tempo and meter --------------------------------------------------------------------
 
 def analysis_signal(mono: np.ndarray, sr: int) -> np.ndarray:
     """The mono mix at ANALYSIS_SR. describe() computes it once and shares it between tempo
@@ -337,6 +343,100 @@ def summary(desc: dict, stems: list[dict]) -> str:
 
 # --- entry point ----------------------------------------------------------------------
 
+def beat_accents(y: np.ndarray, beats: np.ndarray) -> np.ndarray:
+    """How strongly each beat is marked, z-scored: the sum of three cues that a bar starts there,
+    each normalised over the track so none dominates by its scale.
+      - the onset strength (any instrument hitting) at the beat;
+      - the onset strength below METER_LOW_HZ (kick drum, bass note);
+      - the harmonic change at the beat: the chroma of the beat before against the beat after
+        (chords change on the bar more often than inside it)."""
+    hop = TEMPO_HOP
+    mel = librosa.feature.melspectrogram(y=y, sr=ANALYSIS_SR, hop_length=hop, n_mels=64, fmax=8000.0)
+    log_mel = librosa.power_to_db(mel, ref=np.max)
+    low = librosa.mel_frequencies(n_mels=64, fmax=8000.0) < METER_LOW_HZ
+    full_env = librosa.onset.onset_strength(S=log_mel, sr=ANALYSIS_SR, hop_length=hop)
+    low_env = librosa.onset.onset_strength(S=log_mel[low], sr=ANALYSIS_SR, hop_length=hop)
+    chroma = librosa.feature.chroma_stft(y=y, sr=ANALYSIS_SR, hop_length=hop * 2)
+    frames = librosa.time_to_frames(beats, sr=ANALYSIS_SR, hop_length=hop)
+    n = len(full_env)
+
+    def peak(env: np.ndarray, f: int) -> float:
+        return float(np.max(env[max(0, f - 2) : min(n, f + 3)])) if f < n else 0.0
+
+    full = np.array([peak(full_env, f) for f in frames])
+    lows = np.array([peak(low_env, f) for f in frames])
+    cframes = np.minimum(frames // 2, chroma.shape[1] - 1)
+    change = np.zeros(len(beats))
+    for i in range(1, len(beats) - 1):
+        before = chroma[:, cframes[i - 1] : max(cframes[i], cframes[i - 1] + 1)].mean(axis=1)
+        after = chroma[:, cframes[i] : max(cframes[i + 1], cframes[i] + 1)].mean(axis=1)
+        denom = float(np.linalg.norm(before) * np.linalg.norm(after))
+        change[i] = 1.0 - float(before @ after) / denom if denom > 1e-12 else 0.0
+
+    def z(v: np.ndarray) -> np.ndarray:
+        sd = float(np.std(v))
+        return (v - float(np.mean(v))) / sd if sd > 1e-9 else np.zeros_like(v)
+
+    return z(full) + z(lows) + z(change)
+
+
+def downbeat_strength(accents: np.ndarray, per_bar: int) -> tuple[float, int]:
+    """(t, phase): how far the best-marked beat of a `per_bar`-beat grouping stands above the
+    other beats of its bar, as a t-statistic over the full bars, and which beat of the grouping
+    that is (0 = the first tracked beat)."""
+    bars = len(accents) // per_bar
+    if bars < METER_MIN_BARS:
+        return 0.0, 0
+    grid = accents[: bars * per_bar].reshape(bars, per_bar)
+    best_t, best_phase = 0.0, 0
+    for phase in range(per_bar):
+        others = np.delete(grid, phase, axis=1).mean(axis=1)
+        diff = grid[:, phase] - others
+        sd = float(np.std(diff, ddof=1))
+        t = float(np.mean(diff)) / (sd / np.sqrt(bars)) if sd > 1e-9 else (float(np.sign(np.mean(diff))) * 1e3)
+        if t > best_t:
+            best_t, best_phase = t, phase
+    return best_t, best_phase
+
+
+def meter(y: np.ndarray, beat_times: list[float]) -> dict | None:
+    """The time signature, from the beats found: 4/4 or 3/4, or None when that is not clear.
+
+    A bar's first beat is usually the most marked: the kick drum or a bass note on it, and the
+    chord changing there. For each candidate grouping (4 and 3 beats) the beats are folded into
+    bars and the best-marked position measured against the rest of its bar (downbeat_strength).
+    The winner must stand METER_MIN_T standard errors above, and METER_MARGIN times the other
+    candidate's, over at least METER_MIN_BARS bars; otherwise None ("unclear"): a track with
+    even accents, free time, or a meter other than these (5/4, 7/8; a 6/8 counted at the
+    eighth note reads as 3/4, counted at the dotted quarter as 4/4) is not guessed at.
+
+    `confidence` is 1 - other/winner (0..1). `first_downbeat_s` is the first beat at the
+    winning position: the bar lines are every `beats_per_bar` beats from there."""
+    beats = np.asarray(beat_times, dtype=float)
+    if len(beats) < METER_MIN_BARS * min(METER_CANDIDATES) or not np.any(np.abs(y) > 1e-6):
+        return None
+    accents = beat_accents(y, beats)
+    scores = {m: downbeat_strength(accents, m) for m in METER_CANDIDATES}
+    winner = max(METER_CANDIDATES, key=lambda m: scores[m][0])
+    t, phase = scores[winner]
+    other = max(scores[m][0] for m in METER_CANDIDATES if m != winner)
+    if t < METER_MIN_T or t < METER_MARGIN * max(other, 0.0):
+        return None
+    return {
+        "beats_per_bar": winner,
+        "label": f"{winner}/4",
+        "confidence": round(float(1.0 - max(other, 0.0) / t), 2),
+        "first_downbeat_s": round(float(beats[phase]), 3),
+    }
+
+
+def tempo_meter_and_beats(y: np.ndarray) -> tuple[float | None, int, list[float], dict | None]:
+    """tempo_and_beats, then the meter from those beats (one job in describe: the meter needs
+    the beats)."""
+    bpm, count, times = tempo_and_beats(y, ANALYSIS_SR)
+    return bpm, count, times, (meter(y, times) if bpm is not None else None)
+
+
 def peak_dbfs(mix: np.ndarray) -> float:
     peak = float(np.max(np.abs(mix))) if mix.size else 0.0
     return round(float(20 * np.log10(peak)), 1) if peak > 0 else SILENCE_DBFS
@@ -355,7 +455,7 @@ def describe(mix: np.ndarray, sr: int, stems: dict[str, np.ndarray], parallel: b
     mono = to_mono(mix)
     y = analysis_signal(mono, sr)
     jobs = {
-        "tempo": lambda: tempo_and_beats(y, ANALYSIS_SR),
+        "tempo": lambda: tempo_meter_and_beats(y),
         "key": lambda: key_of_track(mix, sr, stems, y),
         "loudness": lambda: loudness_lufs(mix, sr),
         "peak": lambda: peak_dbfs(mix),
@@ -369,7 +469,7 @@ def describe(mix: np.ndarray, sr: int, stems: dict[str, np.ndarray], parallel: b
             done = {name: future.result() for name, future in futures.items()}
     else:
         done = {name: job() for name, job in jobs.items()}
-    bpm, beat_count, beats = done["tempo"]
+    bpm, beat_count, beats, found_meter = done["tempo"]
     found_key, key_source = done["key"]
     desc = {
         "duration_s": round(mix.shape[-1] / sr, 2),
@@ -377,6 +477,7 @@ def describe(mix: np.ndarray, sr: int, stems: dict[str, np.ndarray], parallel: b
         "tempo_bpm": bpm,
         "beat_count": beat_count,
         "beats": beats,
+        "meter": found_meter,
         "key": found_key,
         "key_source": key_source,
         "loudness_lufs": done["loudness"],

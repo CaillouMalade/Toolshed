@@ -99,6 +99,29 @@ describe("description panel", () => {
     expect(Object.keys(shares).length).toBeGreaterThan(0);
   });
 
+  it("says the time signature after the tempo, Time unclear when the engine could not tell, nothing for older runs", () => {
+    const with4 = sampleResult();
+    with4.description = { ...with4.description, meter: { beats_per_bar: 4, label: "4/4", confidence: 0.8, first_downbeat_s: 0.5 } };
+    const html4 = renderToStaticMarkup(<DescriptionPanel result={with4} />);
+    expect(html4).toContain('<li class="pill" data-testid="pill-time"><span class="pill-label">Time</span> 4/4</li>');
+    expect(html4.indexOf("pill-tempo")).toBeLessThan(html4.indexOf("pill-time"));
+    expect(html4.indexOf("pill-time")).toBeLessThan(html4.indexOf("pill-length"));
+    const unclear = sampleResult();
+    unclear.description = { ...unclear.description, meter: null };
+    expect(renderToStaticMarkup(<DescriptionPanel result={unclear} />)).toContain(
+      '<li class="pill pill-missing" data-testid="pill-time"><span class="pill-label">Time</span> unclear</li>',
+    );
+    // Not analysed (before engine 0.3.2), or no beat to count: no pill at all.
+    expect(html).not.toContain("pill-time");
+    const noBeat = sampleResult();
+    noBeat.description = { ...noBeat.description, meter: null, tempo_bpm: null };
+    expect(renderToStaticMarkup(<DescriptionPanel result={noBeat} />)).not.toContain("pill-time");
+  });
+
+  it("labels the part pills Instruments detected, which names the list for screen readers", () => {
+    expect(html).toContain('<p class="pills-title" id="parts-title">Instruments detected</p><ul class="pills part-pills" aria-labelledby="parts-title">');
+  });
+
   it("has no Details drawer any more", () => {
     expect(html).not.toContain("<details");
     expect(html).not.toContain(sampleResult().description.summary);
