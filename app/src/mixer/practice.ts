@@ -196,3 +196,46 @@ export function countInSchedule(beatSeconds: number, beats = COUNT_IN_BEATS): { 
   const clicks = Array.from({ length: beats }, (_, i) => i * beatSeconds);
   return { clicks, musicAt: beats * beatSeconds };
 }
+
+/** How far ahead the metronome's clicks are scheduled: enough for a busy main thread, little enough to follow a change at once. */
+export const METRONOME_LOOKAHEAD_S = 0.2;
+
+/**
+ * Context times, in [`from`, `to`), at which the track reaches one of its `beats` (track
+ * seconds, sorted) as the clock `anchor` plays it, plus `delay` (the pitch corrector's, which
+ * the music goes through and the click does not). Follows the speed and an A-B loop: a beat
+ * inside the loop clicks every time round.
+ */
+export function metronomeTimes(
+  anchor: { ctxTime: number; offset: number; rate: number; playing: boolean; loop?: { start: number; end: number } | null },
+  beats: readonly number[],
+  from: number,
+  to: number,
+  delay = 0,
+): number[] {
+  if (!anchor.playing || !(anchor.rate > 0) || beats.length === 0 || !(to > from)) return [];
+  // Unwrapped track position: where the music would be without the loop.
+  const pos = (t: number) => anchor.offset + (t - delay - anchor.ctxTime) * anchor.rate;
+  const at = (u: number) => anchor.ctxTime + (u - anchor.offset) / anchor.rate + delay;
+  const ua = Math.max(pos(from), anchor.offset);
+  const ub = pos(to);
+  if (!(ub > ua)) return [];
+  const out: number[] = [];
+  const loop = anchor.loop && anchor.loop.end > anchor.loop.start ? anchor.loop : null;
+  if (!loop) {
+    for (const b of beats) if (b >= ua && b < ub) out.push(at(b));
+    return out;
+  }
+  // The sources play straight on up to the loop's end (even from before its start), then
+  // wrap: pass k >= 1 hears the loop's beats again, k loop lengths later.
+  for (const b of beats) if (b >= ua && b < ub && b < loop.end) out.push(at(b));
+  const len = loop.end - loop.start;
+  const inLoop = beats.filter((b) => b >= loop.start && b < loop.end);
+  for (let k = Math.max(1, Math.floor((ua - loop.start) / len)); k <= Math.floor((ub - loop.start) / len); k++) {
+    for (const b of inLoop) {
+      const u = b + k * len;
+      if (u >= ua && u < ub) out.push(at(u));
+    }
+  }
+  return out;
+}

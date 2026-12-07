@@ -57,7 +57,11 @@ async function readPart(path: string, rate: number | null, buckets = WAVEFORM_BU
   return parsePcm(await readStemPcm(path, rate, buckets));
 }
 
-export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
+/**
+ * `beats`: the track's beat times for the metronome (the description's, else the chords'), or
+ * null when none are known.
+ */
+export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: readonly number[] | null = null): Player {
   const engineRef = useRef<AudioEngine | null>(null);
   const playheadRef = useRef<PlayheadStore | null>(null);
   playheadRef.current ??= new PlayheadStore();
@@ -195,7 +199,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
   }, [result, hasMixer, dispatch, publish]);
 
   // Mixer state -> audio graph.
-  const { channels, speed, keepPitch, transpose, loop, countIn, listen } = state.mixer;
+  const { channels, speed, keepPitch, transpose, loop, countIn, metronome, listen } = state.mixer;
   const tempo = result?.description.tempo_bpm ?? null;
   useEffect(() => {
     engineRef.current?.setGains(effectiveGains(channels));
@@ -213,6 +217,12 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>): Player {
     // The beat at 1.00x: the engine divides by the speed in force when play is pressed.
     engineRef.current?.setCountIn(countIn ? countInBeatSeconds(tempo, 1) : null);
   }, [countIn, tempo, hasMixer]);
+  useEffect(() => {
+    engineRef.current?.setBeats(beats ?? []);
+  }, [beats, hasMixer]);
+  useEffect(() => {
+    engineRef.current?.setMetronome(metronome);
+  }, [metronome, hasMixer]);
 
   // The original: read the first time it is asked for (most sessions never ask), then kept.
   // Until it is in, the parts stand in for it at full volume.

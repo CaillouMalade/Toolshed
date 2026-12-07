@@ -9,6 +9,8 @@ import {
   displaySemitones,
   formatSemitones,
   loopRegion,
+  METRONOME_LOOKAHEAD_S,
+  metronomeTimes,
   NO_LOOP,
   pitchRatio,
   semitoneWords,
@@ -179,5 +181,37 @@ describe("count-in", () => {
     expect(countInBeatSeconds(null, 1)).toBeNull();
     expect(countInBeatSeconds(0, 1)).toBeNull();
     expect(countInSchedule(0.5)).toEqual({ clicks: [0, 0.5, 1, 1.5], musicAt: 2 });
+  });
+});
+
+describe("the metronome's clicks", () => {
+  const beats = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4];
+  const anchor = (over: Partial<Parameters<typeof metronomeTimes>[0]> = {}) => ({ ctxTime: 10, offset: 0, rate: 1, playing: true, loop: null, ...over });
+
+  it("clicks on the track's beats, on the audio clock, in the window asked for", () => {
+    expect(metronomeTimes(anchor(), beats, 10, 11.2)).toEqual([10, 10.5, 11]);
+    // The next window starts where the last ended: no beat twice, none missed.
+    expect(metronomeTimes(anchor(), beats, 11.2, 12)).toEqual([11.5]);
+    expect(metronomeTimes(anchor(), beats, 12, 12.1)).toEqual([12]);
+  });
+
+  it("follows the speed and the pitch corrector's delay", () => {
+    expect(metronomeTimes(anchor({ rate: 0.5, offset: 1 }), beats, 10, 12.1)).toEqual([10, 11, 12]);
+    expect(metronomeTimes(anchor(), beats, 10, 11.1, 0.05)).toEqual([10.05, 10.55, 11.05]);
+  });
+
+  it("clicks every time round an A-B loop, and from before the loop straight into it", () => {
+    const loop = { start: 1, end: 2 };
+    // From 1.0 in the loop: 1, 1.5, then 1 and 1.5 again after 1 s.
+    expect(metronomeTimes(anchor({ offset: 1, loop }), beats, 10, 12.9)).toEqual([10, 10.5, 11, 11.5, 12, 12.5]);
+    // From 0.4: 0.5 and the loop's first pass, then the wrap.
+    expect(metronomeTimes(anchor({ offset: 0.4, loop }), beats, 10, 12.2)).toEqual([10.1, 10.6, 11.1, 11.6, 12.1].map((t) => expect.closeTo(t, 9)));
+  });
+
+  it("is silent when paused, before the music starts, or with no beats", () => {
+    expect(metronomeTimes(anchor({ playing: false }), beats, 10, 11)).toEqual([]);
+    expect(metronomeTimes(anchor({ ctxTime: 12 }), beats, 10, 11)).toEqual([]); // a count-in: the music starts at 12
+    expect(metronomeTimes(anchor(), [], 10, 11)).toEqual([]);
+    expect(METRONOME_LOOKAHEAD_S).toBeLessThanOrEqual(0.25);
   });
 });

@@ -131,8 +131,17 @@ describe("mixer actions", () => {
       transpose: 0,
       loop: { a: null, b: null, on: false },
       countIn: false,
+      metronome: false,
       listen: "parts",
     });
+  });
+
+  it("keeps the metronome on for the next track, like the count-in", () => {
+    let s = apply([{ type: "set_metronome", on: true }], ready);
+    expect(s.mixer.metronome).toBe(true);
+    s = reducer(s, { type: "run_requested", inputPath: "y" });
+    expect(s.mixer.metronome).toBe(true);
+    expect(reducer(s, { type: "set_metronome", on: false }).mixer.metronome).toBe(false);
   });
 
   it("keeps the count-in preference but not the track's transpose and loop", () => {
