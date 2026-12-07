@@ -275,6 +275,12 @@ const modelFact = await waitFor(
   "the model's readable name in About this track",
 ).catch(() => null);
 check(!!modelFact, "About this track names the model by its readable name", modelFact ?? "");
+// The metronome can be turned on straight after separating: the engine's own beat times reach the
+// app (engine 0.3.0 on; before the Rust shell passed them on, it waited for the chords).
+const metronome = await evaluate(
+  `(() => { const b = document.querySelector('.practice-card input[aria-describedby="metronome-why"]'); return b ? { disabled: b.disabled, why: document.querySelector('#metronome-why')?.textContent ?? '' } : null; })()`,
+);
+check(metronome?.disabled === false, "the metronome is ready as soon as the track is separated", metronome?.why ?? "no box");
 await screenshot("03-mixer.png");
 
 // Play (CDP userGesture so the autoplay policy lets the AudioContext start).
