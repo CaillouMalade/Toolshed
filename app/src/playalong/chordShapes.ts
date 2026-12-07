@@ -1,7 +1,7 @@
 // How to play each chord on a guitar in standard tuning (E A D G B E): one common shape per
 // chord, the open shape where there is one, else the E-shape or A-shape barre. The engine finds
-// major and minor chords only (engine/CONTRACT.md, "Play along"), so 24 shapes cover every chord
-// it can name. Written for this app from ordinary guitar practice; no chord library or chord
+// major, minor and (since engine 0.3.0) power chords (engine/CONTRACT.md, "Play along"), so 36
+// shapes cover every chord it can name. Written for this app from ordinary guitar practice; no chord library or chord
 // sheet was copied (THIRD_PARTY_NOTICES.md).
 
 /** Frets from the low E string to the high E string: -1 = not played, 0 = open. */
@@ -45,6 +45,24 @@ const MINOR: Frets[] = [
   [X, 1, 3, 3, 2, 1], // A#m / Bbm
   [X, 2, 4, 4, 3, 2], // Bm
 ];
+// Power chords: root, fifth and octave on three neighbouring strings, rooted on the low E
+// string up to G#, on the A string from A (the open D5 on the D string).
+const POWER: Frets[] = [
+  [X, 3, 5, 5, X, X], // C5
+  [X, 4, 6, 6, X, X], // C#5
+  [X, X, 0, 2, 3, X], // D5
+  [X, 6, 8, 8, X, X], // D#5
+  [0, 2, 2, X, X, X], // E5
+  [1, 3, 3, X, X, X], // F5
+  [2, 4, 4, X, X, X], // F#5
+  [3, 5, 5, X, X, X], // G5
+  [4, 6, 6, X, X, X], // G#5
+  [X, 0, 2, 2, X, X], // A5
+  [X, 1, 3, 3, X, X], // A#5
+  [X, 2, 4, 4, X, X], // B5
+];
+
+export type ChordQuality = "maj" | "min" | "5";
 
 /** Frets shown in a diagram. */
 export const DIAGRAM_FRETS = 4;
@@ -65,8 +83,8 @@ export function findBarre(frets: Frets): ChordShape["barre"] {
 }
 
 /** The shape for a chord by pitch class (0 = C) and quality. */
-export function chordShape(root: number, quality: "maj" | "min"): ChordShape {
-  const frets = (quality === "min" ? MINOR : MAJOR)[((root % 12) + 12) % 12];
+export function chordShape(root: number, quality: ChordQuality): ChordShape {
+  const frets = (quality === "min" ? MINOR : quality === "5" ? POWER : MAJOR)[((root % 12) + 12) % 12];
   const fretted = frets.filter((f) => f > 0);
   const top = Math.max(0, ...fretted);
   const baseFret = top <= DIAGRAM_FRETS ? 1 : Math.min(...fretted);

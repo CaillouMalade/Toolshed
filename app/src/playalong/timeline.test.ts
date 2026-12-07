@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { activeAt, chordName, chordsOverLine, inWindow, indexAt, keyName, keyUsesFlats, lineEnds, nowAndNext, stripView, tabAsText, timeAtX } from "./timeline";
+import { activeAt, chordName, chordsOverLine, inWindow, indexAt, keyName, keyUsesFlats, lineEnds, nowAndNext, stripView, syllables, tabAsText, timeAtX } from "./timeline";
 import type { ChordSegment, KeyInfo, LyricLine, TabResult } from "./types";
 
-const seg = (start: number, end: number, root: number | null, quality: "maj" | "min" | null, label: string): ChordSegment => ({ start, end, root, quality, label });
+const seg = (start: number, end: number, root: number | null, quality: "maj" | "min" | "5" | null, label: string): ChordSegment => ({ start, end, root, quality, label });
 const AM: KeyInfo = { tonic: "A", mode: "minor", label: "A minor" };
 const F_MAJOR: KeyInfo = { tonic: "F", mode: "major", label: "F major" };
 
@@ -73,12 +73,30 @@ describe("chords over lyric lines", () => {
     ]);
   });
 
-  it("spreads a line without word times over its words", () => {
-    const line: LyricLine = { start: 2, end: 6, text: "aaaa bbbb cccc dddd", words: null };
-    const out = chordsOverLine(line, 6, chords, name);
-    expect(out.map((w) => w.text)).toEqual(["aaaa", "bbbb", "cccc", "dddd"]);
+  it("spreads a line without word times by syllables, for as long as they take to sing", () => {
+    // 3 + 1 + 2 + 1 syllables at 0.3 s: the words take 2.1 s from 2.0, not the 7 s up to the
+    // next line (a solo follows).
+    const line: LyricLine = { start: 2, end: 9, text: "remember the summer night", words: null };
+    const out = chordsOverLine(line, 9, chords, name);
+    expect(out.map((w) => w.text)).toEqual(["remember", "the", "summer", "night"]);
+    expect(out.map((w) => Number(w.start.toFixed(2)))).toEqual([2, 2.9, 3.2, 3.8]);
     expect(out[0].chord).toBe("Am");
-    expect(out[2].chord).toBe("F"); // F at 4.0, the middle of the line
+    expect(out[3].chord).toBe("F"); // F at 4.0, just after "night" is sung at 3.8
+    // C at 6.0 comes 1.9 s after the line is sung: it is not drawn over "night".
+  });
+
+  it("does not draw a change in the gap after a line over its last word", () => {
+    const line: LyricLine = { start: 1, end: 9, text: "la la", words: [{ start: 1, end: 1.5, text: "la" }, { start: 2, end: 2.5, text: "la" }] };
+    expect(chordsOverLine(line, 9, chords, name).map((w) => w.chord)).toEqual([null, "Am"]);
+  });
+
+  it("counts syllables roughly", () => {
+    expect(["I", "love", "river", "remember", "tonight", "dancing", "rhythm", "été"].map(syllables)).toEqual([1, 1, 2, 3, 2, 2, 1, 2]);
+  });
+
+  it("names power chords and transposes them", () => {
+    expect(chordName(seg(0, 1, 4, "5", "E5"), 0, null)).toBe("E5");
+    expect(chordName(seg(0, 1, 4, "5", "E5"), 3, null)).toBe("G5");
   });
 
   it("leaves a change just before the next line to that line, not over a word sung seconds earlier", () => {

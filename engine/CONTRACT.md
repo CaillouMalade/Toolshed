@@ -630,9 +630,9 @@ model (486 MB). All three run on the CPU without CUDA; Whisper uses int8 there.
 
 ```json
 {"schema_version": 1, "kind": "chords", "engine": {"name": "music-encoder-engine", "version": "0.1.0"},
- "method": "chroma-templates-hmm", "vocabulary": "major-minor",
+ "method": "chroma-templates-hmm", "vocabulary": "major-minor-power",
  "stems": ["bass", "guitar", "piano", "other"], "bass_stem": "bass",
- "key": {"tonic": "F#", "mode": "major", "label": "F# major"}, "spelling": "sharps",
+ "key": {"tonic": "F#", "mode": "major", "label": "F# major"}, "key_source": "track", "spelling": "sharps",
  "beats": [0.51, 1.02], "tempo_bpm": 118.1, "duration_s": 190.76,
  "chords": [{"start": 0.0, "end": 0.51, "root": null, "quality": null, "label": "N"},
             {"start": 0.51, "end": 4.6, "root": 6, "quality": "maj", "label": "F#"}],
@@ -640,11 +640,15 @@ model (486 MB). All three run on the CPU without CUDA; Whisper uses int8 there.
 ```
 
 - `chords`: sorted, contiguous segments covering the track. `root` is a pitch class (0 = C,
-  ... 11 = B), `quality` `maj` or `min`; both `null` and `label` `"N"` where the harmonic parts
-  are near silent. `label` is spelled with sharps or flats as `spelling` says (flats in flat
+  ... 11 = B), `quality` `maj`, `min` or (since engine 0.3.0, `vocabulary`
+  `major-minor-power`) `5`, a power chord (root and fifth, no third; `label` like `"E5"`);
+  both `null` and `label` `"N"` where the harmonic parts are near silent. `label` is spelled with sharps or flats as `spelling` says (flats in flat
   keys: F, Bb, Eb, Ab, Db major; D, G, C, F, Bb, Eb minor). An app that transposes recomputes
   the name from `root` and `quality`.
-- `key`: the key `process` detected (`description.key`), or `null`. `stems`: the stems that
+- `key`: the key the chords favour, or `null`. `key_source` (since engine 0.3.0): `track` (the
+  run's `description.key`: read from the pitched parts since engine 0.3.0; from an older run,
+  only when the chord line has no key of its own), `chords` (the key of the chord line itself,
+  for a run whose key came from the whole mix or was not found), or `null`. `stems`: the stems that
   were listened to (every stem but drums and vocals). `beats`: beat times in seconds.
 
 ### `tab-<part>.json`
@@ -676,10 +680,14 @@ model (486 MB). All three run on the CPU without CUDA; Whisper uses int8 there.
  "lrclib": null,
  "transcriber": {"name": "faster-whisper", "model": "small", "device": "cuda", "language": "en", "language_probability": 0.996},
  "lines": [{"start": 23.38, "end": 26.16, "text": "...", "words": [{"start": 23.38, "end": 23.6, "text": "..."}]}],
+ "word_times": null,
  "timings": {"total_s": 26.45}}
 ```
 
-- `source`: `lrclib` (synced lyrics from lrclib.net, used as published; `words` is `null`),
+- `source`: `lrclib` (synced lyrics from lrclib.net, used as published; LRC times lines only,
+  so since engine 0.3.0 each word's time is estimated and `word_times` says from what: `vocals`
+  (where the vocal stem is sung: the line's voiced span shared by syllables, each word moved to
+  the nearest vocal onset) or `syllables` (no vocal stem); before 0.3.0 `words` was `null`),
   `lrclib_timed` (lrclib.net had the text without times: each word was given the time
   Whisper heard it at; `aligned_share` is the share of words matched), or `transcribed`
   (Whisper's own words, from the vocal stem).

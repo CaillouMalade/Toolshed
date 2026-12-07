@@ -74,6 +74,11 @@ class Run:
         return (self.result.get("description") or {}).get("key")
 
     @property
+    def key_source(self) -> str | None:
+        """What the run's key was read from: "pitched_parts" (engine 0.3.0 on), "mix", or None."""
+        return (self.result.get("description") or {}).get("key_source")
+
+    @property
     def tempo_bpm(self) -> float | None:
         return (self.result.get("description") or {}).get("tempo_bpm")
 

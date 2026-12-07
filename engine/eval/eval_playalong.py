@@ -89,6 +89,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--songs", type=int, default=20, help="songs per set")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--only", choices=("chords", "notes"), default=None, help="run one half only")
     args = ap.parse_args()
     tmp = Path(tempfile.mkdtemp(prefix="playalong-eval-"))
     rep = common.make_reporter(io.StringIO(), True)
@@ -97,12 +98,24 @@ def main() -> int:
     t0 = time.perf_counter()
     try:
         # --- chords --------------------------------------------------------------------
-        for name, kwargs, bleed in (("triads_clean", {}, 0.0), ("sevenths_clean", {"sevenths": True}, 0.0),
-                                    ("triads_bleed15", {}, 0.15)):
+        chord_sets = (
+            ("triads_clean", ts.chord_song, {}, 0.0, True),
+            ("sevenths_clean", ts.chord_song, {"sevenths": True}, 0.0, True),
+            ("triads_bleed15", ts.chord_song, {}, 0.15, True),
+            # v0.3: fast changes (two beats, one beat a chord), a run whose key was not found,
+            # and distorted power chords (scored as root + "5").
+            ("triads_2_beats", ts.chord_song, {"beats_per_chord": 2}, 0.0, True),
+            ("triads_1_beat", ts.chord_song, {"beats_per_chord": 1}, 0.0, True),
+            ("triads_no_key", ts.chord_song, {}, 0.0, False),
+            ("power_chords", ts.power_song, {}, 0.0, True),
+            ("power_chords_2_beats", ts.power_song, {"beats_per_chord": 2}, 0.0, True),
+            ("power_chords_no_key", ts.power_song, {}, 0.0, False),
+        )
+        for name, make, kwargs, bleed, known_key in (chord_sets if args.only != "notes" else ()):
             acc, root = [], []
             for seed in range(args.songs):
-                song = ts.chord_song(1000 + seed, **kwargs)
-                run = ts.write_run(song, tmp / f"c-{name}-{seed}", bleed=bleed, seed=seed)
+                song = make(1000 + seed, **kwargs)
+                run = ts.write_run(song, tmp / f"c-{name}-{seed}", bleed=bleed, seed=seed, known_key=known_key)
                 out = json.loads(Path(run_chords(run, rep)).read_text(encoding="utf-8"))
                 a, r = chord_accuracy(song.chords, out["chords"], song.duration)
                 acc.append(a)
@@ -112,7 +125,7 @@ def main() -> int:
             print(name, results["chords"][name], flush=True)
 
         # --- notes ---------------------------------------------------------------------
-        sets = [
+        sets = [] if args.only == "chords" else [
             ("guitar_riff_mono", lambda s: ts.riff_song(2000 + s, part="guitar"), "guitar", 0.0),
             ("guitar_riff_chords", lambda s: ts.riff_song(3000 + s, part="guitar", polyphonic=True), "guitar", 0.0),
             ("bass_riff", lambda s: ts.riff_song(4000 + s, part="bass"), "bass", 0.0),
@@ -142,10 +155,11 @@ def main() -> int:
                     travel_low[part].append(hand_travel(lowest_fret_baseline(true_notes, inst)) / n)
             results["notes"][name] = {"precision": summary(ps), "recall": summary(rs), "f1": summary(fs)}
             print(name, {k: v["median"] for k, v in results["notes"][name].items()}, flush=True)
-        for part in ("guitar", "bass"):
+        for part in (("guitar", "bass") if sets else ()):
             results["fretting"][part] = {"dp_frets_moved_per_note": summary(travel_dp[part]),
                                          "lowest_fret_frets_moved_per_note": summary(travel_low[part])}
-        print("fretting", json.dumps(results["fretting"]), flush=True)
+        if sets:
+            print("fretting", json.dumps(results["fretting"]), flush=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     results["elapsed_s"] = round(time.perf_counter() - t0, 1)

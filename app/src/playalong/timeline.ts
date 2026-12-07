@@ -63,7 +63,7 @@ export function chordName(chord: Pick<ChordSegment, "root" | "quality" | "label"
   if (chord.root === null || chord.quality === null) return "N";
   if (semitones === 0 && chord.label) return chord.label;
   const flats = key ? keyUsesFlats(key, semitones) : false;
-  return (flats ? FLATS : SHARPS)[mod12(chord.root + semitones)] + (chord.quality === "min" ? "m" : "");
+  return (flats ? FLATS : SHARPS)[mod12(chord.root + semitones)] + (chord.quality === "min" ? "m" : chord.quality === "5" ? "5" : "");
 }
 
 /** The chord in force and the next different one, for the "now / next" display. */
@@ -105,6 +105,7 @@ export interface WordWithChord {
  */
 /** A chord changing this close before the next line goes with that line. */
 const NEXT_LINE_S = 0.5;
+const AFTER_LINE_S = 1;
 
 export function chordsOverLine(line: LyricLine, lineEnd: number, chords: readonly ChordSegment[], name: (c: ChordSegment) => string): WordWithChord[] {
   const words = line.words && line.words.length > 0 ? line.words : spreadWords(line, lineEnd);
@@ -120,6 +121,8 @@ export function chordsOverLine(line: LyricLine, lineEnd: number, chords: readonl
     // word sung seconds before it.
     const lastWord = words[words.length - 1];
     if (c.start > lastWord.start && lineEnd - c.start <= NEXT_LINE_S) continue;
+    // Changes in the gap after the line (a solo, the band's turn) are not sung over any word.
+    if (c.start > lastWord.end + AFTER_LINE_S) continue;
     // The word sung nearest the change (a chord sheet puts it over that syllable).
     let w = Math.max(0, indexAt(words, c.start));
     if (w + 1 < words.length && Math.abs(words[w + 1].start - c.start) < Math.abs(c.start - words[w].start)) w += 1;
@@ -128,14 +131,33 @@ export function chordsOverLine(line: LyricLine, lineEnd: number, chords: readonl
   return out;
 }
 
+/** A rough syllable count: groups of vowels, a silent final "e" left out, at least one
+ *  (engine wordtimes.syllables). */
+export function syllables(word: string): number {
+  const w = word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  if (!w) return 1;
+  let n = (w.match(/[aeiouyàâäéèêëîïôöùûüœæáíóúãõåø]+/g) ?? []).length;
+  if (w.endsWith("e") && !w.endsWith("le") && !w.endsWith("ee") && n > 1) n -= 1;
+  return Math.max(1, n);
+}
+
+/** A sung syllable, for lines with no word times (lyrics made before engine 0.3.0). */
+const SYLLABLE_S = 0.3;
+
+/**
+ * Word times for a line that has none: its words share the time by syllables, from the line's
+ * start, for no longer than they take to sing (SYLLABLE_S a syllable). Spread up to the next
+ * line instead, a line followed by a solo had its words, and the chords over them, seconds late.
+ */
 function spreadWords(line: LyricLine, lineEnd: number): { start: number; end: number; text: string }[] {
   const texts = line.text.split(/\s+/).filter(Boolean);
-  const total = texts.reduce((n, w) => n + w.length + 1, 0);
-  const span = Math.max(0.5, Math.min(lineEnd, line.end > line.start ? line.end : lineEnd) - line.start);
+  const weights = texts.map(syllables);
+  const total = weights.reduce((a, b) => a + b, 0);
+  const span = Math.max(0.5, Math.min(lineEnd - line.start, total * SYLLABLE_S));
   let at = 0;
-  return texts.map((text) => {
+  return texts.map((text, i) => {
     const start = line.start + (at / total) * span;
-    at += text.length + 1;
+    at += weights[i];
     return { start, end: line.start + (at / total) * span, text };
   });
 }

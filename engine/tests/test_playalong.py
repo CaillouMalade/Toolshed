@@ -14,7 +14,7 @@ import pytest
 
 from music_encoder_engine.errors import EngineError
 from music_encoder_engine.links.errors import LinkError
-from music_encoder_engine.playalong import checks, common, testsignals as ts
+from music_encoder_engine.playalong import checks, common, testsignals as ts, wordtimes as wt
 from music_encoder_engine.playalong import chords as ch
 from music_encoder_engine.playalong import fretting as fr
 from music_encoder_engine.playalong import lrc
@@ -91,6 +91,9 @@ def test_templates_and_names():
     assert t.shape == (24, 12)
     assert np.allclose(np.linalg.norm(t, axis=1), 1)
     assert labels[0] == (0, "maj") and labels[12] == (0, "min")
+    assert ch.chord_label(4, "5", flats=False) == "E5"
+    assert (7, "5") in ch.diatonic({"tonic": "C", "mode": "major"})  # G5: G and D are in C major
+    assert (11, "5") not in ch.diatonic({"tonic": "C", "mode": "major"})  # B5 needs F#
     assert ch.chord_label(10, "maj", flats=True) == "Bb"
     assert ch.chord_label(10, "maj", flats=False) == "A#"
     assert ch.chord_label(9, "min", flats=False) == "Am"
@@ -265,6 +268,48 @@ def test_synced_lyrics_from_lrclib_need_no_model(tmp_path, monkeypatch):
     assert out["source"] == "lrclib" and out["lrclib"]["id"] == 9
     assert [l["text"] for l in out["lines"]] == ["One", "Two"]
     assert "artist_name=The+Band" in asked[0] and "duration=8" in asked[0]
+    # LRC times lines only: every word gets a time, here from the run's vocal stem.
+    assert out["word_times"] == "vocals"
+    assert [[w["text"] for w in l["words"]] for l in out["lines"]] == [["One"], ["Two"]]
+    assert 3.0 <= out["lines"][1]["words"][0]["start"] <= 3.0 + wt.VOICE_LATE_S
+
+
+def test_syllables():
+    assert [wt.syllables(w) for w in ("I", "love", "river", "remember", "tonight", "dancing", "rhythm")] == [1, 1, 2, 3, 2, 2, 1]
+
+
+def test_words_of_synced_lines_are_timed_with_the_voice():
+    """Generated singing (vowel tones, breaths, the band's turn between lines), its LRC (line
+    starts only): the words' starts from the vocal stem are within 0.15 s of the truth for most
+    words; spread evenly up to the next line, as v0.2 did, they were not (a median ~1 s late)."""
+    errors, spread_errors = [], []
+    for seed in range(3):
+        audio, truth = ts.sung_lines(seed)
+        lrc = [{"start": l["start"], "end": truth[i + 1]["start"] if i + 1 < len(truth) else l["start"] + 5,
+                "text": l["text"], "words": None} for i, l in enumerate(truth)]
+        timed = wt.time_words(lrc, audio, ts.SR)
+        assert checks.check_lyrics({"schema_version": 1, "kind": "lyrics", "source": "lrclib", "instrumental": False,
+                                    "lines": timed}) == []
+        for line, got in zip(truth, timed):
+            assert [w["text"] for w in got["words"]] == line["text"].split()
+            assert got["words"][-1]["end"] <= line["end"] + 0.3  # ends with the voice, not at the next line
+            starts = [w["start"] for w in got["words"]]
+            assert starts == sorted(starts)
+            errors += [abs(g["start"] - w["start"]) for g, w in zip(got["words"], line["words"])]
+            span = got["end"] - line["start"]
+            spread_errors += [abs(line["start"] + span * k / len(line["words"]) - w["start"])
+                              for k, w in enumerate(line["words"])]
+    errors = np.array(errors)
+    assert np.mean(errors < 0.15) > 0.75 and np.median(errors) < 0.05
+    assert np.median(spread_errors) > 0.5
+
+
+def test_a_line_with_no_voice_is_timed_by_syllables():
+    lines = [{"start": 2.0, "end": 9.0, "text": "remember the night", "words": None}]
+    words = wt.time_words(lines, np.zeros(10 * 16000, dtype=np.float32), 16000)[0]["words"]
+    assert [w["text"] for w in words] == ["remember", "the", "night"]
+    assert words[0]["start"] == 2.0 and words[-1]["end"] <= 2.0 + 5 * wt.SYLLABLE_S + 1e-6
+    assert words[1]["start"] - words[0]["start"] > words[2]["start"] - words[1]["start"]
 
 
 def test_plain_lyrics_are_timed_with_the_words_heard(tmp_path, monkeypatch):
@@ -387,3 +432,61 @@ def test_faster_whisper_imports_without_pyav(monkeypatch):
     assert not hasattr(av, "__file__")  # inspect.getmodule looks for it in every module
     import inspect
     assert inspect.getmodule(test_faster_whisper_imports_without_pyav) is not None
+
+
+def _ideal(root, intervals):
+    v = np.zeros(12)
+    for iv in intervals:
+        v[(root + iv) % 12] = 1
+    return v
+
+
+def test_a_chord_with_no_third_is_a_power_chord_and_a_triad_stays_a_triad():
+    # E5 (E, B) for two beats, then E major (E, G#, B), then E minor with a quiet third.
+    cols = [_ideal(4, (0, 7))] * 2 + [_ideal(4, (0, 4, 7))] * 2 + [_ideal(4, (0, 7)) + 0.6 * _ideal(7, (0,))] * 2
+    chroma = np.stack(cols, axis=1)
+    segs = ch.recognise(chroma, np.full(6, 0.1), np.arange(7.0), None, None)
+    assert [s["label"] for s in segs] == ["E5", "E", "Em"]
+    assert segs[0]["quality"] == "5"
+
+
+def test_the_chords_find_a_key_when_the_run_has_none(tmp_path):
+    song = ts.chord_song(4, duration=24.0)
+    run = ts.write_run(song, tmp_path / "run", known_key=False)
+    out = json.loads(ch.run_chords(run, common.make_reporter(io.StringIO(), True)).read_text(encoding="utf-8"))
+    assert out["key"] is not None and out["key_source"] == "chords"
+    tonic, mode = song.key
+    relative = {"major": 9, "minor": 3}[mode]  # the relative minor / major shares every chord
+    ok = {f"{tonic} {mode}", f"{ts.PITCH_CLASSES[(ts.PITCH_CLASSES.index(tonic) + relative) % 12]} {'minor' if mode == 'major' else 'major'}"}
+    assert out["key"]["label"] in ok
+
+
+def test_chord_line_key_of_power_chords():
+    segs = [{"start": i, "end": i + 1, "root": r, "quality": "5"} for i, r in enumerate([4, 7, 2, 9, 4, 0, 2, 11, 4])]
+    assert ch.chord_line_key(segs)["label"] == "E minor"
+    assert ch.chord_line_key([{"start": 0, "end": 1, "root": None, "quality": None}]) is None
+
+
+def test_played_triads_are_not_named_power_chords(tmp_path):
+    rep = common.make_reporter(io.StringIO(), True)
+    total = power = 0.0
+    for seed in range(3):
+        run = ts.write_run(ts.chord_song(1000 + seed, sevenths=seed == 2), tmp_path / f"run{seed}")
+        out = json.loads(ch.run_chords(run, rep).read_text(encoding="utf-8"))
+        for s in out["chords"]:
+            total += s["end"] - s["start"]
+            power += (s["end"] - s["start"]) if s["quality"] == "5" else 0
+    assert power / total < 0.05
+
+
+def test_power_chords_of_a_distorted_band(tmp_path):
+    song = ts.power_song(2, duration=24.0)
+    run = ts.write_run(song, tmp_path / "run")
+    out = json.loads(ch.run_chords(run, common.make_reporter(io.StringIO(), True)).read_text(encoding="utf-8"))
+    assert checks.check_chords(out) == []
+    timed = [(s["end"] - s["start"], s["quality"]) for s in out["chords"] if s["root"] is not None]
+    power = sum(d for d, q in timed if q == "5") / sum(d for d, _ in timed)
+    # Conservative on purpose (THIRD_ABSENT): about a quarter of a distorted band's chords are
+    # named as power chords, the rest as the triad on the same root; a triad is almost never
+    # named a power chord (engine.md section 22).
+    assert power > 0.2

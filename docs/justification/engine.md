@@ -2028,6 +2028,114 @@ half their time on the right root, 46 have 90 % or more.
   GuitarSet's authors, not by us.
 - The bass tab (GuitarSet has no bass).
 
+## 22. v0.3: the key, power chords and when the words are sung (2026-12-07, branch `v0.3`)
+
+### 22.1 The key from the pitched parts
+
+v0.2 read the key from the whole mix. On a dense, distorted song the mix's chroma is nearly
+flat (a cymbal wash and distortion put energy in every pitch class), no key stands out, and the
+app said "Key not found". `describe` now sums the chroma of every stem except the drums and the
+vocals (a shouted or rapped voice is not in the key either) and reads the key from that; the
+mix is used only when there are no such stems or their chroma is too flat as well.
+`description.key_source` says which (`pitched_parts`, `mix`). Test: a generated dense
+distorted band in E minor (power chords through a clipper, a cymbal wash, a shouted voice,
+`testsignals.power_song`) gives no key from the mix and E minor from the parts
+(`test_describe.py`).
+
+When neither finds a key, the chords now find one themselves (22.2), and the app shows
+"Key unclear" as a plain value rather than an error.
+
+### 22.2 Chords: the key, then power chords
+
+**The key prior.** v0.2 gave chords in the key a small bonus (KEY_BONUS 0.04) when `describe`
+had a key. v0.3 raises it to 0.06 and changes where the key comes from:
+
+1. A key from the pitched parts (22.1) is used as it is (`chords.key_source: "track"`).
+2. Otherwise the chords are recognised once with no key; the key whose diatonic chords
+   (triads and power chords) cover the most of that chord line's time is taken
+   (`key_source: "chords"`), and the chords are recognised again with it. A key from the mix
+   is the fallback when the chord line gives none.
+
+A first try read the key from the harmony stems' chroma directly; on the no-key set it lowered
+accuracy to 0.937 (from 0.967), so it was dropped for the chord-line key above.
+
+**Power chords.** A root and a fifth with no third (`C5`) is the most common chord of rock
+guitar; v0.2 always called it major or minor. After the Viterbi path, every run of the same
+triad lasting at least 2 beats (`MIN_POWER_BEATS`) whose third is almost absent
+(`third_strength` below `THIRD_ABSENT` = 0.10 of the root and fifth) becomes the power chord on
+that root. It is applied after the path, not as a 13th quality inside it, because every way of
+adding it inside the path (tried: a "5" template; thresholds 0.15 to 0.30) also took triads
+from strummed chords whose third was quiet: 1-beat triads fell from 0.907 to 0.635 at worst.
+The vocabulary is now `major-minor-power` (CONTRACT.md); the app draws power-chord shapes
+(root and fifth, plus the octave, on two or three low strings) and names them `C5`.
+
+**Results** (`eval/eval_playalong.py --only chords --songs 10`, generated songs, the same
+seeds; means; `majmin` then `root`):
+
+| set | v0.2 | v0.3 |
+|---|---|---|
+| triads, clean | 0.975 / 0.975 | 0.975 / 0.975 |
+| half sevenths | 0.961 / 0.967 | 0.947 / 0.967 |
+| triads, 15 % bleed | 0.980 / 0.980 | 0.971 / 0.980 |
+| triads, a change every 2 beats | 0.960 / 0.963 | 0.960 / 0.963 |
+| triads, a change every beat | 0.907 / 0.911 | 0.907 / 0.911 |
+| triads, no key given | 0.967 / 0.975 | **0.975** / 0.975 |
+| power chords (new set) | 0.000 / 0.978 | **0.254** / 0.978 |
+| power chords, a change every 2 beats | 0.000 / 0.956 | 0.150 / 0.956 |
+
+`eval/results/playalong-chords-2026-12-07.json` (v0.3) and
+`playalong-chords-v0.2-2026-12-07.json` (v0.2 re-run on the same eval). Each run takes about
+4 minutes.
+
+What this says, plainly:
+- Fast changes are untouched (the 1- and 2-beat sets are the same to three decimals): the
+  stronger key prior did not slow the chord line down.
+- Without a key from `describe`, the chord-line key brings the no-key set up to the keyed one.
+- Power chords are named as such for a quarter of their time (a median of 0.29; between 0.00
+  and 0.62 depending on the song); their **root** was already right 98 % of the time and still
+  is. The threshold is deliberately cautious: on played triads less than 5 % of the time is
+  called a power chord (`test_played_triads_are_not_named_power_chords`).
+- The cost: sevenths lose 0.014 and the bleed set 0.009, where a seventh's or a bled part's
+  missing third is taken for a power chord. That is the trade chosen; a more eager rule names
+  more power chords and costs more triads.
+
+These are generated songs, so they say what changed, not how good the chords are on records.
+Section 21 has the real-recording numbers for v0.2's chords; they were not re-run for v0.3.
+
+### 22.3 When the words are sung
+
+LRCLIB's synced lyrics give a time per line, not per word, and v0.2's app spread each line's
+words by letters over the time to the next line, so a chord change was put under whichever
+word happened to be there. v0.3 (`playalong/wordtimes.py`) times the words from the vocal stem
+when there is one:
+
+1. The voice's activity: the RMS of the vocal stem in 10 ms frames, voiced above 12 % of the
+   stem's loud level (its 95th percentile); and its onsets (librosa).
+2. Each line's sung span: from the line's start (or the first voiced frame, when the singer
+   comes in up to 1 s late) to the last voiced frame before the next line; a silence longer
+   than 0.7 s ends it.
+3. The words share the span by syllables (a vowel-group count), and each start snaps to an
+   onset within 0.18 s.
+4. A line with no voice under it, or a track with no vocal stem, gets the syllable share with
+   0.3 s a syllable from the line's start.
+
+`lyrics.word_times` says which (`vocals`, `syllables`). In the app, a chord change more than
+1 s after a line's last word is no longer drawn over that word.
+
+**Results** (`eval/eval_wordtimes.py`, 10 songs of `testsignals.sung_lines`, 489 words; the
+error of each word's start):
+
+| rule | median | 90th percentile | within 0.15 s |
+|---|---|---|---|
+| v0.2 (spread by letters) | 0.955 s | 2.265 s | 21 % |
+| v0.3, clean vocal stem | 0.009 s | 0.197 s | 86 % |
+| v0.3, 15 % bleed | 0.012 s | 0.229 s | 82 % |
+| v0.3, 30 % bleed | 0.122 s | 0.497 s | 54 % |
+
+The generated singing has clear gaps between words; real singing runs words together, holds
+vowels and has backing vocals in the same stem, so these are an upper bound. Not measured on
+real songs (no synced-lyrics data set with word times and a licence that allows it was used).
+
 ## Reproducing the numbers
 
 From `engine/`:

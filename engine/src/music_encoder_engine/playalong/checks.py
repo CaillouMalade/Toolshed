@@ -80,8 +80,8 @@ def check_chords(obj: dict) -> list[str]:
         if c.get("label") == "N":
             if c.get("root") is not None or c.get("quality") is not None:
                 problems.append(f"chords[{i}]: N has a root or quality")
-        elif not (isinstance(c.get("root"), int) and 0 <= c["root"] < 12 and c.get("quality") in ("maj", "min")):
-            problems.append(f"chords[{i}]: root 0-11 and quality maj/min needed")
+        elif not (isinstance(c.get("root"), int) and 0 <= c["root"] < 12 and c.get("quality") in ("maj", "min", "5")):
+            problems.append(f"chords[{i}]: root 0-11 and quality maj/min/5 needed")
     if obj.get("spelling") not in ("sharps", "flats"):
         problems.append("spelling must be sharps or flats")
     if not isinstance(obj.get("beats"), list):

@@ -1,7 +1,8 @@
 """`lyrics`: lyrics synced to a finished run.
 
 1. When the artist and the title are known, LRCLIB (lrclib.net, a free lyrics database with no
-   key) is asked first. Synced lyrics (LRC) are used as they are.
+   key) is asked first. Synced lyrics (LRC) are used as they are; LRC times lines only, so
+   each word's time is estimated from the vocal stem (wordtimes.py), for the chords over it.
 2. Otherwise the vocal stem is transcribed with Whisper (faster-whisper, model `small`), with
    a time for every word.
 3. When LRCLIB only has plain lyrics (no times), the words Whisper heard give them their times
@@ -34,6 +35,7 @@ from ..links.errors import LinkError
 from ..links.http import http_status_error, network_error
 from . import common
 from .lrc import MIN_ALIGNED_SHARE, align_plain, lines_from_segments, norm_word, parse_lrc, plain_lines
+from .wordtimes import time_words
 
 log = logging.getLogger(__name__)
 
@@ -211,7 +213,7 @@ def run_lyrics(run_dir: Path, reporter: common.PlayAlongReporter, artist: str | 
     artist, title = known_song(run, artist, title)
     payload = common.header("lyrics") | {"artist": artist, "title": title, "duration_s": duration,
                                          "instrumental": False, "lrclib": None, "transcriber": None,
-                                         "note": None}
+                                         "note": None, "word_times": None}
     entry = None
     if source in ("auto", "lrclib") and artist and title:
         reporter.update("fetch", 0, f"Looking for the lyrics of {artist} - {title} on lrclib.net")
@@ -235,7 +237,13 @@ def run_lyrics(run_dir: Path, reporter: common.PlayAlongReporter, artist: str | 
             payload |= {"source": "lrclib", "instrumental": True, "lines": []}
             return _write(run, payload, reporter, t0)
         if entry.get("syncedLyrics"):
-            payload |= {"source": "lrclib", "lines": parse_lrc(entry["syncedLyrics"])}
+            lines = parse_lrc(entry["syncedLyrics"])
+            vocals = None
+            if "vocals" in run.stem_names and run.stem_present("vocals"):
+                reporter.update("analyse", 0, "Timing the words with the vocals")
+                vocals = common.load_mono(run, ["vocals"], WHISPER_SR)
+            payload |= {"source": "lrclib", "lines": time_words(lines, vocals, WHISPER_SR),
+                        "word_times": "vocals" if vocals is not None else "syllables"}
             return _write(run, payload, reporter, t0)
         plain = plain_lines(entry.get("plainLyrics") or "") or None
     elif source == "lrclib":
