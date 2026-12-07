@@ -1,0 +1,94 @@
+/* Night paper: the Pastel Hand-Drawn look on dark paper, for a system set to dark.
+
+   Not in Arthur's design pack: the pack has one (light) theme. This file redefines the colour
+   tokens of tokens.css (parts A, B and C) and nothing else, so every component that reads a
+   token follows the system setting without knowing about it. Sizes, type, spacing, wobble and
+   motion are the pack's, unchanged.
+
+   How the night values were made (docs/justification/app.md, section 51):
+   - Paper: the pack's ink hue (OKLCH h 292), deep and a little warm, not black. Raised paper
+     (cards, dialogs) is lighter than the page and sunken paper (inputs, wells) darker, as light
+     falls on a desk at night.
+   - Ink and pencil: chalk. Text is a warm off-white (the pack's cream, dimmed); pencil lines a
+     lilac chalk, softer than the text.
+   - Washes: the pack's six pastel hues kept, lightness and chroma chosen so chalk text reads on
+     each (4.5:1 and more), the chalk line and the focus ring show on each (3:1), and the six stems
+     stay apart for normal vision and for protan, deutan and tritan simulation (tokens.test.ts).
+   - Hatching: a brighter pencil of each pastel (the light theme's is deeper), about 3:1 on its
+     wash, so it glows a little instead of darkening.
+   - Textures: the same noise, inverted: chalk dust on the paper instead of graphite, and the
+     dark paper showing through a wash instead of white.
+   `tokens.test.ts` measures every pair listed there in both themes. */
+
+:root {
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* ---------- Paper, chalk and pencil ---------- */
+    --color-paper: #1E1B2C;          /* page: deep plum-indigo night paper */
+    --color-paper-raised: #272437;   /* cards, dialogs, menus */
+    --color-paper-sunken: #171524;   /* inputs, wells, code */
+    --color-rule: #353344;           /* ruled lines, beats on the tab */
+    --color-ink: #EFE9DC;            /* all text: warm chalk (13.9:1 on paper) */
+    --color-ink-soft: #C6C1D2;       /* secondary text (9.6:1 on paper) */
+    --color-ink-muted: #ACA6B9;      /* hints, captions (7.1:1 on paper) */
+    --color-line: #C4BDD2;           /* drawn chalk lines (9.3:1 on paper) */
+    --color-line-faint: #5B5469;     /* dividers, disabled lines; never text */
+
+    /* ---------- Washes: the pastels after dark (fills only; text on them is chalk) ---------- */
+    --color-peach: #7D5643;
+    --color-peach-deep: #76432B;
+    --color-butter: #5F521B;
+    --color-mint: #1E4D32;
+    --color-sky: #3C5C74;
+    --color-lavender: #4C3F69;
+    --color-rose: #744052;
+
+    /* Hatching: a brighter pencil of each pastel */
+    --color-hatch-lavender: #9C88CC;
+    --color-hatch-peach: #E0A082;
+    --color-hatch-mint: #57A275;
+    --color-hatch-butter: #B6A14B;
+    --color-hatch-sky: #7BAED6;
+    --color-hatch-rose: #D884A0;
+
+    /* ---------- Roles ---------- */
+    /* A deeper butter than the stems' wash: the lighter inks sit on it (a highlighted row). */
+    --color-selection: #443A10;
+
+    --color-success-fg: #A7E2B6;
+    --color-warning-fg: #EED592;
+    --color-danger-fg: #FBBABC;
+    --color-info-fg: #B0D6FA;
+
+    /* Focus: still the one saturated colour, lifted to read on the night paper (8.3:1) */
+    --color-focus: #8DB7FF;
+
+    --color-paper-sunken-hover: #211D2F;
+    --color-scrim: rgba(10, 8, 18, 0.6);
+
+    /* ---------- Shadows: darker and wider, or they vanish on dark paper ---------- */
+    --shadow-float: 0 18px 40px -16px rgba(5, 4, 10, 0.7);
+    --shadow-bar: 0 -14px 24px -20px rgba(5, 4, 10, 0.8);
+
+    /* ---------- Textures (as tokens.css part B; colours inside the data URIs):
+       #C4BDD2 = --color-line, #8DB7FF = --color-focus, #FBBABC = --color-danger-fg,
+       #5B5469 = --color-line-faint, #EFE9DC = --color-ink. The paper grain is chalk dust
+       (.94 .91 .86), fainter than the pack's graphite: light specks on dark read stronger than
+       dark on light. The tooth is the raised night paper, #272437, so it vanishes on a card as
+       the pack's white tooth does on a white card, and shows on a wash. feColorMatrix works in
+       linear RGB (the filter's default colour space), so #272437 is written linear:
+       .0203 .0176 .0382. ---------- */
+    --tex-paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .94 0 0 0 0 .91 0 0 0 0 .86 .32 0 0 0 -.16'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    --tex-tooth: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='t'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .14' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .0203 0 0 0 0 .0176 0 0 0 0 .0382 1.8 0 0 0 -.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23t)'/%3E%3C/svg%3E");
+    --tex-writeline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 6' preserveAspectRatio='none'%3E%3Cpath d='M1 3.4 C 90 2.2, 210 4.6, 399 2.6' fill='none' stroke='%23C4BDD2' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+    --tex-writeline-focus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 6' preserveAspectRatio='none'%3E%3Cpath d='M1 3.4 C 90 2.2, 210 4.6, 399 2.6' fill='none' stroke='%238DB7FF' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E");
+    --tex-writeline-error: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 6' preserveAspectRatio='none'%3E%3Cpath d='M1 3.4 C 90 2.2, 210 4.6, 399 2.6' fill='none' stroke='%23FBBABC' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E");
+    --tex-loop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 44' preserveAspectRatio='none'%3E%3Cpath d='M70 4 C 30 2, 4 10, 5 23 C 6 37, 50 42, 82 39 C 108 36, 118 27, 114 16 C 110 6, 84 3, 52 6' fill='none' stroke='%23C4BDD2' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+    --tex-stroke: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 10' preserveAspectRatio='none'%3E%3Cpath d='M2 6.2 C 90 3.6, 230 6.4, 398 4.4 C 230 7.6, 90 5.6, 2 7 Z' fill='%235B5469'/%3E%3C/svg%3E");
+    --tex-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23C4BDD2' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 9.5 C 8 12, 10 14, 12 15.5 C 14.5 13, 16 11.5, 18.5 8.8'/%3E%3C/svg%3E");
+    --tex-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23EFE9DC' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 17 C 7 19, 9 22, 11.5 26.5 C 15.5 16, 21 8.5, 30 2'/%3E%3C/svg%3E");
+  }
+}

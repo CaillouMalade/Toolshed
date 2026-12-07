@@ -5,6 +5,7 @@ import { installSketcher, rasteriseTextures } from "./design/sketcher";
 import { TEST_HOOKS } from "./testHooks";
 import "./design/fonts.css";
 import "./design/tokens.css";
+import "./design/night.css";
 import "./styles.css";
 
 async function boot() {
