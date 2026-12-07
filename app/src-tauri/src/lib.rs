@@ -29,6 +29,7 @@ pub mod error;
 pub mod export;
 pub mod library;
 pub mod links;
+pub mod paper;
 pub mod playalong;
 pub mod runner;
 pub mod setup;
@@ -827,10 +828,23 @@ pub fn run() {
         .manage(ExportState::default())
         .manage(playalong::PlayAlongState::default())
         .manage(SetupState::default())
-        .on_window_event(|window, event| {
-            if matches!(event, tauri::WindowEvent::Destroyed) {
-                kill_running_engine(window.app_handle());
+        .setup(|app| {
+            // Created hidden: shown once it has the paper colour of the system's scheme.
+            if let Some(window) = app.get_webview_window("main") {
+                paper::show_on_paper(&window);
             }
+            Ok(())
+        })
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::Destroyed => kill_running_engine(window.app_handle()),
+            // The system switched between light and dark: the page follows by itself
+            // (design/night.css), the window behind it here.
+            tauri::WindowEvent::ThemeChanged(theme) => {
+                if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+                    let _ = webview.set_background_color(Some(paper::paper(*theme)));
+                }
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             engine_status,
