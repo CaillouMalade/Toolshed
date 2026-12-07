@@ -122,8 +122,12 @@ export function installSketcher(root: HTMLElement = document.body): () => void {
     if (restyled.size > 0) apply(restyled);
   });
   changes.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "disabled", "aria-disabled"] });
-  // Light or night paper: the line colour of every outline changed at once.
-  const unscheme = onSchemeChange(() => apply([...watched].filter((el): el is HTMLElement => el.isConnected && el instanceof HTMLElement)));
+  // Light or night paper: the line colour of every outline changed at once, and the other
+  // scheme's textures are rasterised the first time it is shown.
+  const unscheme = onSchemeChange(() => {
+    apply([...watched].filter((el): el is HTMLElement => el.isConnected && el instanceof HTMLElement));
+    rasteriseTextures().catch(() => {}); // failing leaves the SVG textures in place
+  });
   return () => {
     resize.disconnect();
     changes.disconnect();

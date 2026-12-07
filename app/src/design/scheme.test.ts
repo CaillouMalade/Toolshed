@@ -220,6 +220,16 @@ describe("the rasterised textures when the system switches", () => {
     expect(head[1].textContent).toContain("@media (prefers-color-scheme: dark)");
     expect(head[1].textContent).toContain('url("blob:dark")');
   });
+
+  it("draws the other scheme's textures when the system switches to it (the sketcher listens)", async () => {
+    const { installSketcher, rasteriseTextures } = await import("./sketcher");
+    const { root } = installPage();
+    const head = installDocument({ light: { "--tex-paper": 'url("data:light")' }, dark: { "--tex-paper": 'url("data:dark")' } });
+    installSketcher(root as unknown as HTMLElement);
+    await rasteriseTextures(["--tex-paper"]); // after the first paint (main.tsx)
+    query.set(true);
+    await vi.waitFor(() => expect(head.map((s) => s.dataset.textures)).toEqual(["light", "dark"]));
+  });
 });
 
 describe("drawings made in code", () => {
