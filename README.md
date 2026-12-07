@@ -5,7 +5,7 @@
 
 Split any song into separate instruments, build custom backing tracks, slow down tough passages, and play along with chords, draft tabs, and synced lyrics on your desktop.
 
-![Toolshed mixer showing separated parts, waveforms, presets, and practice controls](docs/images/mixer.png)
+![Toolshed with About this track and Practice cards on the left, and the mixer's backing-track presets, part chips and waveforms](docs/images/mixer.png)
 *Separating "Rainy Day" by Naan Moons (Creative Commons Attribution).*
 
 ## Download
@@ -29,11 +29,11 @@ The installer itself is small because it does not bundle Python, PyTorch, or any
 - **Play along.** Chords in the track's key with a guitar shape for each (power chords included), renamed when you transpose, and synced lyrics with the chords over the words, looked up on `lrclib.net` by themselves when the artist and title are known (or transcribed locally). When the lyrics show a chorus that comes back, the song's sections (Verse, Chorus, Bridge, Instrumental...) appear above the chords: click one to play from there, or loop it. A draft guitar or bass tab is there too, marked Beta. Everything follows playback speed, seeks, and A-B loops.
 - **Export.** Save the backing track you hear (including your volumes, speed, pitch setting, and transposition) as a 16-bit or 32-bit float WAV, or export chosen parts as separate WAV files.
 
-![Fix panel showing compare controls, bleed slider, model redo, instrument extraction, and undo history](docs/images/fix-part.png)
-*Fixing a part in place while the track plays ("Rainy Day" by Naan Moons, Creative Commons Attribution).*
+![The Fix menu open in the top bar: less bleed in a part, redo a part with the other model, pull guitar or piano out of Other, compare with the original, separate the whole track with the other model](docs/images/fix-menu.png)
+*The Fix menu, for a rough split ("Rainy Day" by Naan Moons, Creative Commons Attribution).*
 
-![Play along panel showing transposed chords and a scrolling bass tab](docs/images/play-along.png)
-*Play along with transposed chords, a scrolling draft tab, and loop controls (generated test track).*
+![Play along on Chords: the song's sections to play from or loop, chord shapes, Now and Next, the chord line, and lyrics with chords over the words](docs/images/play-along.png)
+*Play along with sections, chord shapes and lyrics (the app's test track; its words are placeholders).*
 
 ## Requirements
 
