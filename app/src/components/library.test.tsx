@@ -41,7 +41,7 @@ describe("LibraryPanel", () => {
     expect(html).toContain("Your library");
     expect(html).toContain("2 tracks · 1.7 GB on this computer");
     expect(html).toContain("Paper Lanterns · 3:34 · 120 BPM · A minor");
-    expect(html).toMatch(/Separated .*2026 · 480 MB/);
+    expect(html).toMatch(/Separated .*2026 with BS-RoFormer SW · 480 MB/);
     // A file has no picture: its icon instead, and no image the page would have to load.
     expect(html.match(/<img/g)).toHaveLength(1);
     expect(html).toContain("library-file");

@@ -158,7 +158,8 @@ async function typeInField(text) {
   await sleep(150);
 }
 const cardState = `document.querySelector('[data-testid="link-card"]')?.dataset.state`;
-const onNotice = `document.activeElement?.dataset.testid === "from-library"`;
+// v0.3.2: no notice above the mixer; the focus goes to the mixer's title and the status region says where the track came from.
+const onNotice = `document.activeElement?.id === "mixer-title" && /library/i.test(document.querySelector('[data-testid="run-announce"]')?.textContent ?? "")`;
 async function toIdle() {
   await dispatch({ type: "reset" });
   await evaluate(`(() => { const b = [...document.querySelectorAll('.link-card button')].find(b => b.textContent.trim() === 'Clear'); b && b.click(); })()`);
@@ -199,7 +200,8 @@ try {
   const s1 = await state();
   check(s1.fromLibrary?.run_dir === firstRunDir, "the same file opens from the library", `${(reopenMs / 1000).toFixed(2)} s to the mixer, against ${(separateMs / 1000).toFixed(1)} s to separate`);
   check(runFolders().length === foldersBefore, "no new run was started");
-  check(await evaluate(`!!document.querySelector('[data-testid="from-library"]')`), "the mixer says it came from the library");
+  check(!(await evaluate(`!!document.querySelector('[data-testid="from-library"]')`)), "no notice above the mixer (v0.3.2)");
+  check(/library/i.test(await evaluate(`document.querySelector('[data-testid="run-announce"]')?.textContent ?? ""`)), "the status region says it came from the library");
   await shot("03-mixer-from-library.png");
 
   // A copy in another folder, with the same date: the same track.
@@ -307,7 +309,7 @@ try {
     await waitFor(`${T}.state().phase === "ready"`, 60000, "the link from the library");
     const s3 = await state();
     check(s3.fromLibrary?.run_dir === linkRunDir, "it opens from the library", `${((performance.now() - t6) / 1000).toFixed(2)} s from the click to the mixer; ${((performance.now() - t5) / 1000).toFixed(2)} s from Enter`);
-    check(await evaluate(onNotice), "the focus is on the notice that says where it came from");
+    check(await evaluate(onNotice), "the focus is on the mixer's title, and the status region says where it came from");
   }
 
   // ---------- keyboard: from the field to a track's Open button ----------
@@ -324,7 +326,7 @@ try {
     await press("Enter");
     await waitFor(`${T}.state().phase === "ready"`, 60000, "the track opened from the keyboard");
     check(!!(await state()).fromLibrary, "Enter on it opens the track from the library");
-    check(await evaluate(onNotice), "the focus is on the notice that says where it came from", await evaluate(`document.activeElement?.className ?? ""`));
+    check(await evaluate(onNotice), "the focus is on the mixer's title, and the status region says where it came from", await evaluate(`document.activeElement?.className ?? ""`));
   }
 
   // ---------- narrow window ----------

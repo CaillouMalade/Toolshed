@@ -29,7 +29,7 @@ import { errorMessage, explainError } from "./errors";
 import { phaseChange } from "./runAnnounce";
 import { ENGINE_START_S, estimateChange, estimateRun, estimateWording, likelyDevice, ownTiming } from "./estimate";
 import { modelName, type ReworkChange } from "./fixes";
-import { entryLabel, entryMeta, formatCreated } from "./library";
+import { entryLabel, entryMeta } from "./library";
 import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
 import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
@@ -216,15 +216,6 @@ export function App() {
   statusRef.current = status;
   const modelsRef = useRef(models);
   modelsRef.current = models;
-
-  // A track opened from the library: the Open button that was clicked is gone, so the focus
-  // goes to the notice that says what happened (only if it was lost, never taken from elsewhere).
-  const fromLibraryRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (state.phase !== "ready" || !state.fromLibrary) return;
-    const active = document.activeElement;
-    if (!active || active === document.body) fromLibraryRef.current?.focus();
-  }, [state.phase, state.fromLibrary]);
 
   // A separation that starts, ends, stops or fails: say so, and put the focus on the new
   // heading if the control that was used went away with the old screen (runAnnounce.ts).
@@ -445,18 +436,6 @@ export function App() {
     },
     [processInput],
   );
-
-  /** The mixer's track came from the library: separate it again now. */
-  const separateAgain = useCallback(() => {
-    const s = stateRef.current;
-    if (!s.inputPath) return;
-    void processInput(s.inputPath, {
-      label: s.inputLabel,
-      isLink: s.inputIsLink,
-      meta: s.fromLibrary ? entryMeta(s.fromLibrary) : null,
-      force: true,
-    });
-  }, [processInput]);
 
   const deleteRuns = useCallback(
     async (ids: string[]) => {
@@ -934,19 +913,6 @@ export function App() {
         )}
 
         {state.phase === "loading_audio" && state.result && <LoadingPanel loaded={player.loaded} total={state.result.stems.length} />}
-
-        {state.phase === "ready" && state.fromLibrary && (
-          <div ref={fromLibraryRef} tabIndex={-1} className="sketch alert alert-info library-notice" role="status" data-testid="from-library">
-            <Icon name="shelf" />
-            <p>
-              Opened from your library
-              {formatCreated(state.fromLibrary.created_utc) ? `, separated ${formatCreated(state.fromLibrary.created_utc)}` : ""}.{" "}
-              <button type="button" className="link" onClick={separateAgain}>
-                Separate it again
-              </button>
-            </p>
-          </div>
-        )}
 
         {state.phase === "ready" && state.result && (
           <div className="results">

@@ -2,6 +2,7 @@
 // The library itself lives on disk (src-tauri/src/library.rs).
 
 import type { LibraryEntry, RunMeta } from "./contract";
+import { modelName } from "./fixes";
 import { formatDuration, trackLabel } from "./links";
 
 /** "480 MB", "1.4 GB" (decimal units, as Explorer and Finder show free space). */
@@ -32,10 +33,16 @@ export function entryFacts(e: LibraryEntry): string {
   return [e.artist, formatDuration(e.duration_s), tempo, e.key].filter(Boolean).join(" · ");
 }
 
-/** "Separated 5 Dec 2026 · 480 MB"; with the time when two tracks share a title. */
+/**
+ * "Separated 5 Dec 2026 with HT Demucs 6 · 480 MB": when and by which model (v0.3.2: the mixer's
+ * "Opened from your library" notice said the date; the list says it now, for every track), with
+ * the time when two tracks share a title.
+ */
 export function entryStorage(e: LibraryEntry, locale?: string, withTime = false): string {
   const date = formatCreated(e.created_utc, locale, withTime);
-  return [date && `Separated ${date}`, formatBytes(e.bytes, locale)].filter(Boolean).join(" · ");
+  const model = e.model ? modelName(null, e.model) : null;
+  const when = date ? `Separated ${date}${model ? ` with ${model}` : ""}` : model ? `Separated with ${model}` : "";
+  return [when, formatBytes(e.bytes, locale)].filter(Boolean).join(" · ");
 }
 
 /** The run's link details again, for "Separate again". */

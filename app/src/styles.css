@@ -2375,10 +2375,6 @@ kbd {
   }
 }
 
-.library-notice p {
-  margin: 0;
-}
-
 /* ---------- A button that deletes: the danger wash, the danger ink ---------- */
 .btn-danger {
   --wash: var(--color-danger-bg);

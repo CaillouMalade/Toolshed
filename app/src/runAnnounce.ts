@@ -23,9 +23,10 @@ export function phaseChange(
   if (prev === next) return null;
   const working = prev === "running" || prev === "loading_audio";
   if (next === "running") return { say: `Separating ${ctx.name ?? "the track"}.`, focus: "progress-title", sayWithFocus: "" };
-  // A track opened from the library has its own notice, which takes the focus (App.tsx).
-  if (next === "ready" && working && !ctx.fromLibrary) {
-    return { say: `Ready: ${ctx.parts} ${ctx.parts === 1 ? "part" : "parts"} in the mixer.`, focus: "mixer-title" };
+  // A track opened from the library is said so here (v0.3.2: its notice above the mixer is gone).
+  if (next === "ready" && working) {
+    const parts = `${ctx.parts} ${ctx.parts === 1 ? "part" : "parts"} in the mixer`;
+    return { say: ctx.fromLibrary ? `Opened from your library: ${parts}.` : `Ready: ${parts}.`, focus: "mixer-title" };
   }
   if (next === "idle" && working) return { say: "Stopped.", focus: "drop-title" };
   if (next === "error" && ctx.error) return { say: `${ctx.error.title}. ${ctx.error.message}`, focus: "error-title", sayWithFocus: ctx.error.message };

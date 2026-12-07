@@ -11,8 +11,8 @@ describe("what is said and focused as a separation goes", () => {
     expect(phaseChange("loading_audio", "ready", { ...ctx, parts: 1 })?.say).toBe("Ready: 1 part in the mixer.");
   });
 
-  it("leaves a library open to its own notice, says Stopped after a cancel, and reads a failure", () => {
-    expect(phaseChange("loading_audio", "ready", { ...ctx, fromLibrary: true })).toBeNull();
+  it("says a track came from the library (no notice on screen), says Stopped after a cancel, and reads a failure", () => {
+    expect(phaseChange("loading_audio", "ready", { ...ctx, fromLibrary: true })).toEqual({ say: "Opened from your library: 6 parts in the mixer.", focus: "mixer-title" });
     expect(phaseChange("running", "idle", ctx)).toEqual({ say: "Stopped.", focus: "drop-title" });
     expect(phaseChange("ready", "idle", ctx)).toBeNull();
     expect(phaseChange("running", "error", { ...ctx, error: { title: "The engine stopped unexpectedly", message: "exit code 1" } })).toEqual({

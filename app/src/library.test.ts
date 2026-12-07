@@ -25,7 +25,10 @@ describe("library words", () => {
     const e = libraryEntry();
     expect(entryFacts(e)).toBe("Paper Lanterns · 3:34 · 120 BPM · A minor");
     expect(entryFacts(libraryEntry({ artist: null, tempo_bpm: null, key: null }))).toBe("3:34");
-    expect(entryStorage(e, "en-GB")).toBe("Separated 3 Dec 2026 · 480 MB");
+    expect(entryStorage(e, "en-GB")).toBe("Separated 3 Dec 2026 with BS-RoFormer SW · 480 MB");
+    expect(entryStorage(libraryEntry({ model: "htdemucs_6s" }), "en-GB")).toBe("Separated 3 Dec 2026 with HT Demucs 6 · 480 MB");
+    expect(entryStorage(libraryEntry({ created_utc: "not a date" }), "en-GB")).toBe("Separated with BS-RoFormer SW · 480 MB");
+    expect(entryStorage(libraryEntry({ model: "" }), "en-GB")).toBe("Separated 3 Dec 2026 · 480 MB");
   });
 
   it("names a link run after its song and keeps a file's own name", () => {
