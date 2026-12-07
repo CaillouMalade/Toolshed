@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { exportAbort, exportBegin, exportStems, writeExport } from "../api";
+import { activityNote, exportAbort, exportBegin, exportStems, writeExport } from "../api";
 import type { EngineResult } from "../contract";
 import { stemLabel, stemStyle } from "../describe";
 import { errorMessage } from "../errors";
@@ -125,6 +125,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
       }
     } catch (err) {
       setStatus({ kind: "error", message: `The mix could not be saved: ${errorMessage(err)}` });
+      activityNote("export", `The mix could not be saved: ${errorMessage(err)}`);
     }
   };
 
@@ -137,6 +138,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
       else setStatus({ kind: "done", lines: [`Saved ${done.files.length} file${done.files.length === 1 ? "" : "s"} to ${done.folder}`, ...done.files.map(fileName)] });
     } catch (err) {
       setStatus({ kind: "error", message: `The parts could not be saved: ${errorMessage(err)}` });
+      activityNote("export", `The parts could not be saved: ${errorMessage(err)}`);
     }
   };
 

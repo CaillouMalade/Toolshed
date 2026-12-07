@@ -3,7 +3,7 @@
 // transport (play/pause/seek) plus a playhead that moves outside React (playhead.ts).
 
 import { Dispatch, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { readStemPcm } from "./api";
+import { activityNote, readStemPcm } from "./api";
 import { toAppError } from "./contract";
 import { AudioEngine } from "./mixer/audioEngine";
 import type { StemAudio } from "./mixer/exportMix";
@@ -125,6 +125,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
       } catch (err) {
         if (!cancelled) {
           const e = toAppError(err);
+          activityNote("audio", `Could not load the stems for playback: ${e.message}`);
           dispatch({ type: "audio_failed", error: { ...e, message: `Could not load the stems for playback: ${e.message}` } });
         }
       }
@@ -189,6 +190,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
         if (!cancelled) {
           // The mixer still plays the parts it had; say so rather than pretend.
           loadedPaths.current = before;
+          activityNote("audio", `Could not load the changed parts: ${toAppError(err).message}`);
           dispatch({ type: "audio_failed", error: { ...toAppError(err), message: `Could not load the changed parts: ${toAppError(err).message}` } });
         }
       }

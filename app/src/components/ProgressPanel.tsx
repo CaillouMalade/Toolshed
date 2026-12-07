@@ -15,7 +15,6 @@ interface Props {
   progress: Progress;
   onCancel: () => void;
   cancelling: boolean;
-  stderrTail: string[];
   /** How long the run should take (seconds) and when that clock started (ms); null when unknown. */
   /** `wording` "up to": the time is only a bound (estimate.ts, the Apple GPU). */
   estimate?: { seconds: number; since: number; wording?: "about" | "up to" } | null;
@@ -87,7 +86,7 @@ export function TimeLeft({
   );
 }
 
-export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCancel, cancelling, stderrTail, estimate, models = null }: Props) {
+export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCancel, cancelling, estimate, models = null }: Props) {
   const pct = Math.round(progress.percent);
   const words = progress.message ? progressWords(models, progress.message) : "";
   // When the separation started, for the time left from its pace.
@@ -128,12 +127,6 @@ export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCance
           {cancelling ? "Cancelling…" : "Cancel"}
         </button>
       </div>
-      {stderrTail.length > 0 && (
-        <details className="log">
-          <summary>Engine log ({lineCount(stderrTail.length)})</summary>
-          <pre>{stderrTail.join("\n")}</pre>
-        </details>
-      )}
     </section>
   );
 }

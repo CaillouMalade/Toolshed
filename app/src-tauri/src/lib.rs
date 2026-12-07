@@ -23,6 +23,7 @@
 //! - `setup_status` / `setup_start` / `setup_cancel`: the first-launch setup of the engine
 //!   (setup.rs): what it would download, running it with progress over a Channel, stopping it.
 
+pub mod activity;
 pub mod config;
 pub mod contract;
 pub mod error;
@@ -415,12 +416,18 @@ async fn rework_track(
     *state.active_dir.lock().unwrap() = Some(dir.clone());
     let mut argv = cmd.argv();
     argv.extend(args.iter().cloned());
-    let _ = on_event.send(RunMessage::Started { run_dir: dir.to_string_lossy().into_owned(), command: argv.join(" ") });
+    let log = activity_log(&app);
+    let run = activity::RunLog::new(log.as_deref(), format!("change of parts ({})", change.summary()));
+    let started = RunMessage::Started { run_dir: dir.to_string_lossy().into_owned(), command: argv.join(" ") };
+    run.message(&started);
+    let _ = on_event.send(started);
     let result = runner::run_engine_args(&cmd, &args, &dir, &engine_env(&app), token, |m| {
+        run.message(&m);
         let _ = on_event.send(m);
     })
-    .await?;
-    Ok(RunOutcome { run_dir: dir.to_string_lossy().into_owned(), result })
+    .await;
+    run.end(&result);
+    Ok(RunOutcome { run_dir: dir.to_string_lossy().into_owned(), result: result? })
 }
 
 /// A model name for one run (instead of the one in Settings): one plain word, or none.
@@ -513,19 +520,22 @@ async fn process_into_library(
 
     let mut argv = cmd.argv();
     argv.extend(runner::engine_args(input, &run_dir, cmd.model.as_deref(), &cmd.extra_args));
-    let _ = on_event.send(RunMessage::Started {
-        run_dir: run_dir.to_string_lossy().into_owned(),
-        command: argv.join(" "),
-    });
+    let log = activity_log(app);
+    let run = activity::RunLog::new(log.as_deref(), format!("separation with {}", cmd.model.as_deref().unwrap_or("the default model")));
+    let started = RunMessage::Started { run_dir: run_dir.to_string_lossy().into_owned(), command: argv.join(" ") };
+    run.message(&started);
+    let _ = on_event.send(started);
 
     let outcome = runner::run_engine(
         RunSpec { command: &cmd, input, run_dir: &run_dir, extra_env: engine_env(app) },
         token,
         |m| {
+            run.message(&m);
             let _ = on_event.send(m);
         },
     )
     .await;
+    run.end(&outcome);
 
     match outcome {
         Ok(result) => Ok(RunOutcome { run_dir: run_dir.to_string_lossy().into_owned(), result }),
@@ -820,6 +830,54 @@ fn kill_running_engine(app: &AppHandle) {
     }
 }
 
+/// The activity log (activity.rs), kept next to the settings; none before `setup` made it.
+pub(crate) fn activity_log(app: &AppHandle) -> Option<State<'_, activity::ActivityLog>> {
+    app.try_state::<activity::ActivityLog>()
+}
+
+/// One line from the page: an app event worth having in a bug report (a failed export, audio
+/// that would not start...). `kind` is one short word.
+#[tauri::command]
+fn activity_note(app: AppHandle, kind: String, message: String) {
+    let kind: String = kind.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(12).collect();
+    let kind = if kind.is_empty() { "app".to_string() } else { kind };
+    if let Some(log) = activity_log(&app) {
+        log.note(&kind, &message.chars().take(4000).collect::<String>());
+    }
+}
+
+/// Ask where to save the activity log and write it there, the home folder and user name
+/// hidden. `None` = the user closed the dialog. (`async`: the dialog blocks.)
+#[tauri::command(async)]
+fn activity_save(app: AppHandle) -> Result<Option<String>, AppError> {
+    let name = activity::suggested_name(SystemTime::now());
+    let dest = match export_dir_override()? {
+        Some(dir) => export::unique_path(&dir, &name),
+        None => {
+            let picked = app
+                .dialog()
+                .file()
+                .set_title("Save the activity log")
+                .set_file_name(&name)
+                .add_filter("Text", &["txt"])
+                .blocking_save_file();
+            let Some(picked) = picked else { return Ok(None) };
+            picked
+                .into_path()
+                .map_err(|e| AppError::new(ErrorKind::InvalidInput, format!("Cannot save to that location: {e}")))?
+        }
+    };
+    let log = activity_log(&app).map(|l| l.read_all()).unwrap_or_default();
+    let header = vec![
+        format!("Saved {} by Toolshed {}", activity::iso_utc(SystemTime::now()), app.package_info().version),
+        format!("System: {} {}", std::env::consts::OS, std::env::consts::ARCH),
+    ];
+    let (home, user) = activity::home_and_user();
+    let text = activity::report(&log, &header, home.as_deref(), user.as_deref());
+    std::fs::write(&dest, text).map_err(|e| AppError::io("saving the activity log", e))?;
+    Ok(Some(dest.to_string_lossy().into_owned()))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -829,6 +887,12 @@ pub fn run() {
         .manage(playalong::PlayAlongState::default())
         .manage(SetupState::default())
         .setup(|app| {
+            // The activity log lives next to the settings file (the same folder in every build).
+            if let Some(dir) = settings_path(app.handle()).ok().and_then(|p| p.parent().map(Path::to_path_buf)) {
+                let log = activity::ActivityLog::new(dir);
+                log.note("app", &format!("Toolshed {} started ({} {})", app.package_info().version, std::env::consts::OS, std::env::consts::ARCH));
+                app.manage(log);
+            }
             // Created hidden: shown once it has the paper colour of the system's scheme.
             if let Some(window) = app.get_webview_window("main") {
                 paper::show_on_paper(&window);
@@ -874,7 +938,9 @@ pub fn run() {
             playalong::speech_model_ready,
             setup_status,
             setup_start,
-            setup_cancel
+            setup_cancel,
+            activity_note,
+            activity_save
         ])
         .build(tauri::generate_context!())
         .expect("error while running the Toolshed app")

@@ -114,6 +114,19 @@ pub struct ReworkAction {
     pub amount: Option<f64>,
 }
 
+impl ReworkAction {
+    /// "redo vocals with htdemucs_ft", "bleed guitar -0.25", "undo": for the activity log.
+    pub fn summary(&self) -> String {
+        let mut words = vec![self.action.clone()];
+        words.extend(self.part.clone());
+        if let Some(m) = &self.model {
+            words.push(format!("with {m}"));
+        }
+        words.extend(self.amount.map(|a| format!("{a}")));
+        words.join(" ")
+    }
+}
+
 /// A part or model name becomes a command-line argument: keep it to one plain word.
 fn plain_word(what: &str, v: &Option<String>) -> Result<String, AppError> {
     match v.as_deref().map(str::trim) {
@@ -583,6 +596,8 @@ mod tests {
             rework_args(run, &change("bleed", Some("guitar"), None, Some(-0.5)), &[]).unwrap(),
             ["rework", "runs/one", "--json", "--bleed", "guitar", "--amount", "-0.5"]
         );
+        assert_eq!(change("redo", Some("bass"), Some("htdemucs_ft"), None).summary(), "redo bass with htdemucs_ft");
+        assert_eq!(change("bleed", Some("guitar"), None, Some(-0.25)).summary(), "bleed guitar -0.25");
         assert_eq!(rework_args(run, &change("undo", None, None, None), &["--device=cuda".into()]).unwrap(), ["rework", "runs/one", "--json", "--undo", "--device", "cuda"]);
         // Nothing that could become another option or a second argument gets through.
         for bad in [

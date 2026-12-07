@@ -29,12 +29,37 @@ const status = (chosen: string | null, over: Partial<EngineStatus> = {}): Engine
   ...over,
 });
 
-function settings(list: ModelList, chosen: string | null = null, over: Partial<EngineStatus> = {}): string {
+function settings(list: ModelList, chosen: string | null = null, over: Partial<EngineStatus> = {}, saveLog: (() => Promise<string | null>) | null = null): string {
   const nothing = async () => {};
   return renderToStaticMarkup(
-    <SettingsPanel status={status(chosen, over)} models={{ status: "ready", list }} onSave={nothing} onChooseModel={nothing} onReloadModels={() => {}} onClose={() => {}} letterShortcuts={true} onLetterShortcuts={() => {}} />,
+    <SettingsPanel
+      status={status(chosen, over)}
+      models={{ status: "ready", list }}
+      onSave={nothing}
+      onChooseModel={nothing}
+      onReloadModels={() => {}}
+      onClose={() => {}}
+      letterShortcuts={true}
+      onLetterShortcuts={() => {}}
+      onSaveActivityLog={saveLog}
+    />,
   );
 }
+
+describe("the activity log in Settings", () => {
+  const one: ModelList = { default: "bs_roformer_sw", models: [{ ...sw, default: true }] };
+  it("offers to save it, saying what is in it, what is left out and that nothing is sent", () => {
+    const html = settings(one, null, {}, async () => "C:\Users\Me\Desktop\toolshed-activity-2026-12-07.txt");
+    expect(html).toContain('data-testid="activity-log"');
+    expect(html).toContain('<p class="label">Activity log</p>');
+    expect(html).toMatch(/<button type="button" class="btn" aria-describedby="activity-log-hint">.*Save the activity log…<\/button>/);
+    expect(html).toContain("Your home folder and user name are left out");
+    expect(html).toContain("nothing is sent anywhere");
+  });
+  it("is not offered where the app cannot keep one (a browser tab)", () => {
+    expect(settings(one)).not.toContain("activity-log");
+  });
+});
 
 describe("letter-key shortcuts in Settings", () => {
   it("can be turned off, and says which keys and what keeps working", () => {

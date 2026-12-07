@@ -5,6 +5,7 @@ import {
   cancelRun,
   engineModels,
   engineStatus,
+  activitySave,
   inTauri,
   libraryDelete,
   libraryFind,
@@ -296,7 +297,7 @@ export function App() {
     const onMessage = (m: RunMessage) => {
       if (m.kind === "started") dispatch({ type: "run_started", runDir: m.run_dir });
       else if (m.kind === "engine") dispatch({ type: "engine_event", event: m.event });
-      else dispatch({ type: "stderr", line: m.line });
+      // stderr lines go to the activity log (Settings), kept by the shell: not shown here.
     };
     try {
       const outcome = opts.fromRun
@@ -906,7 +907,6 @@ export function App() {
             progress={state.progress}
             onCancel={cancel}
             cancelling={cancelling}
-            stderrTail={state.stderrTail}
             estimate={progressEstimate}
             models={modelList}
           />
@@ -1040,6 +1040,7 @@ export function App() {
         <SettingsPanel
           status={status}
           models={models}
+          onSaveActivityLog={inTauri() ? activitySave : null}
           onClose={() => setSettingsOpen(false)}
           onSave={async (command, extraArgs) => {
             // A new engine command means a new model list: the effect above reloads it.

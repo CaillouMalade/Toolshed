@@ -436,10 +436,15 @@ pub async fn playalong_run(
     crate::refuse_during_setup(&app)?;
     let (token, _guard) = begin(state.inner())?;
     let lyrics = lyrics.unwrap_or_default();
-    run(&cmd, job, &dir, &lyrics, &crate::engine_env(&app), token, |m| {
+    let log = crate::activity_log(&app);
+    let logged = crate::activity::RunLog::new(log.as_deref(), format!("play-along {}", job.file_name()));
+    let outcome = run(&cmd, job, &dir, &lyrics, &crate::engine_env(&app), token, |m| {
+        logged.message(&m);
         let _ = on_event.send(m);
     })
-    .await
+    .await;
+    logged.end(&outcome);
+    outcome
 }
 
 /// Stop the play-along job in progress; false when there is none.

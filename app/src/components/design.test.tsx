@@ -41,7 +41,7 @@ describe("progress", () => {
 
   it("says each stage's state in words, not by icon and colour alone", () => {
     const html = renderToStaticMarkup(
-      <ProgressPanel inputPath="C:\a\song.mp4" progress={{ stage: "separate", percent: 40, message: "chunk 2/4", stages: ["decode", "load_model", "separate"], durationS: null }} onCancel={() => {}} cancelling={false} stderrTail={[]} />,
+      <ProgressPanel inputPath="C:\a\song.mp4" progress={{ stage: "separate", percent: 40, message: "chunk 2/4", stages: ["decode", "load_model", "separate"], durationS: null }} onCancel={() => {}} cancelling={false} />,
     );
     expect(html).toContain("Processing <span class=\"filename\">song.mp4</span>");
     expect(html).toMatch(/<li class="stage stage-done"><svg[^>]*>.*?<\/svg><span class="stage-label">Reading the audio<\/span><span class="visually-hidden">, done<\/span>/);
@@ -51,7 +51,9 @@ describe("progress", () => {
     // piece ("2 of 4 pieces") nor the percentage beside the bar.
     expect(html).toContain('<p class="progress-message"><strong>Separating parts</strong> - 2 of 4 pieces</p>');
     expect(html).toContain('<p class="visually-hidden" role="status" data-testid="stage-announce">Separating parts</p>');
-    expect(html.match(/role="status"/g)).toHaveLength(1);
+    expect(html.match(/role="status"/g)).toHaveLength(1);    // The engine's raw output is kept in the activity log (Settings), never shown here.
+    expect(html).not.toContain("Engine log");
+    expect(html).not.toContain("<details");
   });
 
   it("counts the parts while they load into the mixer", () => {

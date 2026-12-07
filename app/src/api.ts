@@ -188,6 +188,17 @@ export function setupCancel(): Promise<boolean> {
   return call("setup_cancel");
 }
 
+/** Save the activity log where the user picks (home folder and user name hidden). Null if the dialog was closed. */
+export function activitySave(): Promise<string | null> {
+  return call("activity_save");
+}
+
+/** One line in the activity log: an app event worth having in a bug report. Never fails. */
+export function activityNote(kind: string, message: string): void {
+  if (!inTauri()) return;
+  call("activity_note", { kind, message }).catch(() => undefined);
+}
+
 /** True when running inside the Tauri webview (false in a plain browser tab). */
 export function inTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;

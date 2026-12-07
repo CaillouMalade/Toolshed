@@ -69,8 +69,6 @@ export interface AppState {
   progress: Progress;
   result: EngineResult | null;
   error: AppError | null;
-  /** Last stderr lines of the current run (bounded). */
-  stderrTail: string[];
   mixer: MixerState;
   /** Non-fatal notices (for example an unexpected schema version). */
   warnings: string[];
@@ -83,7 +81,6 @@ export type Action =
   | { type: "run_requested"; inputPath: string; label?: string | null; isLink?: boolean }
   | { type: "run_started"; runDir: string }
   | { type: "engine_event"; event: EngineEvent }
-  | { type: "stderr"; line: string }
   | { type: "run_succeeded"; outcome: RunOutcome }
   | { type: "run_failed"; error: AppError }
   /** A finished run read back from the library; `inputPath` is the file or link as given now. */
@@ -123,8 +120,6 @@ export type Action =
   | { type: "rework_failed"; error: AppError }
   | { type: "rework_dismissed" };
 
-export const STDERR_TAIL_LINES = 40;
-
 const emptyProgress: Progress = { stage: "start", percent: 0, message: "", stages: [], durationS: null };
 
 export const initialState: AppState = {
@@ -136,7 +131,6 @@ export const initialState: AppState = {
   progress: emptyProgress,
   result: null,
   error: null,
-  stderrTail: [],
   mixer: { channels: [], speed: 1, keepPitch: true, focused: null, transpose: 0, loop: NO_LOOP, metronome: false, listen: "parts" },
   warnings: [],
   fromLibrary: null,
@@ -213,12 +207,6 @@ export function reducer(state: AppState, action: Action): AppState {
         : [...state.progress.stages, ev.stage];
       const durationS = typeof ev.duration_s === "number" && ev.duration_s > 0 ? ev.duration_s : state.progress.durationS;
       return { ...state, progress: { stage: ev.stage, percent, message: ev.message, stages, durationS } };
-    }
-
-    case "stderr": {
-      if (state.phase !== "running") return state;
-      const tail = [...state.stderrTail, action.line];
-      return { ...state, stderrTail: tail.slice(-STDERR_TAIL_LINES) };
     }
 
     case "run_succeeded": {

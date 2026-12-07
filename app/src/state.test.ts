@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initialState, reducer, STDERR_TAIL_LINES, type Action, type AppState } from "./state";
+import { initialState, reducer, type Action, type AppState } from "./state";
 import { sampleResult } from "./test/fixtures";
 import { isAudible } from "./mixer/gains";
 import { libraryEntry } from "./test/linkFixtures";
@@ -70,13 +70,6 @@ describe("run lifecycle", () => {
     const failed = reducer(running, { type: "run_failed", error: { kind: "engine_failed", message: "boom", engine_error_type: "decode" } });
     expect(failed.phase).toBe("error");
     expect(failed.error?.engine_error_type).toBe("decode");
-  });
-
-  it("keeps a bounded stderr tail", () => {
-    let s = apply([{ type: "run_requested", inputPath: "x" }]);
-    for (let i = 0; i < STDERR_TAIL_LINES + 10; i++) s = reducer(s, { type: "stderr", line: `l${i}` });
-    expect(s.stderrTail).toHaveLength(STDERR_TAIL_LINES);
-    expect(s.stderrTail.at(-1)).toBe(`l${STDERR_TAIL_LINES + 9}`);
   });
 
   it("warns about an unknown schema version but still loads", () => {

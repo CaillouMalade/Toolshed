@@ -340,6 +340,55 @@ const SOURCE_LABELS: Record<EngineStatus["source"], string> = {
   default: "the default: PATH",
 };
 
+type LogSave = { state: "idle" } | { state: "saving" } | { state: "saved"; path: string } | { state: "failed"; message: string };
+
+/** Settings: save the activity log (what the app and the engine did lately) for a bug report. */
+export function ActivityLogField({ onSave }: { onSave: () => Promise<string | null> }) {
+  const [save, setSave] = useState<LogSave>({ state: "idle" });
+  const run = async () => {
+    setSave({ state: "saving" });
+    try {
+      const path = await onSave();
+      setSave(path ? { state: "saved", path } : { state: "idle" });
+    } catch (e) {
+      setSave({ state: "failed", message: errorMessage(e) });
+    }
+  };
+  return (
+    <div className="field" data-testid="activity-log">
+      <p className="label">Activity log</p>
+      <p className="hint" id="activity-log-hint">
+        A text file of what the app and the engine did recently, to attach to a bug report. Your home folder and user name are left out, and
+        nothing is sent anywhere: you choose where to save it.
+      </p>
+      <div className="actions">
+        <button
+          type="button"
+          className="btn"
+          aria-describedby="activity-log-hint"
+          onClick={save.state === "saving" ? undefined : run}
+          aria-disabled={save.state === "saving" || undefined}
+        >
+          <Icon name="export" size={18} />
+          {save.state === "saving" ? "Saving…" : "Save the activity log…"}
+        </button>
+      </div>
+      <p className="hint" role="status">
+        {save.state === "saved" && (
+          <>
+            Saved to <code>{save.path}</code>.
+          </>
+        )}
+      </p>
+      {save.state === "failed" && (
+        <Notice tone="danger" role="alert">
+          Could not save the log: {save.message}
+        </Notice>
+      )}
+    </div>
+  );
+}
+
 export function SettingsPanel({
   status,
   models,
@@ -351,6 +400,7 @@ export function SettingsPanel({
   onLetterShortcuts,
   onSetUpEngine = null,
   modelTiming,
+  onSaveActivityLog = null,
 }: {
   status: EngineStatus | null;
   models: ModelsState;
@@ -365,6 +415,8 @@ export function SettingsPanel({
   onClose: () => void;
   /** Open the engine setup screen; null where the app cannot set its engine up (a development build). */
   onSetUpEngine?: (() => void) | null;
+  /** Save the activity log (api.activitySave); null where there is none (a browser tab). */
+  onSaveActivityLog?: (() => Promise<string | null>) | null;
 }) {
   // The fields show what is saved, exactly as it was typed. Rebuilding them from the command
   // in use would drop the quotes around a path with spaces (saving again then broke it) and
@@ -403,6 +455,12 @@ export function SettingsPanel({
         </p>
       </div>
       <hr className="divider" />
+      {onSaveActivityLog && (
+        <>
+          <ActivityLogField onSave={onSaveActivityLog} />
+          <hr className="divider" />
+        </>
+      )}
       {onSetUpEngine && status && (
         <div className="setup-from-settings" data-testid="set-up-engine">
           <p className="hint">
