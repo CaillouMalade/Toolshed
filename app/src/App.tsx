@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
@@ -50,6 +50,7 @@ import { LinkCard, LinkField } from "./components/LinkPanel";
 import { LibraryPanel, type LibraryState } from "./components/Library";
 import { Modal } from "./components/Modal";
 import { AnotherModelDialog } from "./components/AnotherModel";
+import { OpenTrackPill } from "./components/OpenTrackPill";
 import { FixDialog, FixMenu, type FixContext, type FixMode } from "./components/FixPanel";
 import { PracticeCard } from "./components/PracticeCard";
 import type { ChordsResult } from "./playalong/types";
@@ -97,9 +98,12 @@ export function App() {
   const [dragging, setDragging] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [link, linkDispatch] = useReducer(linkReducer, initialLinkState);
-  // "Open a track" over the mixer: the field, a file button and the library in a dialog, so a
-  // paste never throws away the loaded track.
-  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  // Over the mixer, the top bar's split pill opens the library ("Library") or the search field
+  // and a file button ("New track") in a dialog, so a paste never throws away the loaded track.
+  const [linkDialog, setLinkDialog] = useState<"library" | "new" | null>(null);
+  const linkDialogOpen = linkDialog !== null;
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const setLinkDialogOpen = useCallback((open: boolean) => setLinkDialog(open ? "new" : null), []);
   const [library, setLibrary] = useState<LibraryState>({ status: "loading" });
   // A library track that could not be opened (its folder was removed outside the app...).
   const [libraryProblem, setLibraryProblem] = useState<string | null>(null);
@@ -743,10 +747,11 @@ export function App() {
 
   // The words in the field narrow the library too; a link does not.
   const libraryFilter = linkFromText(link.text) ? "" : link.text;
-  const libraryPanel = (headingLevel: 2 | 3) => (
+  const libraryPanel = (headingLevel: 2 | 3, filter = libraryFilter, find: ReactNode = null) => (
     <LibraryPanel
+      find={find}
       state={library}
-      filter={libraryFilter}
+      filter={filter}
       openRunDir={state.phase === "ready" ? state.runDir : null}
       onOpen={(entry) => void openEntry(entry)}
       onDelete={deleteRuns}
@@ -798,18 +803,14 @@ export function App() {
               />
             )}
             {(state.phase === "ready" || state.phase === "error") && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  refreshLibrary();
-                  setLinkDialogOpen(true);
-                }}
+              <OpenTrackPill
                 disabled={!tauri}
-              >
-                <Icon name="shelf" size={18} />
-                Open a track
-              </button>
+                onLibrary={() => {
+                  refreshLibrary();
+                  setLinkDialog("library");
+                }}
+                onNew={() => setLinkDialog("new")}
+              />
             )}
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => { refreshStatus(); setSettingsOpen(true); }} disabled={!tauri}>
               <Icon name="settings" size={18} />
@@ -1002,9 +1003,9 @@ export function App() {
         />
       )}
 
-      {linkDialogOpen && (
-        <Modal titleId="link-dialog-title" closeLabel="Close" className="link-dialog" onClose={() => setLinkDialogOpen(false)}>
-          <h2 id="link-dialog-title">Open a track</h2>
+      {linkDialog === "new" && (
+        <Modal titleId="link-dialog-title" closeLabel="Close" className="link-dialog" initialFocus="link-input" onClose={() => setLinkDialog(null)}>
+          <h2 id="link-dialog-title">New track</h2>
           <p className="hint">The track in the mixer stays until the new one opens.</p>
           {linkField()}
           <p className="dialog-file">
@@ -1014,7 +1015,37 @@ export function App() {
             </button>
           </p>
           {linkCard(true)}
-          {libraryPanel(3)}
+        </Modal>
+      )}
+
+      {linkDialog === "library" && (
+        <Modal titleId="library-title" closeLabel="Close" className="link-dialog" onClose={() => setLinkDialog(null)}>
+          {libraryPanel(
+            2,
+            libraryQuery,
+            <p className="library-find">
+              <label className="label" htmlFor="library-find">
+                Find in your library
+              </label>
+              <input
+                id="library-find"
+                className="input"
+                type="text"
+                placeholder="Artist or song"
+                autoComplete="off"
+                spellCheck={false}
+                value={libraryQuery}
+                onChange={(e) => setLibraryQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  // Escape empties the field first, then closes the dialog (as in the link field).
+                  if (e.key === "Escape" && libraryQuery) {
+                    e.preventDefault();
+                    setLibraryQuery("");
+                  }
+                }}
+              />
+            </p>,
+          )}
         </Modal>
       )}
 

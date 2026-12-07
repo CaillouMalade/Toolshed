@@ -10,6 +10,9 @@ interface Props {
   onClose: () => void;
   /** False while something is running that must not be interrupted by Escape or a click outside. */
   canClose?: boolean;
+  /** id of the control to start on instead of the title, when opening the dialog was asking
+   *  for it ("New track" goes straight to the search field). */
+  initialFocus?: string;
   children: ReactNode;
 }
 
@@ -18,7 +21,7 @@ interface Props {
  * the keyboard focus inside it, makes the page behind it inert and sends Escape as a `cancel`
  * event. Focus goes back to whatever opened the dialog when it closes.
  */
-export function Modal({ titleId, closeLabel, className, onClose, canClose = true, children }: Props) {
+export function Modal({ titleId, closeLabel, className, onClose, canClose = true, initialFocus, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -28,8 +31,10 @@ export function Modal({ titleId, closeLabel, className, onClose, canClose = true
     if (!dialog.open) dialog.showModal();
     // Start on the title, not on the first control: a screen reader then reads what opened,
     // and a key pressed straight away cannot change a field nobody looked at yet.
+    const first = initialFocus ? document.getElementById(initialFocus) : null;
     const title = document.getElementById(titleId);
-    if (title) {
+    if (first) first.focus();
+    else if (title) {
       title.tabIndex = -1;
       title.focus();
     }
@@ -37,7 +42,7 @@ export function Modal({ titleId, closeLabel, className, onClose, canClose = true
       if (dialog.open) dialog.close();
       if (opener?.isConnected) opener.focus();
     };
-  }, [titleId]);
+  }, [titleId, initialFocus]);
 
   return (
     <dialog

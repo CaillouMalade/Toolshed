@@ -1,7 +1,7 @@
 // Reflow at 320 CSS px (a 1280 px window at 400 % zoom, WCAG 1.4.10), in the running app:
 // the start screen, a found link's card, search results, a picked result with its other uploads
 // open (the YouTube match of a Deezer track), the mixer page, the Export dialog, and the same
-// picked result inside the "Open a track" dialog.
+// picked result inside the "New track" dialog.
 // Fails on a sideways scroll, an element past the window's edge, or clipped text in a card or
 // dialog. Needs the network (a CC link and a Deezer search) and the engine (one separation).
 //   node scripts/narrow-check.mjs <port> <out dir> <audio file>
@@ -88,8 +88,8 @@ await ev(`document.querySelector('dialog[open] .dialog-scroll')?.scrollTo(0, 999
 await shot("06-export-end.png");
 await ev(`document.querySelector('dialog[open]')?.close(); true`);
 await sleep(500);
-// The same inside the "Open a track" dialog, where the card is clipped rather than scrolled.
-await ev(`[...document.querySelectorAll('.topbar button')].find(b => b.textContent.includes('Open a track'))?.click(); true`);
+// The same inside the "New track" dialog, where the card is clipped rather than scrolled.
+await ev(`[...document.querySelectorAll('.topbar button')].find(b => b.textContent.includes('New track'))?.click(); true`);
 await waitFor(`!!document.querySelector('dialog[open] #link-input')`, 5000);
 await type("dialog[open] #link-input", "daft punk harder better faster");
 await ev(`document.querySelector('dialog[open] .link-form').requestSubmit(); true`);

@@ -1,7 +1,7 @@
 // The library: every track already separated, newest first, to open again at once or delete.
 // Nothing is deleted without the user asking and confirming (src-tauri/src/library.rs).
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Library, LibraryEntry } from "../contract";
 import { entryFacts, entryStorage, filterLibrary, formatBytes, formatCreated, repeatedTitles, trackCount } from "../library";
 import { Icon } from "./Icon";
@@ -26,6 +26,8 @@ interface Props {
   onDelete: (ids: string[]) => Promise<void>;
   /** Where the heading sits in the outline: 2 on the start screen, 3 inside the dialog. */
   headingLevel?: 2 | 3;
+  /** A find field of its own, under the heading (the Library dialog, where no search field is). */
+  find?: ReactNode;
   /** Why the last track could not be opened, shown here, where the user clicked. */
   problem?: string | null;
 }
@@ -33,7 +35,7 @@ interface Props {
 /** How long the typing has to pause before the number of matches is read out. */
 const ANNOUNCE_DELAY_MS = 500;
 
-export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, headingLevel = 2, problem = null }: Props) {
+export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, headingLevel = 2, problem = null, find = null }: Props) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -118,6 +120,8 @@ export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, head
           </p>
         )}
       </div>
+
+      {entries.length > 0 && find}
 
       {problem && (
         <Notice tone="danger" role="alert">

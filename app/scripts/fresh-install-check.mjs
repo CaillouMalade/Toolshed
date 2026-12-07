@@ -10,7 +10,7 @@
 //   2. "The engine is ready" (time, sizes on disk, the setup log);
 //   3. "Choose a file…": the Windows file dialog is answered with window messages (the path
 //      in its File name box, then OK), the file is separated and the mixer opens;
-//   4. "Open a track", a link typed into the field, Look up, Separate (again), the mixer;
+//   4. "New track", a link typed into the field, Look up, Separate (again), the mixer;
 //   5. Play along on that track: Find the chords, Build the guitar tab, Transcribe the singing
 //      (the installed engine's onnxruntime, faster-whisper and their first model downloads).
 //
@@ -351,8 +351,8 @@ try {
   const fileLabel = await currentFile();
 
   // ---------- 4. a link ----------
-  await clickButton("Open a track");
-  await waitFor(`!!document.querySelector('dialog[open] #link-input')`, 10000, "the Open a track dialog");
+  await clickButton("New track");
+  await waitFor(`document.activeElement?.id === "link-input"`, 10000, "the New track dialog, its field focused");
   await clickAt("dialog[open] #link-input");
   await send("Input.insertText", { text: link });
   await pressEnter();
