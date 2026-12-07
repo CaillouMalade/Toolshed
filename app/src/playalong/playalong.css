@@ -599,9 +599,10 @@
   font-weight: var(--weight-semibold);
 }
 
-/* The start time on a section's wash: the muted ink falls under 4.5:1 on sky and lavender. */
+/* The start time on a section's wash: the muted ink falls under 4.5:1 on sky and lavender, and
+   at night the soft ink under it on sky and butter; the pill label reads on every wash. */
 .section-go .seek-time {
-  color: var(--color-ink-soft);
+  color: var(--color-pill-label);
 }
 
 .section-now .section-name {
