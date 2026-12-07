@@ -1507,3 +1507,10 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
 - **Not verified:** macOS (WKWebView background, title bar, textures in WebKit); a real Windows
   switch (emulated only); native tooltips; link results, the other Fix dialogs and a rework in
   progress in dark; hover states (not shown headless). Arthur decides whether dark mode ships.
+
+## 2026-12-07: v0.3.1 released (dark mode + texture fix)
+
+- Arthur chose to include dark mode; main at 452ea92 (dark-mode merged), then the version bump to 0.3.1 at ec2ca0a, tagged v0.3.1.
+- The first Release run (47881027814) failed only because no macOS runner picked up the test job; the gh token can't rerun workflows, so the same tag was deleted and re-pushed on the same commit. The second run (47885545204) passed all jobs.
+- Published Toolshed v0.3.1 as Latest with Toolshed_0.3.1_aarch64.dmg (22.1 MB) and Toolshed_0.3.1_x64-setup.exe (2.5 MB); the .dmg download link returns 200.
+- Still unchecked, Mac only: title bar and first-paint colour in dark mode, a live light/dark switch, and how the paper textures look in WebKit.

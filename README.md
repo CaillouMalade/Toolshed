@@ -22,11 +22,12 @@ The installer itself is small because it does not bundle Python, PyTorch, or any
 ## Features
 
 - **One field to get a track in.** Search by artist or song title, paste a link (YouTube, YouTube Music, SoundCloud, Bandcamp, or a Deezer link matched to YouTube with candidate choices), or drop any audio or video file.
-- **Six parts and an instant local library.** Splits a track into vocals, drums, bass, guitar, piano, and other, alongside estimated tempo, key, loudness, and a time estimate before separation starts. Every separated song stays in your local library so reopening it takes a moment instead of another run.
+- **Six parts and an instant local library.** Splits a track into vocals, drums, bass, guitar, piano, and other, alongside the estimated key, tempo, and length, with a time estimate before separation starts. Two six-part models to choose from: `BS-RoFormer SW` (slower but better) and `HT Demucs 6` (quick backing tracks). Every separated song stays in your local library so reopening it takes a moment instead of another run.
 - **Backing tracks in a click.** Use the presets (**Everything**, **No vocals**, **No guitar**, **No drums**, **No bass**, **Drums and bass**), or click a part's chip to take it out of the mix or bring it back; double-click a chip to hear that part alone. Each part has its own volume and a big waveform you can click to jump.
 - **Built for practice.** Change speed from 0.5x to 1.5x while keeping the original pitch (or let pitch follow speed like tape), transpose up or down 12 semitones, set a click-free A-B loop, turn on a four-beat count-in, and add a metronome that clicks on the track's own beats.
 - **Fix a rough split without starting over.** One **Fix** menu in the top bar: compare your parts with the original mix (or press `O`), dial in less bleed on a single part, redo one part with the other model, pull guitar or piano out of Other, and undo any change while the music keeps playing.
 - **Play along.** Chords in the track's key with a guitar shape for each (power chords included), renamed when you transpose, and synced lyrics with the chords over the words, looked up on `lrclib.net` by themselves when the artist and title are known (or transcribed locally). When the lyrics show a chorus that comes back, the song's sections (Verse, Chorus, Bridge, Instrumental...) appear above the chords: click one to play from there, or loop it. A draft guitar or bass tab is there too, marked Beta. Everything follows playback speed, seeks, and A-B loops.
+- **Light and dark.** The hand-drawn paper look comes in a dark "night paper" version too, and it follows your system's light or dark setting.
 - **Export.** Save the backing track you hear (including your volumes, speed, pitch setting, and transposition) as a 16-bit or 32-bit float WAV, or export chosen parts as separate WAV files.
 
 ![The Fix menu open in the top bar: less bleed in a part, redo a part with the other model, pull guitar or piano out of Other, compare with the original, separate the whole track with the other model](docs/images/fix-menu.png)
@@ -38,8 +39,8 @@ The installer itself is small because it does not bundle Python, PyTorch, or any
 ## Requirements
 
 - **Operating system:** Windows 10 or 11 (64-bit Intel or AMD), or macOS 12 or later on Apple Silicon (M1 or newer; Intel Macs are not supported by PyTorch).
-- **Graphics card (optional):** No GPU is required. On a Windows machine without an NVIDIA card, Toolshed defaults to `HT Demucs` (about one minute for a 3-minute song on a modern laptop CPU). With an NVIDIA card and driver 528.33 or newer, Toolshed defaults to `BS-RoFormer SW` for higher separation quality (about 50 seconds for a 3-minute song on an RTX 4050 Laptop GPU, compared to roughly 13 minutes on CPU).
-- **Apple Silicon:** Uses PyTorch's Apple GPU (`mps`) backend with automatic CPU fallback and defaults to `HT Demucs` (other models are available in Settings; Mac timings have not been measured on physical hardware yet).
+- **Graphics card (optional):** No GPU is required. On a Windows machine without an NVIDIA card, Toolshed defaults to `HT Demucs 6` (about one minute for a 3-minute song on a modern laptop CPU). With an NVIDIA card and driver 528.33 or newer, Toolshed defaults to `BS-RoFormer SW` for higher separation quality (about 50 seconds for a 3-minute song on an RTX 4050 Laptop GPU, compared to roughly 13 minutes on CPU).
+- **Apple Silicon:** Uses PyTorch's Apple GPU (`mps`) backend with automatic CPU fallback and defaults to `HT Demucs 6`. `BS-RoFormer SW` is available in Settings: on one Apple Silicon Mac it split a 4:45 song in under 5 minutes, but Mac timings haven't been benchmarked yet.
 - **Disk space:** About 1.4 GB on Windows for the processor engine or 5.1 GB for the NVIDIA engine, plus space for downloaded models (55 MB to 699 MB each, and 486 MB if you transcribe lyrics locally) and your library of separated WAVs.
 
 ## Good to know
