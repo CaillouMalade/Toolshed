@@ -195,6 +195,8 @@
   --color-paper-sunken-hover: #EFE7D8;
   /* Dim behind a dialog (the pack writes this value inline): ink at 35%. */
   --color-scrim: rgba(46, 42, 59, 0.35);
+  /* The docked player bar's soft shadow upwards, over the page it floats on. */
+  --shadow-bar: 0 -14px 24px -22px rgba(46, 42, 59, 0.45);
 
   /* A dense desktop tool: the app window is wider than the pack's reading page, and a
      mixer row is shorter than the pack's 44px touch control. */

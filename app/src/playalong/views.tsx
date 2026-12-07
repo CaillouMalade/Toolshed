@@ -124,16 +124,17 @@ export const ChordStrip = memo(function ChordStrip({
 /** The design tokens the tab is drawn with, read from the page (so it follows the theme). */
 function tabColours(el: Element): { colours: TabColours; font: string } {
   const css = getComputedStyle(el);
-  const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+  // A token the page lacks falls back to the canvas's own text colour, which follows the theme.
+  const token = (name: string, fallback = "currentcolor") => css.getPropertyValue(name).trim() || fallback;
   return {
     colours: {
-      well: token("--color-paper-sunken", "#F4EEE2"),
-      string: token("--color-line-faint", "#B4ADC2"),
-      beat: token("--color-rule", "#E6DCCB"),
-      wash: token("--wash", "#FFF0B3"),
-      ink: token("--color-ink", "#2E2A3B"),
-      inkMuted: token("--color-ink-muted", "#6E6880"),
-      line: token("--color-line", "#4A4358"),
+      well: token("--color-paper-sunken"),
+      string: token("--color-line-faint"),
+      beat: token("--color-rule"),
+      wash: token("--wash"),
+      ink: token("--color-ink"),
+      inkMuted: token("--color-ink-muted"),
+      line: token("--color-line"),
     },
     font: token("--font-hand", "sans-serif"),
   };

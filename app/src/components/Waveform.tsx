@@ -59,7 +59,8 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
     if (!line || !shade || width <= 0 || height <= 0) return;
     const dpr = window.devicePixelRatio || 1;
     const styles = getComputedStyle(line);
-    const token = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback;
+    // A token the page lacks falls back to the canvas's own text colour, which follows the theme.
+    const token = (name: string, fallback = "currentcolor") => styles.getPropertyValue(name).trim() || fallback;
     const shape = waveformShape(peaks, width - WASH_DX, height);
     const mid = height / 2 - WASH_DY / 2;
 
@@ -79,7 +80,7 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
       if (!dimmed) {
         ctx.beginPath();
         traceWaveform(ctx, shape, mid, WASH_DX, WASH_DY);
-        ctx.fillStyle = token("--wash", "#FFF0B3");
+        ctx.fillStyle = token("--wash");
         ctx.fill();
       }
       ctx.beginPath();
@@ -89,7 +90,7 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
       ctx.lineCap = "round";
       // A part that is not heard loses its colour and its line is dashed. The line stays dark
       // enough to read (the muted ink, 5.3:1 on the card): where the part plays is still worth seeing.
-      ctx.strokeStyle = dimmed ? token("--color-ink-muted", "#6E6880") : token("--color-line", "#4A4358");
+      ctx.strokeStyle = dimmed ? token("--color-ink-muted") : token("--color-line");
       ctx.setLineDash(dimmed ? [5, 4] : []);
       ctx.stroke();
     }
@@ -109,7 +110,7 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
       }
       shadeCtx.lineWidth = 1.6;
       shadeCtx.lineCap = "round";
-      shadeCtx.strokeStyle = token("--hatch", "#E8C838");
+      shadeCtx.strokeStyle = token("--hatch");
       shadeCtx.stroke();
     }
   }, [peaks, dimmed, size]);

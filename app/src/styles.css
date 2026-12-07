@@ -1271,7 +1271,7 @@ main > .alert {
   background-repeat: no-repeat, repeat;
   background-size: 100% 6px, auto;
   background-position: top, 0 0;
-  box-shadow: 0 -14px 24px -22px rgba(46, 42, 59, 0.45);
+  box-shadow: var(--shadow-bar);
 }
 
 .player-bar-inner {
