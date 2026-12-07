@@ -121,6 +121,11 @@ describe("the Practice card", () => {
     expect(html).not.toContain("You hear the parts");
   });
 
+  it("marks the Metronome Beta with the same pill as the Tab tab, inside its label", () => {
+    const html = practice(ready());
+    expect(html).toMatch(/Metronome<span class="badge-beta" title="Beta: [^"]+">Beta<\/span><\/label>/);
+  });
+
   it("has no count-in any more (v0.3.2): Keep pitch, Transpose and the Metronome only", () => {
     const html = practice(ready());
     expect(html).not.toMatch(/count-in/i);

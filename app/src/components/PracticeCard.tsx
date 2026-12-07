@@ -103,6 +103,9 @@ export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchC
                 onChange={(e) => dispatch({ type: "set_metronome", on: e.target.checked })}
               />
               Metronome
+              <span className="badge-beta" title="Beta: it clicks on the beats the engine found, which can wander where the song speeds up or slows down">
+                Beta
+              </span>
             </label>
             <span id="metronome-why" className="check-sub soft">
               {hasBeats ? "clicks on the track's beats" : "no beat times for this track: separate it again, or find its chords"}
