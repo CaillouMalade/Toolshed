@@ -33,6 +33,10 @@ TEMPO_HOP = 256  # 11.6 ms onset frames at 22.05 kHz
 KEY_MIN_DBFS = -60.0  # mix quieter than this (RMS): no key
 KEY_MIN_PEAKINESS = 0.3  # std/mean of the 12-bin chroma profile; flatter = noise-like, no key
 KEY_MIN_CORRELATION = 0.5  # below this the summary says "no clear key"
+# Parts left out of the key: drums smear the pitch picture and a voice (sung, shouted or
+# spoken) adds notes outside the harmony; on dense, distorted songs the whole mix was too flat
+# for any key (v0.2: "Key not found"). The rest (bass, guitar, piano, other) carry the harmony.
+UNPITCHED_PARTS = ("drums", "vocals")
 
 # Krumhansl-Kessler key profiles (Krumhansl 1990), index 0 = tonic.
 MAJOR_PROFILE = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
@@ -89,21 +93,29 @@ def analysis_signal(mono: np.ndarray, sr: int) -> np.ndarray:
 
 
 def tempo(mono: np.ndarray, sr: int) -> tuple[float | None, int]:
-    """(BPM, beat count). librosa tracks beats; the BPM is the slope of beat time vs beat
-    index (least squares), which is finer than librosa's own tempo grid."""
+    """(BPM, beat count): see tempo_and_beats."""
+    bpm, count, _ = tempo_and_beats(mono, sr)
+    return bpm, count
+
+
+def tempo_and_beats(mono: np.ndarray, sr: int) -> tuple[float | None, int, list[float]]:
+    """(BPM, beat count, beat times in seconds). librosa tracks beats; the BPM is the slope of
+    beat time vs beat index (least squares), which is finer than librosa's own tempo grid. The
+    beat times are the app's metronome grid (rounded to the millisecond)."""
     y = analysis_signal(mono, sr)
     if not np.any(np.abs(y) > 1e-6):
-        return None, 0
+        return None, 0, []
     # Onset envelope averaged over mel bands (librosa's onset_strength default). beat_track(y=...)
     # would use the median over bands instead, which halved the tempo of the synthetic band.
     envelope = librosa.onset.onset_strength(y=y, sr=ANALYSIS_SR, hop_length=TEMPO_HOP)
     _, beats = librosa.beat.beat_track(onset_envelope=envelope, sr=ANALYSIS_SR, hop_length=TEMPO_HOP,
                                        units="time")
     beats = np.asarray(beats, dtype=float)
+    times = [round(float(b), 3) for b in beats]
     if len(beats) < MIN_BEATS:
-        return None, int(len(beats))
+        return None, int(len(beats)), times
     slope = np.polyfit(np.arange(len(beats)), beats, 1)[0]
-    return round(60.0 / slope, 1), int(len(beats))
+    return round(60.0 / slope, 1), int(len(beats)), times
 
 
 # --- key ------------------------------------------------------------------------------
@@ -183,6 +195,26 @@ def key(mono: np.ndarray, sr: int) -> dict | None:
     if profile.mean() <= 0 or profile.std() / profile.mean() < KEY_MIN_PEAKINESS:
         return None  # pitch classes almost equally loud: noise or a cluster, no key
     return estimate_key_from_chroma(profile)
+
+
+def pitched_parts(stems: dict[str, np.ndarray]) -> list[str]:
+    """The parts the key is read from: every part but the drums and the vocals."""
+    return [name for name in stems if name.lower() not in UNPITCHED_PARTS]
+
+
+def key_of_track(mix: np.ndarray, sr: int, stems: dict[str, np.ndarray],
+                 mix_analysis: np.ndarray | None = None) -> tuple[dict | None, str | None]:
+    """(key, where it was read): from the pitched parts summed ("pitched_parts"), else, when
+    there are none or they are too flat to tell, from the whole mix ("mix"). (None, None) when
+    neither has a clear key: the app then says "Key unclear" and can take the chords' key."""
+    names = pitched_parts(stems)
+    if names:
+        pitched = to_mono(sum(stems[n].astype(np.float32) for n in names))
+        found = key(pitched, sr)
+        if found:
+            return found, "pitched_parts"
+    found = key(mix_analysis, ANALYSIS_SR) if mix_analysis is not None else key(to_mono(mix), sr)
+    return (found, "mix") if found else (None, None)
 
 
 # --- stem activity --------------------------------------------------------------------
@@ -313,6 +345,9 @@ def peak_dbfs(mix: np.ndarray) -> float:
 def describe(mix: np.ndarray, sr: int, stems: dict[str, np.ndarray], parallel: bool = True) -> tuple[dict, list[dict]]:
     """Return (description dict for result.json, per-stem activity list).
 
+    The key is read from the pitched parts (no drums, no vocals) when the run has any, else
+    from the mix (key_of_track).
+
     Tempo, key, loudness, peak and stem activity do not depend on each other, so they run at
     the same time on five threads (`parallel=False` runs them one after the other and returns
     exactly the same values; the tests compare the two).
@@ -320,8 +355,8 @@ def describe(mix: np.ndarray, sr: int, stems: dict[str, np.ndarray], parallel: b
     mono = to_mono(mix)
     y = analysis_signal(mono, sr)
     jobs = {
-        "tempo": lambda: tempo(y, ANALYSIS_SR),
-        "key": lambda: key(y, ANALYSIS_SR),
+        "tempo": lambda: tempo_and_beats(y, ANALYSIS_SR),
+        "key": lambda: key_of_track(mix, sr, stems, y),
         "loudness": lambda: loudness_lufs(mix, sr),
         "peak": lambda: peak_dbfs(mix),
         "activity": lambda: stem_activity(mix, stems, sr),
@@ -334,13 +369,16 @@ def describe(mix: np.ndarray, sr: int, stems: dict[str, np.ndarray], parallel: b
             done = {name: future.result() for name, future in futures.items()}
     else:
         done = {name: job() for name, job in jobs.items()}
-    bpm, beat_count = done["tempo"]
+    bpm, beat_count, beats = done["tempo"]
+    found_key, key_source = done["key"]
     desc = {
         "duration_s": round(mix.shape[-1] / sr, 2),
         "sample_rate": sr,
         "tempo_bpm": bpm,
         "beat_count": beat_count,
-        "key": done["key"],
+        "beats": beats,
+        "key": found_key,
+        "key_source": key_source,
         "loudness_lufs": done["loudness"],
         "peak_dbfs": done["peak"],
     }

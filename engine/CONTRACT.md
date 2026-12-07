@@ -291,6 +291,7 @@ are **relative to `<out>`** with forward slashes.
     "sample_rate": 44100,
     "tempo_bpm": 120.1,
     "beat_count": 365,
+    "beats": [0.51, 1.01, 1.51, "..."],
     "key": {
       "tonic": "A",
       "mode": "minor",
@@ -299,6 +300,7 @@ are **relative to `<out>`** with forward slashes.
       "confidence": 0.07,
       "runner_up": {"label": "C major", "correlation": 0.74}
     },
+    "key_source": "pitched_parts",
     "loudness_lufs": -11.8,
     "peak_dbfs": -0.3,
     "summary": "3:03 long, about 120 BPM, probably A minor. Loudness -11.8 LUFS. Parts detected: drums (41% of the energy, most of the track), bass (...). Not detected: piano."
@@ -341,11 +343,16 @@ Field notes:
 - `active_ranges`: sorted, non-overlapping `[start, end]` pairs in seconds. Empty list when
   the stem is never active. `active_seconds` is their total length.
 - `tempo_bpm` and `beat_count`: `tempo_bpm` is `null` when fewer than 4 beats are found
-  (for example silence or free-time audio).
+  (for example silence or free-time audio). `beats` (since engine 0.3.0): the beat times in
+  seconds, ascending, `beat_count` of them; the app's metronome follows them. Older results have
+  no `beats`.
 - `key`: `null` when the track has no measurable pitched content. `correlation` is in -1 to 1
   (how well the best key template fits), `confidence` is in 0 to 1 (how far ahead of the
   runner-up the best key is; small values mean ambiguous). `tonic` uses sharps
-  (`C C# D D# E F F# G G# A A# B`), `mode` is `major` or `minor`.
+  (`C C# D D# E F F# G G# A A# B`), `mode` is `major` or `minor`. `key_source` (since engine
+  0.2.0) says what it was read from: `pitched_parts` (every stem but the drums and the vocals,
+  summed) or `mix` (the whole track, when there are no such stems or they are too flat to
+  tell); `null` with a `null` key.
 - `loudness_lufs`: integrated loudness (ITU-R BS.1770-4), `null` if the track is shorter than
   0.4 s or silent. `peak_dbfs`: sample peak of the decoded mix.
 - `summary`: one short plain-English paragraph generated from the numbers above (no LLM).
