@@ -1,8 +1,8 @@
-// Toolshed's mark: a wrench crossed with a music note like the two tools on a flag, solid ink on a
-// peach tile, with the Pastel Hand-Drawn pencil wobble. One drawing, in a 100 x 100 space,
+// Toolshed's mark: a little shed with a wrench on its roof, in the Pastel Hand-Drawn way (pencil
+// lines, pastel washes laid a little off them, the pencil wobble). One drawing, in a 100 x 100 space,
 // makes both the mark in the top bar and the app's icons (logoIcon.tsx).
 
-import { useMemo, type ReactNode } from "react";
+import { Fragment, useMemo, type ReactNode } from "react";
 import { PENCIL_SM } from "../design/wobble";
 import { wobbleDrawing } from "../design/wobbleSvg";
 
@@ -24,37 +24,59 @@ const CSS_COLOURS: LogoColours = {
 /** The same, as values: an icon file has no stylesheet (design/tokens.css). */
 export const ICON_COLOURS: LogoColours = { line: "#4A4358", paper: "#FFFBF3", wrench: "#FFD3BF", note: "#DED5F8" };
 
-// A proper cross, flag style: the wrench and the note at 45 degrees either way, equal in length,
-// crossing at the centre, drawn solid in ink on a peach tile. Both are drawn upright, then turned.
-const SHRINK = "translate(50 50) scale(0.9) translate(-50 -50)";
-const WRENCH = "M42 8 L42 23 L58 23 L58 8 A17 17 0 0 1 56.5 37.5 L56.5 86 A6.5 6.5 0 0 1 43.5 86 L43.5 37.5 A17 17 0 0 1 42 8 Z";
-const WRENCH_TURN = `rotate(-45 50 50) ${SHRINK}`;
-const NOTE_HEAD = "M51.05 74.13 A13 9.5 -22 1 0 26.95 83.87 A13 9.5 -22 1 0 51.05 74.13 Z";
-const NOTE_STEM = "M51 77 L51 11";
-const NOTE_FLAG = "M51 11 C 52 19, 66 21, 65 33";
-const NOTE_TURN = `rotate(45 50 50) ${SHRINK}`;
+// A little shed with a wrench on its roof, like a weathervane: the toolshed. Each shape is drawn
+// three times: a pastel wash a little off its line, an ink silhouette, then the pastel fill on top,
+// so only the outer pencil line shows where shapes meet.
+const FIT = "translate(50 52) scale(0.92) translate(-52 -52)";
+const WASH = `translate(2.5 2.5) ${FIT}`;
+const WRENCH_BAR = { x: 30, y: 14.5, width: 40, height: 7, rx: 3.5 };
+const WRENCH_JAWS = [
+  "M17.65 12.5 L25 12.5 L25 23.5 L17.65 23.5 A10 10 0 1 0 17.65 12.5 Z",
+  "M82.35 12.5 L75 12.5 L75 23.5 L82.35 23.5 A10 10 0 1 1 82.35 12.5 Z",
+];
+const SIDE = "M21 55 L48 59 L48 87 L23 82 Z";
+const FRONT = "M48 59 L66 39 L84 59 L84 87 L48 87 Z";
+const ROOF = "M38 34 L66 39 L46 62 L17 57 Z";
+const EAVE = "M66 39 L88.5 62.5";
+const POLE = "M50 36 L50 22";
 
-export const LINE = 6;
+export const LINE = 5.5;
 
-/**
- * The drawing, unwobbled: the tile, the wrench, then the note on top with a band of tile colour
- * under it so the crossing reads cleanly. Colours go in `style`: an SVG attribute cannot take a var().
- */
+/** The drawing, unwobbled, tile included. Colours go in `style`: an SVG attribute cannot take a var(). */
 export function logoShapes(c: LogoColours): ReactNode {
   const round = { strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  const solid = { style: { fill: c.line, stroke: c.line }, strokeWidth: LINE / 2, ...round };
-  const ink = (w: number) => ({ style: { fill: "none", stroke: c.line }, strokeWidth: w, ...round });
-  const gap = (w: number, fill = false) => ({ style: { fill: fill ? c.wrench : "none", stroke: c.wrench }, strokeWidth: w, ...round });
+  const ink = { style: { fill: c.line, stroke: c.line }, strokeWidth: LINE, ...round, transform: FIT };
+  const fill = (colour: string) => ({ style: { fill: colour, stroke: "none" }, transform: FIT });
+  const wash = (colour: string) => ({ style: { fill: colour, stroke: "none" }, transform: WASH });
+  const line = { style: { fill: "none", stroke: c.line }, strokeWidth: LINE, ...round, transform: FIT };
+  const parts: [string, string][] = [
+    [SIDE, c.wrench],
+    [FRONT, c.note],
+    [ROOF, c.wrench],
+  ];
   return (
     <>
-      <rect x="1" y="1" width="98" height="98" rx="24" style={{ fill: c.wrench, stroke: "none" }} />
-      <rect x="1" y="1" width="98" height="98" rx="24" style={{ fill: "none", stroke: c.line }} strokeWidth={LINE * 0.6} />
-      <path d={WRENCH} transform={WRENCH_TURN} {...solid} />
-      <path d={NOTE_STEM} transform={NOTE_TURN} {...gap(LINE * 2.5)} />
-      <path d={NOTE_HEAD} transform={NOTE_TURN} {...gap(LINE * 1.5, true)} />
-      <path d={NOTE_HEAD} transform={NOTE_TURN} {...solid} />
-      <path d={NOTE_STEM} transform={NOTE_TURN} {...ink(LINE * 1.35)} />
-      <path d={NOTE_FLAG} transform={NOTE_TURN} {...ink(LINE * 1.35)} />
+      <rect x="1" y="1" width="98" height="98" rx="24" style={{ fill: c.paper, stroke: "none" }} />
+      <rect x="1" y="1" width="98" height="98" rx="24" style={{ fill: "none", stroke: c.line }} strokeWidth={LINE * 0.65} />
+      {/* washes */}
+      <rect {...WRENCH_BAR} {...wash(c.note)} />
+      {WRENCH_JAWS.map((d) => <path key={`w${d}`} d={d} {...wash(c.note)} />)}
+      {parts.map(([d, colour]) => <path key={`w${d}`} d={d} {...wash(colour)} />)}
+      {/* the wrench on its pole */}
+      <path d={POLE} {...line} />
+      <rect {...WRENCH_BAR} {...ink} />
+      {WRENCH_JAWS.map((d) => <path key={`i${d}`} d={d} {...ink} />)}
+      <rect {...WRENCH_BAR} {...fill(c.note)} />
+      {WRENCH_JAWS.map((d) => <path key={`f${d}`} d={d} {...fill(c.note)} />)}
+      {/* the shed */}
+      {parts.map(([d, colour]) => (
+        <Fragment key={d}>
+          <path d={d} {...ink} />
+          <path d={d} {...fill(colour)} />
+        </Fragment>
+      ))}
+      <path d={EAVE} {...line} />
+      <circle cx="68" cy="66" r="7" style={{ fill: c.line, stroke: "none" }} transform={FIT} />
     </>
   );
 }
