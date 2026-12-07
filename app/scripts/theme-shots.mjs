@@ -68,16 +68,22 @@ const drawn = () =>
 
 /**
  * Switch the system setting, then wait until the page has drawn itself again: the same drawing
- * read twice in a row (the canvases follow in about 0.1 s, the first switch in about 0.35 s).
+ * read twice in a row (the canvases follow in about 0.1 s, the first switch in about 0.35 s) and,
+ * when the paper changed, outlines that changed too (two equal reads can come before the
+ * outlines are redrawn). After 4 s it gives up and returns what is there, for the checks to fail.
  */
 async function switchTo(value) {
+  const before = await drawn();
   await scheme(value);
   const t0 = Date.now();
   let last = null;
   for (;;) {
     await sleep(100);
     const now = await drawn();
-    if (last && JSON.stringify(now) === JSON.stringify(last)) return now;
+    const redrawn =
+      now.paper === before.paper ||
+      ((now.btn === null || now.btn !== before.btn) && (now.sketch === null || now.sketch !== before.sketch));
+    if (last && redrawn && JSON.stringify(now) === JSON.stringify(last)) return now;
     if (Date.now() - t0 > 4000) return now;
     last = now;
   }
