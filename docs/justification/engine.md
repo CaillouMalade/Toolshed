@@ -2441,6 +2441,192 @@ so finding the chords again keeps it).
 - Real songs: all of this is GuitarSet, synthesised AAM and our generated songs. Whether the
   chords now sound right on Arthur's songs is for his ears.
 
+## 25. Chords v3: the chord heard without the bass (2026-12-08, branch `chords-v3`)
+
+Arthur, on v2's chords: "it's walking the bass line", and "the ML model works wayyy better".
+The benchmark of section 24 could not see the first complaint: in every one of its sets the
+bass plays the chord's root on more than 99 % of the beats. This section adds bass lines that
+move, measures why v2 follows them, tries five different fixes, and keeps the one the numbers
+support. Engine only: nothing in the app changed.
+
+### 25.1 Bass lines that move, and real songs
+
+New sets in `eval/eval_chords.py` (nothing of them in git; rebuild steps in "Reproducing the
+numbers"):
+
+| set | items | audio | the bass | reference |
+|---|---|---|---|---|
+| `syn-walk` | 36 | `testsignals.walking_song`: pop and jazz progressions (secondary dominants, rootless jazz voicings), chords of 2, 4 or 8 beats, a sung line, true stems | walking, runs, arpeggios, root and fifth, a pedal note | exact |
+| `gs-walk` | 180 | the GuitarSet comp takes, with a generated bass stem that follows each take's lead sheet on its annotated beats, level matched | walking, runs, arpeggios, root and fifth | the performed chords |
+| `syn-walk-htdemucs_6s`, `gs-walk-htdemucs_6s` | 36, 60 | the same mixed down and separated by the app (every third GuitarSet take) | as above, now bleeding | as above |
+| `rwc-htdemucs_6s` | 100 | RWC Popular Music (Goto et al. 2002; re-released 2026 under CC BY-NC 4.0, Zenodo 17177919), real studio songs, separated by the app | the real bass lines (from the aligned MIDI, 90 songs have one): the bass note at the beat is the root on 56 % of the beats | the RWC chord annotations (CC BY-NC 4.0) |
+
+RWC is non-commercial: used here only to measure, never to choose a setting, never shipped.
+In `syn-walk` and `gs-walk` it is on about 45 % of the beats.
+
+### 25.2 Why v2 walks the bass line
+
+Measured on `syn-walk` and `gs-walk`, true stems (`eval/chords_v3_lab.py`, the same features
+as the engine; the lab's v2 equals the real command to the third decimal):
+
+- **The bass is in the chord's picture twice.** The chroma is taken from every harmonic stem,
+  the bass included, and the bass stem's note then adds a root bonus (0.25) on every beat. A
+  bass note on the third or the fifth pulls the chord towards the one whose root it is.
+- **Each beat decides alone.** The change penalty (0.12) is small next to a loud bass note, so
+  the chord changes with the bass: v2 finds 1.53 and 2.17 times as many chords as there are.
+- **The result:** on the beats where the bass is not on the root, v2 names the bass note as
+  the root 65 % (`syn-walk`) and 56 % (`gs-walk`) of the time ("follow" below).
+- The segment length (the beat) is not the cause: a perfect beat grid moves v2 by under half
+  a point on these sets (25.3).
+
+### 25.3 Five approaches, measured
+
+All on the same cached features, majmin pooled, each with its follow rate (lower is better)
+and how many chords it finds against the reference (x1.00 is right):
+
+| approach | what it does |
+|---|---|
+| **A, hear without the bass** | the chord from the harmonic stems without the bass; the bass adds to the root (1.0), the fifth (0.3) and the third (0.2), with weight 0.4 times its *trust*: 1 for a bass that holds its notes, falling to 0.2 for one that changes note on 80 % or more of the beats. A major chord over a bass that sits a minor third below (at least 30 % of the chord) becomes that note's m7 (C over A is Am7) |
+| B, harmonic rhythm | chords change more readily on bar starts (penalty x1 on the bar start, x1.3 half bar, x1.8 other beats; from the McGill Billboard statistics, CC0, 739 songs), the bar's phase searched per song because the engine's bar starts are right on only 8 to 80 % of the songs (40 % on RWC) |
+| C, priors from Billboard | key-conditioned chord prior, root-movement prior (CC0 annotations, `eval/chord_priors.py`) |
+| D, repetition | pooling the chroma of repeated passages |
+| model | ChordNet alone (section 24.4), or added to the templates |
+
+| approach (true stems) | syn-walk | gs-walk | gs | aam | aam-htdemucs_6s | aam-bs_roformer_sw | syn-rich | syn-detuned |
+|---|---|---|---|---|---|---|---|---|
+| v2 | .510 (f .65, x1.53) | .587 (f .56, x2.17) | .783 | .897 | .871 | .879 | .760 | .717 |
+| B alone | .539 | .619 | .781 | .903 | .875 | .888 | .764 | .714 |
+| model alone | .728 (f .22) | .782 (f .16) | .805 | .907 | .908 | .906 | .791 | .730 |
+| v2 + model 0.3 (v2's option) | .664 | .736 | .841 | .911 | .902 | .913 | .808 | .738 |
+| **A** | **.791** (f .14, x0.84) | **.862** (f .07, x1.04) | .784 | .903 | .876 | .879 | **.912** | **.868** |
+| A + B | .794 | .871 | .783 | .910 | .883 | .887 | .907 | .861 |
+| **E = A + model 0.3** | .796 | .844 | **.841** | **.923** | **.911** | **.922** | .886 | .865 |
+
+Measured again on A (`syn-walk` / `gs-walk` / `gs` / `aam`, true stems): the key prior costs
+3 to 6 points at weight 0.03 and more above; the root-movement prior gives −0.4 to +0.8 at
+0.03 (−0.2 on RWC) and splits the chords above that; pooling repeats costs 0.8 to 8 points
+(the repeats are not found reliably enough). A bonus for a bass on the root where a chord
+starts splits the chords (x1.3 on `gs-walk`, x1.5 on AAM) and, as a penalty on changes without it, moves under a
+point. B gives under a point with its search, because the engine's bar starts are often wrong
+(`chords_v3_lab.py meter`); it is not worth its complexity now. A perfect beat grid moves v2 by
+under half a point on the walking sets: the grid is not why v2 follows the bass.
+
+By the bass's style (majmin, v2 → A, true stems): `gs-walk` arpeggios .35 → .80, walking
+.39 → .85, root and fifth .78 → .90, runs .85 → .91; `syn-walk` arpeggios .38 → .92, walking
+.38 → .62 (.70 with the model), pedal .40 → .67. `syn-rich` (slash chords) .760 → .912. What
+is left is jazz: a maj7 heard as the minor chord a third up, a rootless m7 as its relative
+major. The m7 rule adds two points there. Sevenths are judged on the picture without the bass:
+`gs-walk` sevenths .443 → .712, AAM's −2 (it has none, so a false seventh costs).
+
+### 25.4 On real songs and through a real separation
+
+The same, through the app's HT Demucs separation (majmin / sevenths, then the follow rate and
+the chord count; `eval/results/chords-v3-lab-separated.json`):
+
+| approach | rwc-htdemucs_6s (100 real songs) | gs-walk-htdemucs_6s (60) | syn-walk-htdemucs_6s (36) |
+|---|---|---|---|
+| v2 | .733 / .505, f .49, x0.99 | .759 / .553, f .23, x1.55 | .619 / .402, f .33 |
+| B alone | .738 / .509 | .782 / .569 | .650 / .428 |
+| model alone | .788 / .550, f .21 | .817 / .596 | .705 / .493 |
+| v2 + model 0.3 | .804 / .555 | .829 / .604 | .704 / .465 |
+| **A** | **.782 / .597**, f .33, x0.89 | **.863 / .664**, f .06, x1.12 | .656 / .427, f .18 |
+| A + B | .785 / .600 | .871 / .668 | .678 / .445 |
+| **E = A + model 0.3** | **.821 / .628**, f .26 | .846 / .637 | .715 / .469 |
+
+The real command gives the same (`eval/results/chords-v2-separated.json`,
+`chords-v3-separated.json`, `chords-v3-chordnet-separated.json`, majmin RWC / gs-walk /
+syn-walk): v2 .733 / .759 / .619, v3 .781 / .861 / .650, v3 with the chord model .821 / .846 /
+.714. The lab is within .006 of it everywhere.
+
+- **On real songs A gains 4.9 points majmin and 9.2 on sevenths**, and the bass note is named
+  as the root on 33 % of its off-root beats instead of 49 %. With the chord model added (E),
+  .821 majmin and .628 sevenths.
+- **The separation already hides part of the problem**: on `gs-walk` v2 follows the bass much
+  less through HT Demucs (.759, follow .23) than with the true stems (.587, follow .56); why was
+  not measured (the separation changes what each stem holds). A still gains 10 points there
+  (.863); by the bass's style, v2 → A: arpeggios .70 → .87, walking .70 → .85, root and fifth
+  .80 → .87, runs .83 → .86.
+- **The settings hold on real songs.** Swept on the first 83 RWC songs after the fact (not used
+  to choose them): bass weight 0 / 0.2 / 0.4 / 0.6 gives .714 / .776 / .784 / .777; without the
+  trust rule .776; without the m7 rule .780; change penalty 0.08 / 0.12 / 0.18 gives
+  .781 / .784 / .775.
+- **The synthetic songs gain less once separated** (.619 → .656) because HT Demucs does not
+  hear the generated singing line as vocals: it puts it, and half the bass, in the piano and
+  other stems (energy shares: piano 28 % against 2 % true, vocals 0 % against 29 %). The chord
+  then has a melody in it. A picture heard only above C2 or C3 (to leave out bass bleed)
+  changed nothing (±0.2). With real singers (RWC) this does not happen.
+- **The model alone is a little better than A on RWC (.788 against .782), worse on sevenths
+  (.550 against .597) and on moving bass lines (.817 against .863)**, and it needs a download
+  with a licence notice. Part of its training data is unnamed, so RWC may be in it: its RWC
+  number is the least certain here. Added to A (E) it is best on RWC and on the true-stem
+  sets of section 24, and 1.7 points below A on `gs-walk` through the separation.
+
+### 25.5 What changed (`playalong/chords.py`, method `chroma-templates-hmm/3`)
+
+- With a bass stem and another harmonic stem, the chord is read from the harmonic stems
+  without the bass (`HEAR_WITHOUT_BASS`). The bass stem's note (the strongest fundamental,
+  C1 to G#3, its 2nd and 3rd harmonics counted) adds `0.4 x trust` to chords with it as root,
+  0.3 of that as fifth, 0.2 as third. Trust comes from how often the note changes between
+  beats (`bass_trust`: 1 up to 25 % of the beats, 0.2 from 80 %).
+- The beats are carried on at the song's tempo before the first tracked beat and after the
+  last, so a quiet intro is not one long chord.
+- A major chord over a bass on the minor third below becomes that note's m7.
+- Sevenths are judged on the picture without the bass.
+- No bass stem, or the bass alone: as v2. The sheet aligner (Paste chords) is unchanged.
+- `chords.json` gains `harmony_without_bass` and `bass_trust` (CONTRACT.md).
+- Cost: 3.6 s instead of 2.5 s per RWC song (about four minutes) on this PC, one more CQT;
+  5.0 s with the chord model.
+- With "Use the chord model" on, the engine already runs E (weight 0.3): nothing new there.
+
+Tests: `tests/test_chords_v3.py` (15 cases): the generator's bass leaves the root, trust falls with
+movement, C over A becomes Am7, a quiet intro gets beats, and through the real command v3
+beats v2 by more than 15 points on an arpeggiated, a root-and-fifth and a walking jazz song
+while a bass on the roots still scores above 0.85.
+
+### 25.6 Grounding: chords from somewhere else
+
+Searched for an openly licensed source of chords or tabs to check against or learn from, at
+run time or offline. Terms read on 2026-12-08:
+
+| source | what | terms | usable |
+|---|---|---|---|
+| Ultimate Guitar | chords, tabs | ToS 5.4 forbids scraping and automated access | no |
+| Songsterr | tabs | `ai.txt` forbids AI use | no |
+| Chordify, Chordie, E-Chords, Cifra Club | chords | no open API, no licence to reuse | no |
+| Hooktheory / TheoryTab | chord analyses | terms forbid scraping, data mining and evaluation | no |
+| Chordonomicon | chord progressions of songs | scraped from Ultimate Guitar; CC BY-NC | no |
+| MuseScore | scores | public API closed | no |
+| iReal Pro forum charts | jazz charts | user uploads, no licence | no |
+| lrclib | lyrics | has no chords | no |
+| AcousticBrainz | key and a chord histogram per recording | CC0, API still up, frozen since 2022 | a key hint only |
+| McGill Billboard | chord annotations of 739 charting songs | CC0 | offline priors (measured: no gain, 25.3) |
+| Weimar Jazz Database | jazz solos, bass pitch per beat | ODbL | offline, jazz only |
+| GuitarSet, Tiny AAM | audio and chords | CC BY 4.0 | yes, offline (the benchmark) |
+| POP909 | piano arrangements with chords | MIT | offline |
+| JSIR | jazz standards' chords | CC BY-SA | offline |
+| OpenEWLD | lead sheets | public domain | old repertoire only |
+| RWC, JAAH, FiloBass, CASD, Isophonics, Jazz Harmony Treebank | audio and chords | non-commercial or unclear | measuring only (RWC used above) |
+| GuitarSet, Guitar-TECHS (tabs) | guitar tabs with audio | CC BY | offline |
+| IDMT-SMT-Guitar, DadaGP | tabs | NC-ND; research only | no |
+
+No live source of chords or tabs can be used by a public MIT app, and no openly licensed set
+has open audio, chord labels and a moving bass together (hence `gs-walk`). The next best
+grounding, in order: the user's own chord sheet (Paste chords, section 24.5: a complete sheet
+scores .897 on GuitarSet; the aligner could use v3's picture without the bass), statistics
+from CC0 or ODbL annotations (Billboard measured here, no gain), and AcousticBrainz's key for a
+recording with a MusicBrainz id (weak).
+
+### 25.7 Left
+
+- Jazz voicings: maj7 against the minor chord a third up, rootless m7 against the relative
+  major (`syn-walk` walking .62, .70 with the model).
+- The harmonic-rhythm prior (B) waits for better bar starts.
+- The sheet aligner still hears the bass in the chord; giving it v3's picture is a small change
+  to measure.
+- BS-RoFormer separations of the walking and RWC sets were not run (HT Demucs is the Mac
+  default; AAM showed the two within a point for v2).
+- Whether the chords sound right on Arthur's songs is for his ears.
+
 ## Reproducing the numbers
 
 From `engine/`:
@@ -2517,6 +2703,27 @@ The batch-size table and the librosa tempo comparison came from short throwaway 
 a scratch directory with the same modules (`DemucsSeparator(batch_size=b)` on
 `synth.band_mix(60)`, and `librosa.beat.beat_track` on `synth.click_track`); they are not
 committed.
+
+Chords v3 (section 25). The sets of 24.1, then the walking-bass sets and RWC Popular
+(`rwc/audio/RWC_P*.wav` from Zenodo record 17177919 and a clone of
+github.com/rwc-music/rwc-annotations in `$MUSIC_ENCODER_EVAL/rwc/`; both CC BY-NC 4.0,
+measuring only). Separation is one song at a time and waits for free memory:
+
+```
+uv run --group eval python eval/eval_chords.py prepare --sets syn-walk gs-walk
+uv run --group eval python eval/eval_chords.py sep --sets syn-walk-htdemucs_6s gs-walk-htdemucs_6s rwc-htdemucs_6s --min-free-gb 12
+uv run --group eval python eval/eval_chords.py prepare --sets syn-walk-htdemucs_6s gs-walk-htdemucs_6s rwc-htdemucs_6s
+uv run --group eval python eval/chord_priors.py      # needs billboard-dl/McGill-Billboard (CC0)
+uv run --group eval python eval/chords_v3_lab.py features --workers 1
+uv run --group eval python eval/chords_v3_lab.py cn --source mix --workers 1         # needs the ChordNet download
+uv run --group eval python eval/chords_v3_lab.py table "v2={}" "A={...}" ... --sets <sets> --out <file>
+uv run --group eval python eval/chords_v3_lab.py meter --sets gs aam syn-walk rwc-htdemucs_6s
+uv run --group eval python eval/eval_chords.py run --sets rwc-htdemucs_6s --method engine
+uv run --group eval python eval/eval_chords.py run --sets rwc-htdemucs_6s --method engine --options '{"HEAR_WITHOUT_BASS": false}'   # v2
+```
+
+The settings of each named approach are in `eval/results/chords-v3-lab-*.json` (`settings`);
+`table` takes them as `name=<json>`, settings before `--sets`.
 
 ### V2 (section 11)
 
