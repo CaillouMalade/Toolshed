@@ -54,9 +54,10 @@ describe("LibraryPanel", () => {
     expect(html).toContain('aria-label="Delete take five"');
   });
 
-  it("marks the track in the mixer as open now, without a way to delete it from under the player", () => {
+  it("marks the track in the mixer as such, without a way to delete it from under the player", () => {
     const html = render(ready(), "", "C:/runs/20261203-100000-Sea_Glass");
-    expect(html).toContain("Open now");
+    expect(html).toContain(">In the mixer<");
+    expect(html).not.toContain("Open now");
     expect(html).not.toContain('aria-label="Delete Sea Glass"');
     expect(html).toContain('aria-label="Delete take five"');
   });

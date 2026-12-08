@@ -19,7 +19,7 @@ interface Props {
   state: LibraryState;
   /** The words in the search field narrow the list (a link or empty text shows everything). */
   filter: string;
-  /** The run folder of the track in the mixer, marked "Open now". */
+  /** The run folder of the track in the mixer, marked "In the mixer". */
   openRunDir: string | null;
   onOpen: (entry: LibraryEntry) => void;
   /** Delete run folders; resolves once they are gone, rejects with a message. */
@@ -228,7 +228,7 @@ function LibraryRow({ entry: e, repeated, isOpen, onOpen, onDelete }: RowProps) 
       </div>
       <div className="library-actions">
         {isOpen ? (
-          <span className="mark library-open-now">Open now</span>
+          <span className="mark library-open-now">In the mixer</span>
         ) : (
           <>
             <button type="button" className="btn btn-sm library-open" onClick={() => onOpen(e)} aria-label={`Open ${name}`}>

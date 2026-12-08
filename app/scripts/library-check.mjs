@@ -10,7 +10,7 @@
 // - a separated file is listed in the library, with a track.json next to its result;
 // - the same file again, and a copy of it in another folder, open from the library without a
 //   new run, and how long that takes against separating;
-// - the Library dialog (the top bar's split pill): the library in it, "Open now", the filter, a confirmation
+// - the Library dialog (the top bar's split pill): the library in it, "In the mixer", the filter, a confirmation
 //   opened from inside it that Escape closes alone, removing an unfinished run;
 // - search: words in the field and Enter list songs; picking one looks it up;
 // - a link: separated once, then looked up again it is offered from the library at once;
@@ -221,7 +221,7 @@ try {
   // ---------- the Library dialog over the mixer (the top bar's split pill, left half) ----------
   await clickButton("Library");
   await waitFor(`!!document.querySelector('.link-dialog[open] [data-testid="library"]')`, 5000, "the library in the dialog");
-  check(await evaluate(`document.querySelector('.link-dialog[open] .library-item-open')?.textContent.includes('Open now')`), "the dialog marks the track in the mixer as open now");
+  check(await evaluate(`document.querySelector('.link-dialog[open] .library-item-open')?.textContent.includes('In the mixer')`), "the dialog marks the track in the mixer as such");
   await shot("04-dialog-library.png");
   await clickAt("#library-find");
   await send("Input.insertText", { text: "zzz-no-such-track" });
