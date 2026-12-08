@@ -1571,3 +1571,13 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
   (crashes may show as hi-hats or as both rows); Arthur's ears on a Mac. README (on `readme-v3`):
   the drum sheet, Appearance, the activity log, the two-item Fix menu, the time signature, the
   scribbled missing parts, no count-in, the library dates, the ? button.
+
+## 2026-12-08: v0.3.2 merged and released, with the new README
+
+- Arthur approved shipping v0.3.2 with the new README overnight, without a screenshot review.
+  `main` fast-forwarded from 4560091 to `v0.3.2` (c834be1), then to `readme-v3` (e10623f): a
+  README about features only, with 12 light-mode screenshots of v0.3.2 in `docs/images/` (91 to
+  151 KiB each, synthetic demo tracks, placeholder lyrics, no real titles, usernames or paths).
+- Re-checked on merged `main`: engine `pytest` 291 passed; app `vitest` 625 passed, 1 skipped.
+  Commit emails since 4560091 are the GitHub noreply address only.
+- Tagged v0.3.2 on this commit; the Release workflow builds the `.dmg` and `.exe`.
