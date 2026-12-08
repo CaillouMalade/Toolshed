@@ -1650,3 +1650,10 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
   until new runs outnumber them; chords made before a Fix are not made again (older than v0.4, but
   every run has chords now); the export's longest frame gap (up to 0.46 s, outside the vocoder);
   a cold CUDA init in `models`; Arthur's ears on a Mac.
+- **Released.** `v0.4-bold` rebased onto `main` and pushed (fast-forward, noreply emails only).
+  The first release run, 48016203182, failed in Tests (windows-latest): the Whisper CUDA-path test
+  ran on the processor build of PyTorch, which has no cuBLAS to find. 0ed8e6f skips it where
+  PyTorch ships no `cublas64_*.dll`; the tag v0.4.0 was moved onto 0ed8e6f and pushed again. Run
+  48017459781 passed every job (tests on Windows and macOS, both builds, the draft). Published
+  Toolshed v0.4.0 as Latest with `Toolshed_0.4.0_aarch64.dmg` and `Toolshed_0.4.0_x64-setup.exe`;
+  both download links return 200.
