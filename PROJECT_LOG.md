@@ -1537,7 +1537,7 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
   In the desktop app the whole job took 6.1 s on a 60 s track. Not tried on real recordings.
 - **The meter.** From the beats the engine already tracks (onset strength, low onsets, chord
   changes, folded into bars of 3 and 4): right 18 of 18 on generated bands, bar position
-  included; clicks, noise and a 10 s clip give "unclear".
+  included; clicks, noise and a 6 s clip give "unclear".
 - **Found while using it**: the tab as text overflowed and its dashes merged (ligatures); the Fix
   menu wrapped; the drum sheet's bar lines looked like playheads; the focus could fall to the
   page after a Play along job and after "Keep them" (both older than v0.3.2); the Library dialog
