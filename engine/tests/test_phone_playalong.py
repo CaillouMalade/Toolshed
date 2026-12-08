@@ -1,6 +1,7 @@
-"""Play along on the phone: the engine's chords and chord-sheet commands over phone_compat give
-the desktop's answers, and the app's Python bridge (toolshed_android.analysis "playalong")
-runs them on a run folder whose parts it cannot decode itself. All audio is generated here."""
+"""Play along on the phone: the engine's chords, chord-sheet, tab and drums commands over
+phone_compat give the desktop's answers, and the app's Python bridge (toolshed_android.analysis
+"playalong") runs them on a run folder whose parts it cannot decode itself, with the tab's
+network run outside Python as the phone's Rust core runs it. All audio is generated here."""
 
 from __future__ import annotations
 
@@ -23,8 +24,17 @@ sys.path.insert(0, str(ROOT / "engine" / "android"))
 sys.path.insert(0, str(ROOT / "app" / "src-tauri" / "gen" / "android" / "app" / "src" / "main" / "python"))
 
 from phone_compat import librosa as plib  # noqa: E402
+from phone_compat import scipy_ndimage as pnd  # noqa: E402
+from phone_compat import scipy_signal as psig  # noqa: E402
 from phone_compat import soundfile as psf  # noqa: E402
 import toolshed_android  # noqa: E402
+
+from music_encoder_engine.playalong import transcribe as tr  # noqa: E402
+from music_encoder_engine.playalong.vendor.basic_pitch import notes as bp  # noqa: E402
+from music_encoder_engine.separation.weights import is_cached  # noqa: E402
+
+needs_basic_pitch = pytest.mark.skipif(not is_cached(tr.BASIC_PITCH_ONNX),
+                                       reason="Basic Pitch weights not downloaded (run `music-encoder-engine tab` once)")
 
 
 def without_timings(path: Path) -> dict:
@@ -109,3 +119,74 @@ def test_the_bridge_says_what_failed_and_stops_when_asked(song, tmp_path, monkey
     out = json.loads(toolshed_android.analysis("playalong", json.dumps({**args, "argv": ["chords", str(run)]}), "job-3", Progress(stop_job="job-3")))
     assert out == {"ok": False, "cancelled": True}
     assert not (run / "playalong" / "chords.json").exists()
+
+
+def phone_libraries(monkeypatch) -> None:
+    """The phone's stand-ins in place of librosa and SciPy, also where the vendored Basic Pitch
+    bound them when it was imported."""
+    monkeypatch.setitem(sys.modules, "librosa", plib)
+    monkeypatch.setitem(sys.modules, "scipy.ndimage", pnd)
+    monkeypatch.setitem(sys.modules, "scipy.signal", psig)
+    monkeypatch.setattr(bp, "librosa", plib)
+    monkeypatch.setattr(bp, "scipy", type(sys)("scipy"))
+    bp.scipy.signal = psig
+
+
+def test_the_drum_sheet_over_phone_compat_is_the_desktops(tmp_path, monkeypatch):
+    from music_encoder_engine.playalong.drums import run_drums
+
+    song = ts.drum_groove(0, duration=16.0, style="rock")
+    song.parts["bass"] = np.zeros_like(song.parts["drums"])
+    desk = ts.write_run(song, tmp_path / "desk")
+    phone = tmp_path / "phone"
+    shutil.copytree(desk, phone)
+    report = lambda: common.make_reporter(open(tmp_path / "events.txt", "w"), True)  # noqa: E731
+    want = without_timings(run_drums(desk, report()))
+    phone_libraries(monkeypatch)
+    assert without_timings(run_drums(phone, report())) == want
+    assert want["hits"]
+
+
+def rust_core(windows_path: str, model: dict, out_dir: Path) -> dict:
+    """What sep/src/basicpitch.rs does with the windows `_tab_input` wrote: the network over
+    them, eight at a time, each output appended to its own raw float32 file."""
+    session = tr.load_session()
+    x = np.fromfile(windows_path, dtype="<f4").reshape(-1, model["samples"], 1)
+    files = {key: open(out_dir / f"tab-{key}.f32", "wb") for key in ("note", "onset", "contour")}
+    for at in range(0, len(x), 8):
+        for key, values in zip(files, session.run(list(bp.ONNX_OUTPUTS), {bp.ONNX_INPUT: x[at:at + 8]})):
+            np.ascontiguousarray(values, dtype="<f4").tofile(files[key])
+    for f in files.values():
+        f.close()
+    return {"windows": len(x)} | {key: str(out_dir / f"tab-{key}.f32") for key in files}
+
+
+@needs_basic_pitch
+def test_the_tab_through_the_bridge_is_the_desktops(tmp_path, monkeypatch):
+    from music_encoder_engine.playalong.tab import run_tab
+
+    song = ts.riff_song(11, duration=10.0, part="guitar")
+    desk = ts.write_run(song, tmp_path / "desk", bleed=0.1)  # as phone_run writes it
+    want = without_timings(run_tab(desk, "guitar", common.make_reporter(open(tmp_path / "e.txt", "w"), True)))
+    monkeypatch.setattr(decode, "sf", psf)
+    phone_libraries(monkeypatch)
+    run, args = phone_run(song, tmp_path / "run")
+    windows = tmp_path / "windows.f32"
+    ask = {**args, "run_dir": str(run), "out": str(windows)}
+    first = json.loads(toolshed_android.analysis("tab_input", json.dumps(ask | {"part": "guitar"})))
+    assert first["ok"] is True and first["windows"] > 0
+    assert first["weights"] == {"url": tr.BASIC_PITCH_ONNX.url, "file": tr.BASIC_PITCH_ONNX.filename,
+                                "size": tr.BASIC_PITCH_ONNX.size, "sha256": tr.BASIC_PITCH_ONNX.sha256}
+    # No bass in this run: the engine's own command will say so, the network is not needed.
+    assert json.loads(toolshed_android.analysis("tab_input", json.dumps(ask | {"part": "bass"}))) == {"ok": True, "skip": True}
+    model = rust_core(str(windows), first, tmp_path)
+    progress = Progress()
+    out = json.loads(toolshed_android.analysis(
+        "playalong", json.dumps({**args, "argv": ["tab", str(run), "--part", "guitar"], "tab_model": model}), "job-4", progress))
+    assert out["ok"] is True, out
+    got = without_timings(run / "playalong" / "tab-guitar.json")
+    assert got == want and got["notes"]
+    # The replay is undone: the engine loads its own session again afterwards.
+    from music_encoder_engine.playalong import tab
+
+    assert tab.load_session is tr.load_session

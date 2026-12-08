@@ -95,8 +95,8 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 | Paste chords (a chord sheet lined up with the beats) | done | the engine's `sheet.py`; the same `chord-sheet.json` |
 | Fix this chord | done | the page's, saved to `chord-edits.json` |
 | Sections (verse, chorus...) and Repeat | done | the engine's `sections.py`; sections from the lyrics come with loop 5 |
-| Guitar tab and bass tab (Basic Pitch), the tab as text | missing (loop 4) | Basic Pitch through ONNX Runtime |
-| Drum sheet | missing (loop 4) | `playalong/drums.py` |
+| Guitar tab and bass tab (Basic Pitch), the tab as text | done | the engine's `tab` command in the app's Python; Basic Pitch's network (the desktop's pinned `nmp.onnx`, downloaded on first use) through ONNX Runtime in Rust (`sep/src/basicpitch.rs`); on the same parts the desktop gives the same `tab-guitar.json` and `tab-bass.json`. Copying the text was not tried on the emulator |
+| Drum sheet | done | the engine's `drums.py` over `phone_compat`; on the same parts the desktop gives the same `drums.json` |
 | Lyrics from lrclib.net, synced, words timed on the vocal part | missing (loop 5) | `playalong/lyrics.py`, `wordtimes.py` |
 | Lyrics that lrclib only has unsynced (timed by a speech model), or transcribed singing | to decide in loop 5 | faster-whisper (CTranslate2) has no Android build |
 
@@ -124,7 +124,9 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 3. ~~Play along, chords: the chord finder, the chord model, Paste chords, Fix this chord,
    sections, Repeat.~~ Done: on the test song the phone's `chords.json` (with and without the
    model), `chord-sheet.json` and `sections.json` are the desktop's (ANDROID.md).
-4. Guitar and bass tabs (Basic Pitch) and the drum sheet.
+4. ~~Guitar and bass tabs (Basic Pitch) and the drum sheet.~~ Done: on the phone's parts the
+   desktop engine gives the phone's `tab-guitar.json`, `tab-bass.json` and `drums.json` exactly
+   (ANDROID.md).
 5. Lyrics: lrclib and the word timing; say plainly what cannot run.
 6. The Fix menu: less bleed, undo and reset, show a missing part.
 7. The Fold 7's inner screen.
@@ -142,3 +144,4 @@ The Android build is GPL-3.0. Checked when each piece arrives; nothing here bund
 | python-soxr 0.4.0 and libsoxr (Chaquopy) | LGPL-2.1-or-later | resampling, as librosa does; compatible with GPL-3.0 |
 | ChordMini ChordNet 2E1D (code and weights) | MIT; trained partly on audio and labels not licensed for commercial use, so personal use only, as on the desktop | the network exported without its weights (`sep/export/export_chordnet.py`); the checkpoint is downloaded on first use from a pinned revision and checked against its SHA-256 |
 | ONNX Runtime (through the `ort` crate) | MIT (`ort`: MIT or Apache-2.0) | already used by the separation |
+| Basic Pitch v0.4.0 (code and `nmp.onnx`) | Apache-2.0, compatible with GPL-3.0 | the engine's vendored decoder with its LICENSE and NOTICE, packed in the app; the model downloaded on first use from the pinned commit and checked against its SHA-256 |

@@ -87,7 +87,7 @@ function focusVisible(el: Element): boolean {
  */
 const ANDROID = isAndroidApp();
 /** What Play along makes on the phone so far (docs/mobile/PARITY.md). */
-const PHONE_JOBS: readonly Job[] = ["chords", "chord_sheet"];
+const PHONE_JOBS: readonly Job[] = ["chords", "chord_sheet", "tab_guitar", "tab_bass", "drums"];
 const usePlatformPlayer = ANDROID ? useNativePlayer : usePlayer;
 
 /** How long after launch the start screen asks the engine for its models. */

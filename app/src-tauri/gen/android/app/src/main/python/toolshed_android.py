@@ -207,12 +207,90 @@ def _chord_model_input(args: dict, job: str, progress) -> dict:
     return {"ok": True, "frames": int(len(x))}
 
 
+class _Recorder:
+    """In place of the onnxruntime session while the engine cuts a part into Basic Pitch's
+    windows: each batch of windows is appended to `out` (raw float32) for the Rust core, which
+    runs the network on them (sep/src/basicpitch.rs); the answers are zeros of the model's
+    shapes, which decode to no notes."""
+
+    def __init__(self, out: str):
+        self.file = open(out, "wb")
+        self.windows = 0
+
+    def run(self, names, feed):
+        import numpy as np
+        from music_encoder_engine.playalong.vendor.basic_pitch import notes as bp
+
+        x = np.ascontiguousarray(next(iter(feed.values())), dtype="<f4")
+        x.tofile(self.file)
+        self.windows += len(x)
+        shape = (len(x), bp.ANNOT_N_FRAMES)
+        return [np.zeros(shape + (bins,), np.float32) for bins in (88, 88, 264)]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.file.close()
+
+
+class _Replay:
+    """In place of the onnxruntime session when the engine makes the tab: the network's outputs
+    for the windows `_Recorder` kept, worked out by the Rust core, handed back batch by batch in
+    the same order."""
+
+    def __init__(self, model: dict):
+        import numpy as np
+        from music_encoder_engine.playalong.vendor.basic_pitch import notes as bp
+
+        n = int(model["windows"])
+        self.windows, self.at = n, 0
+        self.outputs = {name: np.fromfile(model[key], dtype="<f4").reshape(n, bp.ANNOT_N_FRAMES, -1) if n else None
+                        for name, key in zip(bp.ONNX_OUTPUTS, ("note", "onset", "contour"))}
+
+    def run(self, names, feed):
+        b = len(next(iter(feed.values())))
+        if self.at + b > self.windows:
+            raise RuntimeError("the note transcription model's outputs do not match the part")
+        s = slice(self.at, self.at + b)
+        self.at += b
+        return [self.outputs[name][s] for name in names]
+
+
+def _tab_input(args: dict, job: str, progress) -> dict:
+    """Basic Pitch's windows of the part (`part`) the tab is made from, cut by the engine's own
+    transcribe() as on the desktop, written to `out` for the Rust core; and the model's pinned
+    download. `skip` when the engine will refuse the job itself (no such part)."""
+    from music_encoder_engine.errors import EngineError
+    from music_encoder_engine.playalong import common, tab
+    from music_encoder_engine.playalong import transcribe as tr
+    from music_encoder_engine.playalong.fretting import INSTRUMENTS
+    from music_encoder_engine.playalong.vendor.basic_pitch import notes as bp
+
+    part = args["part"]
+    if part not in INSTRUMENTS:
+        return {"ok": True, "skip": True}
+    inst = INSTRUMENTS[part]
+    try:
+        with _Decoded(args):
+            run = common.load_run(Path(args["run_dir"]))
+            audio = common.load_mono(run, [tab.stem_for(run, part)], tr.SAMPLE_RATE)
+    except EngineError:
+        return {"ok": True, "skip": True}
+    with _Recorder(args["out"]) as rec:
+        tr.transcribe(audio, rec, inst.lowest, inst.highest)
+    w = tr.BASIC_PITCH_ONNX
+    return {"ok": True, "windows": rec.windows, "samples": bp.AUDIO_N_SAMPLES,
+            "weights": {"url": w.url, "file": w.filename, "size": w.size, "sha256": w.sha256}}
+
+
 def _playalong(args: dict, job: str, progress) -> dict:
-    """The engine's own play-along command (`chords`, `chords --sheet`), run as the desktop runs
-    `music-encoder-engine <argv> --json`, on a run folder of the phone's library (`_Decoded`).
-    With the chord model, `chord_model` names the network's summed outputs, which the Rust core
-    worked out from `_chord_model_input` (sep/src/chordnet.rs): the engine's chordmodel turns
-    them into probabilities as on the desktop."""
+    """The engine's own play-along command (`chords`, `chords --sheet`, `tab`, `drums`), run as
+    the desktop runs `music-encoder-engine <argv> --json`, on a run folder of the phone's library
+    (`_Decoded`). With the chord model, `chord_model` names the network's summed outputs, which
+    the Rust core worked out from `_chord_model_input` (sep/src/chordnet.rs): the engine's
+    chordmodel turns them into probabilities as on the desktop. For a tab, `tab_model` names
+    Basic Pitch's outputs for the windows of `_tab_input` (sep/src/basicpitch.rs)."""
     import numpy as np
     from music_encoder_engine import cli
 
@@ -235,6 +313,13 @@ def _playalong(args: dict, job: str, progress) -> dict:
         restore = [(chordmodel, "load", chordmodel.load), (chordmodel, "frame_probabilities", chordmodel.frame_probabilities)]
         chordmodel.load = lambda progress=None: (None, float(model["mean"]), float(model["std"]))
         chordmodel.frame_probabilities = outputs
+    notes = args.get("tab_model")
+    if notes:
+        from music_encoder_engine.playalong import tab
+
+        replay = _Replay(notes)
+        restore.append((tab, "load_session", tab.load_session))
+        tab.load_session = lambda progress=None: replay
     try:
         with _Decoded(args):
             code = cli.run_playalong(parsed)
@@ -250,7 +335,7 @@ def _playalong(args: dict, job: str, progress) -> dict:
 
 
 _ANALYSES = {"describe": lambda args, job, progress: _describe(args), "playalong": _playalong,
-             "chord_model_input": _chord_model_input}
+             "chord_model_input": _chord_model_input, "tab_input": _tab_input}
 
 
 def analysis(op: str, args_json: str, job: str = "", progress=None) -> str:

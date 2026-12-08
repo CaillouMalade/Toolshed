@@ -117,7 +117,7 @@ chaquopy {
             srcDir("../../../../../engine/android")
             include("toolshed_android.py", "music_encoder_engine/__init__.py", "music_encoder_engine/errors.py",
                 "music_encoder_engine/links/**", "music_encoder_engine/describe.py", "phone_compat/**",
-                // Play along (the chords and a pasted chord sheet), run as the desktop's CLI runs it.
+                // Play along, run as the desktop's CLI runs it.
                 "music_encoder_engine/cli.py", "music_encoder_engine/progress.py", "music_encoder_engine/decode.py",
                 "music_encoder_engine/playalong/__init__.py", "music_encoder_engine/playalong/common.py",
                 "music_encoder_engine/playalong/chords.py", "music_encoder_engine/playalong/sections.py",
@@ -125,7 +125,14 @@ chaquopy {
                 // The chord model's Python half (the network runs in Rust: sep/src/chordnet.rs).
                 "music_encoder_engine/playalong/chordmodel.py", "music_encoder_engine/playalong/vendor/__init__.py",
                 "music_encoder_engine/playalong/vendor/chordnet_spec.py", "music_encoder_engine/separation/__init__.py",
-                "music_encoder_engine/separation/base.py", "music_encoder_engine/separation/weights.py")
+                "music_encoder_engine/separation/base.py", "music_encoder_engine/separation/weights.py",
+                // The tabs (Basic Pitch's network runs in Rust: sep/src/basicpitch.rs) and the drum sheet.
+                "music_encoder_engine/playalong/tab.py", "music_encoder_engine/playalong/transcribe.py",
+                "music_encoder_engine/playalong/fretting.py", "music_encoder_engine/playalong/drums.py",
+                "music_encoder_engine/playalong/vendor/basic_pitch/__init__.py",
+                "music_encoder_engine/playalong/vendor/basic_pitch/notes.py",
+                "music_encoder_engine/playalong/vendor/basic_pitch/LICENSE",
+                "music_encoder_engine/playalong/vendor/basic_pitch/NOTICE")
         }
     }
 }

@@ -11,10 +11,15 @@
 //! between two Python steps: the engine's chordmodel works out its input, and turns its summed
 //! outputs into the probabilities the chord finder adds to its scores, as on the desktop. Its
 //! weights are the desktop's pinned download, fetched the first time the user turns it on.
+//!
+//! The tabs' note transcription (Basic Pitch) is split the same way: the engine's transcribe()
+//! cuts the part into its windows, the network runs here (toolshed_sep::basicpitch) from the
+//! desktop's own pinned model file, and the engine decodes the notes and makes the tab. The
+//! drum sheet is signal processing only and runs in Python as it is.
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::BufWriter;
+use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -24,6 +29,7 @@ use tauri::{AppHandle, Manager};
 use toolshed_player::export::write_raw_part;
 use toolshed_sep::decode::RATE;
 
+use toolshed_sep::basicpitch::{run_windows, BasicPitch};
 use toolshed_sep::chordnet::{sum_windows, ChordNet, ChordNetManifest};
 use toolshed_sep::weights::{verify_file, Download};
 
@@ -55,7 +61,7 @@ fn begin() -> Result<Slot, AppError> {
 
 /// The jobs the phone runs so far (docs/mobile/PARITY.md has the rest).
 fn supported(job: Job) -> bool {
-    matches!(job, Job::Chords | Job::ChordSheet)
+    matches!(job, Job::Chords | Job::ChordSheet | Job::TabGuitar | Job::TabBass | Job::Drums)
 }
 
 /// The engine's arguments for `job`, as the desktop passes them (playalong::job_args) without
@@ -89,7 +95,7 @@ fn decode_parts(dir: &Path, into: &Path, cancel: &AtomicBool) -> Result<HashMap<
         let file = File::create(&dest).map_err(|e| AppError::io("decoding the parts", e))?;
         let mut out = BufWriter::new(file);
         write_raw_part(&source, unscale, &mut out)
-            .and_then(|_| std::io::Write::flush(&mut out).map_err(|e| e.to_string()))
+            .and_then(|_| out.flush().map_err(|e| e.to_string()))
             .map_err(|e| AppError::new(ErrorKind::Io, format!("decoding the {name} part: {e}")))?;
         decoded.insert(source.to_string_lossy().into_owned(), dest.to_string_lossy().into_owned());
     }
@@ -128,9 +134,9 @@ fn model_error(message: String) -> AppError {
     AppError::new(ErrorKind::EngineFailed, message).with_engine_error_type(Some("model".into()))
 }
 
-/// The pinned checkpoint in the model folder, downloaded first when it is not there (the
+/// A pinned model file in the model folder, downloaded first when it is not there (the
 /// desktop's weights.fetch: the size says it is there, the SHA-256 is checked after a download).
-fn chord_checkpoint(app: &AppHandle, download: &Download, cancel: &AtomicBool, on_message: &dyn Fn(RunMessage)) -> Result<PathBuf, AppError> {
+fn model_file(app: &AppHandle, download: &Download, cancel: &AtomicBool, on_message: &dyn Fn(RunMessage)) -> Result<PathBuf, AppError> {
     let dir = model_dir(app)?;
     std::fs::create_dir_all(&dir).map_err(|e| AppError::io("creating the model folder", e))?;
     let path = dir.join(&download.file);
@@ -162,7 +168,7 @@ fn chord_checkpoint(app: &AppHandle, download: &Download, cancel: &AtomicBool, o
         let _ = std::fs::remove_file(&part);
         return Err(model_error(format!("{}: downloaded file does not match its pinned SHA-256; refusing to load it", download.file)));
     }
-    std::fs::rename(&part, &path).map_err(|e| AppError::io("saving the chord model", e))?;
+    std::fs::rename(&part, &path).map_err(|e| AppError::io("saving the model", e))?;
     Ok(path)
 }
 
@@ -180,7 +186,7 @@ fn chord_graph(app: &AppHandle) -> Result<PathBuf, AppError> {
 }
 
 fn read_f32(path: &Path) -> Result<Vec<f32>, AppError> {
-    let bytes = std::fs::read(path).map_err(|e| AppError::io("reading the chord model's input", e))?;
+    let bytes = std::fs::read(path).map_err(|e| AppError::io("reading the model's input", e))?;
     Ok(bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
 }
 
@@ -201,7 +207,7 @@ fn chord_model(
 ) -> Result<serde_json::Value, AppError> {
     let m = ChordNetManifest::parse(CHORD_MANIFEST).map_err(|e| AppError::new(ErrorKind::EngineFailed, e.message))?;
     on_message(progress("load_model", 0.0, "Loading the chord model".into()));
-    let checkpoint = chord_checkpoint(app, &m.download, cancel, on_message)?;
+    let checkpoint = model_file(app, &m.download, cancel, on_message)?;
     let graph = chord_graph(app)?;
     let mut net = ChordNet::load(Path::new(RUNTIME), &graph, &m, &checkpoint, threads()).map_err(|e| model_error(e.message))?;
     let input = cache.join("chord-model-input.f32");
@@ -222,6 +228,68 @@ fn chord_model(
     write_f32(&acc_path, &acc)?;
     write_f32(&count_path, &count)?;
     Ok(json!({"acc": acc_path.to_string_lossy(), "count": count_path.to_string_lossy(), "classes": classes, "mean": net.mean, "std": net.std}))
+}
+
+/// Basic Pitch over the part a tab is made from: its windows from Python, the network here.
+/// Returns what the Python side needs to make the tab (`tab_model` in toolshed_android._playalong),
+/// or None when the engine will refuse the job itself (the track has no such part).
+fn tab_model(
+    app: &AppHandle,
+    dir: &Path,
+    cache: &Path,
+    decoded: &HashMap<String, String>,
+    part: &str,
+    cancel: &AtomicBool,
+    on_message: &dyn Fn(RunMessage),
+) -> Result<Option<serde_json::Value>, AppError> {
+    on_message(progress("load_model", 0.0, "Loading the note transcription model".into()));
+    let input = cache.join("tab-windows.f32");
+    let args = json!({"run_dir": dir.to_string_lossy(), "decoded": decoded, "sr": RATE, "part": part, "out": input.to_string_lossy()});
+    let answer = analysis_job("tab_input", args, cancel, true, &mut |_| {})?;
+    if answer["ok"] != true {
+        return Err(model_error(answer["message"].as_str().unwrap_or("the part could not be read").to_string()));
+    }
+    if answer["skip"] == true {
+        return Ok(None);
+    }
+    let download: Download = serde_json::from_value(answer["weights"].clone()).map_err(|e| AppError::new(ErrorKind::BadResult, e.to_string()))?;
+    let model = model_file(app, &download, cancel, on_message)?;
+    on_message(progress("load_model", 1.0, "Note transcription model ready".into()));
+    let windows = answer["windows"].as_u64().unwrap_or(0) as usize;
+    let samples = answer["samples"].as_u64().unwrap_or(0) as usize;
+    let names = ["note", "onset", "contour"];
+    let paths: Vec<PathBuf> = names.iter().map(|n| cache.join(format!("tab-{n}.f32"))).collect();
+    let mut sinks = Vec::new();
+    for path in &paths {
+        sinks.push(BufWriter::new(File::create(path).map_err(|e| AppError::io("writing the notes", e))?));
+    }
+    if windows > 0 {
+        let mut net = BasicPitch::load(Path::new(RUNTIME), &model, threads()).map_err(|e| model_error(e.message))?;
+        let x = read_f32(&input)?;
+        let _ = std::fs::remove_file(&input);
+        run_windows(
+            &x,
+            samples,
+            &mut |w, n| net.run(w, n, samples),
+            &mut |k, values| {
+                let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+                sinks[k].write_all(&bytes).map_err(|e| toolshed_sep::SepError::io(format!("writing the notes: {e}")))
+            },
+            &mut |f| {
+                on_message(progress("analyse", 0.05 + 0.75 * f, "Listening for notes".into()));
+                !cancel.load(Ordering::SeqCst)
+            },
+        )
+        .map_err(|e| if e.kind == "cancelled" { AppError::new(ErrorKind::Cancelled, "Stopped") } else { model_error(e.message) })?;
+    }
+    for sink in &mut sinks {
+        sink.flush().map_err(|e| AppError::io("writing the notes", e))?;
+    }
+    let mut out = json!({"windows": windows});
+    for (name, path) in names.iter().zip(&paths) {
+        out[*name] = json!(path.to_string_lossy());
+    }
+    Ok(Some(out))
 }
 
 /// One job, start to end: decode, run the engine's command in Python, read its result back.
@@ -254,6 +322,16 @@ fn run(app: &AppHandle, dir: &Path, job: Job, options: &LyricsQuery, cancel: &At
     let mut args = json!({"argv": engine_argv(job, dir, options), "decoded": decoded, "sr": RATE});
     if job == Job::Chords && options.chord_model.as_deref() == Some("chordnet") {
         args["chord_model"] = chord_model(app, dir, &cache, &decoded, cancel, &on_message)?;
+    }
+    let part = match job {
+        Job::TabGuitar => Some("guitar"),
+        Job::TabBass => Some("bass"),
+        _ => None,
+    };
+    if let Some(part) = part {
+        if let Some(model) = tab_model(app, dir, &cache, &decoded, part, cancel, &on_message)? {
+            args["tab_model"] = model;
+        }
     }
     let answer = analysis_job("playalong", args, cancel, true, &mut |line| {
         if let ParsedLine::Event(event) = parse_event_line(line) {

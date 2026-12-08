@@ -44,7 +44,7 @@ desktop (`app/src-tauri/tests/phone_result.rs`).
 | the model's download | in the engine | Kotlin (`ModelDownload.kt`), asked by the Rust run | the Rust core has no HTTP client of its own |
 | files in | drop, or a file dialog | Android's picker and the share sheet, copied into the app | no file paths on Android |
 | Export | the page renders the mix from the parts it decoded (exportMix.ts, wav.ts) and saves it through a save dialog; the parts are copied | the same render in Rust (`player/src/export.rs`, identical to the TypeScript sample for sample), written into the file chosen in Android's save dialog; the parts are written as 32-bit float WAV from the FLAC parts | the phone's page holds no decoded parts (the native player streams them); Android has no file paths |
-| Play along's chords, Paste chords, sections | the engine's `chords` command (librosa; the chord model in PyTorch) | the engine's own play-along code run in the app's Python over `phone_compat`, on the parts decoded by Rust into raw float files; the chord model's network through ONNX Runtime in Rust, its input and output handled by the engine's `chordmodel.py` | no PyTorch or librosa on Android |
+| Play along's chords, Paste chords, sections, tabs, drum sheet | the engine's `chords`, `tab` and `drums` commands (librosa; the chord model in PyTorch, Basic Pitch in onnxruntime for Python) | the engine's own play-along code run in the app's Python over `phone_compat`, on the parts decoded by Rust into raw float files; the chord model's and Basic Pitch's networks through ONNX Runtime in Rust, their input and output handled by the engine's own Python | no PyTorch or librosa on Android |
 | the A/B with the original | the O key | an Original button in the mixer's heading; the original plays as one more source of the native player, silent unless heard | no keyboard |
 
 ### What the phone does not do, and why
@@ -58,7 +58,7 @@ numba for 3.8), and no soundfile, onnxruntime, ctranslate2 or torch.
 
 | desktop feature | why not on the phone |
 | --- | --- |
-| Play along's tab, drums and lyrics (loops 4 and 5) | onnxruntime for Python (Basic Pitch, the drum model) and faster-whisper with ctranslate2: none has an Android wheel; the chords already run as described above |
+| Play along's lyrics (loop 5) | faster-whisper with ctranslate2 has no Android wheel; the chords, tabs and drum sheet run as described above |
 | The Fix menu: redo a part, look inside a part, less bleed | redo and look inside need the other models (BS-RoFormer and the specialists, PyTorch; Arthur: HT Demucs only on the phone); less bleed is the engine's `rework.py`, which imports librosa (through `describe.py`) and reads and writes the parts with soundfile |
 | Other separation models | PyTorch; HT Demucs 6 is the one model on the phone, through ONNX Runtime |
 
@@ -81,6 +81,7 @@ O key on the desktop, is an Original button in the mixer's heading.
 | The network without its weights | made by `app/src-tauri/sep/export/export_graph.py` into `app/src-tauri/gen/model/` (git-ignored, embedded in the Android build) |
 | The desktop's analysis on the phone | `engine/src/music_encoder_engine/describe.py` as is, over `engine/android/phone_compat` (NumPy ports of the librosa 1.0.1, SciPy, pyloudnorm and soundfile functions it calls); `toolshed_android.analysis` runs it on the run's raw parts before they are deleted |
 | Play along's chords on the phone | `app/src-tauri/src/mobile/playalong.rs` decodes the parts and runs the chord model's network (`sep/src/chordnet.rs`); `toolshed_android._playalong` runs the engine's `cli.run_playalong` in process, its JSON events forwarded as progress |
+| The tabs' note transcription | `toolshed_android._tab_input` records the windows the engine's `transcribe()` cuts; `sep/src/basicpitch.rs` runs them through the desktop's `nmp.onnx`; `_playalong` replays the outputs to the engine's `tab` command in place of its onnxruntime session |
 | The chord model's network without its weights | made by `app/src-tauri/sep/export/export_chordnet.py` into `app/src-tauri/gen/model/` (git-ignored, embedded); the weights are read in place from the downloaded checkpoint |
 | Native player (streaming, mixing, phase vocoder, loop, metronome) | `app/src-tauri/player` (crate `toolshed-player`) |
 | The desktop's commands on the phone, and the JNI functions the services read | `app/src-tauri/src/mobile/` (Android only; the desktop's `run()` is unchanged) |
@@ -128,7 +129,7 @@ cargo test -j 2 --test phone_result      # the desktop reads a phone run folder
 cd .. && npx vitest run --maxWorkers=2   # includes src/mobile/mobile.test.tsx
 cd ../engine && uv run pytest tests/test_bundled_tools.py   # yt-dlp finds QuickJS when the app gives it
 uv run pytest tests/test_phone_compat.py   # each stand-in against librosa, SciPy, pyloudnorm, soundfile; describe() identical
-uv run pytest tests/test_phone_playalong.py   # the chords and the sheet over phone_compat are the desktop's; the app's bridge
+uv run pytest tests/test_phone_playalong.py   # chords, sheet, drums over phone_compat; the bridge, the tab's record and replay
 ```
 
 ## Checked on the emulator (2026-12-08)
@@ -174,6 +175,15 @@ placed); `sections.json` is the desktop's; Fix this chord saves `chord-edits.jso
 The chord model's graph, through ONNX Runtime, against PyTorch: largest logit difference
 2.4e-6, the same class on every frame. Finding the chords took 9.1 s on the emulator against
 7.9 s on the laptop. The parts' temporary float files are deleted after each job.
+
+### The same tabs and drum sheet as the laptop
+
+The phone's run of the same song, its 16-bit parts pulled from the emulator and given to the
+desktop engine at the track's level: the desktop's `tab --part guitar`, `tab --part bass` and
+`drums` give the phone's `tab-guitar.json`, `tab-bass.json` and `drums.json` exactly. Against
+the desktop's own separation of the song, whose parts differ a little (above), the tabs stay
+close: 1,644 of 1,646 guitar notes and 491 of 506 bass notes on the same string and fret within
+30 ms, all 1,780 drum hits on the same drum. The first tab downloads Basic Pitch (230 KB).
 
 ### The same separation as the laptop
 
