@@ -116,7 +116,7 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 
 | feature (desktop) | Android | why |
 | --- | --- | --- |
-| The desktop window's layout (parts and Play along side by side) | missing (loop 7) | the Fold 7's inner screen is wide enough; the outer screen keeps the phone layout |
+| The desktop window's layout (the side and the mixer side by side, Play along under both) | done | on the Fold 7's inner screen and any screen 700 CSS px or wider; the outer screen and slab phones keep the phone's single column (ANDROID.md) |
 
 ## The queue
 
@@ -134,7 +134,8 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
    on the desktop; transcribing the singing cannot run (above).
 6. ~~The Fix menu: less bleed, undo and reset, show a missing part.~~ Done: the phone's
    changed parts and `result.json` are the desktop engine's on the same parts (ANDROID.md).
-7. The Fold 7's inner screen.
+7. ~~The Fold 7's inner screen.~~ Done: the desktop window's two columns from 700 CSS px wide;
+   checked on the emulator resized to the inner screen (ANDROID.md).
 
 ## Licences of what the phone adds
 

@@ -4,7 +4,8 @@ The desktop app on a phone, Android only, sideloaded from GitHub (no app store).
 (2026-12-08): the Android app is the desktop app adapted to Android, the same features and the
 same flow; only what a phone cannot run, and the layout, change. This page covers what changed
 and why, how it is built, what was checked on the emulator, and what only a real phone can
-confirm. Slab phones only for now (no foldable layouts). The plan it started from is
+confirm. The outer screen of a foldable and slab phones get the phone layout; the Galaxy Z Fold's
+inner screen gets the desktop window's two columns. The plan it started from is
 [MOBILE-PLAN.md](MOBILE-PLAN.md).
 
 ## The same app
@@ -46,6 +47,7 @@ desktop (`app/src-tauri/tests/phone_result.rs`).
 | Export | the page renders the mix from the parts it decoded (exportMix.ts, wav.ts) and saves it through a save dialog; the parts are copied | the same render in Rust (`player/src/export.rs`, identical to the TypeScript sample for sample), written into the file chosen in Android's save dialog; the parts are written as 32-bit float WAV from the FLAC parts | the phone's page holds no decoded parts (the native player streams them); Android has no file paths |
 | Play along's chords, Paste chords, sections, tabs, drum sheet, lyrics | the engine's `chords`, `tab`, `drums` and `lyrics` commands (librosa; the chord model in PyTorch, Basic Pitch in onnxruntime for Python) | the engine's own play-along code run in the app's Python over `phone_compat`, on the parts decoded by Rust into raw float files; the chord model's and Basic Pitch's networks through ONNX Runtime in Rust, their input and output handled by the engine's own Python | no PyTorch or librosa on Android |
 | the Fix menu's less bleed, undo and reset | the engine's `rework` (PyTorch's STFT), writing float WAV edits (`stems/<part>.e<N>.wav`) | the same `rework.py` in the app's Python, its STFT on NumPy (`phone_compat/torch.py`); the parts it changes come back as raw floats and Rust writes them as `stems/<part>.e<N>.flac` at the run's `stem_gain`, then puts the engine's `result.json` in place | no PyTorch on Android, and only Rust writes FLAC |
+| the window's layout | two columns above 1040 px: About this track, Practice and Repeat on the side, the mixer beside them, Play along under both | one column on a phone's or a folded Fold's screen; two columns from 700 CSS px wide (a Fold's inner screen, or a phone held sideways), the side 330 to 380 px wide because Practice's volume row needs about 330 at the phone's text size (`src/mobile/phone.css`) | a phone screen is narrower than the desktop's breakpoint, a Fold's inner screen is not much narrower |
 | the A/B with the original | the O key | an Original button in the mixer's heading; the original plays as one more source of the native player, silent unless heard | no keyboard |
 
 ### What the phone does not do, and why
@@ -240,6 +242,14 @@ is decoded by MediaCodec at 48 kHz and resampled in Rust where the desktop uses 
 the laptop's processor separates the song in 77 s, its graphics card in 9 s, the emulator in
 147 s.
 
+### The Fold's inner screen
+
+The emulator set to the Fold 7's inner screen (`adb shell wm size 1968x2184`, `wm density 420`:
+750 by 832 CSS px) shows the desktop window's two columns: About this track, Practice and
+Repeat on the side, the mixer beside them, Play along under both, and Search beside the link
+field on the start screen. Turned sideways (832 by 750) it keeps the two columns. Set back to
+the outer screen it shows the phone's single column, as before.
+
 ## What only a real phone can confirm
 
 The emulator runs x86_64 code on the laptop's processor, with the laptop's memory and no
@@ -261,3 +271,6 @@ battery, so these wait for a phone:
 - **Sharing from other apps:** a link from the YouTube app or a file from the phone's own file
   manager.
 - **The model's download** on a slow or interrupted mobile connection.
+- **The Fold's inner screen** on the phone itself: the emulator only resized its screen, and a
+  larger display size or font size in Android's settings narrows the page in CSS px (under
+  700 it falls back to one column); unfolding and folding while a song plays.

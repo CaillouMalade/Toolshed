@@ -36,7 +36,22 @@ html.android .topbar-actions {
 }
 
 /* The search field takes the whole row, so "Artist and song, or a link" is not cut;
-   the Search button and the note about downloading go under it. */
-html.android .link-row .link-input {
-  flex-basis: 100%;
+   the Search button and the note about downloading go under it. On a wide screen (below)
+   they stay beside it, as on the desktop. */
+@media (max-width: 699px) {
+  html.android .link-row .link-input {
+    flex-basis: 100%;
+  }
+}
+
+/* The Galaxy Z Fold's inner screen (about 750 x 830 at the phone's usual density), or a phone
+   held sideways: wide enough for the desktop window's two columns, which the desktop keeps
+   above 1040 px. About this track, Practice and Repeat on the side, the mixer beside them, and
+   Play along under both, as in the desktop window. The outer screen stays a single column.
+   The side is wider than the desktop's 280 px: at the phone's text size, Practice's volume row
+   needs about 330. */
+@media (min-width: 700px) {
+  html.android .results {
+    grid-template-columns: clamp(330px, 44vw, 380px) minmax(0, 1fr);
+  }
 }
