@@ -8,6 +8,7 @@ import type { Player } from "../usePlayer";
 import { heavierModel, HeavierModelDialog } from "./HeavierModel";
 import { FixDialog, FixMenu, heavierBlocked, otherSixPartModel, problemsFor, redoableParts, reworkAnnouncement, type FixContext, type Problem } from "./FixPanel";
 import { Mixer } from "./Mixer";
+import { MissingPartDialog, missingNames, missingRepairs } from "./MissingPart";
 import type { ModelsState } from "./Panels";
 
 function ready(actions: Action[] = []): AppState {
@@ -63,7 +64,7 @@ function sixPart() {
 describe("the Fix menu", () => {
   const items = (html: string) => [...html.matchAll(/role="menuitem"[^>]*><span>([^<]+)<\/span>(?:<span class="menu-item-note">([^<]+)<\/span>)?<\/button>/g)].map((m) => [m[1], m[2] ?? null]);
 
-  it("is one button in the top bar that opens a menu of exactly two repairs", () => {
+  it("is one button in the top bar that opens a menu of three repairs", () => {
     const closed = renderToStaticMarkup(<FixMenu fix={fix()} onPick={() => {}} />);
     expect(closed).toMatch(/<button type="button" class="btn btn-sm" id="fix-menu-button" aria-haspopup="menu" aria-expanded="false" data-testid="fix-menu">/);
     expect(closed).not.toContain('role="menu"');
@@ -73,6 +74,7 @@ describe("the Fix menu", () => {
     expect(items(html)).toEqual([
       ["Sound not great? Separate again with the heavier model", null],
       ["One part isn’t separated well…", null],
+      ["A part is missing…", null],
     ]);
     // Nothing else: comparing with the original is the O key, the changes are in the part's dialog.
     expect(html).not.toContain("Compare");
@@ -91,6 +93,50 @@ describe("the Fix menu", () => {
     const running: ReworkState = { status: "running", change: { action: "undo" }, percent: 0, message: "", cancelling: false };
     expect(heavierBlocked(fix({ rework: running }))).toBe("Wait for the change in progress to finish.");
     expect(heavierBlocked(fix())).toBeNull();
+  });
+});
+
+describe("a part is missing (v0.4.1)", () => {
+  const allFound = () => {
+    const r = sampleResult();
+    r.stems = r.stems.map((st) => ({ ...st, present: true }));
+    return r;
+  };
+  const items = (html: string) => [...html.matchAll(/role="menuitem"[^>]*><span>([^<]+)<\/span>(?:<span class="menu-item-note">([^<]+)<\/span>)?<\/button>/g)].map((m) => [m[1], m[2] ?? null]);
+
+  it("is offered only when a part was not found", () => {
+    expect(items(menu(fix({ result: allFound() })))[2]).toEqual(["A part is missing…", "Every part was found in this track."]);
+    expect(menu(fix({ result: allFound() }))).toMatch(/aria-disabled="true"[^>]*data-testid="fix-missing"/);
+    expect(menu()).not.toMatch(/aria-disabled="true"[^>]*data-testid="fix-missing"/);
+  });
+
+  it("offers the other model first, then what was found anyway", () => {
+    // The fixture: HT Demucs 6 did not find the piano; BS-RoFormer SW makes a piano part.
+    const html = renderToStaticMarkup(<MissingPartDialog fix={fix()} onShow={() => {}} onClose={() => {}} />);
+    expect(html).toContain("A part is missing");
+    expect(html).toContain("Look for the piano with BS-RoFormer SW");
+    expect(html).toContain("Show what was found anyway");
+    expect(html.indexOf("missing-redo")).toBeLessThan(html.indexOf("missing-show"));
+    expect(html).not.toContain("missing-split"); // the piano has no specialist in this list
+    expect(html).not.toContain("missing-which"); // one part: no question
+  });
+
+  it("looks for a guitar in Other with the guitar model", () => {
+    const r = sixPart();
+    r.stems = [...r.stems, { ...r.stems[0], name: "guitar", present: false }];
+    const { redo, split } = missingRepairs("guitar", sampleModels(), r);
+    expect(redo).toBe("bs_roformer_sw");
+    expect(split.map((m) => m.name)).toEqual(["melband_guitar"]);
+    expect(missingRepairs("piano", sampleModels(), r).split).toEqual([]);
+    expect(missingNames(r)).toEqual(["piano", "guitar"]);
+  });
+
+  it("shows the part anyway for the session, and only a part that was missing", () => {
+    const shown = reducer(ready(), { type: "show_missing_part", name: "piano" });
+    expect(shown.result!.stems.find((s) => s.name === "piano")!.present).toBe(true);
+    expect(shown.mixer.focused).toBe("piano");
+    expect(reducer(shown, { type: "show_missing_part", name: "piano" })).toBe(shown);
+    expect(reducer(ready(), { type: "show_missing_part", name: "drums" })).toEqual(ready());
   });
 });
 

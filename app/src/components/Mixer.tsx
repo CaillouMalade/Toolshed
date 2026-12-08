@@ -7,7 +7,6 @@ import type { Action, MixerState } from "../state";
 import type { Player } from "../usePlayer";
 import { reworkAnnouncement, ReworkStatus, type FixContext } from "./FixPanel";
 import { Icon } from "./Icon";
-import { Scribbled } from "./Scribbled";
 import { Waveform } from "./Waveform";
 
 interface Props {
@@ -19,6 +18,8 @@ interface Props {
   onExport: () => void;
   /** Changes to the parts (`rework`), for their progress and outcome; null where they cannot run. */
   fix: FixContext | null;
+  /** Open the Fix menu's "A part is missing" dialog (from the line listing them). */
+  onMissing?: () => void;
 }
 
 /** Where a value sits on its slider, 0..1: places the drawn reference tick (0 dB, 1.00x). */
@@ -39,12 +40,14 @@ function loopFractions(mixer: MixerState, duration: number): { a: number; b: num
  * greyed. Mute and solo buttons and the per-row Fix are gone (v0.3): the chips do what they did,
  * and the Fix menu in the top bar holds the repairs.
  */
-export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExport, fix }: Props) {
+export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExport, fix, onMissing }: Props) {
   const anySolo = mixer.channels.some((c) => c.solo);
   const loop = loopFractions(mixer, player.duration);
-  // Parts the engine did not find: scribbled out, last, in a short row with nothing to set.
+  // Parts the engine did not find: no chip and no row, only one quiet line under the rows
+  // (v0.4.1; v0.3 scribbled them out among the others).
   const missing = new Set(stems.filter((s) => s.present === false).map((s) => s.name));
-  const rows = [...mixer.channels.filter((c) => !missing.has(c.name)), ...mixer.channels.filter((c) => missing.has(c.name))];
+  const rows = mixer.channels.filter((c) => !missing.has(c.name));
+  const missingNames = mixer.channels.filter((c) => missing.has(c.name)).map((c) => stemLabel(c.name));
 
   // A change to the parts ends, is stopped or dismissed: its Stop or Dismiss button goes with
   // it. If the focus fell to the page, the mixer's title takes it.
@@ -122,19 +125,6 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
           const audible = isAudible(c, anySolo);
           const focused = mixer.focused === c.name;
           const label = stemLabel(c.name);
-          if (missing.has(c.name)) {
-            return (
-              <li key={c.name} className="channel channel-missing" data-stem={c.name} style={stemStyle(c.name) as CSSProperties} data-testid={`missing-${c.name}`}>
-                <div className="channel-name">
-                  <span className="swatch" aria-hidden />
-                  <span className="channel-label">
-                    <Scribbled>{label}</Scribbled>
-                  </span>
-                </div>
-                <p className="channel-missing-note">Not detected in this track</p>
-              </li>
-            );
-          }
           return (
             <li
               key={c.name}
@@ -185,6 +175,19 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
           );
         })}
       </ul>
+      {missingNames.length > 0 && (
+        <p className="missing-line" data-testid="missing-parts">
+          Not detected: {missingNames.join(", ")}.
+          {onMissing && (
+            <>
+              {" "}
+              <button type="button" className="link" data-testid="missing-help" onClick={onMissing}>
+                Get {missingNames.length === 1 ? "it" : "one"} back…
+              </button>
+            </>
+          )}
+        </p>
+      )}
     </section>
   );
 });
@@ -251,16 +254,6 @@ function Backing({ mixer, dispatch, missing }: Pick<Props, "mixer" | "dispatch">
             </button>
           );
         })}
-        {/* Not a button: there is nothing to take out or bring back. */}
-        {mixer.channels
-          .filter((c) => missing.has(c.name))
-          .map((c) => (
-            <span key={c.name} className="part-missing" style={stemStyle(c.name) as CSSProperties} data-testid={`chip-${c.name}`} title="Not detected in this track">
-              <span className="swatch" aria-hidden />
-              <Scribbled>{stemLabel(c.name)}</Scribbled>
-              <span className="visually-hidden">, not detected</span>
-            </span>
-          ))}
       </div>
     </div>
   );

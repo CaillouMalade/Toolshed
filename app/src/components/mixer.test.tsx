@@ -178,33 +178,27 @@ describe("the Practice card", () => {
 
 describe("mixer: a part the engine did not find", () => {
   // The fixture's piano is not detected (present: false); drums and bass are.
-  it("is scribbled out in a short row at the end, with nothing to set", () => {
+  it("has no row and no chip, only one quiet line under the rows (v0.4.1)", () => {
     const html = render(ready());
-    const row = html.slice(html.indexOf('data-testid="missing-piano"') - 80);
-    expect(html).toMatch(/<li class="channel channel-missing" data-stem="piano"/);
-    expect(row).toContain('<span class="scribbled">Piano<svg class="scribble" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M');
-    expect(row).toContain("Not detected in this track");
-    // No volume, no waveform, not focusable: nothing on it can be changed.
+    expect(html).not.toContain('data-stem="piano"');
+    expect(html).not.toContain('data-testid="chip-piano"');
     expect(html).not.toContain('aria-label="Piano volume"');
-    expect(html).not.toContain('aria-label="Piano waveform"');
-    expect(row.slice(0, row.indexOf("</li>"))).not.toContain("tabindex");
-    // After the parts that are there.
-    expect(html.indexOf('data-stem="bass"')).toBeLessThan(html.indexOf('data-stem="piano"'));
+    expect(html).not.toContain("scribble");
+    expect(html).toMatch(/<p class="missing-line" data-testid="missing-parts">Not detected: Piano\.<\/p>/);
+    // After the rows.
+    expect(html.indexOf("</ul>", html.indexOf('class="channels')) ).toBeLessThan(html.indexOf("missing-parts"));
   });
 
-  it("has a chip that is not a button, says so in words, and drawn with no live filter", () => {
-    const html = render(ready());
-    expect(html).toMatch(/<span class="part-missing"[^>]*data-testid="chip-piano" title="Not detected in this track">/);
-    expect(html).not.toMatch(/<button[^>]*data-testid="chip-piano"/);
-    expect(html).toContain('<span class="visually-hidden">, not detected</span>');
-    expect(html).not.toContain("filter=");
+  it("links the line to the Fix menu's dialog when the app gives one", () => {
+    const html = renderToStaticMarkup(<Mixer stems={sampleResult().stems} mixer={ready().mixer} player={player()} dispatch={() => {}} onExport={() => {}} fix={null} onMissing={() => {}} />);
+    expect(html).toMatch(/Not detected: Piano\. <button type="button" class="link" data-testid="missing-help">Get it back…<\/button>/);
   });
 
-  it("looks unlike a part taken out: that one is struck through once and keeps its controls", () => {
-    const html = render(ready([{ type: "toggle_heard", name: "bass" }]));
-    expect(html).toMatch(/aria-pressed="false"[^>]*data-testid="chip-bass"><span class="swatch" aria-hidden="true"><\/span><span class="strike">Bass<\/span>/);
-    expect(html).toContain('aria-label="Bass volume"');
-    expect(html.match(/class="scribbled"/g)).toHaveLength(2); // the piano's row and chip only
+  it("says nothing when every part was found", () => {
+    const r = sampleResult();
+    r.stems = r.stems.map((st) => ({ ...st, present: true }));
+    const html = renderToStaticMarkup(<Mixer stems={r.stems} mixer={ready().mixer} player={player()} dispatch={() => {}} onExport={() => {}} fix={null} />);
+    expect(html).not.toContain("missing-parts");
   });
 
   it("offers no preset about a part that is not there", () => {

@@ -258,11 +258,12 @@ const dom = await evaluate(`({
   parts: document.querySelectorAll('.description .part-pill').length,
   rows: document.querySelectorAll('.channel').length,
   canvases: document.querySelectorAll('canvas.waveform').length,
-  scribbled: document.querySelectorAll('.channel.channel-missing').length,
+  missingLine: document.querySelector('[data-testid="missing-parts"]')?.textContent ?? "",
 })`);
 check(["Key", "Tempo", "Length", "Model"].every((l) => dom.pills.includes(l)), "About this track shows key, tempo, length and model", dom.pills.join(", "));
-// A part the engine did not find (present false) keeps a short scribbled row with no waveform (v0.3.2).
-check(dom.parts === present && dom.rows === stems.length && dom.canvases === present && dom.scribbled === stems.length - present, "parts heard, rows and waveforms rendered", JSON.stringify(dom));
+// A part the engine did not find (present false) has no row: one quiet line names it (v0.4.1).
+const missingCount = stems.length - present;
+check(dom.parts === present && dom.rows === present && dom.canvases === present && (missingCount === 0 ? dom.missingLine === "" : dom.missingLine.startsWith("Not detected:")), "parts heard, rows and waveforms rendered", JSON.stringify(dom));
 
 let e = await engine();
 // Since v0.4 a part the engine did not find and that is silent (usePlayer.ts silentPart: present

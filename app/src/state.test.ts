@@ -240,7 +240,7 @@ describe("keyboard focus on mixer rows", () => {
     s = reducer(s, { type: "focus_step", delta: -1 });
     expect(s.mixer.focused).toBe("drums");
     s = apply([{ type: "focus_step", delta: 1 }, { type: "focus_step", delta: 1 }, { type: "focus_step", delta: 1 }], s);
-    // The piano was not detected (scribbled out in the mixer): the highlight never lands on it.
+    // The piano was not detected (no row in the mixer): the highlight never lands on it.
     expect(s.mixer.focused).toBe("bass");
     expect(reducer(s, { type: "focus_channel", name: "piano" })).toBe(s);
     s = reducer(s, { type: "focus_channel", name: "bass" });

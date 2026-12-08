@@ -74,6 +74,11 @@ export function silentPart(stem: Pick<StemInfo, "present" | "energy_share">): bo
   return stem.present === false && typeof stem.energy_share === "number" && stem.energy_share < SILENT_PART_SHARE;
 }
 
+/** The parts read for playback: all but the silent ones (all of them when every one is silent). */
+export function playedStems<S extends Pick<StemInfo, "present" | "energy_share">>(stems: readonly S[]): S[] {
+  return stems.every(silentPart) ? [...stems] : stems.filter((s) => !silentPart(s));
+}
+
 /** What the slot needs of an engine: to stop it for good. */
 export interface Releasable {
   dispose(): Promise<void>;
@@ -218,9 +223,9 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
         // megabytes each); they are added to the mix in the result's order. Silent parts the
         // engine did not find are not read at all.
         // (A track where every part is silent still loads them all: the mixer needs one.)
-        const skip = result.stems.every(silentPart) ? () => false : silentPart;
+        const played = new Set(playedStems(result.stems));
         const parts = await inParallel(result.stems, PARALLEL_READS, async (stem) => {
-          if (skip(stem)) {
+          if (!played.has(stem)) {
             if (!cancelled) setLoaded(++count);
             return null;
           }
@@ -241,7 +246,8 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
           newPeaks[stem.name] = part.peaks;
           sourceRate.current = part.sourceRate;
         });
-        loadedPaths.current = Object.fromEntries(result.stems.map((s) => [s.name, s.path]));
+        // Only the parts read: a skipped one shown later (Fix, "A part is missing") is read then.
+        loadedPaths.current = Object.fromEntries(result.stems.filter((_, i) => parts[i]).map((s) => [s.name, s.path]));
         originalAsked.current = false;
         slot.install(engine);
         if (TEST_HOOKS) (window as unknown as Record<string, unknown>).__musicEncoderEngine = engine;
@@ -286,10 +292,13 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
     const engine = engineRef.current;
     if (!hasMixer || !engine || !result) return;
     const before = loadedPaths.current;
-    const changed = result.stems.filter((s) => before[s.name] !== s.path);
+    // Read: a part in the mixer whose file changed, and a part now heard that was skipped as
+    // silent (a part shown anyway, or found by a change of the parts).
+    const played = new Set(playedStems(result.stems));
+    const changed = result.stems.filter((s) => (s.name in before || played.has(s)) && before[s.name] !== s.path);
     const removed = Object.keys(before).filter((name) => !result.stems.some((s) => s.name === name));
     if (changed.length === 0 && removed.length === 0) return;
-    loadedPaths.current = Object.fromEntries(result.stems.map((s) => [s.name, s.path]));
+    loadedPaths.current = Object.fromEntries(result.stems.filter((s) => s.name in before || changed.includes(s)).map((s) => [s.name, s.path]));
     let cancelled = false;
     (async () => {
       try {

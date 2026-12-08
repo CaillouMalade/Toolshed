@@ -60,6 +60,7 @@ import { Modal } from "./components/Modal";
 import { HeavierModelDialog } from "./components/HeavierModel";
 import { OpenTrackPill } from "./components/OpenTrackPill";
 import { FixDialog, FixMenu, type FixContext, type FixMode } from "./components/FixPanel";
+import { MissingPartDialog } from "./components/MissingPart";
 import { PracticeCard } from "./components/PracticeCard";
 import { readRepeatOpen, RepeatCard, writeRepeatOpen } from "./components/RepeatCard";
 import type { Section } from "./playalong/types";
@@ -209,6 +210,7 @@ export function App() {
   const openExport = useCallback(() => setExportOpen(true), []);
   // The Fix menu's pick, in its dialog: the heavier model, or one part.
   const [fixMode, setFixMode] = useState<FixMode | null>(null);
+  const openMissing = useCallback(() => setFixMode("missing"), []);
   const tauri = inTauri();
 
   const refreshStatus = useCallback(() => {
@@ -982,7 +984,7 @@ export function App() {
               />
               <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
             </div>
-            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} />
+            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} onMissing={openMissing} />
             {state.runDir && (
               <PlayAlong
                 runDir={state.runDir}
@@ -1034,6 +1036,10 @@ export function App() {
 
       {fixMode === "part" && fixContext && state.phase === "ready" && (
         <FixDialog fix={fixContext} mixer={state.mixer} onClose={() => setFixMode(null)} />
+      )}
+
+      {fixMode === "missing" && fixContext && state.phase === "ready" && (
+        <MissingPartDialog fix={fixContext} onShow={(name) => dispatch({ type: "show_missing_part", name })} onClose={() => setFixMode(null)} />
       )}
 
       {fixMode === "heavier" && state.phase === "ready" && state.result && (

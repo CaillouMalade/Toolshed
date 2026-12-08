@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EngineSlot, keepsEngine, releaseReason, SILENT_PART_SHARE, silentPart } from "./usePlayer";
+import { EngineSlot, keepsEngine, playedStems, releaseReason, SILENT_PART_SHARE, silentPart } from "./usePlayer";
 import { AudioEngine } from "./mixer/audioEngine";
 import { initialState, reducer, type Action, type AppState } from "./state";
 import { sampleResult } from "./test/fixtures";
@@ -15,6 +15,14 @@ describe("parts not read for playback", () => {
     expect(silentPart({ present: true, energy_share: 0 })).toBe(false);
     // An older result without the share: read.
     expect(silentPart({ present: false } as never)).toBe(false);
+  });
+
+  it("reads a silent part once it is shown anyway (present: true), and every part when all are silent", () => {
+    const drums = { name: "drums", present: true, energy_share: 0.6 };
+    const piano = { name: "piano", present: false, energy_share: 0 };
+    expect(playedStems([drums, piano])).toEqual([drums]);
+    expect(playedStems([drums, { ...piano, present: true }]).map((s) => s.name)).toEqual(["drums", "piano"]);
+    expect(playedStems([piano])).toEqual([piano]);
   });
 });
 

@@ -931,6 +931,13 @@ main > .alert {
   font-size: var(--text-md);
 }
 
+/* v0.4.1: the parts the engine did not find, one quiet line under the mixer's rows. */
+.missing-line {
+  margin: var(--space-3) 0 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
 /* v0.4.1: a fact or tip while the track separates, quiet under the stages. */
 .separation-fact {
   display: flex;

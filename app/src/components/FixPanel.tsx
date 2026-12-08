@@ -4,7 +4,8 @@
 // or the piano out of Other). The engine does the work (`rework`), the mixer keeps playing
 // meanwhile, and the changed parts swap in where the playhead is. The changes made, with undo,
 // are at the bottom of that dialog. v0.3.1 listed every repair in the menu, plus compare with
-// the original (the O key now) and the changes made.
+// the original (the O key now) and the changes made. v0.4.1 adds a third: a part the engine did
+// not find (MissingPart.tsx).
 
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import type { EngineResult, ModelList } from "../contract";
@@ -52,13 +53,13 @@ export interface FixContext {
   hasOriginal: boolean;
 }
 
-export type FixMode = "part" | "heavier";
+export type FixMode = "part" | "heavier" | "missing";
 
 /** The heavier of the two models the picker offers: slower, cleaner (fixes.ts MODEL_TITLES). */
 export const HEAVY_MODEL = "bs_roformer_sw";
 
 /** "Takes about 45 s." or nothing when the time is unknown. */
-function takes(seconds: number | null): string {
+export function takes(seconds: number | null): string {
   return seconds === null ? "" : `Takes ${formatEstimate(seconds)}.`;
 }
 
@@ -118,7 +119,8 @@ export function heavierBlocked(fix: FixContext): string | null {
 /**
  * The top bar's Fix button and its menu (the ARIA menu button pattern: Enter, Space or Down opens
  * it on the first item, the arrows move, Escape closes it and gives the focus back). Two items
- * only (v0.3.2): the whole track again with the heavier model, or one part. Comparing with the
+ * (v0.3.2), and "A part is missing" (v0.4.1): the whole track again with the heavier model, one
+ * part, or a part the engine did not find. Comparing with the
  * original is the O key and the player's own business, not a repair.
  */
 export function FixMenu({
@@ -136,10 +138,18 @@ export function FixMenu({
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLUListElement>(null);
   const blocked = heavierBlocked(fix);
+  const noneMissing = !fix.result.stems.some((s) => s.present === false);
 
   const items: { key: string; label: string; note?: string; run: () => void; disabled?: boolean }[] = [
     { key: "heavier", label: "Sound not great? Separate again with the heavier model", note: blocked ?? undefined, run: () => onPick("heavier"), disabled: blocked !== null },
     { key: "part", label: "One part isn’t separated well…", run: () => onPick("part") },
+    {
+      key: "missing",
+      label: "A part is missing…",
+      note: noneMissing ? "Every part was found in this track." : undefined,
+      run: () => onPick("missing"),
+      disabled: noneMissing,
+    },
   ];
 
   const focusItem = (i: number) => {
@@ -484,7 +494,7 @@ export function FixDialog({
   );
 }
 
-function ModelsPending({ fix }: { fix: FixContext }) {
+export function ModelsPending({ fix }: { fix: FixContext }) {
   return fix.models.status === "error" ? (
     <p className="hint">
       The models could not be listed: {fix.models.message}{" "}
