@@ -1,0 +1,139 @@
+# Android parity with the desktop app
+
+Arthur's rule (2026-12-08): "If something can be like the desktop app, it should be like the
+desktop app." Same features, same flow, same words; only what Android forces changes (layout,
+files through the picker and the share sheet, no keyboard shortcuts). Separation stays HT Demucs
+only on the phone. Results should match the desktop's on the same song, not just exist; slower
+is fine.
+
+This list was made from the desktop app itself: the screens and cards in `app/src` (`App.tsx`,
+`components/`, `playalong/`), the commands the desktop's Rust core answers (`app/src-tauri/src`)
+and the engine's commands (`engine/src/music_encoder_engine/cli.py`). The state is the
+`android-parity` branch's; [ANDROID.md](ANDROID.md) says how the phone app is built.
+
+States: **done**, **missing** (to build, in the queue below), **out of scope** (Arthur's call),
+**adapted** (Android forces a different form of the same thing).
+
+## How the phone runs the desktop's analysis
+
+The desktop's analysis (key, tempo, beats, chords, tab, drums, sections, lyrics timing, less
+bleed) is the engine's Python, built on librosa, SciPy, pyloudnorm, soundfile and ONNX Runtime
+for Python. Chaquopy has none of those for the phone's Python 3.13, only numpy 1.26.2 and soxr.
+So that the phone gives the desktop's answers, the phone runs **the engine's own files**, and a
+small package, `engine/android/phone_compat`, stands in for the libraries underneath: a numpy
+port of the librosa 1.0.1 functions the engine calls (same algorithms, same defaults, same
+dtypes), the three SciPy filters it calls, pyloudnorm's meter, a soundfile that reads the
+phone's FLAC parts through the Rust decoder, and ONNX Runtime through its Android Java API. Each
+stand-in is checked against the real library on the desktop (`engine/tests/test_phone_compat.py`)
+and the whole analysis against the desktop engine on real songs (numbers in ANDROID.md).
+
+## The feature list
+
+### Start screen and separation
+
+| feature (desktop) | Android | why |
+| --- | --- | --- |
+| Find a song by artist or title (Deezer), check the YouTube match, start | done | the engine's `links` code in Chaquopy |
+| Paste a YouTube, YouTube Music, Deezer, SoundCloud or Bandcamp link | done | same; also shared to the app as text |
+| Drop a file, or Choose a file… | adapted | Android's picker and the share sheet; no drop |
+| Library: open, delete, the same song found again | done | the desktop's `library.rs` |
+| Progress per stage, time estimate, Stop | done | the contract's stages and events |
+| Separation with HT Demucs 6 | done | ONNX Runtime in Rust, SDR 77.8 dB against the laptop |
+| Other separation models, the model picker, Try the bigger/smaller model | out of scope by Arthur | HT Demucs only on the phone |
+| Engine setup (Python and PyTorch) | adapted | the phone's engine is built in; nothing to install |
+| A run Android stopped carries on ("Carry on") | phone only | Android may stop an app in the background |
+| Retry with the lighter model after a failure | out of scope by Arthur | there is one model |
+
+### About this track
+
+| feature (desktop) | Android | why |
+| --- | --- | --- |
+| Length, parts detected and where, the model | done | Rust port of the engine's `stem_activity` |
+| Tempo (BPM), beats, time signature | missing (loop 1) | the engine's `describe.py`, librosa's beat tracker |
+| Key (from the pitched parts, else the mix), with the chords' key as fallback | missing (loop 1) | `describe.py`: CQT, HPSS, Krumhansl-Schmuckler |
+| Loudness (LUFS) and peak | peak done, loudness missing (loop 1) | pyloudnorm |
+
+### Practice and the player
+
+| feature (desktop) | Android | why |
+| --- | --- | --- |
+| Play, pause, seek, skip | done | native player |
+| Speed with the pitch kept, presets | done | phase vocoder ported to Rust |
+| A-B loop | done | |
+| Transpose by semitones | done | the key's name follows once the key is found (loop 1) |
+| Metronome on the track's beats, with its volume | missing (loop 1) | needs the beats, and clicks in the native player |
+| Play a part on repeat (sections) | missing (loop 3) | sections come with the chords |
+| Keyboard shortcuts and their help | adapted | no keyboard |
+
+### Mixer
+
+| feature (desktop) | Android | why |
+| --- | --- | --- |
+| Mute, solo, volume per part, the backing presets, waveforms | done | |
+| A/B with the original ("Original" in the mixer) | missing (loop 2) | the phone kept no mix; the native player has to open it |
+| Export the mix you hear, as one file | missing (loop 2) | Android's save dialog (storage access framework); the mix rendered in Rust |
+| Export separate parts, one file each | missing (loop 2) | same; the phone's parts are FLAC |
+
+### Fix menu
+
+| feature (desktop) | Android | why |
+| --- | --- | --- |
+| One part isn't separated well → less bleed | missing (loop 6) | `rework.py --bleed`, arithmetic on the spectrograms |
+| One part isn't separated well → redo with the other model | out of scope by Arthur | another model |
+| One part isn't separated well → find an instrument in Other | out of scope by Arthur | other (specialist) models |
+| A part is missing → try the other model, look in Other | out of scope by Arthur | other models |
+| A part is missing → show what was found anyway | missing (loop 6) | page only; comes with the Fix menu |
+| Changes made, undo, back to the first separation | missing (loop 6) | `rework --undo` / `--reset` |
+
+### Play along
+
+| feature (desktop) | Android | why |
+| --- | --- | --- |
+| Find the chords (template chord finder), chord line in time, diagrams, capo | missing (loop 3) | `playalong/chords.py` |
+| Use the chord model (ChordNet, optional download) | missing (loop 3) | PyTorch on the desktop; ONNX Runtime on the phone |
+| Paste chords (a chord sheet lined up with the beats) | missing (loop 3) | `playalong/sheet.py` |
+| Fix this chord | missing (loop 3) | page and `chord-edits.json` |
+| Sections (verse, chorus...) and Repeat | missing (loop 3) | `playalong/sections.py` |
+| Guitar tab and bass tab (Basic Pitch), the tab as text | missing (loop 4) | Basic Pitch through ONNX Runtime |
+| Drum sheet | missing (loop 4) | `playalong/drums.py` |
+| Lyrics from lrclib.net, synced, words timed on the vocal part | missing (loop 5) | `playalong/lyrics.py`, `wordtimes.py` |
+| Lyrics that lrclib only has unsynced (timed by a speech model), or transcribed singing | to decide in loop 5 | faster-whisper (CTranslate2) has no Android build |
+
+### Settings
+
+| feature (desktop) | Android | why |
+| --- | --- | --- |
+| Appearance, Interface size | done | Android night mode, WebView text zoom |
+| Activity log, Save the activity log… | adapted | the share sheet |
+| Separation model | out of scope by Arthur | one model |
+| Letter keys, Advanced engine settings, "What do these do?" | adapted | no keyboard, no engine command to point at |
+
+### Screen
+
+| feature (desktop) | Android | why |
+| --- | --- | --- |
+| The desktop window's layout (parts and Play along side by side) | missing (loop 7) | the Fold 7's inner screen is wide enough; the outer screen keeps the phone layout |
+
+## The queue
+
+1. Key, tempo, time signature, beats, loudness (About this track); the Metronome in the native
+   player; the key's name with Transpose.
+2. Export a mix or the parts through Android's save dialog; the A/B with the original.
+3. Play along, chords: the chord finder, the chord model, Paste chords, Fix this chord,
+   sections, Repeat.
+4. Guitar and bass tabs (Basic Pitch) and the drum sheet.
+5. Lyrics: lrclib and the word timing; say plainly what cannot run.
+6. The Fix menu: less bleed, undo and reset, show a missing part.
+7. The Fold 7's inner screen.
+
+## Licences of what the phone adds
+
+The Android build is GPL-3.0. Checked when each piece arrives; nothing here bundles weights.
+
+| piece | licence | how it is used |
+| --- | --- | --- |
+| librosa 1.0.1 | ISC | functions ported to numpy in `phone_compat` (notice kept in the file) |
+| SciPy (median, maximum, uniform filters; `argrelmax`) | BSD-3-Clause | behaviour reproduced in numpy, no code copied |
+| pyloudnorm 0.2.0 | MIT | meter ported (notice kept) |
+| numpy 1.26.2 (Chaquopy) | BSD-3-Clause | |
+| python-soxr 0.4.0 and libsoxr (Chaquopy) | LGPL-2.1-or-later | resampling, as librosa does; compatible with GPL-3.0 |
