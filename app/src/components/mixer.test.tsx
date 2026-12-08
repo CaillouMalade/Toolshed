@@ -179,26 +179,13 @@ describe("the Practice card", () => {
 
 describe("mixer: a part the engine did not find", () => {
   // The fixture's piano is not detected (present: false); drums and bass are.
-  it("has no row and no chip, only one quiet line under the rows (v0.4.1)", () => {
+  it("has no row, no chip and no line: the Fix menu's \"A part is missing\" covers it (v0.4.1)", () => {
     const html = render(ready());
     expect(html).not.toContain('data-stem="piano"');
     expect(html).not.toContain('data-testid="chip-piano"');
     expect(html).not.toContain('aria-label="Piano volume"');
     expect(html).not.toContain("scribble");
-    expect(html).toMatch(/<p class="missing-line" data-testid="missing-parts">Not detected: Piano\.<\/p>/);
-    // After the rows.
-    expect(html.indexOf("</ul>", html.indexOf('class="channels')) ).toBeLessThan(html.indexOf("missing-parts"));
-  });
-
-  it("links the line to the Fix menu's dialog when the app gives one", () => {
-    const html = renderToStaticMarkup(<Mixer stems={sampleResult().stems} mixer={ready().mixer} player={player()} dispatch={() => {}} onExport={() => {}} fix={null} onMissing={() => {}} />);
-    expect(html).toMatch(/Not detected: Piano\. <button type="button" class="link" data-testid="missing-help">Get it back…<\/button>/);
-  });
-
-  it("says nothing when every part was found", () => {
-    const r = sampleResult();
-    r.stems = r.stems.map((st) => ({ ...st, present: true }));
-    const html = renderToStaticMarkup(<Mixer stems={r.stems} mixer={ready().mixer} player={player()} dispatch={() => {}} onExport={() => {}} fix={null} />);
+    expect(html).not.toContain("Not detected");
     expect(html).not.toContain("missing-parts");
   });
 

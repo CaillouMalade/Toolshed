@@ -1731,6 +1731,17 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
   track's audio context is then closed, nothing plays until play is pressed, and then one
   context plays (6 of 6 checks; the page's AudioContext wrapped to read each context's output).
   The release build before the fix was not run the same way.
+- **Round 3, after the round-2 screenshots.** Five changes, nothing else. (1) Lyrics as in
+  v0.4.0: they appear by themselves, and the Artist and Title fields with Get the lyrics and
+  Transcribe the singing sit behind "Wrong lyrics?", also when there are no lyrics yet; the (i)
+  beside the buttons is gone. (2) The Chords and Tab cards start folded; the title is the
+  button that opens and closes each, like "Play a part on repeat", and nothing is kept. (3) No
+  "Not detected: …" line under the mixer: the Fix menu's "A part is missing…" covers it. (4) The
+  Settings note is one sentence, "BS-RoFormer SW separates better but is slower.", with no CUDA
+  or timing words. (5) The metronome's Volume label lines up with Transpose, in the same label
+  style. Verified: `tsc` clean; app `vitest` 670 passed, 1 skipped (2 workers); the screenshots
+  retaken (16 shots: the mixer, Practice, Chords and Tab folded, "Wrong lyrics?" open, Chords
+  open with lyrics, Settings); `npx tauri build` again: `Toolshed_0.4.1_x64-setup.exe`, 2.46 MiB.
 - **Verified again after the screenshots round** (A/B and facts removed, captions cleaned up):
   `tsc` clean; app `vitest` 672 passed, 1 skipped (2 workers); `cargo test` 105 + 8 passed; the
   engine is untouched, so `pytest` was not rerun; `npx tauri build` makes

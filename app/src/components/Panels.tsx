@@ -320,21 +320,12 @@ function ModelField({
 }
 
 /**
- * Why the default model is not BS-RoFormer SW on this computer, as a short callout. The engine
- * sends its own sentence (`list.note`); the app words it itself for a Mac (the Apple GPU,
- * `accelerator: "mps"`) and for a computer with neither GPU, and shows the engine's otherwise.
+ * Why the default model is not BS-RoFormer SW on this computer, as a short callout: one plain
+ * sentence (v0.4.1, round 3), or the engine's own (`list.note`) when its list has no BS-RoFormer SW.
  */
 export function DefaultNote({ list }: { list: ModelList }) {
-  const fallback = modelName(list, list.default);
-  const better = modelName(list, "bs_roformer_sw");
   const known = list.models.some((m) => m.name === "bs_roformer_sw");
-  let text: string;
-  if (!known) text = list.note ?? "";
-  else if (list.accelerator === "mps")
-    text = `On a Mac, ${fallback} is the default. ${better} separates better and also runs on the Apple GPU. In one test it took 119.6 s for one song, from start to finish.`;
-  else if (list.accelerator == null)
-    text = `This computer has no CUDA graphics card, so ${fallback} is the default. ${better} separates better, but on a laptop processor it took about 13 minutes for a 3-minute song.`;
-  else text = list.note ?? "";
+  const text = known ? "BS-RoFormer SW separates better but is slower." : (list.note ?? "");
   return (
     <p className="default-note" data-testid="model-list-note">
       <Icon name="info" size={16} />

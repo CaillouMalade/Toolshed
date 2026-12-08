@@ -102,6 +102,8 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
 
   // The capo: what the chords are shown as, never what is heard. Saved per track.
   const [capo, setCapoState] = useState(() => initialCapo ?? readCapo(runDir));
+  // Chords folded until opened (v0.4.1, round 3); not kept anywhere.
+  const [chordsOpen, setChordsOpen] = useState(false);
   const setCapo = (fret: number) => {
     setCapoState(fret);
     writeCapo(runDir, fret);
@@ -230,64 +232,70 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
       <section className="sketch card playalong pa-chords-card" aria-labelledby="pa-chords-title" data-testid="playalong">
         <div className="pa-head">
           <h2 id="pa-chords-title" tabIndex={-1}>
-            Chords
+            <button type="button" className="repeat-toggle" aria-expanded={chordsOpen} aria-controls="pa-chords-body" data-testid="chords-toggle" onClick={() => setChordsOpen(!chordsOpen)}>
+              <span>Chords</span>
+              <Icon name="pointer" size={18} className="repeat-caret" />
+            </button>
           </h2>
-          {keyName(key, transpose) && (
-            <span className="soft pa-key">
-              Key: {keyName(key, transpose)}
-              {transpose !== 0 ? " (transposed)" : ""}
-            </span>
-          )}
-          {state.chords && <InfoTip label="About the shapes">{SHAPES_NOTE}</InfoTip>}
-          <CapoControl capo={capo} onCapo={setCapo} />
+          <span className="pa-head-more" hidden={!chordsOpen}>
+            {keyName(key, transpose) && (
+              <span className="soft pa-key">
+                Key: {keyName(key, transpose)}
+                {transpose !== 0 ? " (transposed)" : ""}
+              </span>
+            )}
+            {state.chords && <InfoTip label="About the shapes">{SHAPES_NOTE}</InfoTip>}
+            <CapoControl capo={capo} onCapo={setCapo} />
+          </span>
         </div>
         <p className="visually-hidden" role="status">
           {state.running ? runningWords(state.running.job, state.running.message) : announce}
         </p>
 
-        {/* The sections are in "Play a part on repeat" under Practice (v0.4.1); shown here only
-            where nothing else shows them. */}
-        {!onSections && sections.length > 0 && <SectionsBar sections={sections} playhead={player.playhead} onSeek={player.seek} loop={loop} onLoop={onLoop} />}
-        <div className="pa-section">
-          {state.chords && state.running?.job !== "chords" ? (
-            <ChordsView chords={state.chords.chords} playhead={player.playhead} transpose={shift} name={name} onSeek={player.seek} paged={reduced} />
-          ) : (
-            state.running?.job !== "chords" &&
-            !state.errors.chords && (
-              <StartJob
-                action="Find the chords"
-                onStart={() => start("chords")}
-                busyWith={busyWith("chords")}
-                loaded={state.loaded}
-              />
-            )
-          )}
-          {jobArea("chords")}
-        </div>
+        <div id="pa-chords-body" hidden={!chordsOpen}>
+          {/* The sections are in "Play a part on repeat" under Practice (v0.4.1); shown here only
+              where nothing else shows them. */}
+          {!onSections && sections.length > 0 && <SectionsBar sections={sections} playhead={player.playhead} onSeek={player.seek} loop={loop} onLoop={onLoop} />}
+          <div className="pa-section">
+            {state.chords && state.running?.job !== "chords" ? (
+              <ChordsView chords={state.chords.chords} playhead={player.playhead} transpose={shift} name={name} onSeek={player.seek} paged={reduced} />
+            ) : (
+              state.running?.job !== "chords" &&
+              !state.errors.chords && (
+                <StartJob
+                  action="Find the chords"
+                  onStart={() => start("chords")}
+                  busyWith={busyWith("chords")}
+                  loaded={state.loaded}
+                />
+              )
+            )}
+            {jobArea("chords")}
+          </div>
 
-        {/* ---------- Lyrics ---------- */}
-        <LyricsSection
-          state={state}
-          hasVocals={hasVocals}
-          sections={sections}
-          vocalsHeard={stems.some((s) => s.name === "vocals" && s.present)}
-          playhead={player.playhead}
-          name={name}
-          reduced={reduced}
-          onSeek={player.seek}
-          onGet={getLyrics}
-          busyWith={busyWith("lyrics")}
-          jobArea={jobArea("lyrics")}
-          dispatch={dispatch}
-          speechReady={speechReady}
-          askDownload={askDownload}
-          onDownload={() => void start("lyrics", lyricsQuery(state, "transcribe"))}
-          onNotNow={() => {
-            setAskDownload(null);
-            // The question and its buttons are gone: focus goes back to the section, not the page.
-            requestAnimationFrame(() => document.getElementById("pa-lyrics-title")?.focus());
-          }}
-        />
+          {/* ---------- Lyrics ---------- */}
+          <LyricsSection
+            state={state}
+            hasVocals={hasVocals}
+            sections={sections}
+            vocalsHeard={stems.some((s) => s.name === "vocals" && s.present)}
+            playhead={player.playhead}
+            name={name}
+            reduced={reduced}
+            onSeek={player.seek}
+            onGet={getLyrics}
+            busyWith={busyWith("lyrics")}
+            jobArea={jobArea("lyrics")}
+            dispatch={dispatch}
+            askDownload={askDownload}
+            onDownload={() => void start("lyrics", lyricsQuery(state, "transcribe"))}
+            onNotNow={() => {
+              setAskDownload(null);
+              // The question and its buttons are gone: focus goes back to the section, not the page.
+              requestAnimationFrame(() => document.getElementById("pa-lyrics-title")?.focus());
+            }}
+          />
+        </div>
       </section>
 
       {/* ---------- Tab (its own card) ---------- */}
@@ -550,6 +558,8 @@ function TabSection({
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
   const [textOpen, setTextOpen] = useState(false);
   useEffect(() => setCopied("idle"), [tab]);
+  // Tab folded until opened (v0.4.1, round 3); not kept anywhere.
+  const [open, setOpen] = useState(false);
 
   const parts = (
     <fieldset className="pa-parts">
@@ -567,9 +577,16 @@ function TabSection({
   const head = (
     <div className="pa-head">
       <h2 id="pa-tab-title" tabIndex={-1}>
-        Tab <span className="badge-beta">Beta</span>
+        <button type="button" className="repeat-toggle" aria-expanded={open} aria-controls="pa-tab-body" data-testid="tab-toggle" onClick={() => setOpen(!open)}>
+          <span>
+            Tab <span className="badge-beta">Beta</span>
+          </span>
+          <Icon name="pointer" size={18} className="repeat-caret" />
+        </button>
       </h2>
-      {parts}
+      <span className="pa-head-more" hidden={!open}>
+        {parts}
+      </span>
     </div>
   );
 
@@ -577,8 +594,10 @@ function TabSection({
     return (
       <section className="sketch card playalong pa-tab-card" aria-labelledby="pa-tab-title" data-testid="playalong-tab">
         {head}
-        <DrumSheet state={state} stem={stem} playhead={playhead} reduced={reduced} onSeek={onSeek} onStart={() => onStart(job)} busyWith={busyWith(job)} />
-        {jobArea(job)}
+        <div id="pa-tab-body" hidden={!open}>
+          <DrumSheet state={state} stem={stem} playhead={playhead} reduced={reduced} onSeek={onSeek} onStart={() => onStart(job)} busyWith={busyWith(job)} />
+          {jobArea(job)}
+        </div>
       </section>
     );
   }
@@ -598,64 +617,66 @@ function TabSection({
   return (
     <section className="sketch card playalong pa-tab-card" aria-labelledby="pa-tab-title" data-testid="playalong-tab">
       {head}
+      <div id="pa-tab-body" hidden={!open}>
 
-      {tab && state.running?.job !== job ? (
-        <>
-          <Notice tone="warning" testId="tab-draft">
-            A draft: expect wrong, missing and extra notes.
-          </Notice>
-          {tab.stem !== part && <p className="soft">Made from the {stemLabel(tab.stem)} part.</p>}
-          {advice && (
-            <Notice tone="info" testId="tab-transpose">
-              {advice}
-            </Notice>
-          )}
-          {tab.notes.length === 0 ? (
-            <p className="soft">No notes were found in this part.</p>
-          ) : (
-            <TabView tab={tab} playhead={playhead} onSeek={onSeek} paged={reduced} />
-          )}
-          <div className="pa-actions">
-            {tab.notes.length > 0 && (
-              <button type="button" className="btn btn-sm" onClick={copy}>
-                Copy the tab as text
-              </button>
-            )}
-            <InfoTip label="About this tab">
-              {`${noteCount(tab.stats.notes)} in standard tuning (${tab.instrument.string_names.join(" ")})${tab.stats.highest_fret !== null ? `, up to fret ${tab.stats.highest_fret}` : ""}.${tab.notes.length > 0 ? " Click the tab to play from there." : ""}`}
-            </InfoTip>
-          </div>
-          {tab.notes.length > 0 && (
-            <div className="pa-actions">
-              <span role="status" className="hint">
-                {copied === "done" ? "Copied." : copied === "failed" ? "Could not copy: select the text below instead." : ""}
-              </span>
-            </div>
-          )}
-          {tab.notes.length > 0 && (
-            <details className="pa-more" open={textOpen} onToggle={(e) => setTextOpen(e.currentTarget.open)}>
-              <summary>Show the tab as text</summary>
-              {textOpen && <pre className="tab-text">{tabAsText(tab)}</pre>}
-            </details>
-          )}
-        </>
-      ) : !stem ? (
-        <p className="soft">This track has no {part} part.</p>
-      ) : (
-        state.running?.job !== job &&
-        !state.errors[job] && (
+        {tab && state.running?.job !== job ? (
           <>
-            {!stem.present && <p className="soft">No {stemLabel(stem.name).toLowerCase()} was heard in this track.</p>}
-            <StartJob
-              action={`Build the ${part} tab`}
-              onStart={() => onStart(job)}
-              busyWith={busyWith(job)}
-              loaded={state.loaded}
-            />
+            <Notice tone="warning" testId="tab-draft">
+              A draft: expect wrong, missing and extra notes.
+            </Notice>
+            {tab.stem !== part && <p className="soft">Made from the {stemLabel(tab.stem)} part.</p>}
+            {advice && (
+              <Notice tone="info" testId="tab-transpose">
+                {advice}
+              </Notice>
+            )}
+            {tab.notes.length === 0 ? (
+              <p className="soft">No notes were found in this part.</p>
+            ) : (
+              <TabView tab={tab} playhead={playhead} onSeek={onSeek} paged={reduced} />
+            )}
+            <div className="pa-actions">
+              {tab.notes.length > 0 && (
+                <button type="button" className="btn btn-sm" onClick={copy}>
+                  Copy the tab as text
+                </button>
+              )}
+              <InfoTip label="About this tab">
+                {`${noteCount(tab.stats.notes)} in standard tuning (${tab.instrument.string_names.join(" ")})${tab.stats.highest_fret !== null ? `, up to fret ${tab.stats.highest_fret}` : ""}.${tab.notes.length > 0 ? " Click the tab to play from there." : ""}`}
+              </InfoTip>
+            </div>
+            {tab.notes.length > 0 && (
+              <div className="pa-actions">
+                <span role="status" className="hint">
+                  {copied === "done" ? "Copied." : copied === "failed" ? "Could not copy: select the text below instead." : ""}
+                </span>
+              </div>
+            )}
+            {tab.notes.length > 0 && (
+              <details className="pa-more" open={textOpen} onToggle={(e) => setTextOpen(e.currentTarget.open)}>
+                <summary>Show the tab as text</summary>
+                {textOpen && <pre className="tab-text">{tabAsText(tab)}</pre>}
+              </details>
+            )}
           </>
-        )
-      )}
-      {jobArea(job)}
+        ) : !stem ? (
+          <p className="soft">This track has no {part} part.</p>
+        ) : (
+          state.running?.job !== job &&
+          !state.errors[job] && (
+            <>
+              {!stem.present && <p className="soft">No {stemLabel(stem.name).toLowerCase()} was heard in this track.</p>}
+              <StartJob
+                action={`Build the ${part} tab`}
+                onStart={() => onStart(job)}
+                busyWith={busyWith(job)}
+                loaded={state.loaded}
+              />
+            </>
+          )
+        )}
+        {jobArea(job)}
+      </div>
     </section>
   );
 }
@@ -684,7 +705,6 @@ function LyricsSection({
   busyWith,
   jobArea,
   dispatch,
-  speechReady,
   askDownload,
   onDownload,
   onNotNow,
@@ -701,7 +721,6 @@ function LyricsSection({
   busyWith: Job | null;
   jobArea: ReactElement;
   dispatch: Dispatch;
-  speechReady: boolean | null;
   askDownload: null | "transcribe" | "not_found";
   onDownload: () => void;
   onNotNow: () => void;
@@ -751,13 +770,6 @@ function LyricsSection({
         <button type="button" className="btn btn-sm" disabled={busy || !state.loaded || !vocalsHeard} onClick={() => onGet("transcribe")}>
           Transcribe the singing
         </button>
-        <InfoTip label="About getting the lyrics">
-          {`Looking the song up sends its artist and title to lrclib.net. ${
-            speechReady
-              ? "Without them, or when it has no lyrics, the singing is transcribed on this computer."
-              : `When it has no lyrics, the singing can be transcribed on this computer, after a one-time download of about ${SPEECH_MODEL_MB} MB.`
-          }`}
-        </InfoTip>
       </div>
       {!vocalsHeard && <p className="hint">No singing was heard in the vocal part.</p>}
       {busyWith && <p className="hint">{jobWords(busyWith)}…</p>}
@@ -820,10 +832,11 @@ function LyricsSection({
       ) : (
         state.running?.job !== "lyrics" &&
         !state.errors.lyrics && (
-          <div className="pa-empty">
+          <details className="pa-more pa-wrong" ref={moreRef}>
+            <summary>Wrong lyrics?</summary>
             {form}
             {download}
-          </div>
+          </details>
         )
       )}
       {jobArea}

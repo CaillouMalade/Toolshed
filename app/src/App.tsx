@@ -210,7 +210,6 @@ export function App() {
   const openExport = useCallback(() => setExportOpen(true), []);
   // The Fix menu's pick, in its dialog: a bigger or a smaller model, one part, or a missing one.
   const [fixMode, setFixMode] = useState<FixMode | null>(null);
-  const openMissing = useCallback(() => setFixMode("missing"), []);
   const tauri = inTauri();
 
   const refreshStatus = useCallback(() => {
@@ -984,7 +983,7 @@ export function App() {
               />
               <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
             </div>
-            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} onMissing={openMissing} />
+            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} />
             {state.runDir && (
               <PlayAlong
                 runDir={state.runDir}

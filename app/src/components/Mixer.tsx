@@ -18,8 +18,6 @@ interface Props {
   onExport: () => void;
   /** Changes to the parts (`rework`), for their progress and outcome; null where they cannot run. */
   fix: FixContext | null;
-  /** Open the Fix menu's "A part is missing" dialog (from the line listing them). */
-  onMissing?: () => void;
 }
 
 /** Where a value sits on its slider, 0..1: places the drawn reference tick (0 dB, 1.00x). */
@@ -40,14 +38,13 @@ function loopFractions(mixer: MixerState, duration: number): { a: number; b: num
  * greyed. Mute and solo buttons and the per-row Fix are gone (v0.3): the chips do what they did,
  * and the Fix menu in the top bar holds the repairs.
  */
-export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExport, fix, onMissing }: Props) {
+export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExport, fix }: Props) {
   const anySolo = mixer.channels.some((c) => c.solo);
   const loop = loopFractions(mixer, player.duration);
   // Parts the engine did not find: no chip and no row, only one quiet line under the rows
   // (v0.4.1; v0.3 scribbled them out among the others).
   const missing = new Set(stems.filter((s) => s.present === false).map((s) => s.name));
   const rows = mixer.channels.filter((c) => !missing.has(c.name));
-  const missingNames = mixer.channels.filter((c) => missing.has(c.name)).map((c) => stemLabel(c.name));
 
   // A change to the parts ends, is stopped or dismissed: its Stop or Dismiss button goes with
   // it. If the focus fell to the page, the mixer's title takes it.
@@ -175,19 +172,6 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
           );
         })}
       </ul>
-      {missingNames.length > 0 && (
-        <p className="missing-line" data-testid="missing-parts">
-          Not detected: {missingNames.join(", ")}.
-          {onMissing && (
-            <>
-              {" "}
-              <button type="button" className="link" data-testid="missing-help" onClick={onMissing}>
-                Get {missingNames.length === 1 ? "it" : "one"} back…
-              </button>
-            </>
-          )}
-        </p>
-      )}
     </section>
   );
 });

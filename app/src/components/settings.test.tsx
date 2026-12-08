@@ -146,7 +146,7 @@ describe("model picker in Settings", () => {
     const note = "No CUDA graphics card was found, so the default is HT Demucs (6 parts, fast).";
     const html = settings({ default: "htdemucs_6s", note, models: [{ ...demucs, default: true }, sw] });
     expect(checked(html)).toBe("htdemucs_6s");
-    expect(html).toMatch(/<p class="default-note" data-testid="model-list-note">.*This computer has no CUDA graphics card, so HT Demucs 6 is the default\. BS-RoFormer SW separates better, but on a laptop processor it took about 13 minutes for a 3-minute song\./);
+    expect(html).toMatch(/<p class="default-note" data-testid="model-list-note">.*<span>BS-RoFormer SW separates better but is slower\.<\/span><\/p>/);
     expect(card(html, "htdemucs_6s")).toContain("Downloads about 55 MB the first time it is used.");
     // The better model can still be chosen by hand.
     expect(checked(settings({ default: "htdemucs_6s", note, models: [{ ...demucs, default: true }, sw] }, "bs_roformer_sw"))).toBe("bs_roformer_sw");
@@ -184,9 +184,9 @@ describe("model picker in Settings", () => {
     }
   });
 
-  it("on a Mac, the callout gives the one measurement of BS-RoFormer SW on the Apple GPU", () => {
+  it("on a Mac, the callout is the same one sentence, with no timing", () => {
     const html = settings({ default: "htdemucs_6s", accelerator: "mps", note: "engine words", models: [{ ...demucs, default: true }, sw] });
-    expect(html).toContain("On a Mac, HT Demucs 6 is the default. BS-RoFormer SW separates better and also runs on the Apple GPU. In one test it took 119.6 s for one song, from start to finish.");
+    expect(html).toMatch(/<p class="default-note" data-testid="model-list-note">.*?<span>BS-RoFormer SW separates better but is slower\.<\/span><\/p>/);
     expect(html).not.toContain("engine words");
   });
 

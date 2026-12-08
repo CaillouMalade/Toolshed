@@ -72,7 +72,9 @@ describe("play along: before anything is made", () => {
     expect(buttonTag(html, "Find the chords")).not.toContain("disabled");
     expect(buttonTag(html, "Build the guitar tab")).not.toContain("disabled");
     expect(buttonTag(html, "Get the lyrics")).not.toContain("disabled");
-    expect(html).toContain("sends its artist and title to lrclib.net");
+    // The fields and buttons are folded behind "Wrong lyrics?", as in v0.4.0, with no (i) beside them.
+    expect(html).toMatch(/<details class="pa-more pa-wrong"><summary>Wrong lyrics\?<\/summary><form class="pa-lyrics-form">/);
+    expect(html).not.toContain("About getting the lyrics");
   });
 
   it("says what a track without the part cannot have, and offers no button for it", () => {
@@ -223,8 +225,8 @@ describe("play along: chord shapes", () => {
 
 describe("play along: the speech model download", () => {
   it("names the size before the first transcription, while the speech model is not here", () => {
-    expect(render(state())).toContain("after a one-time download of about 486 MB");
-    expect(render(state(), { speechReady: true })).not.toContain("486 MB");
+    // Said in the question asked before the first transcription (below), not beside the buttons.
+    expect(render(state())).not.toContain("486 MB");
   });
 
   it("asks before downloading, with the size, and offers Not now", () => {
@@ -247,8 +249,11 @@ describe("Play along v0.3", () => {
     const tab = html.indexOf('<section class="sketch card playalong pa-tab-card" aria-labelledby="pa-tab-title" data-testid="playalong-tab">');
     expect(chords).toBeGreaterThan(-1);
     expect(tab).toBeGreaterThan(chords);
-    expect(html).toMatch(/<h2 id="pa-chords-title" tabindex="-1">Chords<\/h2>/);
-    expect(html).toMatch(/<h2 id="pa-tab-title" tabindex="-1">Tab <span class="badge-beta">Beta<\/span><\/h2>/);
+    // Both folded by default: the title is the button that opens the card (v0.4.1, round 3).
+    expect(html).toMatch(/<h2 id="pa-chords-title" tabindex="-1"><button type="button" class="repeat-toggle" aria-expanded="false" aria-controls="pa-chords-body" data-testid="chords-toggle"><span>Chords<\/span>/);
+    expect(html).toMatch(/<h2 id="pa-tab-title" tabindex="-1"><button type="button" class="repeat-toggle" aria-expanded="false" aria-controls="pa-tab-body" data-testid="tab-toggle"><span>Tab <span class="badge-beta">Beta<\/span><\/span>/);
+    expect(html).toContain('<div id="pa-chords-body" hidden="">');
+    expect(html).toContain('<div id="pa-tab-body" hidden="">');
     // The lyrics stay with the chords; the tab and its instrument choice are in the second card.
     expect(html.indexOf('id="pa-lyrics-title"')).toBeGreaterThan(chords);
     expect(html.indexOf('id="pa-lyrics-title"')).toBeLessThan(tab);

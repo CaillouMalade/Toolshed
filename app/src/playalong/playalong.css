@@ -615,3 +615,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+
+/* v0.4.1, round 3: the key, the capo or the parts after a folded card's title, shown with its body. */
+.pa-head-more {
+  display: contents;
+}
+
+.pa-head-more[hidden] {
+  display: none;
+}

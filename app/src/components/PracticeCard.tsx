@@ -115,7 +115,7 @@ export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchC
           </span>
           {hasBeats && (
             <span className="metronome-volume">
-              <label className="label soft" htmlFor="metronome-volume">
+              <label className="label" htmlFor="metronome-volume">
                 Volume
               </label>
               <input
