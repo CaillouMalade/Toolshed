@@ -66,7 +66,7 @@ import { FixDialog, FixMenu, triesFor, type FixContext, type FixMode } from "./c
 import { MissingPartDialog } from "./components/MissingPart";
 import { PracticeCard } from "./components/PracticeCard";
 import { readRepeatOpen, RepeatCard, writeRepeatOpen } from "./components/RepeatCard";
-import type { Section } from "./playalong/types";
+import type { Job, Section } from "./playalong/types";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
 import type { ChordsResult } from "./playalong/types";
 
@@ -86,6 +86,8 @@ function focusVisible(el: Element): boolean {
  * parts, other models, the export) or a keyboard is not shown.
  */
 const ANDROID = isAndroidApp();
+/** What Play along makes on the phone so far (docs/mobile/PARITY.md). */
+const PHONE_JOBS: readonly Job[] = ["chords", "chord_sheet"];
 const usePlatformPlayer = ANDROID ? useNativePlayer : usePlayer;
 
 /** How long after launch the start screen asks the engine for its models. */
@@ -1036,12 +1038,10 @@ export function App() {
                 pitchCorrectionAvailable={pitchCorrectionAvailable}
                 hasBeats={beats !== null}
               />
-              {!ANDROID && (
-                <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
-              )}
+              <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
             </div>
             <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} originalButton={ANDROID} fix={fixContext} />
-            {state.runDir && !ANDROID && (
+            {state.runDir && (
               <PlayAlong
                 runDir={state.runDir}
                 result={state.result}
@@ -1051,6 +1051,7 @@ export function App() {
                 onSections={setSections}
                 loop={state.mixer.loop}
                 onLoop={loopSection}
+                jobs={ANDROID ? PHONE_JOBS : undefined}
               />
             )}
           </div>

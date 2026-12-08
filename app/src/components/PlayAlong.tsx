@@ -66,6 +66,8 @@ interface Props {
   onSections?: (sections: (Section & { name: string })[]) => void;
   /** Tests start with a capo instead of reading the saved one. */
   initialCapo?: number;
+  /** What this app can make (the phone makes some of it so far: docs/mobile/PARITY.md); every job when left out. */
+  jobs?: readonly Job[];
 }
 
 const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", drums: "pa-tab-title", lyrics: "pa-lyrics-title", chord_sheet: "pa-chords-title" };
@@ -85,7 +87,8 @@ const READY_WORDS: Record<Job, string> = {
   chord_sheet: "The chord sheet is lined up with the song.",
 };
 
-export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven, onChords, loop, onLoop, onSections, initialCapo }: Props) {
+export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven, onChords, loop, onLoop, onSections, initialCapo, jobs }: Props) {
+  const can = (job: Job) => !jobs || jobs.includes(job);
   const stems = result.stems;
   const [state, dispatch] = useReducer(playAlongReducer, initial ?? { ...initialPlayAlong, runDir, part: defaultPart(stems) });
   useEffect(() => {
@@ -222,7 +225,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
   const hasVocals = stems.some((s) => s.name === "vocals");
   const fetchedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (initial || fetchedFor.current === runDir || !shouldFetchLyrics(state, hasVocals)) return;
+    if (initial || !can("lyrics") || fetchedFor.current === runDir || !shouldFetchLyrics(state, hasVocals)) return;
     fetchedFor.current = runDir;
     void start("lyrics", lyricsQuery(state, "lrclib"), true);
     // Runs when the saved results are in, or once a job that was running ends.
@@ -290,6 +293,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
               dispatch={dispatch}
               onStart={(job) => void start(job)}
               chordModel={chordModel}
+              canPaste={can("chord_sheet")}
               onChordModel={(on) => {
                 setChordModel(on);
                 writeChordModel(on);
@@ -300,6 +304,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
           </div>
 
           {/* ---------- Lyrics ---------- */}
+          {can("lyrics") && (
           <LyricsSection
             state={state}
             hasVocals={hasVocals}
@@ -321,11 +326,12 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
               requestAnimationFrame(() => document.getElementById("pa-lyrics-title")?.focus());
             }}
           />
+          )}
         </div>
       </section>
 
       {/* ---------- Tab (its own card) ---------- */}
-      <TabSection state={state} stems={stems} playhead={player.playhead} transpose={transpose} reduced={reduced} onSeek={player.seek} onStart={start} busyWith={busyWith} jobArea={jobArea} dispatch={dispatch} />
+      {(can("tab_guitar") || can("tab_bass") || can("drums")) && <TabSection state={state} stems={stems} playhead={player.playhead} transpose={transpose} reduced={reduced} onSeek={player.seek} onStart={start} busyWith={busyWith} jobArea={jobArea} dispatch={dispatch} />}
     </>
   );
 }

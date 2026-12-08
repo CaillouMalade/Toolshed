@@ -146,7 +146,8 @@ pub fn checked_run_dir(root: &Path, run_dir: &Path) -> Result<PathBuf, AppError>
     }
 }
 
-fn read_json(path: &Path, job: Job) -> Option<serde_json::Value> {
+/// A result file the engine wrote, when it has the shape the UI relies on (`valid`).
+pub fn read_result(path: &Path, job: Job) -> Option<serde_json::Value> {
     let meta = std::fs::metadata(path).ok()?;
     if !meta.is_file() || meta.len() > MAX_RESULT_BYTES {
         return None;
@@ -287,7 +288,7 @@ pub fn known_song(run_dir: &Path) -> (Option<String>, Option<String>) {
 
 pub fn load(run_dir: &Path) -> Saved {
     let dir = run_dir.join(FOLDER);
-    let get = |job: Job| read_json(&dir.join(job.file_name()), job);
+    let get = |job: Job| read_result(&dir.join(job.file_name()), job);
     let (artist, title) = known_song(run_dir);
     Saved {
         chords: get(Job::Chords),
@@ -470,7 +471,7 @@ pub async fn run(
         return Err(AppError::new(ErrorKind::BadResult, "The engine exited without reporting completion (no `done` event).").with_details(details));
     };
     let path = done.result_path.map(PathBuf::from).unwrap_or_else(|| run_dir.join(FOLDER).join(job.file_name()));
-    read_json(&path, job).ok_or_else(|| {
+    read_result(&path, job).ok_or_else(|| {
         AppError::new(ErrorKind::BadResult, format!("The engine's result could not be read: {}", path.display())).with_details(details)
     })
 }
@@ -504,6 +505,7 @@ pub fn speech_model_in(cache: &Path) -> bool {
     cache.join(WHISPER_REPO_DIR).join("snapshots").join(WHISPER_REVISION).join("model.bin").is_file()
 }
 
+#[cfg(not(target_os = "android"))]
 fn home_dir() -> Option<PathBuf> {
     let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from)
@@ -512,12 +514,15 @@ fn home_dir() -> Option<PathBuf> {
 // ---------- Tauri commands (registered in lib.rs) ----------
 
 /// Whether transcribing the singing can start without the speech model's first download (486 MB).
+// The phone's are in mobile/playalong.rs (same names).
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub fn speech_model_ready() -> bool {
     hf_hub_cache(|k| std::env::var_os(k), home_dir()).is_some_and(|c| speech_model_in(&c))
 }
 
 /// What was already made for the track in `run_dir` (a run folder of the library).
+#[cfg(not(target_os = "android"))]
 #[tauri::command(async)]
 pub fn playalong_load(app: tauri::AppHandle, run_dir: String) -> Result<Saved, AppError> {
     let dir = checked_run_dir(&crate::runs_root(&app)?, Path::new(&run_dir))?;
@@ -525,6 +530,7 @@ pub fn playalong_load(app: tauri::AppHandle, run_dir: String) -> Result<Saved, A
 }
 
 /// Make one result for the track in `run_dir`, streaming the engine's progress.
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn playalong_run(
     app: tauri::AppHandle,
@@ -554,6 +560,7 @@ pub async fn playalong_run(
 }
 
 /// Keep a pasted chord sheet next to the track, for `playalong_run` with the `chord_sheet` job.
+#[cfg(not(target_os = "android"))]
 #[tauri::command(async)]
 pub fn chord_sheet_save(app: tauri::AppHandle, run_dir: String, text: String) -> Result<(), AppError> {
     let dir = checked_run_dir(&crate::runs_root(&app)?, Path::new(&run_dir))?;
@@ -561,6 +568,7 @@ pub fn chord_sheet_save(app: tauri::AppHandle, run_dir: String, text: String) ->
 }
 
 /// Save the user's own chord changes for the track (`chord-edits.json`).
+#[cfg(not(target_os = "android"))]
 #[tauri::command(async)]
 pub fn chord_edits_save(app: tauri::AppHandle, run_dir: String, edits: serde_json::Value) -> Result<(), AppError> {
     let dir = checked_run_dir(&crate::runs_root(&app)?, Path::new(&run_dir))?;
@@ -568,6 +576,7 @@ pub fn chord_edits_save(app: tauri::AppHandle, run_dir: String, edits: serde_jso
 }
 
 /// Stop the play-along job in progress; false when there is none.
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub fn playalong_cancel(state: tauri::State<'_, PlayAlongState>) -> bool {
     cancel(state.inner())

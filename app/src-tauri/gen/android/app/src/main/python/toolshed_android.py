@@ -126,16 +126,140 @@ def _describe(args: dict) -> dict:
     return {"ok": True, "description": description, "stems": activity}
 
 
-_ANALYSES = {"describe": _describe}
+class _Events:
+    """The event stream of a play-along command (cli.run_playalong writes one JSON object per
+    line): each line goes to Kotlin as the job's message, for the Rust core to parse as the
+    desktop parses the engine's stdout; `done` and `error` are kept for the answer. A line
+    written after `cancel(job)` stops the command."""
+
+    def __init__(self, job: str, progress):
+        self.job, self.progress = job, progress
+        self.done: dict | None = None
+        self.error: dict | None = None
+
+    def write(self, text: str) -> int:
+        for line in text.splitlines():
+            if not line.strip():
+                continue
+            event = json.loads(line)
+            if event.get("event") == "done":
+                self.done = event
+            elif event.get("event") == "error":
+                self.error = event
+            else:
+                with _lock:
+                    stop = self.job in _cancelled
+                if stop:
+                    raise _Cancelled()
+            if self.progress is not None:
+                self.progress.update(float(event.get("percent", 0)) / 100, line)
+        return len(text)
+
+    def flush(self) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
 
 
-def analysis(op: str, args_json: str, progress=None) -> str:
+class _Decoded:
+    """While a job runs: the phone's parts are FLAC, which nothing here decodes. `decoded` maps
+    each one to its samples, decoded by the Rust core into raw interleaved float32 stereo at the
+    track's level, which soundfile reads in their place."""
+
+    def __init__(self, args: dict):
+        self.decoded = {os.path.normcase(os.path.abspath(k)): v for k, v in args["decoded"].items()}
+        self.rate = int(args["sr"])
+
+    def read(self, path: str):
+        import numpy as np
+
+        raw = self.decoded.get(os.path.normcase(os.path.abspath(path)))
+        if raw is None:
+            raise RuntimeError(f"Error opening {path!r}: not decoded for this job")
+        return np.memmap(raw, dtype="<f4", mode="r").reshape(-1, 2), self.rate
+
+    def __enter__(self):
+        import phone_compat.soundfile as psf
+
+        psf.native_decoder = self.read
+        return self
+
+    def __exit__(self, *exc):
+        import phone_compat.soundfile as psf
+
+        psf.native_decoder = None
+
+
+def _chord_model_input(args: dict, job: str, progress) -> dict:
+    """The chord model's input (chordmodel.model_input) from every part summed, as
+    chordmodel.model_scores reads them, written as raw float32 (frames x bins) for the Rust core,
+    which runs the network (ONNX Runtime) on it."""
+    import numpy as np
+    from music_encoder_engine.playalong import chordmodel, common
+    from music_encoder_engine.playalong.vendor import chordnet_spec as cn
+
+    with _Decoded(args):
+        run = common.load_run(Path(args["run_dir"]))
+        y = common.load_mono(run, run.stem_names, sr=cn.SAMPLE_RATE)
+    x = chordmodel.model_input(y, float(args["mean"]), float(args["std"])) if len(y) else np.zeros((0, cn.N_BINS), np.float32)
+    np.ascontiguousarray(x, dtype="<f4").tofile(args["out"])
+    return {"ok": True, "frames": int(len(x))}
+
+
+def _playalong(args: dict, job: str, progress) -> dict:
+    """The engine's own play-along command (`chords`, `chords --sheet`), run as the desktop runs
+    `music-encoder-engine <argv> --json`, on a run folder of the phone's library (`_Decoded`).
+    With the chord model, `chord_model` names the network's summed outputs, which the Rust core
+    worked out from `_chord_model_input` (sep/src/chordnet.rs): the engine's chordmodel turns
+    them into probabilities as on the desktop."""
+    import numpy as np
+    from music_encoder_engine import cli
+
+    events = _Events(job, progress)
+    parsed = cli.build_parser(with_models=False).parse_args([*args["argv"], "--json"])
+    reserve = cli._reserve_stdout_for_events
+    cli._reserve_stdout_for_events = lambda: events
+    restore = []
+    model = args.get("chord_model")
+    if model:
+        from music_encoder_engine.playalong import chordmodel
+
+        classes = int(model["classes"])
+
+        def outputs(y, net, mean, std):
+            acc = np.fromfile(model["acc"], dtype="<f4").reshape(-1, classes)
+            count = np.fromfile(model["count"], dtype="<f4")
+            return chordmodel.probabilities(acc, count)
+
+        restore = [(chordmodel, "load", chordmodel.load), (chordmodel, "frame_probabilities", chordmodel.frame_probabilities)]
+        chordmodel.load = lambda progress=None: (None, float(model["mean"]), float(model["std"]))
+        chordmodel.frame_probabilities = outputs
+    try:
+        with _Decoded(args):
+            code = cli.run_playalong(parsed)
+    except _Cancelled:
+        return {"ok": False, "cancelled": True}
+    finally:
+        cli._reserve_stdout_for_events = reserve
+        for owner, name, value in restore:
+            setattr(owner, name, value)
+        with _lock:
+            _cancelled.discard(job)
+    return {"ok": code == 0, "done": events.done, "error": events.error}
+
+
+_ANALYSES = {"describe": lambda args, job, progress: _describe(args), "playalong": _playalong,
+             "chord_model_input": _chord_model_input}
+
+
+def analysis(op: str, args_json: str, job: str = "", progress=None) -> str:
     """Run one of the engine's analyses; one JSON object back, {"ok": false, "message"} when it fails."""
     import phone_compat
 
     phone_compat.install()
     try:
-        out = _ANALYSES[op](json.loads(args_json))
+        out = _ANALYSES[op](json.loads(args_json), job, progress)
     except Exception as exc:
         log.exception("%s failed", op)
         out = {"ok": False, "message": f"{type(exc).__name__}: {exc}"}

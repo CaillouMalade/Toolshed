@@ -8,12 +8,14 @@
 //!
 //! - `stft`: demucs' `_spec` / `_ispec`.
 //! - `weights`: the user's download checked and widened to fp32 for the weight-free graph.
+//! - `chordnet`: the optional chord model (Play along), the same way.
 //! - `model`: one window through the network (`OnnxDemucs`).
 //! - `chunks`: overlap-add over windows, streamed and resumable.
 //! - `decode`, `flac`, `activity`: reading the input, writing the parts, measuring them.
 //! - `pipeline`: all of it, with the contract's progress events.
 
 pub mod activity;
+pub mod chordnet;
 pub mod chunks;
 pub mod decode;
 pub mod flac;

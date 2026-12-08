@@ -185,7 +185,7 @@ class ToolshedPlugin(private val activity: Activity) : Plugin(activity) {
     fetches[args.job] = job
     Thread {
       job.result = try {
-        python().callAttr("analysis", args.op, args.args, job).toString()
+        python().callAttr("analysis", args.op, args.args, args.job, job).toString()
       } catch (e: Throwable) {
         org.json.JSONObject().put("ok", false).put("message", e.message ?: e.toString()).toString()
       }

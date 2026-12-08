@@ -15,6 +15,7 @@
 //! reads the run and the player through the JNI functions in `jni.rs`.
 
 mod export;
+mod playalong;
 mod jni;
 
 use std::collections::HashMap;
@@ -429,16 +430,43 @@ fn fetch(text: &str, dir: &Path, cancel: &AtomicBool, emit: &dyn Fn(&str, f64, S
 /// and wait for its JSON answer. `cancel` stops the waiting; Python finishes on its own and its
 /// answer is dropped.
 fn analysis(op: &str, args: serde_json::Value, cancel: &AtomicBool) -> Result<serde_json::Value, AppError> {
+    analysis_job(op, args, cancel, false, &mut |_| {})
+}
+
+/// `analysis`, with each new message of the job (a play-along command's event lines) passed to
+/// `on_message`. With `wait_when_cancelled`, a cancel asks Python to stop (it does at its next
+/// event) and waits for it, so nothing is left running in the background.
+fn analysis_job(
+    op: &str,
+    args: serde_json::Value,
+    cancel: &AtomicBool,
+    wait_when_cancelled: bool,
+    on_message: &mut dyn FnMut(&str),
+) -> Result<serde_json::Value, AppError> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let job = format!("{op}-{}", NEXT.fetch_add(1, Ordering::Relaxed));
     android::<serde_json::Value>("analysisStart", json!({"job": job, "op": op, "args": args.to_string()}))?;
+    let (mut asked_to_stop, mut last) = (false, String::new());
     loop {
         std::thread::sleep(POLL);
         if cancel.load(Ordering::SeqCst) {
-            return Err(AppError::new(ErrorKind::Cancelled, "Stopped"));
+            if !wait_when_cancelled {
+                return Err(AppError::new(ErrorKind::Cancelled, "Stopped"));
+            }
+            if !asked_to_stop {
+                asked_to_stop = true;
+                let _ = android::<serde_json::Value>("fetchCancel", json!({"job": job}));
+            }
         }
         let s: FetchStatus = android("analysisStatus", json!({"job": job}))?;
+        if !s.message.is_empty() && s.message != last {
+            on_message(&s.message);
+            last = s.message;
+        }
         if let Some(result) = s.result {
+            if asked_to_stop {
+                return Err(AppError::new(ErrorKind::Cancelled, "Stopped"));
+            }
             return serde_json::from_str(&result).map_err(|e| AppError::new(ErrorKind::EngineFailed, format!("{op}: {e}")));
         }
     }
@@ -1028,7 +1056,13 @@ pub fn run() {
             player_status,
             export::export_mix_native,
             export::export_mix_cancel,
-            export::export_stems
+            export::export_stems,
+            playalong::speech_model_ready,
+            playalong::playalong_load,
+            playalong::playalong_run,
+            playalong::chord_sheet_save,
+            playalong::chord_edits_save,
+            playalong::playalong_cancel
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Toolshed app");

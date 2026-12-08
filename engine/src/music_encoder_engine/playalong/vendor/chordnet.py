@@ -21,14 +21,8 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-SAMPLE_RATE = 22050
-HOP = 2048
-N_BINS = 144
-BINS_PER_OCTAVE = 24
-SEQ_LEN = 108
-QUALITIES = ("min", "maj", "dim", "aug", "min6", "maj6", "min7", "minmaj7", "maj7", "7", "dim7", "hdim7",
-             "sus2", "sus4")
-X_INDEX, N_INDEX = 168, 169
+from .chordnet_spec import (BINS_PER_OCTAVE, HOP, N_BINS, N_INDEX, QUALITIES, SAMPLE_RATE,  # noqa: F401
+                            SEQ_LEN, SMOOTH_KERNEL, X_INDEX)
 
 _pe_cache: dict = {}
 
@@ -171,7 +165,7 @@ def from_state(state: dict) -> ChordNet:
     return model.eval()
 
 
-def smooth(logits: torch.Tensor, kernel: int = 9) -> torch.Tensor:
+def smooth(logits: torch.Tensor, kernel: int = SMOOTH_KERNEL) -> torch.Tensor:
     """Average each class's logits over `kernel` frames (ChordMini's test-time smoothing)."""
     x = logits.transpose(1, 2)
     return F.avg_pool1d(x, kernel_size=kernel, stride=1, padding=kernel // 2, count_include_pad=True).transpose(1, 2)

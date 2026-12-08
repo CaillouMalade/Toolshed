@@ -105,8 +105,8 @@ describe("the words on the phone", () => {
     const html = await render(true);
     expect(html).toContain("your phone&#x27;s light or dark setting");
     expect(html).not.toContain("Shortcuts:");
-    expect(html).toContain("no beat times for this track: separate it again");
-    expect(html).not.toContain("find its chords");
+    // The chords are found on the phone too, so the desktop's advice holds.
+    expect(html).toContain("no beat times for this track: separate it again, or find its chords");
   });
 
   it("stay the desktop's on the desktop", async () => {

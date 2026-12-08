@@ -33,7 +33,7 @@ pub trait WindowModel {
 static ENVIRONMENT: OnceLock<Result<Environment, String>> = OnceLock::new();
 
 /// ONNX Runtime, loaded once per process from `library` (libonnxruntime.so on the phone).
-fn environment(library: &Path) -> Result<&'static Environment, SepError> {
+pub(crate) fn environment(library: &Path) -> Result<&'static Environment, SepError> {
     ENVIRONMENT
         .get_or_init(|| {
             ort::init_from(library)

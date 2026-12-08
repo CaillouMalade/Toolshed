@@ -347,6 +347,21 @@ fn a_slowed_export_keeps_the_pitch_through_the_desktops_shifter() {
     assert!(matches!(stop, Err(ExportError::Cancelled)));
 }
 
+#[test]
+fn a_part_decodes_to_raw_float_at_the_tracks_level() {
+    use toolshed_player::export::write_raw_part;
+    let t = track(0.5, &[110.0]);
+    let mut out = Vec::new();
+    let frames = write_raw_part(&t.paths[0], 2.0, &mut out).unwrap();
+    let (l, r) = &t.parts[0];
+    assert_eq!(frames as usize, l.len());
+    assert_eq!(out.len(), l.len() * 8);
+    let v: Vec<f32> = out.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    for i in 0..l.len() {
+        assert_eq!((v[2 * i], v[2 * i + 1]), (2.0 * l[i], 2.0 * r[i]), "frame {i}");
+    }
+}
+
 /// For the side-by-side check with the desktop's TypeScript export (a throwaway script outside
 /// the repository renders the same decoded parts with exportMix.ts and wav.ts): writes the
 /// parts, this crate's mix and its 16-bit WAV into the folder named by EXPORT_PARITY_DIR.

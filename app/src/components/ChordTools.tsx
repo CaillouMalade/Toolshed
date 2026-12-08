@@ -40,9 +40,11 @@ interface Props {
   onStart: (job: Job) => void;
   chordModel: boolean;
   onChordModel: (on: boolean) => void;
+  /** Whether a chord sheet can be lined up here. */
+  canPaste?: boolean;
 }
 
-export function ChordTools({ runDir, state, line, playhead, transpose, dispatch, onStart, chordModel, onChordModel }: Props) {
+export function ChordTools({ runDir, state, line, playhead, transpose, dispatch, onStart, chordModel, onChordModel, canPaste = true }: Props) {
   const [panel, setPanel] = useState<null | "paste" | "fix">(null);
   const [fixing, setFixing] = useState<ChordSegment | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,9 +76,11 @@ export function ChordTools({ runDir, state, line, playhead, transpose, dispatch,
   return (
     <div className="pa-chord-tools" data-testid="chord-tools">
       <div className="pa-actions">
-        <button type="button" className="btn btn-sm" aria-expanded={panel === "paste"} onClick={() => setPanel(panel === "paste" ? null : "paste")} disabled={!state.loaded}>
-          Paste chords
-        </button>
+        {canPaste && (
+          <button type="button" className="btn btn-sm" aria-expanded={panel === "paste"} onClick={() => setPanel(panel === "paste" ? null : "paste")} disabled={!state.loaded}>
+            Paste chords
+          </button>
+        )}
         {line && line.chords.length > 0 && (
           <button type="button" className="btn btn-sm" aria-expanded={panel === "fix"} onClick={openFix} data-testid="fix-chord">
             Fix this chord

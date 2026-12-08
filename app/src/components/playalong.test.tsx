@@ -432,3 +432,21 @@ describe("refocusTarget", () => {
     expect((refocusTarget(c, body, body, "drums") as unknown as { name: string }).name).toBe("try again");
   });
 });
+
+describe("play along on the phone", () => {
+  it("offers only what the phone makes: the chords with the chord model, Paste chords, Fix this chord", () => {
+    const html = renderToStaticMarkup(
+      <PlayAlong runDir="d" result={bandResult()} player={player} transpose={0} initial={state({ chords: CHORDS })} speechReady={false} jobs={["chords", "chord_sheet"]} />,
+    );
+    expect(html).toContain('data-testid="playalong"');
+    expect(html).toContain(">Paste chords</button>");
+    expect(html).toContain('data-testid="fix-chord"');
+    expect(html).toContain('data-testid="chord-model"');
+    expect(html).not.toContain('id="pa-lyrics-title"');
+    expect(html).not.toContain('data-testid="playalong-tab"');
+    // The desktop's, with every job.
+    const desk = render(state({ chords: CHORDS }));
+    expect(desk).toContain('id="pa-lyrics-title"');
+    expect(desk).toContain('data-testid="playalong-tab"');
+  });
+});

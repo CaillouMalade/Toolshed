@@ -44,6 +44,7 @@ desktop (`app/src-tauri/tests/phone_result.rs`).
 | the model's download | in the engine | Kotlin (`ModelDownload.kt`), asked by the Rust run | the Rust core has no HTTP client of its own |
 | files in | drop, or a file dialog | Android's picker and the share sheet, copied into the app | no file paths on Android |
 | Export | the page renders the mix from the parts it decoded (exportMix.ts, wav.ts) and saves it through a save dialog; the parts are copied | the same render in Rust (`player/src/export.rs`, identical to the TypeScript sample for sample), written into the file chosen in Android's save dialog; the parts are written as 32-bit float WAV from the FLAC parts | the phone's page holds no decoded parts (the native player streams them); Android has no file paths |
+| Play along's chords, Paste chords, sections | the engine's `chords` command (librosa; the chord model in PyTorch) | the engine's own play-along code run in the app's Python over `phone_compat`, on the parts decoded by Rust into raw float files; the chord model's network through ONNX Runtime in Rust, its input and output handled by the engine's `chordmodel.py` | no PyTorch or librosa on Android |
 | the A/B with the original | the O key | an Original button in the mixer's heading; the original plays as one more source of the native player, silent unless heard | no keyboard |
 
 ### What the phone does not do, and why
@@ -57,7 +58,7 @@ numba for 3.8), and no soundfile, onnxruntime, ctranslate2 or torch.
 
 | desktop feature | why not on the phone |
 | --- | --- |
-| Play along (chords, tab, drums, lyrics, sections, Repeat) | librosa, onnxruntime for Python (Basic Pitch, the chord and drum models) and faster-whisper with ctranslate2: none has an Android wheel |
+| Play along's tab, drums and lyrics (loops 4 and 5) | onnxruntime for Python (Basic Pitch, the drum model) and faster-whisper with ctranslate2: none has an Android wheel; the chords already run as described above |
 | The Fix menu: redo a part, look inside a part, less bleed | redo and look inside need the other models (BS-RoFormer and the specialists, PyTorch; Arthur: HT Demucs only on the phone); less bleed is the engine's `rework.py`, which imports librosa (through `describe.py`) and reads and writes the parts with soundfile |
 | Other separation models | PyTorch; HT Demucs 6 is the one model on the phone, through ONNX Runtime |
 
@@ -69,8 +70,7 @@ desktop's checks, and applied through Android's night mode and the WebView's tex
 activity log is the desktop's (`activity.rs`, next to the settings file, with each run's start
 and end); "Save the activity log…" hands the redacted log to Android's share sheet (Files,
 Drive, mail), the phone's way of saving a file. Where the desktop says "this computer" or names a keyboard shortcut,
-the phone says "this phone" and leaves the shortcut out; a track without beats advises a new
-separation only, as finding its chords is not on the phone yet. The A/B with the original, the
+the phone says "this phone" and leaves the shortcut out. The A/B with the original, the
 O key on the desktop, is an Original button in the mixer's heading.
 
 ## How it is built
@@ -80,6 +80,8 @@ O key on the desktop, is an Original button in the mixer's heading.
 | Separation core (decode, STFT, ONNX Runtime, overlap-add, FLAC, result.json) | `app/src-tauri/sep` (crate `toolshed-sep`) |
 | The network without its weights | made by `app/src-tauri/sep/export/export_graph.py` into `app/src-tauri/gen/model/` (git-ignored, embedded in the Android build) |
 | The desktop's analysis on the phone | `engine/src/music_encoder_engine/describe.py` as is, over `engine/android/phone_compat` (NumPy ports of the librosa 1.0.1, SciPy, pyloudnorm and soundfile functions it calls); `toolshed_android.analysis` runs it on the run's raw parts before they are deleted |
+| Play along's chords on the phone | `app/src-tauri/src/mobile/playalong.rs` decodes the parts and runs the chord model's network (`sep/src/chordnet.rs`); `toolshed_android._playalong` runs the engine's `cli.run_playalong` in process, its JSON events forwarded as progress |
+| The chord model's network without its weights | made by `app/src-tauri/sep/export/export_chordnet.py` into `app/src-tauri/gen/model/` (git-ignored, embedded); the weights are read in place from the downloaded checkpoint |
 | Native player (streaming, mixing, phase vocoder, loop, metronome) | `app/src-tauri/player` (crate `toolshed-player`) |
 | The desktop's commands on the phone, and the JNI functions the services read | `app/src-tauri/src/mobile/` (Android only; the desktop's `run()` is unchanged) |
 | What Rust asks of Android: Python, the model's download, the services | `ToolshedPlugin.kt` (a Tauri plugin) and `toolshed_android.py` |
@@ -95,6 +97,8 @@ it, and it builds QuickJS-NG). On this laptop:
 ```sh
 # Once: the network graph (needs the engine's Python with torch and demucs, and the onnx package)
 python app/src-tauri/sep/export/export_graph.py --out app/src-tauri/gen/model --check
+# Once: the chord model's graph (the same Python, the checkpoint in the engine's model cache)
+python app/src-tauri/sep/export/export_chordnet.py --out app/src-tauri/gen/model --check
 
 # The APK (from app/), one heavy job at a time
 export JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> NDK_HOME=<sdk>/ndk/29.0.14206865 CARGO_BUILD_JOBS=2
@@ -124,6 +128,7 @@ cargo test -j 2 --test phone_result      # the desktop reads a phone run folder
 cd .. && npx vitest run --maxWorkers=2   # includes src/mobile/mobile.test.tsx
 cd ../engine && uv run pytest tests/test_bundled_tools.py   # yt-dlp finds QuickJS when the app gives it
 uv run pytest tests/test_phone_compat.py   # each stand-in against librosa, SciPy, pyloudnorm, soundfile; describe() identical
+uv run pytest tests/test_phone_playalong.py   # the chords and the sheet over phone_compat are the desktop's; the app's bridge
 ```
 
 ## Checked on the emulator (2026-12-08)
@@ -157,6 +162,18 @@ through `phone_compat`, 5.3 s through librosa. The 16-bit storage does not enter
 describes the unrounded parts and mix from its work folder before deleting them, as the desktop
 describes its float parts. On a 2.5 GB emulator Android stopped the app during the separation
 itself (low memory), before any of this runs.
+
+### The same chords as the laptop
+
+The same run as above, on the `android-parity` APK, against the desktop engine's `chords` on the
+same parts: Find the chords gives the desktop's `chords.json` change for change (136 changes,
+B minor, 472 beats); with "Use the chord model" the phone downloads the 27.5 MB checkpoint,
+checks it, and gives the desktop's `chords --model chordnet` again exactly (129 chords, the same
+times, labels and key). Paste chords ("Bm D F#m E") gives the desktop's `chord-sheet.json` (4
+placed); `sections.json` is the desktop's; Fix this chord saves `chord-edits.json`; Stop stops.
+The chord model's graph, through ONNX Runtime, against PyTorch: largest logit difference
+2.4e-6, the same class on every frame. Finding the chords took 9.1 s on the emulator against
+7.9 s on the laptop. The parts' temporary float files are deleted after each job.
 
 ### The same separation as the laptop
 

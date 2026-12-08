@@ -147,6 +147,29 @@ pub fn read_part(path: &Path, unscale: f32) -> Result<[Vec<f32>; 2], String> {
     Ok([l, r])
 }
 
+/// One part, decoded block by block into `out` as raw interleaved little-endian float32 stereo
+/// at the track's level (the engine's analyses read it in place of the part's file). Returns
+/// the frames written.
+pub fn write_raw_part(path: &Path, unscale: f32, out: &mut dyn Write) -> Result<u64, String> {
+    let mut reader = PartReader::open(path)?;
+    let (mut bl, mut br) = (vec![0.0f32; READ_FRAMES], vec![0.0f32; READ_FRAMES]);
+    let mut bytes = Vec::with_capacity(READ_FRAMES * 8);
+    let mut frames = 0u64;
+    loop {
+        let got = reader.read(&mut bl, &mut br)?;
+        if got == 0 {
+            return Ok(frames);
+        }
+        bytes.clear();
+        for i in 0..got {
+            bytes.extend_from_slice(&(bl[i] * unscale).to_le_bytes());
+            bytes.extend_from_slice(&(br[i] * unscale).to_le_bytes());
+        }
+        out.write_all(&bytes).map_err(|e| e.to_string())?;
+        frames += got as u64;
+    }
+}
+
 /// exportMix.ts `renderMix` on the parts' files: the two channels of the mix. `progress` gets
 /// 0..1; `cancelled` is asked between parts and blocks.
 pub fn render_mix(

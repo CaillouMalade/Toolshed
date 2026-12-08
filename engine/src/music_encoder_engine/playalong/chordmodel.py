@@ -69,23 +69,59 @@ def load(progress: Callable[[float, str], None] | None = None):
         raise EngineError(f"could not load the chord model: {exc}", "model", "load_model") from exc
 
 
+def model_input(y: np.ndarray, mean: float, std: float) -> np.ndarray:
+    """(frames, 144) float32: the network's input for a mono signal at 22,050 Hz, the log CQT
+    normalised with the checkpoint's mean and std."""
+    import librosa
+
+    from .vendor import chordnet_spec as cn
+
+    C = librosa.cqt(y, sr=cn.SAMPLE_RATE, hop_length=cn.HOP, n_bins=cn.N_BINS,
+                    bins_per_octave=cn.BINS_PER_OCTAVE, fmin=librosa.note_to_hz("C1"))
+    return ((np.log(np.abs(C) + 1e-6).T - mean) / std).astype(np.float32)
+
+
+def window_starts(n: int) -> list[int]:
+    """The first frame of each window of SEQ_LEN frames, overlapping by half."""
+    from .vendor import chordnet_spec as cn
+
+    return list(range(0, n, cn.SEQ_LEN // 2))
+
+
+def padded(x: np.ndarray) -> np.ndarray:
+    """x with zero frames after it, so every window is whole."""
+    from .vendor import chordnet_spec as cn
+
+    n, L = len(x), cn.SEQ_LEN
+    return np.pad(x, ((0, (-n) % L + L), (0, 0)))
+
+
+def probabilities(acc: np.ndarray, count: np.ndarray) -> tuple[np.ndarray, float]:
+    """(probabilities [frames, 170] with X removed, frame hop in seconds) from the smoothed
+    logits summed over the windows (`acc`, float32) and how many windows covered each frame."""
+    from .vendor import chordnet_spec as cn
+
+    lg = acc.astype(np.float64) / np.maximum(count, 1)[:, None]
+    lg[:, cn.X_INDEX] = -np.inf
+    p = np.exp(lg - lg.max(axis=1, keepdims=True))
+    return p / p.sum(axis=1, keepdims=True), cn.HOP / cn.SAMPLE_RATE
+
+
 def frame_probabilities(y: np.ndarray, model, mean: float, std: float) -> tuple[np.ndarray, float]:
     """(probabilities [frames, 170] with X removed, frame hop in seconds) of a mono signal at
     22,050 Hz: windows of 108 frames overlapping by half, logits smoothed over 9 frames and
-    averaged where windows overlap, as ChordMini does."""
-    import librosa
+    averaged where windows overlap, as ChordMini does. The phone runs the same steps with the
+    network in ONNX Runtime (app/src-tauri/sep/src/chordnet.rs)."""
     import torch
 
     from .vendor import chordnet as cn
 
-    C = librosa.cqt(y, sr=cn.SAMPLE_RATE, hop_length=cn.HOP, n_bins=cn.N_BINS,
-                    bins_per_octave=cn.BINS_PER_OCTAVE, fmin=librosa.note_to_hz("C1"))
-    x = ((np.log(np.abs(C) + 1e-6).T - mean) / std).astype(np.float32)
+    x = model_input(y, mean, std)
     n, L = len(x), cn.SEQ_LEN
-    xp = np.pad(x, ((0, (-n) % L + L), (0, 0)))
+    xp = padded(x)
     acc = np.zeros((n, cn.N_INDEX + 1), np.float32)
     count = np.zeros(n, np.float32)
-    starts = list(range(0, n, L // 2))
+    starts = window_starts(n)
     with torch.no_grad():
         for b in range(0, len(starts), BATCH):
             batch = starts[b:b + BATCH]
@@ -94,16 +130,13 @@ def frame_probabilities(y: np.ndarray, model, mean: float, std: float) -> tuple[
                 m = min(L, n - s)
                 acc[s:s + m] += logits[k, :m]
                 count[s:s + m] += 1
-    lg = acc.astype(np.float64) / np.maximum(count, 1)[:, None]
-    lg[:, cn.X_INDEX] = -np.inf
-    p = np.exp(lg - lg.max(axis=1, keepdims=True))
-    return p / p.sum(axis=1, keepdims=True), cn.HOP / cn.SAMPLE_RATE
+    return probabilities(acc, count)
 
 
 def triad_probabilities(p: np.ndarray, hop: float, edges: np.ndarray, labels: list[tuple[int, str]]) -> np.ndarray:
     """[len(labels), frames]: each (root, maj|min) label's probability, its sevenths, sixths,
     sus and so on folded in, averaged over each frame between `edges`."""
-    from .vendor import chordnet as cn
+    from .vendor import chordnet_spec as cn
 
     where = {lab: i for i, lab in enumerate(labels)}
     folded = np.zeros((len(labels), len(p)))
@@ -120,7 +153,7 @@ def triad_probabilities(p: np.ndarray, hop: float, edges: np.ndarray, labels: li
 def model_scores(run: common.Run, edges: np.ndarray, labels: list[tuple[int, str]], loaded) -> np.ndarray:
     """WEIGHT x the model's triad probabilities on the chord grid, from all the run's stems
     summed (the mix: the model was trained on mixes). `loaded` is what `load()` returned."""
-    from .vendor import chordnet as cn
+    from .vendor import chordnet_spec as cn
 
     model, mean, std = loaded
     y = common.load_mono(run, run.stem_names, sr=cn.SAMPLE_RATE)

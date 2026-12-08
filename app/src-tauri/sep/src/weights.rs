@@ -76,15 +76,20 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
 
 /// The downloaded file is the pinned one: its size, then its SHA-256.
 pub fn verify_download(path: &Path, manifest: &Manifest) -> Result<(), SepError> {
+    verify_file(path, &manifest.download)
+}
+
+/// `path` is the pinned `download`: its size, then its SHA-256.
+pub fn verify_file(path: &Path, download: &Download) -> Result<(), SepError> {
     let size = std::fs::metadata(path).map_err(|e| SepError::model(format!("the model file is not there: {e}")))?.len();
-    if size != manifest.download.size {
+    if size != download.size {
         return Err(SepError::model(format!(
             "the model file is {size} bytes, not the {} expected: the download is incomplete or a different file",
-            manifest.download.size
+            download.size
         )));
     }
     let sum = sha256_file(path).map_err(|e| SepError::model(format!("reading the model file: {e}")))?;
-    if sum != manifest.download.sha256 {
+    if sum != download.sha256 {
         return Err(SepError::model("the model file's checksum is not the pinned one: download it again"));
     }
     Ok(())

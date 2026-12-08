@@ -116,7 +116,16 @@ chaquopy {
             srcDir("../../../../../engine/src")
             srcDir("../../../../../engine/android")
             include("toolshed_android.py", "music_encoder_engine/__init__.py", "music_encoder_engine/errors.py",
-                "music_encoder_engine/links/**", "music_encoder_engine/describe.py", "phone_compat/**")
+                "music_encoder_engine/links/**", "music_encoder_engine/describe.py", "phone_compat/**",
+                // Play along (the chords and a pasted chord sheet), run as the desktop's CLI runs it.
+                "music_encoder_engine/cli.py", "music_encoder_engine/progress.py", "music_encoder_engine/decode.py",
+                "music_encoder_engine/playalong/__init__.py", "music_encoder_engine/playalong/common.py",
+                "music_encoder_engine/playalong/chords.py", "music_encoder_engine/playalong/sections.py",
+                "music_encoder_engine/playalong/sheet.py",
+                // The chord model's Python half (the network runs in Rust: sep/src/chordnet.rs).
+                "music_encoder_engine/playalong/chordmodel.py", "music_encoder_engine/playalong/vendor/__init__.py",
+                "music_encoder_engine/playalong/vendor/chordnet_spec.py", "music_encoder_engine/separation/__init__.py",
+                "music_encoder_engine/separation/base.py", "music_encoder_engine/separation/weights.py")
         }
     }
 }

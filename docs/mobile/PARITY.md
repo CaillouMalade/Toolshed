@@ -23,8 +23,8 @@ So that the phone gives the desktop's answers, the phone runs **the engine's own
 small package, `engine/android/phone_compat`, stands in for the libraries underneath: a numpy
 port of the librosa 1.0.1 functions the engine calls (same algorithms, same defaults, same
 dtypes), the SciPy filters it calls, pyloudnorm's meter and soundfile's WAV reading (today);
-reading the phone's FLAC parts through the Rust decoder and ONNX Runtime through its Android
-Java API come with the loops that need them. Each
+the phone's FLAC parts are decoded by Rust into raw float files the engine reads in place, and
+the networks run through ONNX Runtime in Rust (the chord model since loop 3). Each
 stand-in is checked against the real library on the desktop (`engine/tests/test_phone_compat.py`)
 and the whole analysis against the desktop engine on real songs (numbers in ANDROID.md).
 
@@ -51,7 +51,7 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 | --- | --- | --- |
 | Length, parts detected and where, the model | done | Rust port of the engine's `stem_activity` |
 | Tempo (BPM), beats, time signature | done | the engine's `describe.py` over `phone_compat`; the same 472 beats as the desktop on the test song |
-| Key (from the pitched parts, else the mix) | done | the same; the chords' key as fallback comes with the chords (loop 3) |
+| Key (from the pitched parts, else the mix) | done | the same; the chords' key as fallback comes with the chords |
 | Loudness (LUFS) and peak | done | the same |
 
 ### Practice and the player
@@ -61,9 +61,9 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 | Play, pause, seek, skip | done | native player |
 | Speed with the pitch kept, presets | done | phase vocoder ported to Rust |
 | A-B loop | done | |
-| Transpose by semitones | done | the transposed key's name is shown in Play along, as on the desktop (loop 3) |
+| Transpose by semitones | done | the transposed key's name is shown in Play along, as on the desktop |
 | Metronome on the track's beats, with its volume | done | the desktop's click (880 Hz, 35 ms, its levels) in the native player, after the pitch shifter, following the speed and the loop |
-| Play a part on repeat (sections) | missing (loop 3) | sections come with the chords |
+| Play a part on repeat (sections) | done | the Repeat card, from the sections the chords bring |
 | Keyboard shortcuts and their help | adapted | no keyboard |
 
 ### Mixer
@@ -90,11 +90,11 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 
 | feature (desktop) | Android | why |
 | --- | --- | --- |
-| Find the chords (template chord finder), chord line in time, diagrams, capo | missing (loop 3) | `playalong/chords.py` |
-| Use the chord model (ChordNet, optional download) | missing (loop 3) | PyTorch on the desktop; ONNX Runtime on the phone |
-| Paste chords (a chord sheet lined up with the beats) | missing (loop 3) | `playalong/sheet.py` |
-| Fix this chord | missing (loop 3) | page and `chord-edits.json` |
-| Sections (verse, chorus...) and Repeat | missing (loop 3) | `playalong/sections.py` |
+| Find the chords (template chord finder), chord line in time, diagrams, capo | done | the engine's `chords` command run in the app's Python over `phone_compat`; the test song's `chords.json` is the desktop's, change for change |
+| Use the chord model (ChordNet, optional download) | done | the same 27.5 MB checkpoint, downloaded on first use and checked against its SHA-256; the network runs through ONNX Runtime in Rust (`sep/src/chordnet.rs`), the rest is the engine's `chordmodel.py`; the same `chords.json` as the desktop on the test song |
+| Paste chords (a chord sheet lined up with the beats) | done | the engine's `sheet.py`; the same `chord-sheet.json` |
+| Fix this chord | done | the page's, saved to `chord-edits.json` |
+| Sections (verse, chorus...) and Repeat | done | the engine's `sections.py`; sections from the lyrics come with loop 5 |
 | Guitar tab and bass tab (Basic Pitch), the tab as text | missing (loop 4) | Basic Pitch through ONNX Runtime |
 | Drum sheet | missing (loop 4) | `playalong/drums.py` |
 | Lyrics from lrclib.net, synced, words timed on the vocal part | missing (loop 5) | `playalong/lyrics.py`, `wordtimes.py` |
@@ -121,8 +121,9 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
    player.~~ Done: on the test song the phone's run gives the desktop's description field for field
    (ANDROID.md).
 2. ~~Export a mix or the parts through Android's save dialog; the A/B with the original.~~ Done.
-3. Play along, chords: the chord finder, the chord model, Paste chords, Fix this chord,
-   sections, Repeat.
+3. ~~Play along, chords: the chord finder, the chord model, Paste chords, Fix this chord,
+   sections, Repeat.~~ Done: on the test song the phone's `chords.json` (with and without the
+   model), `chord-sheet.json` and `sections.json` are the desktop's (ANDROID.md).
 4. Guitar and bass tabs (Basic Pitch) and the drum sheet.
 5. Lyrics: lrclib and the word timing; say plainly what cannot run.
 6. The Fix menu: less bleed, undo and reset, show a missing part.
@@ -139,3 +140,5 @@ The Android build is GPL-3.0. Checked when each piece arrives; nothing here bund
 | pyloudnorm 0.2.0 | MIT | meter ported (notice kept) |
 | numpy 1.26.2 (Chaquopy) | BSD-3-Clause | |
 | python-soxr 0.4.0 and libsoxr (Chaquopy) | LGPL-2.1-or-later | resampling, as librosa does; compatible with GPL-3.0 |
+| ChordMini ChordNet 2E1D (code and weights) | MIT; trained partly on audio and labels not licensed for commercial use, so personal use only, as on the desktop | the network exported without its weights (`sep/export/export_chordnet.py`); the checkpoint is downloaded on first use from a pinned revision and checked against its SHA-256 |
+| ONNX Runtime (through the `ort` crate) | MIT (`ort`: MIT or Apache-2.0) | already used by the separation |
