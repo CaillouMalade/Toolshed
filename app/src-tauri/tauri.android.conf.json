@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "create": true,
+        "title": "Toolshed"
+      }
+    ]
+  },
+  "bundle": {
+    "resources": {
+      "engine-bundle/": null,
+      "licenses/": null
+    },
+    "android": {
+      "minSdkVersion": 26
+    }
+  }
+}

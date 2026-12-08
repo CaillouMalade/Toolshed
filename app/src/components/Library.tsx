@@ -4,10 +4,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Library, LibraryEntry } from "../contract";
 import { entryFacts, entryStorage, filterLibrary, formatBytes, formatCreated, repeatedTitles, trackCount } from "../library";
+import { isAndroidApp } from "../mobile/android";
 import { Icon } from "./Icon";
 import { Thumb } from "./LinkPanel";
 import { Modal } from "./Modal";
 import { Notice } from "./Panels";
+
+/** Where the tracks are kept, in the library's words. */
+const device = () => (isAndroidApp() ? "phone" : "computer");
 
 /** What the library shows: not read yet, read, or why it could not be read. */
 export type LibraryState = { status: "loading" } | { status: "ready"; library: Library } | { status: "error"; message: string };
@@ -116,7 +120,7 @@ export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, head
         </Heading>
         {entries.length > 0 && (
           <p className="hint library-total">
-            {trackCount(entries.length)} · {formatBytes(total_bytes)} on this computer
+            {trackCount(entries.length)} · {formatBytes(total_bytes)} on this {device()}
           </p>
         )}
       </div>
@@ -176,7 +180,7 @@ export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, head
           <h2 id="delete-title">{pending.kind === "entry" ? `Delete “${pending.entry.title}”?` : "Remove the unfinished runs?"}</h2>
           <p>
             {pending.kind === "entry"
-              ? `Its separated parts (${formatBytes(pending.entry.bytes)}) are removed from this computer.${pending.entry.is_link ? "" : " The original file is not touched."}`
+              ? `Its separated parts (${formatBytes(pending.entry.bytes)}) are removed from this ${device()}.${pending.entry.is_link ? "" : " The original file is not touched."}`
               : `What they left behind (${formatBytes(pending.bytes)}) is removed. Nothing in your library is touched.`}
           </p>
           {deleteError && (

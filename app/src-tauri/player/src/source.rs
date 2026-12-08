@@ -185,3 +185,29 @@ impl Parts {
         Ok(most)
     }
 }
+
+/// The loudest sample (either channel) in each of `buckets` equal slices of a part: the
+/// mixer's waveform, measured while the part is decoded once.
+pub fn peaks(path: &Path, buckets: usize) -> Result<Vec<f32>, String> {
+    let mut reader = PartReader::open(path)?;
+    let buckets = buckets.max(1);
+    let frames = reader.frames.max(1);
+    let mut out = vec![0.0f32; buckets];
+    let (mut l, mut r) = (vec![0.0f32; 8192], vec![0.0f32; 8192]);
+    let mut at: u64 = 0;
+    loop {
+        let got = reader.read(&mut l, &mut r)?;
+        if got == 0 {
+            break;
+        }
+        for i in 0..got {
+            let b = (((at + i as u64) * buckets as u64) / frames).min(buckets as u64 - 1) as usize;
+            let v = l[i].abs().max(r[i].abs());
+            if v > out[b] {
+                out[b] = v;
+            }
+        }
+        at += got as u64;
+    }
+    Ok(out)
+}

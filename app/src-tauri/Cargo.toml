@@ -35,8 +35,15 @@ libc = "0.2"
 # Free disk space before the engine setup downloads gigabytes (setup.rs).
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
 
+# The phone app separates and plays in process (src/mobile, docs/mobile/MOBILE-PLAN.md).
+[target.'cfg(target_os = "android")'.dependencies]
+toolshed-sep = { path = "sep" }
+toolshed-player = { path = "player" }
+
 [dev-dependencies]
 tempfile = "3"
+# The phone's result.json is read by the desktop's contract (tests/phone_result.rs).
+toolshed-sep = { path = "sep" }
 
 [workspace]
 members = ["pcm", "player", "sep"]

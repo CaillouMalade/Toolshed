@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The page paper colour at night, src/design/night.css -->
+    <color name="paper">#FF1E1B2C</color>
+</resources>

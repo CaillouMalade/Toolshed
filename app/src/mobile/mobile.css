@@ -1,0 +1,110 @@
+/* The phone app (MobileApp.tsx), on top of the desktop's styles: one column for a phone held
+   upright. Everything here is under .mobile-app. */
+
+.mobile-app {
+  /* No hover on a touch screen: taps must not leave a control looking hovered. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-app .topbar-inner {
+  padding: var(--space-2) var(--space-4) var(--space-1);
+  flex-wrap: nowrap;
+}
+
+.mobile-app .brand {
+  font-size: var(--text-lg);
+}
+
+.mobile-back {
+  margin-inline-start: auto;
+}
+
+.mobile-app .mobile-main {
+  padding: var(--space-4) var(--space-4) var(--space-6);
+  gap: var(--space-4);
+}
+
+/* Big, easy targets for the thumb. */
+.mobile-app .btn {
+  min-height: 44px;
+}
+
+.mobile-app .btn-icon.btn-sm {
+  min-width: 44px;
+}
+
+.mobile-start,
+.mobile-start-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.add-card {
+  display: flex;
+  justify-content: center;
+}
+
+.add-card .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.model-card h2 {
+  margin-top: 0;
+}
+
+.model-card .btn {
+  margin-top: var(--space-3);
+}
+
+.model-failed {
+  color: var(--color-danger-ink, var(--color-ink));
+}
+
+.resume-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.resume-card p {
+  margin: 0;
+}
+
+.mobile-title {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.mobile-keep-pitch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  min-height: 44px;
+}
+
+.mobile-app .mixer {
+  padding-inline: var(--space-3);
+}
+
+/* The player bar: transport and the seek line first, speed and loop on the rows after. */
+.mobile-app .player-bar-inner {
+  padding: var(--space-2) var(--space-3);
+  gap: var(--space-2) var(--space-3);
+}
+
+@media (max-width: 599px) {
+  .mobile-app .pb-seek {
+    order: -1;
+    flex-basis: 100%;
+  }
+
+  .mobile-app .pb-transport,
+  .mobile-app .pb-speed,
+  .mobile-app .pb-loop {
+    flex-wrap: wrap;
+  }
+}

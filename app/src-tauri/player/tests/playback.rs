@@ -217,3 +217,17 @@ fn the_stem_gain_is_undone() {
         assert!((l[i] - 2.0 * t.parts[0].0[i]).abs() < 1e-5);
     }
 }
+
+#[test]
+fn the_peaks_follow_the_loudest_sample_of_each_slice() {
+    let t = track(2.0, &[220.0]);
+    let peaks = toolshed_player::source::peaks(&t.paths[0], 10).unwrap();
+    assert_eq!(peaks.len(), 10);
+    let (l, r) = &t.parts[0];
+    let n = l.len();
+    for (b, p) in peaks.iter().enumerate() {
+        let (from, to) = (b * n / 10, (b + 1) * n / 10);
+        let want = (from..to).map(|i| l[i].abs().max(r[i].abs())).fold(0.0f32, f32::max);
+        assert!((p - want).abs() < 1e-6, "slice {b}: {p} vs {want}");
+    }
+}

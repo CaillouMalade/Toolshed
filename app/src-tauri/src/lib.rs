@@ -23,6 +23,9 @@
 //! - `setup_status` / `setup_start` / `setup_cancel`: the first-launch setup of the engine
 //!   (setup.rs): what it would download, running it with progress over a Channel, stopping it.
 
+// The phone build uses only part of the desktop's commands (mobile/mod.rs).
+#![cfg_attr(target_os = "android", allow(dead_code, unused_imports))]
+
 pub mod activity;
 pub mod config;
 pub mod contract;
@@ -30,6 +33,8 @@ pub mod error;
 pub mod export;
 pub mod library;
 pub mod links;
+#[cfg(target_os = "android")]
+mod mobile;
 pub mod paper;
 pub mod playalong;
 pub mod runner;
@@ -761,6 +766,10 @@ fn export_stems(app: AppHandle, stems: Vec<StemRef>, base_name: String) -> Resul
     let folder = match export_dir_override()? {
         Some(dir) => dir,
         None => {
+            // No folder picker on the phone, where this command is not offered (mobile/mod.rs).
+            #[cfg(target_os = "android")]
+            let picked: Option<tauri_plugin_dialog::FilePath> = None;
+            #[cfg(not(target_os = "android"))]
             let picked = app.dialog().file().set_title("Choose a folder for the parts").blocking_pick_folder();
             let Some(picked) = picked else { return Ok(None) };
             picked
@@ -923,6 +932,15 @@ fn activity_save(app: AppHandle) -> Result<Option<String>, AppError> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // The phone app: in-process separation and playback, no engine process (mobile/mod.rs).
+    #[cfg(target_os = "android")]
+    mobile::run();
+    #[cfg(not(target_os = "android"))]
+    desktop();
+}
+
+#[cfg(not(target_os = "android"))]
+fn desktop() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(RunState::default())

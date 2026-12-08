@@ -15,7 +15,8 @@ interface Props {
   /** What the mixer needs of the player: not `playing`, so play and pause do not re-render it. */
   player: Pick<Player, "peaks" | "playhead" | "duration" | "seek" | "hasOriginal">;
   dispatch: Dispatch<Action>;
-  onExport: () => void;
+  /** Opens the export dialog; the phone app has none (no button then). */
+  onExport?: (() => void) | null;
   /** Changes to the parts (`rework`), for their progress and outcome; null where they cannot run. */
   fix: FixContext | null;
 }
@@ -82,10 +83,12 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
     >
       <div className="mixer-head">
         <h2 id="mixer-title" tabIndex={-1}>Mixer</h2>
-        <button type="button" className="btn btn-sm btn-secondary mixer-export" data-testid="open-export" onClick={onExport}>
-          <Icon name="export" size={18} />
-          Export…
-        </button>
+        {onExport && (
+          <button type="button" className="btn btn-sm btn-secondary mixer-export" data-testid="open-export" onClick={onExport}>
+            <Icon name="export" size={18} />
+            Export…
+          </button>
+        )}
       </div>
 
       {/* Above the chips and the rows, which it says are not what plays. */}

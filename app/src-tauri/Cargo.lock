@@ -2120,6 +2120,8 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "toolshed-pcm",
+ "toolshed-player",
+ "toolshed-sep",
  "which",
  "windows-sys 0.61.2",
 ]

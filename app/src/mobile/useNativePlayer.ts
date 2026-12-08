@@ -1,0 +1,221 @@
+// The desktop's Player (usePlayer.ts) over the phone's native engine (toolshed-player in Rust):
+// the same reducer state drives it, and the same Mixer and PlayerBar show it. The sound runs in
+// the Rust core, so it goes on with the screen off; the page asks where it is a few times a
+// second and moves the playhead smoothly in between.
+
+import { Dispatch, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toAppError } from "../contract";
+import { effectiveGains } from "../mixer/gains";
+import { normalizeTogether } from "../mixer/peaks";
+import { loopRegion } from "../mixer/practice";
+import { PlayheadStore } from "../playhead";
+import type { Action, AppState } from "../state";
+import { keepsEngine, type Player } from "../usePlayer";
+import { androidBridge } from "./android";
+import { player as native, type NativeStatus } from "./nativeApi";
+
+const WAVEFORM_BUCKETS = 600;
+const POLL_PLAYING_MS = 200;
+/** Paused, the lock screen can still start it. */
+const POLL_PAUSED_MS = 1000;
+
+/** Where the sound is now, from the last answer and the time since (at `speed`, inside the loop). */
+export function predictPosition(
+  last: { position: number; at: number; playing: boolean },
+  now: number,
+  speed: number,
+  duration: number,
+  loop: { start: number; end: number } | null,
+): number {
+  if (!last.playing) return last.position;
+  let p = last.position + ((now - last.at) / 1000) * speed;
+  if (loop && last.position < loop.end && p >= loop.end && loop.end > loop.start) {
+    p = loop.start + ((p - loop.start) % (loop.end - loop.start));
+  }
+  return Math.min(Math.max(0, p), duration);
+}
+
+export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, title: string): Player {
+  const playheadRef = useRef<PlayheadStore | null>(null);
+  playheadRef.current ??= new PlayheadStore();
+  const playhead = playheadRef.current;
+  const [playing, setPlaying] = useState(false);
+  const [duration, setDuration] = useState(0);
+  const [peaks, setPeaks] = useState<Record<string, Float32Array>>({});
+  const [open, setOpen] = useState(false);
+  const last = useRef({ position: 0, at: 0, playing: false });
+  const { channels, speed, keepPitch, transpose, loop } = state.mixer;
+  const region = loopRegion(loop);
+  const loopStart = region?.start ?? null;
+  const loopEnd = region?.end ?? null;
+  const live = useRef({ speed, duration, loop: region });
+  live.current = { speed, duration, loop: region };
+
+  const take = useCallback(
+    (s: NativeStatus | null) => {
+      if (!s) return;
+      last.current = { position: s.position_s, at: performance.now(), playing: s.playing };
+      setPlaying(s.playing);
+      playhead.set(s.position_s);
+    },
+    [playhead],
+  );
+
+  // Open the parts when a run finishes or a track comes from the library.
+  const result = state.result;
+  const runDir = state.runDir;
+  const loading = state.phase === "loading_audio";
+  useEffect(() => {
+    if (!loading || !result || !runDir) return;
+    let cancelled = false;
+    native.open(runDir, WAVEFORM_BUCKETS).then(
+      (opened) => {
+        if (cancelled) return;
+        const raw: Record<string, Float32Array> = {};
+        for (const stem of result.stems) raw[stem.name] = Float32Array.from(opened.peaks[stem.name] ?? new Array(WAVEFORM_BUCKETS).fill(0));
+        setPeaks(normalizeTogether(raw));
+        setDuration(opened.duration_s);
+        last.current = { position: 0, at: performance.now(), playing: false };
+        playhead.set(0);
+        setPlaying(false);
+        setOpen(true);
+        androidBridge()?.playerOpened(title);
+        dispatch({ type: "audio_loaded" });
+      },
+      (err) => {
+        if (cancelled) return;
+        const e = toAppError(err);
+        dispatch({ type: "audio_failed", error: { ...e, message: `Could not load the parts for playback: ${e.message}` } });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, result, runDir, dispatch, playhead, title]);
+
+  // Leaving the mixer (the library, a new separation, an error) closes the track.
+  const hasMixer = keepsEngine(state.phase);
+  useEffect(() => {
+    if (hasMixer || loading || !open) return;
+    setOpen(false);
+    setPlaying(false);
+    setPeaks({});
+    playhead.set(0);
+    void native.close();
+    androidBridge()?.playerClosed();
+  }, [hasMixer, loading, open, playhead]);
+
+  // The mixer's state to the engine.
+  useEffect(() => {
+    if (open) void native.setGains(effectiveGains(channels));
+  }, [channels, open]);
+  useEffect(() => {
+    if (open) void native.setSpeed(speed, keepPitch);
+  }, [speed, keepPitch, open]);
+  useEffect(() => {
+    if (open) void native.setSemitones(transpose);
+  }, [transpose, open]);
+  useEffect(() => {
+    if (!open) return;
+    void native.setLoop(loopStart, loopEnd).then(() => native.status().then(take));
+  }, [loopStart, loopEnd, open, take]);
+
+  // Where the sound is: asked a few times a second (the lock screen can play and pause too).
+  useEffect(() => {
+    if (!open) return;
+    let stop = false;
+    let timer = 0;
+    const ask = () => {
+      native.status().then(
+        (s) => {
+          if (stop) return;
+          take(s);
+          timer = window.setTimeout(ask, s?.playing ? POLL_PLAYING_MS : POLL_PAUSED_MS);
+        },
+        () => {
+          if (!stop) timer = window.setTimeout(ask, POLL_PAUSED_MS);
+        },
+      );
+    };
+    ask();
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, take]);
+
+  // Between answers, the playhead moves on every frame.
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    const frame = () => {
+      const { speed: s, duration: d, loop: l } = live.current;
+      playhead.set(predictPosition(last.current, performance.now(), s, d, l));
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, playhead]);
+
+  const toggle = useCallback(() => {
+    if (!open) return;
+    if (last.current.playing) {
+      last.current = { ...last.current, position: playhead.get(), playing: false };
+      setPlaying(false);
+      void native.pause().then(() => native.status().then(take));
+    } else {
+      last.current = { position: playhead.get(), at: performance.now(), playing: true };
+      setPlaying(true);
+      void native.play().then(() => native.status().then(take));
+    }
+  }, [open, playhead, take]);
+
+  const seek = useCallback(
+    (seconds: number) => {
+      if (!open) return;
+      const t = Math.min(Math.max(0, seconds), live.current.duration);
+      // Going outside the loop means "play from there": the loop turns off, its points stay.
+      const l = live.current.loop;
+      if (l && (t < l.start || t >= l.end)) dispatch({ type: "loop_off" });
+      last.current = { ...last.current, position: t, at: performance.now() };
+      playhead.set(t);
+      void native.seek(t);
+    },
+    [open, dispatch, playhead],
+  );
+
+  const skip = useCallback(
+    (delta: number) => seek(Math.min(Math.max(0, playhead.get() + delta), Math.max(0, live.current.duration - 0.05))),
+    [seek, playhead],
+  );
+
+  const stop = useCallback(() => {
+    if (!open) return;
+    const start = live.current.loop?.start ?? 0;
+    last.current = { position: start, at: performance.now(), playing: false };
+    setPlaying(false);
+    playhead.set(start);
+    void native.pause().then(() => native.seek(start));
+  }, [open, playhead]);
+
+  const audioForExport = useCallback(async () => null, []);
+
+  return useMemo(
+    () => ({
+      playing,
+      duration,
+      peaks,
+      pitchCorrectionAvailable: true,
+      hasOriginal: false,
+      loaded: open ? (result?.stems.length ?? 0) : 0,
+      playhead,
+      cue: playhead,
+      toggle,
+      seek,
+      skip,
+      stop,
+      audioForExport,
+    }),
+    [playing, duration, peaks, open, result, playhead, toggle, seek, skip, stop, audioForExport],
+  );
+}
