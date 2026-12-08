@@ -282,6 +282,15 @@ export function FixDialog({
   // ---- going back ----
   const [confirmReset, setConfirmReset] = useState(false);
   useEffect(() => setConfirmReset(false), [edits.length]);
+  // "Keep them" goes away with the question: the focus goes back to the button that asked it,
+  // not to the page behind the dialog.
+  const backButton = useRef<HTMLButtonElement>(null);
+  const keptChanges = useRef(false);
+  useEffect(() => {
+    if (confirmReset || !keptChanges.current) return;
+    keptChanges.current = false;
+    backButton.current?.focus();
+  }, [confirmReset]);
 
   const { finder, split } = otherSplits(list, result);
   const modelsPending = fix.models.status !== "ready";
@@ -440,7 +449,15 @@ export function FixDialog({
               <button type="button" className="btn btn-sm btn-danger" disabled={running} onClick={() => fix.onChange({ action: "reset" })}>
                 Remove the changes
               </button>
-              <button type="button" className="btn btn-sm btn-ghost" autoFocus onClick={() => setConfirmReset(false)}>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                autoFocus
+                onClick={() => {
+                  keptChanges.current = true;
+                  setConfirmReset(false);
+                }}
+              >
                 Keep them
               </button>
             </div>
@@ -450,7 +467,7 @@ export function FixDialog({
                 <Icon name="undo" size={18} />
                 Undo the last change
               </button>
-              <button type="button" className="btn btn-sm btn-ghost" disabled={running} onClick={() => setConfirmReset(true)}>
+              <button type="button" ref={backButton} className="btn btn-sm btn-ghost" disabled={running} onClick={() => setConfirmReset(true)}>
                 Back to the first separation…
               </button>
             </div>
