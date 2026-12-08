@@ -241,7 +241,7 @@ check(
   await evaluate(`(() => { const b = document.querySelector('${FIX}'); const id = b.getAttribute('aria-controls'); return b.getAttribute('aria-expanded') === 'true' && !!id && document.getElementById(id)?.getAttribute('role') === 'menu'; })()`),
   "the Fix button names the menu it opens (aria-expanded, aria-controls)",
 );
-check(await evaluate("document.activeElement?.dataset.testid === 'fix-heavier'"), "Enter opens the menu on its first item");
+check(await evaluate("['fix-bigger', 'fix-smaller'].includes(document.activeElement?.dataset.testid)"), "Enter opens the menu on its first item");
 await auditTree("Fix menu");
 await key("ArrowDown", "ArrowDown", 40);
 check(await evaluate("document.activeElement?.dataset.testid === 'fix-part'"), "Down moves to the next item");
@@ -254,7 +254,7 @@ check(await evaluate(`!document.querySelector('[role=menu]') && document.activeE
 
 // The part dialog, opened from the keyboard: Enter on Fix, Down, Enter on "One part isn't separated well…".
 await key("Enter", "Enter", 13);
-await waitFor("document.activeElement?.dataset.testid === 'fix-heavier'", 10000, "the Fix menu again");
+await waitFor("['fix-bigger', 'fix-smaller'].includes(document.activeElement?.dataset.testid)", 10000, "the Fix menu again");
 await key("ArrowDown", "ArrowDown", 40);
 await waitFor("document.activeElement?.dataset.testid === 'fix-part'", 10000, "its second item");
 await key("Enter", "Enter", 13);

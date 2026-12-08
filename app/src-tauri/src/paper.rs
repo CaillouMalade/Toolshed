@@ -41,6 +41,25 @@ pub fn checked_appearance(appearance: Option<&str>) -> Result<Option<String>, St
     }
 }
 
+/// The interface sizes Settings offers lie in this range (app/src/zoom.ts `ZOOM_STEPS`).
+pub const ZOOM_MIN: f64 = 0.5;
+pub const ZOOM_MAX: f64 = 2.0;
+
+/// What Settings may save as the interface size: a zoom factor within ZOOM_MIN..ZOOM_MAX, to the
+/// percent; `None` for 100 % (nothing saved). A value in the file that is not a number gives 100 %.
+pub fn checked_zoom(zoom: f64) -> Result<Option<f64>, String> {
+    if !zoom.is_finite() {
+        return Err(format!("Not an interface size: {zoom}"));
+    }
+    let z = (zoom.clamp(ZOOM_MIN, ZOOM_MAX) * 100.0).round() / 100.0;
+    Ok(if (z - 1.0).abs() < 1e-9 { None } else { Some(z) })
+}
+
+/// The saved interface size as the webview's zoom factor (1.0 when none is saved or it is bad).
+pub fn zoom_for(saved: Option<f64>) -> f64 {
+    saved.and_then(|z| checked_zoom(z).ok().flatten()).unwrap_or(1.0)
+}
+
 /// The paper for a scheme.
 pub fn paper(theme: Theme) -> Color {
     if matches!(theme, Theme::Dark) {
@@ -107,6 +126,19 @@ mod tests {
         assert_eq!(checked_appearance(Some("system")), Ok(None));
         assert_eq!(checked_appearance(None), Ok(None));
         assert!(checked_appearance(Some("Dark mode")).is_err());
+    }
+
+    #[test]
+    fn the_interface_size_is_kept_in_range_and_100_percent_saves_nothing() {
+        assert_eq!(checked_zoom(1.0), Ok(None));
+        assert_eq!(checked_zoom(1.1), Ok(Some(1.1)));
+        assert_eq!(checked_zoom(1.2549), Ok(Some(1.25)));
+        assert_eq!(checked_zoom(9.0), Ok(Some(ZOOM_MAX)));
+        assert_eq!(checked_zoom(0.1), Ok(Some(ZOOM_MIN)));
+        assert!(checked_zoom(f64::NAN).is_err());
+        assert_eq!(zoom_for(None), 1.0);
+        assert_eq!(zoom_for(Some(1.25)), 1.25);
+        assert_eq!(zoom_for(Some(f64::INFINITY)), 1.0, "a bad value in the file gives 100 %");
     }
 
     #[test]

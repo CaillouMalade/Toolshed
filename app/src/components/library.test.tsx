@@ -73,9 +73,9 @@ describe("LibraryPanel", () => {
     expect(render(ready())).toMatch(/<p class="hint library-filter-count" role="status"><\/p>/);
   });
 
-  it("says what the library is for when it is empty", () => {
+  it("says only that it is empty when it is (v0.4.1: no line on what it is for)", () => {
     const html = render(ready({ entries: [], total_bytes: 0 }));
-    expect(html).toContain("Nothing here yet. Every track you separate is kept here, and opens again at once.");
+    expect(html).toContain('<p class="library-empty">Nothing here yet.</p>');
     expect(html).not.toContain("on this computer");
   });
 

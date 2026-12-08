@@ -20,3 +20,43 @@ export function writeLetterShortcuts(on: boolean): void {
     // Not kept: the setting lasts until the app is closed.
   }
 }
+
+const METRONOME_DB = "musicEncoder.metronomeDb";
+
+/** The metronome's volume in dB (0 = its usual level), as last set. */
+export function readMetronomeDb(): number {
+  try {
+    const v = Number(window.localStorage.getItem(METRONOME_DB));
+    return Number.isFinite(v) ? v : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function writeMetronomeDb(db: number): void {
+  try {
+    window.localStorage.setItem(METRONOME_DB, String(db));
+  } catch {
+    // Not kept: the setting lasts until the app is closed.
+  }
+}
+
+const CHORD_MODEL = "musicEncoder.chordModel";
+
+/** The optional chord model (a download the first time, personal use only): off unless the user
+ *  turned it on. */
+export function readChordModel(): boolean {
+  try {
+    return window.localStorage.getItem(CHORD_MODEL) === "on";
+  } catch {
+    return false;
+  }
+}
+
+export function writeChordModel(on: boolean): void {
+  try {
+    window.localStorage.setItem(CHORD_MODEL, on ? "on" : "off");
+  } catch {
+    // Not kept: the setting lasts until the app is closed.
+  }
+}

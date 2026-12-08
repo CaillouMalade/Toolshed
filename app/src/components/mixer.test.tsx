@@ -11,6 +11,7 @@ import { ShortcutsHelp } from "./ShortcutsHelp";
 const player = (over: Partial<Player> = {}): Player => ({
   playing: false,
   playhead: fixedPlayhead(30),
+  cue: fixedPlayhead(30),
   duration: 183.42,
   peaks: {},
   pitchCorrectionAvailable: true,
@@ -97,6 +98,16 @@ describe("mixer: backing track", () => {
 });
 
 describe("the Practice card", () => {
+  it("has a metronome volume slider under the box, Off at its bottom, gone without beats", () => {
+    let html = practice(ready([{ type: "set_metronome_volume", db: 3 }]));
+    expect(html).toContain('data-testid="metronome-volume"');
+    expect(html).toContain('aria-valuetext="+3.0 dB"');
+    expect(html).toContain('aria-label="Metronome volume"');
+    html = practice(ready([{ type: "set_metronome_volume", db: -30 }]));
+    expect(html).toContain('aria-valuetext="Off"');
+    expect(practice(ready(), {}, false)).not.toContain("metronome-volume");
+  });
+
   it("names the transpose buttons and value, and disables them at the ends or without the shifter", () => {
     let html = practice(ready([{ type: "set_transpose", semitones: 12 }]));
     expect(html).toMatch(/aria-label="Up a semitone"[^>]*disabled/);
@@ -135,10 +146,11 @@ describe("the Practice card", () => {
     expect(html).toContain("Metronome");
   });
 
-  it("says what Keep pitch does in view, not only in a tooltip, and ties it to the box", () => {
+  it("says what Keep pitch does to screen readers only, tied to the box (v0.4.1: nothing under it on screen)", () => {
     let html = practice(ready());
     expect(html).toMatch(/<input type="checkbox" aria-describedby="keep-pitch-why" checked=""\/>/);
-    expect(html).toContain('<span id="keep-pitch-why" class="check-sub soft">same key at any speed</span>');
+    expect(html).toContain('<span id="keep-pitch-why" class="visually-hidden">same key at any speed</span>');
+    expect(html).toContain('<span id="metronome-why" class="visually-hidden">clicks on the track&#x27;s beats</span>');
     html = practice(ready([{ type: "set_keep_pitch", keepPitch: false }]));
     expect(html).toContain(">pitch follows the speed</span>");
     // Without the corrector the box is off and the reason is given instead.
@@ -167,33 +179,14 @@ describe("the Practice card", () => {
 
 describe("mixer: a part the engine did not find", () => {
   // The fixture's piano is not detected (present: false); drums and bass are.
-  it("is scribbled out in a short row at the end, with nothing to set", () => {
+  it("has no row, no chip and no line: the Fix menu's \"A part is missing\" covers it (v0.4.1)", () => {
     const html = render(ready());
-    const row = html.slice(html.indexOf('data-testid="missing-piano"') - 80);
-    expect(html).toMatch(/<li class="channel channel-missing" data-stem="piano"/);
-    expect(row).toContain('<span class="scribbled">Piano<svg class="scribble" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M');
-    expect(row).toContain("Not detected in this track");
-    // No volume, no waveform, not focusable: nothing on it can be changed.
+    expect(html).not.toContain('data-stem="piano"');
+    expect(html).not.toContain('data-testid="chip-piano"');
     expect(html).not.toContain('aria-label="Piano volume"');
-    expect(html).not.toContain('aria-label="Piano waveform"');
-    expect(row.slice(0, row.indexOf("</li>"))).not.toContain("tabindex");
-    // After the parts that are there.
-    expect(html.indexOf('data-stem="bass"')).toBeLessThan(html.indexOf('data-stem="piano"'));
-  });
-
-  it("has a chip that is not a button, says so in words, and drawn with no live filter", () => {
-    const html = render(ready());
-    expect(html).toMatch(/<span class="part-missing"[^>]*data-testid="chip-piano" title="Not detected in this track">/);
-    expect(html).not.toMatch(/<button[^>]*data-testid="chip-piano"/);
-    expect(html).toContain('<span class="visually-hidden">, not detected</span>');
-    expect(html).not.toContain("filter=");
-  });
-
-  it("looks unlike a part taken out: that one is struck through once and keeps its controls", () => {
-    const html = render(ready([{ type: "toggle_heard", name: "bass" }]));
-    expect(html).toMatch(/aria-pressed="false"[^>]*data-testid="chip-bass"><span class="swatch" aria-hidden="true"><\/span><span class="strike">Bass<\/span>/);
-    expect(html).toContain('aria-label="Bass volume"');
-    expect(html.match(/class="scribbled"/g)).toHaveLength(2); // the piano's row and chip only
+    expect(html).not.toContain("scribble");
+    expect(html).not.toContain("Not detected");
+    expect(html).not.toContain("missing-parts");
   });
 
   it("offers no preset about a part that is not there", () => {

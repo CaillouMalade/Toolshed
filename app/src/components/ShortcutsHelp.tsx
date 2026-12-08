@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { SHORTCUT_HELP } from "../mixer/shortcuts";
+import { isMac } from "../zoom";
 
 /**
  * A small "?" that shows the keyboard shortcuts under it. A disclosure, not a tooltip: it stays
@@ -58,7 +59,7 @@ export function ShortcutsHelp() {
       <div id={id} className="sketch shortcuts-pop" hidden={!open}>
         <p className="label">Keyboard shortcuts</p>
         <dl className="shortcut-help">
-          {SHORTCUT_HELP.map((s) => (
+          {[...SHORTCUT_HELP, { keys: `${isMac() ? "Cmd" : "Ctrl"} − + 0`, action: "interface smaller / larger / 100%" }].map((s) => (
             <div key={s.keys}>
               <dt>
                 <kbd>{s.keys}</kbd>

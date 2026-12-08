@@ -1,14 +1,21 @@
 // The play-along files the engine writes in `<run>/playalong/` (engine/CONTRACT.md,
 // "Play along"), as the app reads them. Fields the app does not use are left out.
 
+/** Every quality a chord can have (engine/CONTRACT.md, "chords"): "maj", "min" and "5" before
+ *  chords v2 (no "5" since); the sevenths from the recogniser; the rest from a pasted sheet. */
+export type ChordQuality =
+  | "maj" | "min" | "5" | "7" | "maj7" | "min7" | "sus2" | "sus4" | "dim" | "aug" | "maj6" | "min6" | "dim7"
+  | "hdim7" | "minmaj7";
+
 export interface ChordSegment {
   start: number;
   end: number;
   /** Pitch class 0 (C) to 11 (B); null for "N" (no chord). */
   root: number | null;
-  /** "5": a power chord (root and fifth), engine 0.3.0 on. */
-  quality: "maj" | "min" | "5" | null;
+  quality: ChordQuality | null;
   label: string;
+  /** The bass note's pitch class when it is not the root ("C/E"), chords v2 on. */
+  bass?: number;
 }
 
 export interface KeyInfo {
@@ -29,6 +36,49 @@ export interface ChordsResult {
   duration_s: number;
   stems: string[];
   chords: ChordSegment[];
+  /** Chords v2 on: how they were found ("chroma-templates-hmm/2", "+chordnet" with the model). */
+  method?: string;
+  /** Chords v2 on: the optional chord model, null when it was not used. */
+  model?: { name: string; licence: string } | null;
+  /** Chords v2 on: how far the band is from A440, in cents. */
+  tuning_cents?: number;
+}
+
+/** `<run>/playalong/chord-sheet.json` (chords v2 on): a pasted chord sheet lined up with the song. */
+export interface ChordSheetResult {
+  schema_version: 1;
+  kind: "chord_sheet";
+  /** The capo the sheet asked for, and the semitones it was moved to fit the song. */
+  capo: number;
+  shift: number;
+  /** How well the sheet fits the song, 0..1 (below about 0.5: probably another song's). */
+  fit: number;
+  sheet_chords: number;
+  placed: number;
+  key: KeyInfo | null;
+  spelling: "sharps" | "flats";
+  beats: number[];
+  duration_s: number;
+  chords: ChordSegment[];
+}
+
+/** One chord fixed by hand: it replaces whatever the line has between start and end. */
+export interface ChordEdit {
+  start: number;
+  end: number;
+  root: number | null;
+  quality: ChordQuality | null;
+  label: string;
+}
+
+/** `<run>/playalong/chord-edits.json`, kept by the app (never written by the engine, so
+ *  re-running the chords keeps it). */
+export interface ChordEdits {
+  schema_version: 1;
+  kind: "chord_edits";
+  /** Which chord line the user plays from: the one heard in the audio or the pasted sheet's. */
+  use: "audio" | "sheet";
+  edits: ChordEdit[];
 }
 
 export interface TabNote {
@@ -110,11 +160,15 @@ export interface SavedPlayAlong {
   lyrics: LyricsResult | null;
   /** Absent from an app before 0.3.0's Rust side, null when none were made. */
   sections?: SectionsResult | null;
+  /** Absent before the chords v2 Rust side, null when no sheet was pasted. */
+  chord_sheet?: ChordSheetResult | null;
+  /** Absent before the chords v2 Rust side, null when no chord was fixed by hand. */
+  chord_edits?: ChordEdits | null;
   artist: string | null;
   title: string | null;
 }
 
-export type Job = "chords" | "tab_guitar" | "tab_bass" | "drums" | "lyrics";
+export type Job = "chords" | "tab_guitar" | "tab_bass" | "drums" | "lyrics" | "chord_sheet";
 
 /** What the Tab view shows: a guitar or bass tab, or the drum sheet. */
 export type TabPart = "guitar" | "bass" | "drums";
@@ -156,4 +210,6 @@ export interface LyricsQuery {
   artist?: string | null;
   title?: string | null;
   source?: "auto" | "lrclib" | "transcribe";
+  /** `chords` only: "chordnet" when the user turned the chord model on. */
+  chord_model?: "chordnet" | null;
 }

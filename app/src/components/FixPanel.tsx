@@ -1,10 +1,12 @@
-// The Fix menu, in the top bar: when the parts did not come out right. Two items (v0.3.2): the
-// whole track again with the heavier model (HeavierModel.tsx), or one part, where the app picks
+// The Fix menu, in the top bar: when the parts did not come out right. The whole track again
+// with a bigger or a smaller model (v0.4.1, TryModel.tsx; v0.3.2 offered only the heavier one),
+// or one part, where the app picks
 // the repair from at most one question (less bleed, redo with the other model, pull the guitar
 // or the piano out of Other). The engine does the work (`rework`), the mixer keeps playing
 // meanwhile, and the changed parts swap in where the playhead is. The changes made, with undo,
 // are at the bottom of that dialog. v0.3.1 listed every repair in the menu, plus compare with
-// the original (the O key now) and the changes made.
+// the original (the O key now) and the changes made. v0.4.1 adds a third: a part the engine did
+// not find (MissingPart.tsx).
 
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import type { EngineResult, ModelList } from "../contract";
@@ -19,18 +21,22 @@ import {
   instrumentsWords,
   missingFinder,
   modelName,
+  modelsBySize,
   partWords,
   progressWords,
   redoModels,
   reworkErrorView,
   specialistTarget,
   splitModels,
+  tryModelLabel,
   type ReworkChange,
+  type SizedModel,
 } from "../fixes";
 import { formatEstimate } from "../estimate";
 import type { MixerState, ReworkState } from "../state";
 import type { ModelsState } from "./Panels";
 import { Icon } from "./Icon";
+import { InfoTip } from "./InfoTip";
 import { Modal } from "./Modal";
 import { PICKER_MODELS } from "./ModelPicker";
 import { ProgressBar } from "./ProgressPanel";
@@ -52,13 +58,19 @@ export interface FixContext {
   hasOriginal: boolean;
 }
 
-export type FixMode = "part" | "heavier";
+export type FixMode = "part" | "missing" | "bigger" | "smaller";
 
-/** The heavier of the two models the picker offers: slower, cleaner (fixes.ts MODEL_TITLES). */
-export const HEAVY_MODEL = "bs_roformer_sw";
+/**
+ * The models the whole track can be separated again with: the nearest bigger and smaller ones
+ * that make the same parts as the model that made these (fixes.ts modelsBySize).
+ */
+export function triesFor(fix: FixContext): SizedModel[] {
+  const list = fix.models.status === "ready" ? fix.models.list : null;
+  return modelsBySize(list, fix.result.separator.sources, fix.result.separator.name);
+}
 
 /** "Takes about 45 s." or nothing when the time is unknown. */
-function takes(seconds: number | null): string {
+export function takes(seconds: number | null): string {
   return seconds === null ? "" : `Takes ${formatEstimate(seconds)}.`;
 }
 
@@ -108,17 +120,10 @@ function capitalise(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** Why "separate again with the heavier model" cannot be offered, or null when it can. */
-export function heavierBlocked(fix: FixContext): string | null {
-  if (fix.result.separator.name === HEAVY_MODEL) return `These parts already come from it (${modelName(fix.models.status === "ready" ? fix.models.list : null, HEAVY_MODEL)}).`;
-  if (fix.rework.status === "running") return "Wait for the change in progress to finish.";
-  return null;
-}
-
 /**
  * The top bar's Fix button and its menu (the ARIA menu button pattern: Enter, Space or Down opens
- * it on the first item, the arrows move, Escape closes it and gives the focus back). Two items
- * only (v0.3.2): the whole track again with the heavier model, or one part. Comparing with the
+ * it on the first item, the arrows move, Escape closes it and gives the focus back): the whole
+ * track again with a bigger or a smaller model, one part, or a part the engine did not find. Comparing with the
  * original is the O key and the player's own business, not a repair.
  */
 export function FixMenu({
@@ -135,11 +140,33 @@ export function FixMenu({
   const menuId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLUListElement>(null);
-  const blocked = heavierBlocked(fix);
+  const list = fix.models.status === "ready" ? fix.models.list : null;
+  const busy = fix.rework.status === "running";
+  const noneMissing = !fix.result.stems.some((s) => s.present === false);
+  const tries = triesFor(fix);
+  const listing = fix.models.status === "idle" || fix.models.status === "loading";
 
-  const items: { key: string; label: string; note?: string; run: () => void; disabled?: boolean }[] = [
-    { key: "heavier", label: "Sound not great? Separate again with the heavier model", note: blocked ?? undefined, run: () => onPick("heavier"), disabled: blocked !== null },
+  // Why an item cannot be picked is its tooltip, not a line under it.
+  const items: { key: string; label: string; why?: string; run: () => void; disabled?: boolean }[] = [
+    ...(tries.length > 0
+      ? tries.map((t) => ({
+          key: t.direction,
+          label: tryModelLabel(list, t),
+          why: busy ? "Wait for the change in progress to finish." : undefined,
+          run: () => onPick(t.direction),
+          disabled: busy,
+        }))
+      : listing
+        ? [{ key: "try", label: "Try another model", run: () => {}, disabled: true }]
+        : []),
     { key: "part", label: "One part isn’t separated well…", run: () => onPick("part") },
+    {
+      key: "missing",
+      label: "A part is missing…",
+      why: noneMissing ? "Every part was found in this track." : undefined,
+      run: () => onPick("missing"),
+      disabled: noneMissing,
+    },
   ];
 
   const focusItem = (i: number) => {
@@ -216,6 +243,7 @@ export function FixMenu({
                 tabIndex={-1}
                 className="menu-item"
                 data-testid={`fix-${it.key}`}
+                title={it.why}
                 onClick={() => {
                   if (it.disabled) return;
                   close(false);
@@ -223,8 +251,6 @@ export function FixMenu({
                 }}
               >
                 <span>{it.label}</span>
-                {/* Part of the item's name: why it cannot be picked is heard with it. */}
-                {it.note && <span className="menu-item-note">{it.note}</span>}
               </button>
             </li>
           ))}
@@ -268,6 +294,7 @@ export function FixDialog({
   const [asked, setAsked] = useState<Problem | null>(initialProblem);
   // One fitting repair: no question. Otherwise the answer picks it.
   const problem: Problem | null = problems.length === 1 ? problems[0].key : problems.some((p) => p.key === asked) ? asked : null;
+  const bleedNote = `The more you take, the thinner the part can sound: try 50%, the mark, first. ${takes(fix.estimate("bleed", null))}`.trim();
   // Another part: the question is asked again (not on the first render, which keeps `initialProblem`).
   const firstPart = useRef(part);
   useEffect(() => {
@@ -350,7 +377,6 @@ export function FixDialog({
 
       {problem === "bleed" && (
         <div className="fix-group" data-testid="fix-bleed">
-          {problems.length === 1 && <p className="hint">The app takes out of {partWords(part)} the sound that belongs to the other parts.</p>}
           {/* One way only, from the part as separated to less bleed: "more complete" was dropped
               in cycle 6 (app.md 47), it did not help even a thin part on MUSDB. */}
           <div className="bleed-scale">
@@ -380,10 +406,12 @@ export function FixDialog({
               Apply to {partWords(part)}
             </button>
             <span className="soft hint-inline">{bleedWords(bleed)}</span>
+            <InfoTip label="About less bleed">{bleedNote}</InfoTip>
           </div>
-          <p className="hint" id={`${uid}-bleed-hint`}>
-            The more you take, the thinner the part can sound: try 50%, the mark, first. {takes(fix.estimate("bleed", null))}
-          </p>
+          {/* The slider's description, for screen readers; on screen it is the (i) note. */}
+          <span className="visually-hidden" id={`${uid}-bleed-hint`}>
+            {bleedNote}
+          </span>
         </div>
       )}
 
@@ -393,11 +421,10 @@ export function FixDialog({
             <button type="button" className="btn btn-sm btn-primary" disabled={running} onClick={() => fix.onChange({ action: "redo", part, model: other })}>
               Redo {partWords(part)} with {modelName(list, other)}
             </button>
+            <InfoTip label="About redoing a part">
+              {`${modelName(list, other)}, the other model, separates the original again and only this part is replaced; the difference goes back to the others. ${takes(fix.estimate("model", other))}`.trim()}
+            </InfoTip>
           </div>
-          <p className="hint">
-            {modelName(list, other)}, the other model, separates the original again and only this part is replaced; the difference goes back to the
-            others. {takes(fix.estimate("model", other))}
-          </p>
         </div>
       )}
 
@@ -414,20 +441,22 @@ export function FixDialog({
                 Find the {stemLabel(specialistTarget(m)).toLowerCase()} in Other
               </button>
             ))}
+            <InfoTip label="About finding an instrument in Other">
+              {[
+                finder
+                  ? `${modelName(list, finder.model.name)} looks for ${instrumentsWords(finder.finds)}; each becomes its own part, and the other parts stay as they are. ${takes(fix.estimate("model", finder.model.name))}`
+                  : "",
+                split.length > 0
+                  ? `${finder ? "The other buttons look for one instrument: what they find" : "What it finds"} becomes its own part${
+                      result.stems.some((s) => split.some((m) => specialistTarget(m) === s.name)) ? ", or is added to it" : ""
+                    }. ${takes(fix.estimate("model", split[0].name))}`
+                  : "",
+              ]
+                .map((t) => t.trim())
+                .filter(Boolean)
+                .join(" ")}
+            </InfoTip>
           </div>
-          {finder && (
-            <p className="hint" data-testid="finder-hint">
-              {modelName(list, finder.model.name)} looks for {instrumentsWords(finder.finds)}; each becomes its own part, and the other parts stay as
-              they are. {takes(fix.estimate("model", finder.model.name))}
-            </p>
-          )}
-          {split.length > 0 && (
-            <p className="hint">
-              {finder ? "The other buttons look for one instrument: what they find" : "What it finds"} becomes its own part
-              {result.stems.some((s) => split.some((m) => specialistTarget(m) === s.name)) ? ", or is added to it" : ""}.{" "}
-              {takes(fix.estimate("model", split[0].name))}
-            </p>
-          )}
         </div>
       )}
 
@@ -484,7 +513,7 @@ export function FixDialog({
   );
 }
 
-function ModelsPending({ fix }: { fix: FixContext }) {
+export function ModelsPending({ fix }: { fix: FixContext }) {
   return fix.models.status === "error" ? (
     <p className="hint">
       The models could not be listed: {fix.models.message}{" "}

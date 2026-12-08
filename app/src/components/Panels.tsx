@@ -5,7 +5,9 @@ import { effectiveDefault, optionValue } from "../engineArgs";
 import { APPEARANCES, type Appearance } from "../design/scheme";
 import { errorMessage, explainError } from "../errors";
 import { modelName } from "../fixes";
+import { isMac, stepZoom, zoomPercent, ZOOM_STEPS } from "../zoom";
 import { FileToPartsDoodle, Icon, type IconName } from "./Icon";
+import { InfoTip } from "./InfoTip";
 import { Modal } from "./Modal";
 import { ModelPicker, pickerModels } from "./ModelPicker";
 
@@ -51,19 +53,13 @@ export function DropZone({
   linkField?: ReactNode;
   /** What the link lookup found, under both. */
   linkCard?: ReactNode;
-  /** The library has tracks: the drawing and the introduction make way, so the library shows without scrolling. */
+  /** The library has tracks: the drawing makes way, so the library shows without scrolling. */
   returning?: boolean;
 }) {
   return (
     <section className={`sketch card dropzone${dragging ? " dragging" : ""}${returning ? " dropzone-returning" : ""}`} aria-labelledby="drop-title">
       {!returning && <FileToPartsDoodle />}
       <h2 id="drop-title" tabIndex={-1}>Find a song, paste a link or drop a file</h2>
-      {!returning && (
-        <>
-          <p className="note">A song's name, a YouTube or Deezer link, an MP3 or a video…</p>
-          <p className="lead">The app separates it into parts and describes the track.</p>
-        </>
-      )}
       <div className="sources">
         <div className="source-file">
           <button type="button" className="btn btn-primary btn-lg" onClick={onChoose}>
@@ -260,7 +256,7 @@ function ModelField({
       {models.status === "loading" && (
         <>
           <p className="label">Separation model</p>
-          <p className="hint">Asking the engine which models it has (a few seconds)…</p>
+          <p className="hint">Listing the models…</p>
         </>
       )}
       {models.status === "error" && (
@@ -289,22 +285,17 @@ function ModelField({
               [
                 m.name === engineDefault ? "The default on this computer." : null,
                 modelDownloadNote(m),
-                m.licence ? `Licence: ${m.licence}` : null,
                 m.problem ? `The engine could not load its details: ${m.problem}` : null,
               ]
                 .filter(Boolean)
                 .join(" ") || null
             }
           />
-          {list.note && (
-            <p className="hint" data-testid="model-list-note">
-              {list.note}
-            </p>
-          )}
+          {list.note && <DefaultNote list={list} />}
           {forcedOntoCpu && (
             <p className="hint" data-testid="model-cpu-note">
-              The extra engine options below force the processor (--device cpu), where the engine's default is{" "}
-              {modelName(list, engineDefault)} instead of {modelName(list, list.default)}.
+              The extra engine options below include --device cpu. On the processor, the default is {modelName(list, engineDefault)}, not{" "}
+              {modelName(list, list.default)}.
             </p>
           )}
           {retired && (
@@ -312,11 +303,6 @@ function ModelField({
               Your saved model, {modelName(list, current)}, is no longer offered. New tracks still use it until you pick one above.
             </Notice>
           )}
-          <p className="hint">
-            <button type="button" className="link" data-testid="model-reload" aria-disabled={saving || undefined} onClick={saving ? undefined : onReload}>
-              Refresh the model list
-            </button>
-          </p>
         </>
       )}
       {!list && current && models.status !== "loading" && (
@@ -327,9 +313,70 @@ function ModelField({
           </button>
         </p>
       )}
-      {overridden && <Notice tone="warning">The extra engine options below also contain --model, which takes priority over this choice.</Notice>}
+      {overridden && <Notice tone="warning">The extra engine options below also set --model. The engine uses that model, not this choice.</Notice>}
       {error && <Notice tone="danger" role="alert">{error}</Notice>}
     </div>
+  );
+}
+
+/**
+ * Why the default model is not BS-RoFormer SW on this computer, as a short callout: one plain
+ * sentence (v0.4.1, round 3), or the engine's own (`list.note`) when its list has no BS-RoFormer SW.
+ */
+export function DefaultNote({ list }: { list: ModelList }) {
+  const known = list.models.some((m) => m.name === "bs_roformer_sw");
+  const text = known ? "BS-RoFormer SW separates better but is slower." : (list.note ?? "");
+  return (
+    <p className="default-note" data-testid="model-list-note">
+      <Icon name="info" size={16} />
+      <span>{text}</span>
+    </p>
+  );
+}
+
+/**
+ * What the engine's commands and options do, folded inside the advanced settings for whoever
+ * runs the engine by hand (engine/CONTRACT.md has every detail).
+ */
+export function EngineDocs() {
+  return (
+    <details className="engine-docs" data-testid="engine-docs">
+      <summary>What do these do?</summary>
+      <dl className="engine-docs-list">
+        <dt>
+          <code>process &lt;file or link&gt; --out &lt;folder&gt;</code>
+        </dt>
+        <dd>Separates a track into parts and writes them to the folder, with result.json. It also finds the chords.</dd>
+        <dt>
+          <code>--model &lt;name&gt;</code>
+        </dt>
+        <dd>The separation model: bs_roformer_sw or htdemucs_6s. Without it, the engine picks the default for this computer.</dd>
+        <dt>
+          <code>--device auto|cuda|mps|cpu</code>
+        </dt>
+        <dd>Where the model runs. auto uses a CUDA graphics card, else the Apple GPU on a Mac, else the processor.</dd>
+        <dt>
+          <code>--json</code>
+        </dt>
+        <dd>Progress as one JSON line per event, which the app reads. Without it, the engine prints lines for people.</dd>
+        <dt>
+          <code>rework &lt;run folder&gt;</code>
+        </dt>
+        <dd>Changes the parts of a separated track: --redo, --split, --bleed, --undo and --reset. The Fix menu uses it.</dd>
+        <dt>
+          <code>chords</code>, <code>tab --part guitar|bass</code>, <code>drums</code>, <code>lyrics</code>
+        </dt>
+        <dd>Play along: the chords, a tab, the drum sheet and the lyrics of a separated track.</dd>
+        <dt>
+          <code>resolve &lt;link&gt;</code>, <code>search &lt;words&gt;</code>
+        </dt>
+        <dd>Finds what a link points to, or searches for a song, without downloading any audio.</dd>
+        <dt>
+          <code>models</code>, <code>version</code>
+        </dt>
+        <dd>Lists the separation models, or prints the engine's version.</dd>
+      </dl>
+    </details>
   );
 }
 
@@ -354,12 +401,64 @@ export function AppearanceField({ value, onChange }: { value: Appearance | null;
           </label>
         ))}
       </div>
-      <p className="hint" id="appearance-hint">
+      <p className="visually-hidden" id="appearance-hint">
         System follows your computer&apos;s light or dark setting.
       </p>
     </fieldset>
   );
 }
+
+/** Settings: the size of everything in the window, in steps, saved; Ctrl or Cmd with - + 0 too. */
+export function InterfaceSizeField({ value, onChange }: { value: number | null; onChange: (zoom: number) => void }) {
+  const zoom = value ?? 1;
+  const smallest = zoom <= ZOOM_STEPS[0] + 1e-6;
+  const largest = zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1] - 1e-6;
+  const mod = isMac() ? "Cmd" : "Ctrl";
+  return (
+    <div className="field" data-testid="interface-size">
+      <p className="label" id="interface-size-label">
+        Interface size
+      </p>
+      <div className="interface-size" role="group" aria-labelledby="interface-size-label" aria-describedby="interface-size-hint">
+        <button
+          type="button"
+          className="btn btn-icon btn-sm btn-step"
+          aria-label="Smaller"
+          title="Smaller"
+          aria-disabled={smallest || undefined}
+          onClick={smallest ? undefined : () => onChange(stepZoom(zoom, -1))}
+        >
+          <Icon name="minus" size={18} />
+        </button>
+        <output className="interface-size-value" aria-live="polite">
+          {zoomPercent(zoom)}
+        </output>
+        <button
+          type="button"
+          className="btn btn-icon btn-sm btn-step"
+          aria-label="Larger"
+          title="Larger"
+          aria-disabled={largest || undefined}
+          onClick={largest ? undefined : () => onChange(stepZoom(zoom, 1))}
+        >
+          <Icon name="plus" size={18} />
+        </button>
+        <button type="button" className="link" aria-disabled={zoom === 1 || undefined} onClick={zoom === 1 ? undefined : () => onChange(1)}>
+          Reset to 100%
+        </button>
+      </div>
+      <p className="visually-hidden" id="interface-size-hint">
+        Changes the size of all text and controls. Shortcuts: {mod} and +, {mod} and -, and {mod} and 0 for 100%.
+      </p>
+    </div>
+  );
+}
+
+const ACTIVITY_LOG_NOTE =
+  "A text file of what the app and the engine did recently, to attach to a bug report. It leaves out your home folder and user name. Nothing is sent anywhere. You choose where to save it.";
+
+const ENGINE_COMMAND_NOTE =
+  "The app runs <command> process <file> --out <folder> --json [--model <model>] <extra options>. Put quotes around a path with spaces.";
 
 type LogSave = { state: "idle" } | { state: "saving" } | { state: "saved"; path: string } | { state: "failed"; message: string };
 
@@ -378,9 +477,8 @@ export function ActivityLogField({ onSave }: { onSave: () => Promise<string | nu
   return (
     <div className="field" data-testid="activity-log">
       <p className="label">Activity log</p>
-      <p className="hint" id="activity-log-hint">
-        A text file of what the app and the engine did recently, to attach to a bug report. Your home folder and user name are left out, and
-        nothing is sent anywhere: you choose where to save it.
+      <p className="visually-hidden" id="activity-log-hint">
+        {ACTIVITY_LOG_NOTE}
       </p>
       <div className="actions">
         <button
@@ -393,6 +491,7 @@ export function ActivityLogField({ onSave }: { onSave: () => Promise<string | nu
           <Icon name="export" size={18} />
           {save.state === "saving" ? "Saving…" : "Save the activity log…"}
         </button>
+        <InfoTip label="About the activity log">{ACTIVITY_LOG_NOTE}</InfoTip>
       </div>
       <p className="hint" role="status">
         {save.state === "saved" && (
@@ -424,6 +523,8 @@ export function SettingsPanel({
   onSaveActivityLog = null,
   appearance = null,
   onAppearance = null,
+  zoom = null,
+  onZoom = null,
 }: {
   status: EngineStatus | null;
   models: ModelsState;
@@ -443,6 +544,10 @@ export function SettingsPanel({
   /** The saved appearance; null while unknown or where it cannot be set (a browser tab). */
   appearance?: Appearance | null;
   onAppearance?: ((a: Appearance) => void) | null;
+  /** The interface size as a zoom factor; null while unknown. */
+  zoom?: number | null;
+  /** Change the interface size; null where it cannot be set (a browser tab). */
+  onZoom?: ((zoom: number) => void) | null;
 }) {
   // The fields show what is saved, exactly as it was typed. Rebuilding them from the command
   // in use would drop the quotes around a path with spaces (saving again then broke it) and
@@ -476,14 +581,20 @@ export function SettingsPanel({
           <hr className="divider" />
         </>
       )}
+      {onZoom && (
+        <>
+          <InterfaceSizeField value={zoom} onChange={onZoom} />
+          <hr className="divider" />
+        </>
+      )}
       <div className="field">
         <label className="check">
           <input type="checkbox" checked={letterShortcuts} aria-describedby="letter-keys-hint" onChange={(e) => onLetterShortcuts(e.target.checked)} />
           Letter keys as mixer shortcuts
         </label>
-        <p className="hint" id="letter-keys-hint">
-          M, S, L, O, [ and ] take a part out, hear it alone, loop and switch to the original. Turn them off if you use speech input or they get in the way;
-          Space, the arrows and Enter keep working.
+        <p className="visually-hidden" id="letter-keys-hint">
+          M takes a part out, S plays it alone, [ and ] set a loop, L turns the loop on or off, and O switches to the original. Turn them off if you use
+          speech input or they get in the way. Space, the arrows and Enter keep working.
         </p>
       </div>
       <hr className="divider" />
@@ -495,11 +606,7 @@ export function SettingsPanel({
       )}
       {onSetUpEngine && status && (
         <div className="setup-from-settings" data-testid="set-up-engine">
-          <p className="hint">
-            {status.found
-              ? "Setting the engine up again downloads and installs it again, to repair it or to choose another version."
-              : "The engine is not set up yet. The app can download and install it for you."}
-          </p>
+          {!status.found && <p className="hint">The engine is not set up yet.</p>}
           <button type="button" className="btn" onClick={onSetUpEngine}>
             <Icon name="export" size={18} />
             {status.found ? "Set up the engine again" : "Set up the engine"}
@@ -516,11 +623,14 @@ export function SettingsPanel({
       {/* The command and the paths are for whoever installs the engine by hand; a musician never
           needs them, so they stay folded unless something about them needs attention. */}
       <details className="settings-advanced" open={advancedOpen}>
-        <summary>Engine command (advanced)</summary>
+        <summary>Advanced engine settings</summary>
         <div className="field">
-          <label className="label" htmlFor="engine-command">
-            Engine command
-          </label>
+          <span className="label-row">
+            <label className="label" htmlFor="engine-command">
+              Engine command
+            </label>
+            <InfoTip label="How the app runs the engine">{ENGINE_COMMAND_NOTE}</InfoTip>
+          </span>
           <input
             id="engine-command"
             className="input"
@@ -549,9 +659,9 @@ export function SettingsPanel({
             onChange={(e) => setExtra(e.target.value)}
           />
         </div>
-        <p className="hint" id="engine-command-hint">
-          The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json [--model &lt;model&gt;] &lt;extra options&gt;</code>. Use quotes around paths with
-          spaces.
+        <p className="visually-hidden" id="engine-command-hint">
+          The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json [--model &lt;model&gt;] &lt;extra options&gt;</code>. Put quotes around a path
+          with spaces.
           {import.meta.env.DEV && (
             <>
               {" "}
@@ -559,6 +669,7 @@ export function SettingsPanel({
             </>
           )}
         </p>
+        <EngineDocs />
         {status && (
           <dl className="status-list">
             <dt>In use</dt>

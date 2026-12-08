@@ -108,7 +108,7 @@ def test_models_listing_on_a_mac(monkeypatch):
     listing = cli.list_models()
     assert check_models(listing) == []
     assert listing["accelerator"] == "mps" and listing["default"] == "htdemucs_6s"
-    assert "Apple GPU" in listing["note"] and "not been measured" in listing["note"]
+    assert "Apple GPU" in listing["note"] and "119.6 s" in listing["note"]
     assert check_models({**listing, "accelerator": "rocm"}) != []
 
 

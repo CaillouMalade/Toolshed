@@ -3,18 +3,24 @@
 // are in the player bar, always in view; the keyboard shortcuts behind the "?" at the top
 // right of the window (ShortcutsHelp.tsx).
 
-import { memo, type Dispatch } from "react";
+import { memo, type CSSProperties, type Dispatch } from "react";
+import { formatDb } from "../mixer/gains";
 import { displaySemitones, MAX_SEMITONES, MIN_SEMITONES, semitoneWords } from "../mixer/practice";
-import type { Action, MixerState } from "../state";
+import { METRONOME_DB_RANGE, type Action, type MixerState } from "../state";
 import { Icon } from "./Icon";
 
 interface Props {
-  mixer: Pick<MixerState, "keepPitch" | "transpose" | "metronome">;
+  mixer: Pick<MixerState, "keepPitch" | "transpose" | "metronome" | "metronomeDb">;
   dispatch: Dispatch<Action>;
   /** The pitch corrector started (else keep pitch and transpose cannot work). */
   pitchCorrectionAvailable: boolean;
   /** The track has beat times, for the metronome. */
   hasBeats: boolean;
+}
+
+/** "+3.0 dB", or "Off" at the slider's bottom. */
+export function metronomeWords(db: number): string {
+  return db <= METRONOME_DB_RANGE.min ? "Off" : formatDb(db);
 }
 
 export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchCorrectionAvailable: shifter, hasBeats }: Props) {
@@ -23,7 +29,6 @@ export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchC
       <h2 id="practice-title">Practice</h2>
       <div className="practice">
         <div className="practice-group keep">
-          {/* The line saying what the box does sits outside its label: inside, it was read twice. */}
           <span className="check-text">
             <label className="check keep-pitch">
               <input
@@ -36,7 +41,7 @@ export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchC
               Keep pitch
             </label>
             {shifter && (
-              <span id="keep-pitch-why" className="check-sub soft">
+              <span id="keep-pitch-why" className="visually-hidden">
                 {mixer.keepPitch ? "same key at any speed" : "pitch follows the speed"}
               </span>
             )}
@@ -104,10 +109,36 @@ export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchC
                 Beta
               </span>
             </label>
-            <span id="metronome-why" className="check-sub soft">
+            <span id="metronome-why" className={hasBeats ? "visually-hidden" : "check-sub soft"}>
               {hasBeats ? "clicks on the track's beats" : "no beat times for this track: separate it again, or find its chords"}
             </span>
           </span>
+          {hasBeats && (
+            <span className="metronome-volume">
+              <label className="label" htmlFor="metronome-volume">
+                Volume
+              </label>
+              <input
+                id="metronome-volume"
+                type="range"
+                className="slider volume"
+                style={{ "--mark": String(-METRONOME_DB_RANGE.min / (METRONOME_DB_RANGE.max - METRONOME_DB_RANGE.min)) } as CSSProperties}
+                min={METRONOME_DB_RANGE.min}
+                max={METRONOME_DB_RANGE.max}
+                step={1}
+                value={mixer.metronomeDb}
+                aria-label="Metronome volume"
+                aria-valuetext={metronomeWords(mixer.metronomeDb)}
+                title="Double-click to reset to 0 dB"
+                data-testid="metronome-volume"
+                onChange={(e) => dispatch({ type: "set_metronome_volume", db: Number(e.target.value) })}
+                onDoubleClick={() => dispatch({ type: "set_metronome_volume", db: 0 })}
+              />
+              <span className="db" aria-hidden>
+                {metronomeWords(mixer.metronomeDb)}
+              </span>
+            </span>
+          )}
         </div>
       </div>
     </section>

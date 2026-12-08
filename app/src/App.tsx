@@ -8,6 +8,7 @@ import {
   activityNote,
   activitySave,
   getAppearance,
+  getInterfaceZoom,
   inTauri,
   libraryDelete,
   libraryFind,
@@ -20,6 +21,7 @@ import {
   separateAgain as separateAgainApi,
   setEngineCommand,
   setAppearance as saveAppearance,
+  setInterfaceZoom,
   setEngineModel,
   setupStatus,
   startRun,
@@ -38,8 +40,9 @@ import { entryLabel, entryMeta } from "./library";
 import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
 import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
-import { readLetterShortcuts, writeLetterShortcuts } from "./prefs";
-import { initialState, reducer, type AppState } from "./state";
+import { readLetterShortcuts, readMetronomeDb, writeLetterShortcuts, writeMetronomeDb } from "./prefs";
+import { isMac, stepZoom, zoomKey } from "./zoom";
+import { clampMetronomeDb, initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
 import { TEST_HOOKS } from "./testHooks";
 import { DescriptionPanel } from "./components/DescriptionPanel";
@@ -54,10 +57,13 @@ import { ACCEPTED_EXTENSIONS, DropZone, ErrorPanel, SettingsPanel, type ModelsSt
 import { LinkCard, LinkField } from "./components/LinkPanel";
 import { LibraryPanel, type LibraryState } from "./components/Library";
 import { Modal } from "./components/Modal";
-import { HeavierModelDialog } from "./components/HeavierModel";
+import { TryModelDialog } from "./components/TryModel";
 import { OpenTrackPill } from "./components/OpenTrackPill";
-import { FixDialog, FixMenu, type FixContext, type FixMode } from "./components/FixPanel";
+import { FixDialog, FixMenu, triesFor, type FixContext, type FixMode } from "./components/FixPanel";
+import { MissingPartDialog } from "./components/MissingPart";
 import { PracticeCard } from "./components/PracticeCard";
+import { readRepeatOpen, RepeatCard, writeRepeatOpen } from "./components/RepeatCard";
+import type { Section } from "./playalong/types";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
 import type { ChordsResult } from "./playalong/types";
 
@@ -85,7 +91,9 @@ export function whenToListModels(at: { phase: AppState["phase"]; engineFound: bo
 }
 
 export function App() {
-  const [state, dispatch] = useReducer(reducer, initialState);
+  // The metronome's volume is saved on this computer: the first track starts with it.
+  const [state, dispatch] = useReducer(reducer, initialState, (s) => ({ ...s, mixer: { ...s.mixer, metronomeDb: clampMetronomeDb(readMetronomeDb()) } }));
+  useEffect(() => writeMetronomeDb(state.mixer.metronomeDb), [state.mixer.metronomeDb]);
   const [status, setStatus] = useState<EngineStatus | null>(null);
   // The first-launch engine setup (components/EngineSetup.tsx): what it would do, whether the
   // user asked for it from Settings, put an update off, or just finished it.
@@ -111,6 +119,36 @@ export function App() {
       activityNote("settings", `Could not save the appearance: ${toAppError(e).message}`);
     });
   };
+  // Settings, Interface size: read once; the window already starts at it (lib.rs `setup`).
+  const [zoom, setZoom] = useState<number | null>(null);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  useEffect(() => {
+    if (!inTauri()) return;
+    getInterfaceZoom().then(setZoom, () => setZoom(1));
+  }, []);
+  const chooseZoom = useCallback((next: number) => {
+    const before = zoomRef.current;
+    setZoom(next);
+    setInterfaceZoom(next).then(setZoom, (e) => {
+      setZoom(before);
+      activityNote("settings", `Could not change the interface size: ${toAppError(e).message}`);
+    });
+  }, []);
+  // Ctrl (Cmd on a Mac) with - + 0, everywhere, as in a browser.
+  useEffect(() => {
+    if (!inTauri()) return;
+    const mac = isMac();
+    const onKey = (e: KeyboardEvent) => {
+      const what = zoomKey(e, mac);
+      if (!what) return;
+      e.preventDefault();
+      const now = zoomRef.current ?? 1;
+      chooseZoom(what === "reset" ? 1 : stepZoom(now, what === "in" ? 1 : -1));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [chooseZoom]);
   const [exportOpen, setExportOpen] = useState(false);
   const [letterShortcuts, setLetterShortcuts] = useState(readLetterShortcuts);
   const [models, setModels] = useState<ModelsState>({ status: "idle" });
@@ -132,6 +170,13 @@ export function App() {
   // The chords Play along read or made for this track: their key stands in for a key the track
   // has not got, their beats for the metronome on tracks separated before engine 0.3.0.
   const [chords, setChords] = useState<ChordsResult | null>(null);
+  // The song's sections (Play along reads or makes them), for "Play a part on repeat".
+  const [sections, setSections] = useState<(Section & { name: string })[]>([]);
+  const [repeatOpen, setRepeatOpen] = useState(readRepeatOpen);
+  const openRepeat = useCallback((open: boolean) => {
+    setRepeatOpen(open);
+    writeRepeatOpen(open);
+  }, []);
   const beats = useMemo(() => {
     const own = state.result?.description.beats;
     if (own && own.length > 1) return own;
@@ -153,15 +198,17 @@ export function App() {
   playerRef.current = player;
   // What the mixer and Play along need of the player, without `playing`: pressing play and
   // pause re-renders the player bar only.
-  const { peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal } = player;
+  const { peaks, playhead, cue, duration, seek, pitchCorrectionAvailable, hasOriginal } = player;
   const mixerPlayer = useMemo(
     () => ({ peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal }),
     [peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal],
   );
-  const { keepPitch, transpose, metronome } = state.mixer;
-  const practiceMixer = useMemo(() => ({ keepPitch, transpose, metronome }), [keepPitch, transpose, metronome]);
+  // Play along and the sections follow the cue: a little ahead of the sound (playhead.ts).
+  const playAlongPlayer = useMemo(() => ({ playhead: cue, duration, seek }), [cue, duration, seek]);
+  const { keepPitch, transpose, metronome, metronomeDb } = state.mixer;
+  const practiceMixer = useMemo(() => ({ keepPitch, transpose, metronome, metronomeDb }), [keepPitch, transpose, metronome, metronomeDb]);
   const openExport = useCallback(() => setExportOpen(true), []);
-  // The Fix menu's pick, in its dialog: the heavier model, or one part.
+  // The Fix menu's pick, in its dialog: a bigger or a smaller model, one part, or a missing one.
   const [fixMode, setFixMode] = useState<FixMode | null>(null);
   const tauri = inTauri();
 
@@ -212,7 +259,7 @@ export function App() {
     [tauri, commandKey, status],
   );
   useEffect(() => {
-    const when = whenToListModels({ phase: state.phase, engineFound: status?.found === true, panelOpen: settingsOpen || fixMode === "heavier" });
+    const when = whenToListModels({ phase: state.phase, engineFound: status?.found === true, panelOpen: settingsOpen || fixMode === "bigger" || fixMode === "smaller" });
     if (when === "now") loadModels();
     if (when !== "later") return;
     const t = window.setTimeout(() => loadModels(), MODELS_AFTER_LAUNCH_MS);
@@ -934,15 +981,17 @@ export function App() {
                 pitchCorrectionAvailable={pitchCorrectionAvailable}
                 hasBeats={beats !== null}
               />
+              <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
             </div>
             <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} />
             {state.runDir && (
               <PlayAlong
                 runDir={state.runDir}
                 result={state.result}
-                player={mixerPlayer}
+                player={playAlongPlayer}
                 transpose={state.mixer.transpose}
                 onChords={setChords}
+                onSections={setSections}
                 loop={state.mixer.loop}
                 onLoop={loopSection}
               />
@@ -988,10 +1037,14 @@ export function App() {
         <FixDialog fix={fixContext} mixer={state.mixer} onClose={() => setFixMode(null)} />
       )}
 
-      {fixMode === "heavier" && state.phase === "ready" && state.result && (
-        <HeavierModelDialog
+      {fixMode === "missing" && fixContext && state.phase === "ready" && (
+        <MissingPartDialog fix={fixContext} onShow={(name) => dispatch({ type: "show_missing_part", name })} onClose={() => setFixMode(null)} />
+      )}
+
+      {(fixMode === "bigger" || fixMode === "smaller") && state.phase === "ready" && fixContext && (
+        <TryModelDialog
           models={models}
-          current={state.result.separator.name}
+          target={triesFor(fixContext).find((t) => t.direction === fixMode) ?? null}
           estimate={(model) => estimateRun(model, device, trackS, entries)}
           wording={(model) => estimateWording(model, device, entries)}
           onReload={() => loadModels(true)}
@@ -1003,7 +1056,6 @@ export function App() {
       {linkDialog === "new" && (
         <Modal titleId="link-dialog-title" closeLabel="Close" className="link-dialog" initialFocus="link-input" onClose={() => setLinkDialog(null)}>
           <h2 id="link-dialog-title">New track</h2>
-          <p className="hint">The track in the mixer stays until the new one opens.</p>
           {linkField()}
           <p className="dialog-file">
             <button type="button" className="btn" onClick={newFile}>
@@ -1053,6 +1105,8 @@ export function App() {
           onSaveActivityLog={inTauri() ? activitySave : null}
           appearance={appearance}
           onAppearance={inTauri() ? chooseAppearance : null}
+          zoom={zoom}
+          onZoom={inTauri() ? chooseZoom : null}
           onClose={() => setSettingsOpen(false)}
           onSave={async (command, extraArgs) => {
             // A new engine command means a new model list: the effect above reloads it.

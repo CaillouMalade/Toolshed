@@ -3,124 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The worklet is a Vite worker URL import; the fake context below refuses to load it anyway.
 vi.mock("./pitchCorrector.worklet.ts?worker&url", () => ({ default: "pitch-corrector.js" }));
 
-import { AudioEngine, IDLE_SUSPEND_MS, START_DELAY_S } from "./audioEngine";
+import { AudioEngine, START_DELAY_S } from "./audioEngine";
 import { buildLoopChannels } from "./practice";
-
-interface FakeSource {
-  buffer: { length: number } | null;
-  loop: boolean;
-  startedWith: { when: number; offset: number } | null;
-  stoppedAt: number | null;
-}
-
-/** A decoded buffer: 10 s of stereo at 44.1 kHz, every sample equal to its index (a ramp). */
-function fakeBuffer(length = 441000, channels = 2, sampleRate = 44100) {
-  const data = Array.from({ length: channels }, () => Float32Array.from({ length }, (_, i) => i));
-  return {
-    length,
-    sampleRate,
-    numberOfChannels: channels,
-    duration: length / sampleRate,
-    getChannelData: (ch: number) => data[ch],
-    copyToChannel: (src: Float32Array, ch: number, at = 0) => data[ch].set(src, at),
-  };
-}
-
-/** Just enough of the Web Audio API for the transport: it counts the sources that were started. */
-class FakeContext {
-  state: "suspended" | "running" = "suspended";
-  currentTime = 0;
-  sampleRate = 44100;
-  destination = {};
-  started = 0;
-  sources: FakeSource[] = [];
-  clicks: { frequency: number; at: number }[] = [];
-  /** Resolve functions of the resume() calls still waiting. */
-  resumes: (() => void)[] = [];
-  audioWorklet: { addModule: () => Promise<unknown> } = { addModule: () => Promise.reject(new Error("no worklet in this test")) };
-
-  createGain() {
-    return {
-      connect() {},
-      disconnect() {},
-      // A smoothed change lands on its target here: the tests read where each gain is going.
-      gain: {
-        value: 1,
-        /** How the value was last changed: "smoothed" or "at once". */
-        lastChange: null as string | null,
-        setTargetAtTime(v: number) {
-          this.value = v;
-          this.lastChange = "smoothed";
-        },
-        setValueAtTime(v: number) {
-          this.value = v;
-          this.lastChange = "at once";
-        },
-        cancelScheduledValues() {},
-        linearRampToValueAtTime(v: number) {
-          this.value = v;
-        },
-        exponentialRampToValueAtTime() {},
-      },
-    };
-  }
-  createBufferSource() {
-    const source: FakeSource & Record<string, unknown> = {
-      buffer: null,
-      loop: false,
-      startedWith: null,
-      stoppedAt: null,
-      playbackRate: { value: 1, setValueAtTime() {} },
-      connect() {},
-      disconnect() {},
-      start: (when: number, offset: number) => {
-        this.started++;
-        source.startedWith = { when, offset };
-      },
-      stop: (at = 0) => {
-        source.stoppedAt = at;
-      },
-      onended: null,
-    };
-    this.sources.push(source);
-    return source;
-  }
-  createOscillator() {
-    const osc = {
-      frequency: { value: 0 },
-      connect() {},
-      start: (at: number) => this.clicks.push({ frequency: osc.frequency.value, at }),
-      stop() {},
-      onended: null,
-    };
-    return osc;
-  }
-  createBuffer(channels: number, length: number, sampleRate: number) {
-    const b = fakeBuffer(length, channels, sampleRate);
-    for (let ch = 0; ch < channels; ch++) b.getChannelData(ch).fill(0);
-    return b;
-  }
-  decodeAudioData() {
-    return Promise.resolve(fakeBuffer());
-  }
-  resume() {
-    return new Promise<void>((done) => this.resumes.push(done));
-  }
-  /** The browser finishes waking the context up. */
-  wake() {
-    this.state = "running";
-    for (const done of this.resumes.splice(0)) done();
-  }
-  close() {
-    return Promise.resolve();
-  }
-}
-
-/** 10 s of stereo at 44.1 kHz, every sample equal to its index (a ramp). */
-function ramp(length = 441000) {
-  const data = Float32Array.from({ length }, (_, i) => i);
-  return { channels: [data, data], sampleRate: 44100 };
-}
+import { FakeContext, ramp } from "../test/fakeAudio";
 
 async function engineWithTwoStems() {
   const engine = await AudioEngine.create();
@@ -249,6 +134,34 @@ describe("AudioEngine loop and metronome", () => {
     engine.pumpMetronome();
     expect(ctx.clicks).toHaveLength(n);
     expect(engine.metronomeOn).toBe(false);
+    engine.dispose();
+  });
+
+  it("clicks at the volume set, and not at all at the slider's bottom", async () => {
+    const { engine, ctx } = await running();
+    engine.setBeats([0, 0.5, 1, 1.5, 2, 2.5, 3]);
+    engine.setMetronome(true);
+    await engine.play();
+    const start = ctx.sources[0].startedWith!.when;
+    expect(engine.debugSnapshot().metronomeLevel).toBeCloseTo(0.22, 6);
+    engine.setMetronomeVolume(6);
+    expect(engine.debugSnapshot().metronomeLevel).toBeCloseTo(0.22 * 10 ** (6 / 20), 6);
+    engine.setMetronomeVolume(-30);
+    expect(engine.debugSnapshot().metronomeLevel).toBe(0);
+    const n = ctx.clicks.length;
+    for (let t = 0.3; t <= 2.6; t += 0.05) {
+      ctx.currentTime = start + t;
+      engine.pumpMetronome();
+    }
+    expect(ctx.clicks).toHaveLength(n);
+    engine.setMetronomeVolume(0);
+    ctx.currentTime = start + 2.6;
+    engine.pumpMetronome();
+    for (let t = 2.6; t <= 3.1; t += 0.05) {
+      ctx.currentTime = start + t;
+      engine.pumpMetronome();
+    }
+    expect(ctx.clicks.length).toBeGreaterThan(n);
     engine.dispose();
   });
 
@@ -554,7 +467,7 @@ describe("AudioEngine: changes while playing hand over without a gap", () => {
   });
 });
 
-describe("AudioEngine rests the audio device while paused", () => {
+describe("AudioEngine keeps the audio device awake while paused", () => {
   class SuspendingContext extends FakeContext {
     suspends = 0;
     suspend() {
@@ -574,50 +487,22 @@ describe("AudioEngine rests the audio device while paused", () => {
     vi.restoreAllMocks();
   });
 
-  it("suspends the context once paused for a while, and play wakes it again", async () => {
+  // v0.4.0 suspended the context 1.5 s into a pause, to save 8 to 12 % of a core. Waking it up
+  // made the first play after a pause late (on the Mac, WebKit may reopen the output device),
+  // so v0.4.1 keeps it running for as long as the track is open, as v0.3.2 did.
+  it("never suspends the context while paused, so play starts at once", async () => {
     const { engine, ctx } = await engineWithTwoStems();
     const c = ctx as unknown as SuspendingContext;
     c.state = "running";
+    vi.advanceTimersByTime(60_000);
     await engine.play();
-    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 3);
-    expect(c.suspends).toBe(0); // never while playing
     engine.pause();
-    vi.advanceTimersByTime(IDLE_SUSPEND_MS - 100);
-    expect(c.suspends).toBe(0); // a short pause keeps it awake
-    vi.advanceTimersByTime(200);
-    expect(c.suspends).toBe(1);
-    expect(engine.idle).toBe(true);
-    const playing = engine.play();
-    c.wake();
-    await playing;
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(c.suspends).toBe(0);
+    expect(c.state).toBe("running");
+    await engine.play();
     expect(engine.playing).toBe(true);
     expect(c.started).toBe(4);
-  });
-
-  it("a play pressed within the delay cancels the suspend", async () => {
-    const { engine, ctx } = await engineWithTwoStems();
-    const c = ctx as unknown as SuspendingContext;
-    c.state = "running";
-    await engine.play();
-    engine.pause();
-    vi.advanceTimersByTime(IDLE_SUSPEND_MS / 2);
-    await engine.play();
-    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 2);
-    expect(c.suspends).toBe(0);
-    expect(engine.playing).toBe(true);
-  });
-
-  it("an engine that never played rests too, and a disposed one is left alone", async () => {
-    const { engine, ctx } = await engineWithTwoStems();
-    const c = ctx as unknown as SuspendingContext;
-    c.state = "running";
-    vi.advanceTimersByTime(IDLE_SUSPEND_MS + 1);
-    expect(c.suspends).toBe(1);
-    c.state = "running";
-    engine.pause();
-    await engine.dispose();
-    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 2);
-    expect(c.suspends).toBe(1);
   });
 
   it("adds a part from a buffer made beforehand, without copying it again", async () => {

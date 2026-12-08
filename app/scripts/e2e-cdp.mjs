@@ -258,11 +258,10 @@ const dom = await evaluate(`({
   parts: document.querySelectorAll('.description .part-pill').length,
   rows: document.querySelectorAll('.channel').length,
   canvases: document.querySelectorAll('canvas.waveform').length,
-  scribbled: document.querySelectorAll('.channel.channel-missing').length,
 })`);
 check(["Key", "Tempo", "Length", "Model"].every((l) => dom.pills.includes(l)), "About this track shows key, tempo, length and model", dom.pills.join(", "));
-// A part the engine did not find (present false) keeps a short scribbled row with no waveform (v0.3.2).
-check(dom.parts === present && dom.rows === stems.length && dom.canvases === present && dom.scribbled === stems.length - present, "parts heard, rows and waveforms rendered", JSON.stringify(dom));
+// A part the engine did not find (present false) has no row: one quiet line names it (v0.4.1).
+check(dom.parts === present && dom.rows === present && dom.canvases === present, "parts heard, rows and waveforms rendered", JSON.stringify(dom));
 
 let e = await engine();
 // Since v0.4 a part the engine did not find and that is silent (usePlayer.ts silentPart: present
@@ -328,7 +327,7 @@ await evaluate(`(() => { const d = window.__musicEncoderTest.dispatch;
   d({type: 'toggle_solo', name: ${JSON.stringify(c)}});
   d({type: 'toggle_mute', name: ${JSON.stringify(b)}});
   d({type: 'set_volume', name: ${JSON.stringify(c)}, db: -6}); })()`);
-await sleep(250); // gain smoothing time constant is 15 ms
+await sleep(250); // gains settle within ~15 ms (2 ms time constant)
 e = await engine();
 const g = Object.fromEntries(stems.map((k) => [k, e.tracks[k]?.gain ?? 0]));
 check(Math.abs(g[a] - 1) < 0.01, `solo ${a} -> gain 1`, g[a].toFixed(3));

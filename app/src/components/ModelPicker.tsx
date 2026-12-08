@@ -1,5 +1,5 @@
 // The separation model picker: the two 6-part models only (next-round.md, v0.3), each with a
-// Speed and a Quality gauge and one line on what it is for. The engine still knows the others
+// Speed and a Quality gauge and its time (v0.4.1: no line on what it is for). The engine still knows the others
 // (4-part, single instrument): runs made with them open as before, and the Fix menu uses the
 // single-instrument ones to pull a part out of Other. They are just not offered for a new run.
 
@@ -16,7 +16,6 @@ export interface ModelFacts {
   speed: number;
   /** 1 to 5. */
   quality: number;
-  subtitle: string;
   /** Where its time was measured: a 3-minute song (2:57) on the development laptop (engine.md 11.4, 11.5). */
   measured: string;
   /** On a Mac's graphics (Apple GPU), when known (next-round.md, 2026-12-07). */
@@ -28,16 +27,14 @@ export const MODEL_FACTS: Record<string, ModelFacts> = {
     title: MODEL_TITLES.bs_roformer_sw,
     speed: 1,
     quality: 5,
-    subtitle: "Slower but better.",
-    measured: "42 s for a 3-min song on an RTX 4050",
-    mac: "up to 5 min on a Mac",
+    measured: "42 s for a 3-minute song on an RTX 4050",
+    mac: "119.6 s for one song on a Mac, in one test",
   },
   htdemucs_6s: {
     title: MODEL_TITLES.htdemucs_6s,
     speed: 5,
     quality: 2,
-    subtitle: "Quick backing tracks; weak on single instruments.",
-    measured: "6.5 s for a 3-min song on an RTX 4050",
+    measured: "6.5 s for a 3-minute song on an RTX 4050",
     mac: null,
   },
 };
@@ -125,7 +122,6 @@ export function ModelPicker({
                   </span>
                 )}
               </span>
-              {facts && <span className="model-choice-subtitle">{facts.subtitle}</span>}
               {(time || more) && <span className="hint">{[time && time[0].toUpperCase() + time.slice(1) + ".", more].filter(Boolean).join(" ")}</span>}
               {!facts && m.description && <span className="hint">{m.description}</span>}
             </span>

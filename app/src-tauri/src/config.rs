@@ -145,6 +145,9 @@ pub struct Settings {
     /// `light` or `dark` (Settings, Appearance); absent = as the system is set (since v0.3.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub appearance: Option<String>,
+    /// The interface size (Settings, Interface size) as a zoom factor; absent = 100 % (since v0.4.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface_zoom: Option<f64>,
 }
 
 pub fn load_settings(path: &Path) -> Settings {
@@ -563,6 +566,7 @@ mod tests {
             engine_extra_args: Some("--device cpu".into()),
             engine_model: Some("htdemucs_6s".into()),
             appearance: Some("dark".into()),
+            interface_zoom: Some(1.25),
         };
         save_settings(&path, &s).unwrap();
         assert_eq!(load_settings(&path), s);
@@ -571,5 +575,7 @@ mod tests {
         assert_eq!(load_settings(&path).engine_model, None);
         // ...and one from before the appearance setting follows the system.
         assert_eq!(load_settings(&path).appearance, None);
+        // ...and one from before the interface size is at 100 %.
+        assert_eq!(load_settings(&path).interface_zoom, None);
     }
 }

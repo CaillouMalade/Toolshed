@@ -1,8 +1,9 @@
 // How to play each chord on a guitar in standard tuning (E A D G B E): one common shape per
-// chord, the open shape where there is one, else the E-shape or A-shape barre. The engine finds
-// major, minor and (since engine 0.3.0) power chords (engine/CONTRACT.md, "Play along"), so 36
-// shapes cover every chord it can name. Written for this app from ordinary guitar practice; no chord library or chord
-// sheet was copied (THIRD_PARTY_NOTICES.md).
+// chord, the open shape where there is one, else the E-shape or A-shape barre. The engine names
+// major, minor and seventh chords (power chords before chords v2); a pasted chord sheet can
+// also hold sus, diminished, augmented and sixth chords (engine/CONTRACT.md, "Play along"):
+// those get one movable shape rooted on the A string. Written for this app from ordinary guitar
+// practice; no chord library or chord sheet was copied (THIRD_PARTY_NOTICES.md).
 
 /** Frets from the low E string to the high E string: -1 = not played, 0 = open. */
 export type Frets = readonly [number, number, number, number, number, number];
@@ -62,7 +63,84 @@ const POWER: Frets[] = [
   [X, 2, 4, 4, X, X], // B5
 ];
 
-export type ChordQuality = "maj" | "min" | "5";
+const DOMINANT7: Frets[] = [
+  [X, 3, 2, 3, 1, 0], // C7
+  [X, 4, 6, 4, 6, 4], // C#7
+  [X, X, 0, 2, 1, 2], // D7
+  [X, 6, 8, 6, 8, 6], // Eb7
+  [0, 2, 0, 1, 0, 0], // E7
+  [1, 3, 1, 2, 1, 1], // F7
+  [2, 4, 2, 3, 2, 2], // F#7
+  [3, 2, 0, 0, 0, 1], // G7
+  [4, 6, 4, 5, 4, 4], // G#7
+  [X, 0, 2, 0, 2, 0], // A7
+  [X, 1, 3, 1, 3, 1], // Bb7
+  [X, 2, 1, 2, 0, 2], // B7
+];
+const MAJOR7: Frets[] = [
+  [X, 3, 2, 0, 0, 0], // Cmaj7
+  [X, 4, 6, 5, 6, 4], // C#maj7
+  [X, X, 0, 2, 2, 2], // Dmaj7
+  [X, 6, 8, 7, 8, 6], // Ebmaj7
+  [0, 2, 1, 1, 0, 0], // Emaj7
+  [X, X, 3, 2, 1, 0], // Fmaj7
+  [2, X, 3, 3, 2, X], // F#maj7
+  [3, X, 4, 4, 3, X], // Gmaj7
+  [4, X, 5, 5, 4, X], // G#maj7
+  [X, 0, 2, 1, 2, 0], // Amaj7
+  [X, 1, 3, 2, 3, 1], // Bbmaj7
+  [X, 2, 4, 3, 4, 2], // Bmaj7
+];
+const MINOR7: Frets[] = [
+  [X, 3, 5, 3, 4, 3], // Cm7
+  [X, 4, 6, 4, 5, 4], // C#m7
+  [X, X, 0, 2, 1, 1], // Dm7
+  [X, 6, 8, 6, 7, 6], // Ebm7
+  [0, 2, 0, 0, 0, 0], // Em7
+  [1, 3, 1, 1, 1, 1], // Fm7
+  [2, 4, 2, 2, 2, 2], // F#m7
+  [3, 5, 3, 3, 3, 3], // Gm7
+  [4, 6, 4, 4, 4, 4], // G#m7
+  [X, 0, 2, 0, 1, 0], // Am7
+  [X, 1, 3, 1, 2, 1], // Bbm7
+  [X, 2, 0, 2, 0, 2], // Bm7
+];
+// The rarer chords: one movable shape each, root on the A string at fret f (the open A shape
+// at f = 0), as offsets from f for the A, D, G, B and high E strings (null: not played).
+const ON_A: Record<string, readonly (number | null)[]> = {
+  sus2: [0, 2, 2, 0, 0],
+  sus4: [0, 2, 2, 3, 0],
+  dim: [0, 1, 2, 1, null],
+  aug: [0, 3, 2, 2, null],
+  maj6: [0, 2, 2, 2, 2],
+  min6: [0, 2, 2, 1, 2],
+  dim7: [0, 1, 2, 1, 2],
+  hdim7: [0, 1, 0, 1, null],
+  minmaj7: [0, 2, 1, 1, 0],
+};
+
+export type ChordQuality =
+  | "maj" | "min" | "5" | "7" | "maj7" | "min7" | "sus2" | "sus4" | "dim" | "aug" | "maj6" | "min6" | "dim7"
+  | "hdim7" | "minmaj7";
+
+/** The notes of each quality above its root, in semitones (as the engine's chords.INTERVALS). */
+export const INTERVALS: Record<ChordQuality, readonly number[]> = {
+  maj: [0, 4, 7], min: [0, 3, 7], "5": [0, 7], "7": [0, 4, 7, 10], maj7: [0, 4, 7, 11], min7: [0, 3, 7, 10],
+  sus2: [0, 2, 7], sus4: [0, 5, 7], dim: [0, 3, 6], aug: [0, 4, 8], maj6: [0, 4, 7, 9], min6: [0, 3, 7, 9],
+  dim7: [0, 3, 6, 9], hdim7: [0, 3, 6, 10], minmaj7: [0, 3, 7, 11],
+};
+
+function fretsFor(root: number, quality: ChordQuality): Frets {
+  const pc = ((root % 12) + 12) % 12;
+  const table: Partial<Record<ChordQuality, Frets[]>> = {
+    maj: MAJOR, min: MINOR, "5": POWER, "7": DOMINANT7, maj7: MAJOR7, min7: MINOR7,
+  };
+  const fixed = table[quality];
+  if (fixed) return fixed[pc];
+  const offsets = ON_A[quality] ?? ON_A.sus4;
+  const f = (pc - 9 + 12) % 12;
+  return [X, ...offsets.map((o) => (o === null ? X : f + o))] as unknown as Frets;
+}
 
 /** Frets shown in a diagram. */
 export const DIAGRAM_FRETS = 4;
@@ -84,7 +162,7 @@ export function findBarre(frets: Frets): ChordShape["barre"] {
 
 /** The shape for a chord by pitch class (0 = C) and quality. */
 export function chordShape(root: number, quality: ChordQuality): ChordShape {
-  const frets = (quality === "min" ? MINOR : quality === "5" ? POWER : MAJOR)[((root % 12) + 12) % 12];
+  const frets = fretsFor(root, quality);
   const fretted = frets.filter((f) => f > 0);
   const top = Math.max(0, ...fretted);
   const baseFret = top <= DIAGRAM_FRETS ? 1 : Math.min(...fretted);

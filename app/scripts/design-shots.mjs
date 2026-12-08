@@ -153,10 +153,10 @@ if (await evaluate(`!!document.querySelector('[data-testid="fix-menu"]')`)) {
 }
 
 // 5c. Play along on its Tab view (it opens on Chords, which 03 shows).
-await evaluate(`document.querySelector('[data-testid="pa-tab-tab"]')?.click(), document.querySelector('[data-testid="playalong"]')?.scrollIntoView({ block: 'start' })`, { gesture: true });
+await evaluate(`document.querySelector('[data-testid="playalong-tab"]')?.scrollIntoView({ block: 'start' }), document.querySelector('[data-testid="playalong"]')?.scrollIntoView({ block: 'start' })`, { gesture: true });
 await sleep(300);
 await shot("05c-playalong-tab.png");
-await evaluate(`document.querySelector('[data-testid="pa-tab-chords"]')?.click(), window.scrollTo(0, 0)`, { gesture: true });
+await evaluate(`document.querySelector('[data-testid="playalong"]')?.scrollIntoView({ block: 'start' }), window.scrollTo(0, 0)`, { gesture: true });
 await sleep(200);
 
 // 6. Keyboard focus: the ring on a button, then on a slider.

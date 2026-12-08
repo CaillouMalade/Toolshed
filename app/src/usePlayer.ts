@@ -11,7 +11,7 @@ import { effectiveGains } from "./mixer/gains";
 import { parsePcm, type StemPcm } from "./mixer/pcm";
 import { normalizeTogether } from "./mixer/peaks";
 import { loopRegion } from "./mixer/practice";
-import { PlayheadStore, type Playhead } from "./playhead";
+import { leadingPlayhead, PlayheadStore, type Playhead } from "./playhead";
 import type { Action, AppState } from "./state";
 import type { StemInfo } from "./contract";
 import { TEST_HOOKS } from "./testHooks";
@@ -31,6 +31,8 @@ export interface Player {
   loaded: number;
   /** Where the sound is; moves every frame without re-rendering anything that does not subscribe. */
   playhead: Playhead;
+  /** The playhead Play along follows: a little ahead of the sound while playing (PLAY_ALONG_LEAD_S). */
+  cue: Playhead;
   toggle: () => void;
   seek: (seconds: number) => void;
   /** Jump by `seconds` (negative: back), within the track. */
@@ -72,15 +74,99 @@ export function silentPart(stem: Pick<StemInfo, "present" | "energy_share">): bo
   return stem.present === false && typeof stem.energy_share === "number" && stem.energy_share < SILENT_PART_SHARE;
 }
 
+/** The parts read for playback: all but the silent ones (all of them when every one is silent). */
+export function playedStems<S extends Pick<StemInfo, "present" | "energy_share">>(stems: readonly S[]): S[] {
+  return stems.every(silentPart) ? [...stems] : stems.filter((s) => !silentPart(s));
+}
+
+/** What the slot needs of an engine: to stop it for good. */
+export interface Releasable {
+  dispose(): Promise<void>;
+  readonly playing: boolean;
+}
+
+/**
+ * The mixer's one audio engine. Installing another one releases the one before it (stopped, its
+ * context closed), and `release` does the same when the track goes away. v0.4.0 kept the engine
+ * of the track being left when another track opened straight from the Library dialog (the phase
+ * went from "ready" to "loading_audio", which the clean-up skipped), so the first song played on
+ * under the second. Every path that leaves a track goes through here now.
+ */
+export class EngineSlot<E extends Releasable = AudioEngine> {
+  private engine: E | null = null;
+  /** Called with what was released and whether it was playing (the activity log). */
+  constructor(private readonly onRelease: (why: string, wasPlaying: boolean) => void = () => {}) {}
+
+  get current(): E | null {
+    return this.engine;
+  }
+
+  /** Make `engine` the mixer's; the one before is released first. */
+  install(engine: E, why = "another track opened"): void {
+    if (this.engine === engine) return;
+    this.release(why);
+    this.engine = engine;
+  }
+
+  /** Stop and close the engine in the slot, if any. Returns whether there was one. */
+  release(why: string): boolean {
+    const engine = this.engine;
+    if (!engine) return false;
+    this.engine = null;
+    this.onRelease(why, engine.playing);
+    void engine.dispose();
+    return true;
+  }
+}
+
+/**
+ * Whether the mixer keeps its engine in `phase`: only while it is the mixer ("ready"). A phase of
+ * "loading_audio" means another track is on its way in, so the engine there is the old track's.
+ */
+export function keepsEngine(phase: AppState["phase"]): boolean {
+  return phase === "ready";
+}
+
+/** Why the mixer's audio is released, from the phase the app moves to (activity log words). */
+export function releaseReason(phase: AppState["phase"]): string {
+  switch (phase) {
+    case "running":
+      return "a new separation started";
+    case "loading_audio":
+      return "another track opened";
+    case "idle":
+      return "back to the start screen";
+    case "error":
+      return "an error replaced the track";
+    default:
+      return "the track closed";
+  }
+}
+
+/** "3:05" */
+function clock(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 /**
  * `beats`: the track's beat times for the metronome (the description's, else the chords'), or
  * null when none are known.
  */
 export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: readonly number[] | null = null): Player {
-  const engineRef = useRef<AudioEngine | null>(null);
+  const slotRef = useRef<EngineSlot | null>(null);
+  slotRef.current ??= new EngineSlot((why, wasPlaying) =>
+    activityNote("playback", `Track closed (${why})${wasPlaying ? " while playing" : ""}: its audio stopped and released`),
+  );
+  const slot = slotRef.current;
+  /** The engine in the slot (read through the slot: there is one place that owns it). */
+  const engineRef = useMemo(() => ({ get current() { return slot.current; } }), [slot]);
   const playheadRef = useRef<PlayheadStore | null>(null);
   playheadRef.current ??= new PlayheadStore();
   const playhead = playheadRef.current;
+  // Play along runs a little ahead of the sound while the engine plays (the engine's own state,
+  // read on each frame: no re-render on play or pause).
+  const cue = useMemo(() => leadingPlayhead(playhead, () => slot.current?.playing ?? false), [playhead, slot]);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({});
@@ -101,17 +187,35 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
     if (engine) playhead.set(engine.playing ? engine.heardPosition : engine.position);
   }, [playhead]);
 
+  /** Forget everything about the track that was in the mixer (its engine is released by the slot). */
+  const forgetTrack = useCallback(() => {
+    setPlaying(false);
+    playhead.set(0);
+    setPeaks({});
+    rawPeaks.current = {};
+    setLoaded(0);
+    loadedPaths.current = {};
+    originalAsked.current = false;
+    if (TEST_HOOKS) (window as unknown as Record<string, unknown>).__musicEncoderEngine = null;
+  }, [playhead]);
+
   // Load stems once the engine result arrives; tear down when leaving the mixer.
   const result = state.result;
   const loading = state.phase === "loading_audio";
   useEffect(() => {
     if (!loading || !result) return;
+    // The track that was in the mixer goes before anything of the new one is read.
+    if (slot.release(releaseReason("loading_audio"))) forgetTrack();
     let cancelled = false;
     let engine: AudioEngine | null = null;
+    /** An engine made for a load that was given up: closed at once (it never played). */
+    const drop = () => {
+      if (engine && slot.current !== engine) void engine.dispose();
+    };
     (async () => {
       try {
         engine = await AudioEngine.create();
-        if (cancelled) return;
+        if (cancelled) return drop();
         const rate = engine.sampleRate;
         let count = 0;
         // Read and convert in parallel (in the Rust core). Each part becomes an AudioBuffer as
@@ -119,9 +223,9 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
         // megabytes each); they are added to the mix in the result's order. Silent parts the
         // engine did not find are not read at all.
         // (A track where every part is silent still loads them all: the mixer needs one.)
-        const skip = result.stems.every(silentPart) ? () => false : silentPart;
+        const played = new Set(playedStems(result.stems));
         const parts = await inParallel(result.stems, PARALLEL_READS, async (stem) => {
-          if (skip(stem)) {
+          if (!played.has(stem)) {
             if (!cancelled) setLoaded(++count);
             return null;
           }
@@ -130,7 +234,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
           if (!cancelled) setLoaded(++count);
           return part;
         });
-        if (cancelled) return;
+        if (cancelled) return drop();
         const newPeaks: Record<string, Float32Array> = {};
         result.stems.forEach((stem, i) => {
           const part = parts[i];
@@ -142,17 +246,22 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
           newPeaks[stem.name] = part.peaks;
           sourceRate.current = part.sourceRate;
         });
-        loadedPaths.current = Object.fromEntries(result.stems.map((s) => [s.name, s.path]));
+        // Only the parts read: a skipped one shown later (Fix, "A part is missing") is read then.
+        loadedPaths.current = Object.fromEntries(result.stems.filter((_, i) => parts[i]).map((s) => [s.name, s.path]));
         originalAsked.current = false;
-        engineRef.current = engine;
+        slot.install(engine);
         if (TEST_HOOKS) (window as unknown as Record<string, unknown>).__musicEncoderEngine = engine;
         rawPeaks.current = newPeaks;
         setPeaks(normalizeTogether(newPeaks));
         setDuration(engine.duration);
         playhead.set(0);
+        setPlaying(false);
         setPitchOk(engine.pitchCorrectionAvailable);
+        const found = result.stems.filter((s) => s.present !== false).length;
+        activityNote("playback", `Track opened: ${result.separator.name}, ${found} of ${result.stems.length} parts found, ${clock(engine.duration)} long`);
         dispatch({ type: "audio_loaded" });
       } catch (err) {
+        drop();
         if (!cancelled) {
           const e = toAppError(err);
           activityNote("audio", `Could not load the stems for playback: ${e.message}`);
@@ -162,27 +271,20 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
     })();
     return () => {
       cancelled = true;
-      if (engine && engineRef.current !== engine) void engine.dispose();
+      drop();
     };
-  }, [loading, result, dispatch, playhead]);
+  }, [loading, result, dispatch, playhead, slot, forgetTrack]);
 
-  // Dispose the engine when the mixer goes away (new track, reset, error).
-  const hasMixer = state.phase === "ready";
+  // Release the engine whenever the mixer goes away: another track (from the library or a new
+  // separation), the start screen, an error. Nothing but "ready" keeps it.
+  const hasMixer = keepsEngine(state.phase);
   useEffect(() => {
     if (hasMixer) return;
-    const engine = engineRef.current;
-    if (engine && state.phase !== "loading_audio") {
-      engineRef.current = null;
-      void engine.dispose();
-      setPlaying(false);
-      playhead.set(0);
-      setPeaks({});
-      rawPeaks.current = {};
-      setLoaded(0);
-      loadedPaths.current = {};
-      originalAsked.current = false;
-    }
-  }, [hasMixer, state.phase, playhead]);
+    if (slot.release(releaseReason(state.phase))) forgetTrack();
+  }, [hasMixer, state.phase, slot, forgetTrack]);
+
+  // And when the app itself goes (the window reloads or closes).
+  useEffect(() => () => void slot.release("the app closed"), [slot]);
 
   // The parts changed (rework): read the files that are new, drop parts that are gone, and swap
   // them in without stopping playback.
@@ -190,10 +292,13 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
     const engine = engineRef.current;
     if (!hasMixer || !engine || !result) return;
     const before = loadedPaths.current;
-    const changed = result.stems.filter((s) => before[s.name] !== s.path);
+    // Read: a part in the mixer whose file changed, and a part now heard that was skipped as
+    // silent (a part shown anyway, or found by a change of the parts).
+    const played = new Set(playedStems(result.stems));
+    const changed = result.stems.filter((s) => (s.name in before || played.has(s)) && before[s.name] !== s.path);
     const removed = Object.keys(before).filter((name) => !result.stems.some((s) => s.name === name));
     if (changed.length === 0 && removed.length === 0) return;
-    loadedPaths.current = Object.fromEntries(result.stems.map((s) => [s.name, s.path]));
+    loadedPaths.current = Object.fromEntries(result.stems.filter((s) => s.name in before || changed.includes(s)).map((s) => [s.name, s.path]));
     let cancelled = false;
     (async () => {
       try {
@@ -231,7 +336,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
   }, [result, hasMixer, dispatch, publish]);
 
   // Mixer state -> audio graph.
-  const { channels, speed, keepPitch, transpose, loop, metronome, listen } = state.mixer;
+  const { channels, speed, keepPitch, transpose, loop, metronome, metronomeDb, listen } = state.mixer;
   useEffect(() => {
     engineRef.current?.setGains(effectiveGains(channels));
   }, [channels, hasMixer]);
@@ -249,7 +354,10 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
   }, [beats, hasMixer]);
   useEffect(() => {
     engineRef.current?.setMetronome(metronome);
-  }, [metronome, hasMixer]);
+  }, [metronome, hasMixer, engineRef]);
+  useEffect(() => {
+    engineRef.current?.setMetronomeVolume(metronomeDb);
+  }, [metronomeDb, hasMixer, engineRef]);
 
   // The original: read the first time it is asked for (most sessions never ask), then kept.
   // Until it is in, the parts stand in for it at full volume.
@@ -293,6 +401,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
       if (engine.tick()) {
         setPlaying(false);
         playhead.set(engine.position);
+        activityNote("playback", "Reached the end of the track");
         return;
       }
       // What is being heard, behind the sources by the output's and the corrector's delay.
@@ -310,12 +419,18 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
       engine.pause();
       setPlaying(false);
       publish();
+      activityNote("playback", `Pause at ${clock(engine.position)}`);
     } else {
       // The button changes at once; the sound follows as soon as the context is awake.
       setPlaying(true);
-      void engine.play().then(() => setPlaying(engine.playing));
+      activityNote("playback", `Play from ${clock(engine.position)}`);
+      void engine.play().then(() => {
+        // A track left while the context was waking up: its engine is released, and the
+        // player now belongs to the next one.
+        if (engineRef.current === engine) setPlaying(engine.playing);
+      });
     }
-  }, [publish]);
+  }, [publish, engineRef]);
 
   const seek = useCallback(
     (seconds: number) => {
@@ -348,11 +463,13 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
     if (!engine) return;
     // With a loop on, "back to the start" is the start of the loop.
     const start = engine.loopRegion?.start ?? 0;
+    const was = engine.playing;
     engine.pause();
     void engine.seek(start);
     setPlaying(false);
     playhead.set(start);
-  }, [playhead]);
+    activityNote("playback", `Stop${was ? "" : " (was paused)"}, back to ${clock(start)}`);
+  }, [playhead, engineRef]);
 
   const audioForExport = useCallback(async () => {
     const engine = engineRef.current;
@@ -367,7 +484,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
 
   const hasOriginal = !!mixPath;
   return useMemo(
-    () => ({ playing, duration, peaks, pitchCorrectionAvailable: pitchOk, hasOriginal, loaded, playhead, toggle, seek, skip, stop, audioForExport }),
-    [playing, duration, peaks, pitchOk, hasOriginal, loaded, playhead, toggle, seek, skip, stop, audioForExport],
+    () => ({ playing, duration, peaks, pitchCorrectionAvailable: pitchOk, hasOriginal, loaded, playhead, cue, toggle, seek, skip, stop, audioForExport }),
+    [playing, duration, peaks, pitchOk, hasOriginal, loaded, playhead, cue, toggle, seek, skip, stop, audioForExport],
   );
 }

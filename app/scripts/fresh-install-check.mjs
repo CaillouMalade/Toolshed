@@ -373,7 +373,7 @@ try {
   await shot("07-mixer-link.png");
 
   // ---------- 5. play along on the link's track ----------
-  const PA = '[data-testid="playalong"]';
+  const PA = '[data-testid^="playalong"]';
   await waitFor(`!!document.querySelector('${PA}')`, 20000, "the Play along card");
   results.playalong = {};
   const buttonState = (button) => evaluate(`(() => { const b = [...document.querySelectorAll('${PA} button')].find(b => b.textContent.trim() === ${JSON.stringify(button)});
@@ -381,9 +381,9 @@ try {
   // v0.3: the card has two views, Chords (the chords and the lyrics) and Tab; a job's button is
   // on its view. The lyrics of a named track are looked up by themselves when it opens, and
   // "Transcribe the singing" then waits under "Wrong lyrics?".
+  // v0.4.1: Chords and Tab are two cards, both always shown.
   const showView = async (view) => {
-    await clickAt(`[data-testid="pa-tab-${view}"]`);
-    await waitFor(`document.querySelector('[data-testid="pa-tab-${view}"]')?.getAttribute('aria-selected') === 'true'`, 5000, `the ${view} view`);
+    await evaluate(`document.querySelector('[data-testid="${view === "tab" ? "playalong-tab" : "playalong"}"]')?.scrollIntoView({ block: "start" }), true`);
   };
   const job = async (button, done, error, label, view) => {
     await showView(view);

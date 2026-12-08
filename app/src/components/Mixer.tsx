@@ -7,7 +7,6 @@ import type { Action, MixerState } from "../state";
 import type { Player } from "../usePlayer";
 import { reworkAnnouncement, ReworkStatus, type FixContext } from "./FixPanel";
 import { Icon } from "./Icon";
-import { Scribbled } from "./Scribbled";
 import { Waveform } from "./Waveform";
 
 interface Props {
@@ -42,9 +41,10 @@ function loopFractions(mixer: MixerState, duration: number): { a: number; b: num
 export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExport, fix }: Props) {
   const anySolo = mixer.channels.some((c) => c.solo);
   const loop = loopFractions(mixer, player.duration);
-  // Parts the engine did not find: scribbled out, last, in a short row with nothing to set.
+  // Parts the engine did not find: no chip and no row, only one quiet line under the rows
+  // (v0.4.1; v0.3 scribbled them out among the others).
   const missing = new Set(stems.filter((s) => s.present === false).map((s) => s.name));
-  const rows = [...mixer.channels.filter((c) => !missing.has(c.name)), ...mixer.channels.filter((c) => missing.has(c.name))];
+  const rows = mixer.channels.filter((c) => !missing.has(c.name));
 
   // A change to the parts ends, is stopped or dismissed: its Stop or Dismiss button goes with
   // it. If the focus fell to the page, the mixer's title takes it.
@@ -92,8 +92,8 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
       {mixer.listen === "original" && (
         <p className="hint" data-testid="original-note">
           {player.hasOriginal
-            ? "You hear the original track: the parts below are silent until you go back to them (O). "
-            : "You hear every part at full volume (this track's original was not kept): the settings below come back with the parts (O). "}
+            ? "You hear the original track. "
+            : "You hear every part at full volume. "}
           <button type="button" className="link" onClick={() => dispatch({ type: "set_listen", listen: "parts" })}>
             Back to the parts
           </button>
@@ -122,19 +122,6 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
           const audible = isAudible(c, anySolo);
           const focused = mixer.focused === c.name;
           const label = stemLabel(c.name);
-          if (missing.has(c.name)) {
-            return (
-              <li key={c.name} className="channel channel-missing" data-stem={c.name} style={stemStyle(c.name) as CSSProperties} data-testid={`missing-${c.name}`}>
-                <div className="channel-name">
-                  <span className="swatch" aria-hidden />
-                  <span className="channel-label">
-                    <Scribbled>{label}</Scribbled>
-                  </span>
-                </div>
-                <p className="channel-missing-note">Not detected in this track</p>
-              </li>
-            );
-          }
           return (
             <li
               key={c.name}
@@ -251,16 +238,6 @@ function Backing({ mixer, dispatch, missing }: Pick<Props, "mixer" | "dispatch">
             </button>
           );
         })}
-        {/* Not a button: there is nothing to take out or bring back. */}
-        {mixer.channels
-          .filter((c) => missing.has(c.name))
-          .map((c) => (
-            <span key={c.name} className="part-missing" style={stemStyle(c.name) as CSSProperties} data-testid={`chip-${c.name}`} title="Not detected in this track">
-              <span className="swatch" aria-hidden />
-              <Scribbled>{stemLabel(c.name)}</Scribbled>
-              <span className="visually-hidden">, not detected</span>
-            </span>
-          ))}
       </div>
     </div>
   );

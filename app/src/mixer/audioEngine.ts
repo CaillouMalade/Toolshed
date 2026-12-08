@@ -39,24 +39,27 @@ import { limiterCurve, LIMITER_HEADROOM } from "./limiter";
 import { isUnityRatio, shifterLatencyFrames } from "./phaseVocoder";
 import { loopFrames, loopSeam, METRONOME_LOOKAHEAD_S, metronomeTimes, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
 import workletUrl from "./pitchCorrector.worklet.ts?worker&url";
+import { TEST_HOOKS } from "../testHooks";
 
 /** Scheduling headroom so all sources get the same start time even if the main thread is busy. */
 export const START_DELAY_S = 0.025;
-const GAIN_SMOOTHING_S = 0.015;
+/**
+ * Time constant of a mix change while playing (mute, solo, a volume, the original): 2 ms, so the
+ * change is complete (-60 dB) in about 14 ms, heard as instant but without the click of a jump.
+ * It was 15 ms up to v0.4.0, a fade of about 0.1 s that could be heard on a loud part.
+ */
+export const GAIN_SMOOTHING_S = 0.002;
 /** The crossfade between the plain sound and the pitch corrector's. */
 export const CORRECTOR_FADE_S = 0.02;
 /** Metronome click: a short tick, under the music rather than over it. */
 const METRONOME_HZ = 880; // A5
 const METRONOME_SECONDS = 0.035;
 const METRONOME_LEVEL = 0.22;
+/** The metronome's volume slider, in dB from METRONOME_LEVEL: its bottom is off. */
+export const METRONOME_MIN_DB = -30;
+export const METRONOME_MAX_DB = 12;
 /** How often the metronome's scheduler looks ahead (the clicks themselves are on the audio clock). */
 const METRONOME_PUMP_MS = 50;
-/**
- * Paused for this long, the audio context is suspended: a running context keeps the audio thread
- * and the device busy rendering silence (7.7-11.9 % of a core measured in WebView2, v0.3.1
- * audit). A pause shorter than this resumes at once; after it, play() wakes the context first.
- */
-export const IDLE_SUSPEND_MS = 1500;
 
 /** Decoded samples of one file, at `sampleRate`. */
 export interface PcmAudio {
@@ -103,14 +106,14 @@ export class AudioEngine {
   /** The metronome: the track's beat times (track seconds), whether it clicks, what is scheduled. */
   private beats: number[] = [];
   private metronome = false;
+  /** The click's peak level (METRONOME_LEVEL at 0 dB on the slider). */
+  private metronomeLevel = METRONOME_LEVEL;
   private metronomeClicks: { osc: OscillatorNode; at: number }[] = [];
   private metronomeUntil = 0;
   private metronomeTimer: ReturnType<typeof setInterval> | null = null;
   private disposed = false;
   /** Counts play/pause/seek requests, so a play() that was waiting knows it is out of date. */
   private transport = 0;
-  /** Suspends the context once it has been paused for IDLE_SUSPEND_MS. */
-  private idleTimer: ReturnType<typeof setTimeout> | null = null;
   duration = 0;
 
   private constructor(ctx: BaseAudioContext) {
@@ -152,6 +155,11 @@ export class AudioEngine {
    */
   static async create(opts: { context?: BaseAudioContext } = {}): Promise<AudioEngine> {
     const ctx = opts.context ?? new AudioContext({ latencyHint: "playback" });
+    // Checks read every context the app made, to see that the ones left behind are closed.
+    if (TEST_HOOKS && typeof window !== "undefined") {
+      const w = window as unknown as { __musicEncoderContexts?: BaseAudioContext[] };
+      (w.__musicEncoderContexts ??= []).push(ctx);
+    }
     const engine = new AudioEngine(ctx);
     try {
       await ctx.audioWorklet.addModule(workletUrl);
@@ -167,7 +175,6 @@ export class AudioEngine {
       console.warn("Pitch corrector unavailable, speed will change pitch:", err);
       engine.corrector = null;
     }
-    engine.idleSoon();
     return engine;
   }
 
@@ -337,7 +344,6 @@ export class AudioEngine {
   /** Start playing from where the playhead is. */
   async play(): Promise<void> {
     if (this.anchor.playing || this.disposed || this.tracks.size === 0) return;
-    this.cancelIdle();
     const request = ++this.transport;
     if (this.ctx.state !== "running" && !isOffline(this.ctx)) {
       await (this.ctx as AudioContext).resume();
@@ -433,6 +439,15 @@ export class AudioEngine {
     this.restartMetronome();
   }
 
+  /** The click's volume, in dB from its usual level (METRONOME_MIN_DB and below: silent). */
+  setMetronomeVolume(db: number): void {
+    const level = !Number.isFinite(db) || db <= METRONOME_MIN_DB ? 0 : METRONOME_LEVEL * Math.pow(10, Math.min(db, METRONOME_MAX_DB) / 20);
+    if (level === this.metronomeLevel) return;
+    this.metronomeLevel = level;
+    // The clicks already scheduled (0.2 s ahead) are made again at the new level.
+    this.restartMetronome();
+  }
+
   get metronomeOn(): boolean {
     return this.metronome && this.beats.length > 0;
   }
@@ -471,7 +486,8 @@ export class AudioEngine {
     const from = Math.max(this.metronomeUntil, now);
     const delay = this.wetOn ? this.correctorDelay() : 0;
     for (const at of metronomeTimes(this.anchor, this.beats, from, to, delay)) {
-      this.metronomeClicks.push({ osc: this.ping(at, METRONOME_HZ, METRONOME_LEVEL, METRONOME_SECONDS), at });
+      if (this.metronomeLevel <= 0) break;
+      this.metronomeClicks.push({ osc: this.ping(at, METRONOME_HZ, this.metronomeLevel, METRONOME_SECONDS), at });
     }
     this.metronomeClicks = this.metronomeClicks.filter((c) => c.at >= now - 1);
     this.metronomeUntil = to;
@@ -489,31 +505,6 @@ export class AudioEngine {
     this.stopSources();
     this.anchor = stoppedAt(pos, this.anchor.rate);
     this.restartMetronome();
-    this.idleSoon();
-  }
-
-  /** Suspend the context after IDLE_SUSPEND_MS unless playing starts again (a real context only). */
-  private idleSoon(): void {
-    this.cancelIdle();
-    const ctx = this.ctx as AudioContext;
-    if (this.disposed || isOffline(this.ctx) || typeof ctx.suspend !== "function") return;
-    this.idleTimer = setTimeout(() => {
-      this.idleTimer = null;
-      if (this.anchor.playing || this.disposed || ctx.state !== "running") return;
-      // play() resumes it; a play() already waiting on resume() has bumped `transport` and
-      // checks it again, so a late suspend cannot leave it silent.
-      void ctx.suspend().catch(() => undefined);
-    }, IDLE_SUSPEND_MS);
-  }
-
-  private cancelIdle(): void {
-    if (this.idleTimer !== null) clearTimeout(this.idleTimer);
-    this.idleTimer = null;
-  }
-
-  /** The context is suspended to save the processor (paused for a while). For checks. */
-  get idle(): boolean {
-    return this.ctx.state === "suspended";
   }
 
   /** The loop's copy of one track: one memory copy, then the seam written over its end. */
@@ -652,7 +643,6 @@ export class AudioEngine {
       this.stopSources();
       this.anchor = stoppedAt(this.duration, this.anchor.rate);
       this.restartMetronome();
-      this.idleSoon();
       return true;
     }
     return false;
@@ -690,6 +680,7 @@ export class AudioEngine {
       semitones: this.semitones,
       loop: this.loop,
       metronome: this.metronomeOn,
+      metronomeLevel: this.metronomeLevel,
       metronomeScheduled: this.metronomeClicks.map((c) => c.at),
       listenOriginal: this.listenOriginal,
       original: this.original
@@ -706,12 +697,33 @@ export class AudioEngine {
     };
   }
 
+  /** The engine was released: it plays nothing and never will again. */
+  get released(): boolean {
+    return this.disposed;
+  }
+
+  /**
+   * Stop everything and free the audio device: every source, the metronome's clicks and its
+   * timer, the idle and unplug timers, the pitch corrector, then the context itself (a closed
+   * context renders nothing). Safe to call twice. After it, play() does nothing.
+   */
   async dispose(): Promise<void> {
+    if (this.disposed) return;
     this.disposed = true;
-    this.cancelIdle();
+    this.transport++;
     this.stopSources();
+    this.anchor = stoppedAt(this.anchor.offset, this.anchor.rate);
     this.restartMetronome();
+    if (this.metronomeTimer !== null) clearInterval(this.metronomeTimer);
+    this.metronomeTimer = null;
     if (this.unplugTimer) clearTimeout(this.unplugTimer);
+    this.unplugTimer = null;
+    try {
+      this.corrector?.disconnect();
+      this.corrector?.port.close();
+    } catch {
+      // already gone
+    }
     if (!isOffline(this.ctx)) await (this.ctx as AudioContext).close().catch(() => undefined);
   }
 

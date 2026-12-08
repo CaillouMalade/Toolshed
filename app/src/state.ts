@@ -10,6 +10,14 @@ import { ChannelState, clampDb, clampSpeed, SPEED_STEP } from "./mixer/gains";
 import { clampSemitones, NO_LOOP, setLoopPoint, toggleLoop, type LoopState } from "./mixer/practice";
 import type { ReworkChange } from "./fixes";
 
+/** The metronome slider's ends (audioEngine.ts METRONOME_MIN_DB, METRONOME_MAX_DB). */
+export const METRONOME_DB_RANGE = { min: -30, max: 12 } as const;
+
+export function clampMetronomeDb(db: number): number {
+  if (!Number.isFinite(db)) return 0;
+  return Math.round(Math.min(METRONOME_DB_RANGE.max, Math.max(METRONOME_DB_RANGE.min, db)));
+}
+
 export type Phase =
   | "idle" // waiting for a file
   | "running" // engine process running
@@ -53,6 +61,8 @@ export interface MixerState {
   loop: LoopState;
   /** A click on every beat while it plays; a preference kept across tracks. */
   metronome: boolean;
+  /** The click's volume in dB from its usual level; a preference kept across tracks (and saved). */
+  metronomeDb: number;
   /** What plays: the parts as mixed, or the original track (the A/B). Belongs to the track. */
   listen: "parts" | "original";
 }
@@ -105,6 +115,7 @@ export type Action =
   | { type: "loop_off" }
   | { type: "clear_loop" }
   | { type: "set_metronome"; on: boolean }
+  | { type: "set_metronome_volume"; db: number }
   | { type: "toggle_focused"; what: "mute" | "solo" }
   | { type: "set_speed"; speed: number }
   /** Slower or faster by one step (the player bar, the - and + keys). */
@@ -118,7 +129,9 @@ export type Action =
   | { type: "rework_cancelling" }
   | { type: "rework_succeeded"; outcome: RunOutcome }
   | { type: "rework_failed"; error: AppError }
-  | { type: "rework_dismissed" };
+  | { type: "rework_dismissed" }
+  /** A part the engine did not find, shown and heard anyway (this session only; Fix menu). */
+  | { type: "show_missing_part"; name: string };
 
 const emptyProgress: Progress = { stage: "start", percent: 0, message: "", stages: [], durationS: null };
 
@@ -131,7 +144,7 @@ export const initialState: AppState = {
   progress: emptyProgress,
   result: null,
   error: null,
-  mixer: { channels: [], speed: 1, keepPitch: true, focused: null, transpose: 0, loop: NO_LOOP, metronome: false, listen: "parts" },
+  mixer: { channels: [], speed: 1, keepPitch: true, focused: null, transpose: 0, loop: NO_LOOP, metronome: false, metronomeDb: 0, listen: "parts" },
   warnings: [],
   fromLibrary: null,
   rework: { status: "idle" },
@@ -175,7 +188,7 @@ export function channelsAfterChange(old: ChannelState[], result: EngineResult): 
 
 /** What a new track keeps from the last one: the listener's preferences, not the track's settings. */
 function keptPreferences(mixer: MixerState): MixerState {
-  return { ...initialState.mixer, speed: mixer.speed, keepPitch: mixer.keepPitch, metronome: mixer.metronome };
+  return { ...initialState.mixer, speed: mixer.speed, keepPitch: mixer.keepPitch, metronome: mixer.metronome, metronomeDb: mixer.metronomeDb };
 }
 
 function withMixer(state: AppState, patch: Partial<MixerState>): AppState {
@@ -341,6 +354,9 @@ export function reducer(state: AppState, action: Action): AppState {
     case "set_metronome":
       return withMixer(state, { metronome: action.on });
 
+    case "set_metronome_volume":
+      return withMixer(state, { metronomeDb: clampMetronomeDb(action.db) });
+
     case "toggle_focused": {
       const name = state.mixer.focused;
       if (state.phase !== "ready" || name === null) return state;
@@ -418,5 +434,14 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "rework_dismissed":
       return state.rework.status === "error" ? { ...state, rework: { status: "idle" } } : state;
+
+    case "show_missing_part": {
+      // The engine counted it as missing (too little sound for too short a time), but its file is
+      // there: the row comes back with what little it holds. Not saved: the next separation or
+      // change of the parts says again what the engine finds.
+      if (state.phase !== "ready" || !state.result || !missingParts(state.result).has(action.name)) return state;
+      const stems = state.result.stems.map((st) => (st.name === action.name ? { ...st, present: true } : st));
+      return { ...state, result: { ...state.result, stems }, mixer: { ...state.mixer, focused: action.name } };
+    }
   }
 }

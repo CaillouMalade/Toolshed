@@ -130,7 +130,7 @@ export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, head
       )}
 
       {entries.length === 0 ? (
-        <p className="library-empty">Nothing here yet. Every track you separate is kept here, and opens again at once.</p>
+        <p className="library-empty">Nothing here yet.</p>
       ) : (
         <>
           {/* Always in the page, so that a change of count is read out without moving the focus. */}
@@ -176,10 +176,9 @@ export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, head
           <h2 id="delete-title">{pending.kind === "entry" ? `Delete “${pending.entry.title}”?` : "Remove the unfinished runs?"}</h2>
           <p>
             {pending.kind === "entry"
-              ? `Its separated parts (${formatBytes(pending.entry.bytes)}) are removed from this computer. To play it again, it has to be separated again.`
+              ? `Its separated parts (${formatBytes(pending.entry.bytes)}) are removed from this computer.${pending.entry.is_link ? "" : " The original file is not touched."}`
               : `What they left behind (${formatBytes(pending.bytes)}) is removed. Nothing in your library is touched.`}
           </p>
-          {pending.kind === "entry" && !pending.entry.is_link && <p className="hint">The original file is not touched.</p>}
           {deleteError && (
             <Notice tone="danger" role="alert">
               {deleteError}

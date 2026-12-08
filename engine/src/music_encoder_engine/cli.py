@@ -92,6 +92,11 @@ def add_playalong_commands(sub) -> None:
     """`chords`, `tab`, `drums` and `lyrics`: play-along results for a finished run (CONTRACT.md)."""
     c = sub.add_parser("chords", help="the chords of a separated track, synced to it")
     c.add_argument("run_dir", type=Path, help="a folder `process` has finished")
+    c.add_argument("--sheet", type=Path, default=None, metavar="FILE",
+                   help="a chord sheet (text): line its chords up with the song instead (chord-sheet.json)")
+    c.add_argument("--model", choices=["none", "chordnet"], default="none",
+                   help="chordnet: also listen with a learned chord model (27.5 MB download on first use; "
+                        "personal use only, see THIRD_PARTY_NOTICES.md)")
     c.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
     t = sub.add_parser("tab", help="a draft tab of the guitar or bass part of a separated track")
     t.add_argument("run_dir", type=Path, help="a folder `process` has finished")
@@ -122,9 +127,14 @@ def run_playalong(args) -> int:
     t0 = time.perf_counter()
     try:
         if args.command == "chords":
-            from .playalong.chords import run_chords
+            if args.sheet is not None:
+                from .playalong.sheet import run_sheet
 
-            path = run_chords(args.run_dir, reporter)
+                path = run_sheet(args.run_dir, args.sheet, reporter)
+            else:
+                from .playalong.chords import run_chords
+
+                path = run_chords(args.run_dir, reporter, args.model)
         elif args.command == "tab":
             from .playalong.tab import run_tab
 
@@ -243,9 +253,10 @@ def _cpu_default_note(display: dict, accelerator: str | None = None) -> str:
         return label if isinstance(label, str) else name
 
     if accelerator == "mps":
-        return (f"No CUDA graphics card on a Mac, so the default is {shown(CPU_DEFAULT_MODEL)}, run on the "
-                f"Apple GPU. {shown(DEFAULT_MODEL)} separates better; its speed on an Apple GPU has not "
-                f"been measured yet, and on a laptop processor it took about 13 minutes for a 3-minute song.")
+        # One measurement with engine 0.4.0 on an Apple Silicon Mac: one song from YouTube, start to finish.
+        return (f"On a Mac, the default is {shown(CPU_DEFAULT_MODEL)}, run on the Apple GPU. "
+                f"{shown(DEFAULT_MODEL)} separates better and also runs on the Apple GPU. In one test it "
+                f"took 119.6 s for one song, from start to finish.")
     return (f"No CUDA graphics card was found, so the default is {shown(CPU_DEFAULT_MODEL)}. "
             f"{shown(DEFAULT_MODEL)} separates better but is very slow without one: measured on one "
             f"laptop processor, about 13 minutes for a 3-minute song against under a minute.")

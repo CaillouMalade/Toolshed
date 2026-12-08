@@ -10,8 +10,9 @@
 // - the run keeps its original (mix.wav), and O, or "Back to the parts" in the mixer's note,
 //   switches between the original and the parts, read back from the audio graph's gains, while
 //   it plays;
-// - the Fix menu in the top bar has two items only (v0.3.2): the heavier model, and "One part
-//   isn't separated well…". Enter opens it on its first item, Escape closes it and gives the
+// - the Fix menu in the top bar has three items (v0.4.1): "Try the bigger model (…)" or "Try the
+//   smaller model (…)", the next model by size with the same parts, "One part isn't separated
+//   well…" and "A part is missing…". Enter opens it on its first item, Escape closes it and gives the
 //   focus back; the part dialog asks for the part, then what is wrong with it, and each answer
 //   leads to its repair: less bleed, a redo with the other 6-part model, the guitar specialist
 //   inside Other. Each changes the parts while playback goes on, with only the changed parts'
@@ -21,9 +22,8 @@
 //   remove the changes and their files;
 // - a change that cannot be made says why and what next; Stop stops a change and leaves the
 //   parts as they were;
-// - "Sound not great? Separate again with the heavier model" separates the whole track again
-//   with BS-RoFormer SW, shows the time left while it runs, and the first separation stays in
-//   the library; on a track BS-RoFormer SW made, the item says so and cannot be picked;
+// - "Try the bigger/smaller model" separates the whole track again with the model it names,
+//   shows the time left while it runs, and the first separation stays in the library;
 // - 400 px wide: no sideways scrolling with a Fix dialog open.
 // The run folders of the runs this script starts are deleted at the end; nothing else is touched.
 
@@ -40,7 +40,7 @@ const outDir = resolve(flag("--out") ?? "screenshots/fix");
 // build keeps its runs in its own folder per checkout, src-tauri/src/config.rs `data_dirs`).
 let runsDir = flag("--runs-dir") && resolve(flag("--runs-dir"));
 // A part is redone with the other 6-part model of the picker (v0.3), the one that did not make the
-// parts; the whole track again is always the heavier model (v0.3.2).
+// parts; the whole track again is the next model by size (v0.4.1).
 const SIX_PART = ["bs_roformer_sw", "htdemucs_6s"];
 const splitModel = flag("--split-model") ?? "melband_guitar";
 const link = flag("--link");
@@ -148,7 +148,7 @@ const KEYS = {
 // The Fix menu in the top bar and the dialog each repair opens (v0.3).
 const FIX = '[data-testid="fix-menu"]';
 const panel = "dialog.fix-dialog";
-/** Open the Fix menu with a click and pick its item `key` (heavier, part). */
+/** Open the Fix menu with a click and pick its item `key` (bigger, smaller, part, missing). */
 async function fixItem(key) {
   if (!(await evaluate(`!!document.querySelector('[data-testid="fix-${key}"]')`))) await clickAt(FIX);
   await waitFor(`!!document.querySelector('[data-testid="fix-${key}"]')`, 5000, `the Fix menu's ${key} item`);
@@ -178,7 +178,7 @@ async function press(name) {
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: k.key, code: k.code, windowsVirtualKeyCode: k.windowsVirtualKeyCode });
   await sleep(150);
 }
-/** Parts heard, from the audio graph's gains once the 15 ms smoothing has settled. */
+/** Parts heard, from the audio graph's gains once the smoothing (2 ms time constant) has settled. */
 async function heard() {
   await sleep(250);
   const g = await graph();
@@ -206,8 +206,6 @@ async function change(label, button, panel, estimateHintSel) {
 }
 
 const made = [];
-/** The heavier model (FixPanel.tsx HEAVY_MODEL). */
-const HEAVY = "bs_roformer_sw";
 /** Thrown to end the checks early, as passed. */
 class Done extends Error {}
 
@@ -269,12 +267,12 @@ try {
   const target = parts.includes("bass") ? "bass" : parts[0];
   await evaluate(`document.querySelector('${FIX}').focus()`);
   await press("Enter");
-  await waitFor(`document.activeElement?.dataset.testid === "fix-heavier"`, 5000, "the Fix menu, on its first item");
+  await waitFor(`["fix-bigger", "fix-smaller"].includes(document.activeElement?.dataset.testid)`, 5000, "the Fix menu, on its first item");
   check((await evaluate(`document.querySelector('${FIX}').getAttribute('aria-expanded')`)) === "true", "Enter on Fix opens its menu on the first item; aria-expanded true");
   const menuItems = await evaluate(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].map(b => b.textContent.trim())`);
   check(
-    menuItems.length === 2 && menuItems[0].startsWith("Sound not great? Separate again with the heavier model") && menuItems[1] === "One part isn’t separated well…",
-    "the Fix menu has exactly its two items",
+    menuItems.length === 3 && /^Try the (bigger|smaller) model \(.+\)$/.test(menuItems[0]) && menuItems[1] === "One part isn’t separated well…" && menuItems[2] === "A part is missing…",
+    "the Fix menu has exactly its three items",
     menuItems.join(" | "),
   );
   await press("Escape");
@@ -283,7 +281,7 @@ try {
     "Escape closes the menu and gives the focus back to the Fix button",
   );
   await press("Enter");
-  await waitFor(`document.activeElement?.dataset.testid === "fix-heavier"`, 5000, "the Fix menu again");
+  await waitFor(`["fix-bigger", "fix-smaller"].includes(document.activeElement?.dataset.testid)`, 5000, "the Fix menu again");
   await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 });
   await waitFor(`document.activeElement?.dataset.testid === "fix-part"`, 5000, "Down to the second item");
@@ -430,23 +428,15 @@ try {
   // ---------- 10. the whole track with another model ----------
   await evaluate(`${T}.player().playing && ${T}.player().toggle()`);
   await closeDialog();
-  if (s.result.separator.name === HEAVY) {
-    await clickAt(FIX);
-    await waitFor(`!!document.querySelector('[data-testid="fix-heavier"]')`, 5000, "the Fix menu");
-    const item = await hint('[data-testid="fix-heavier"]');
-    check(
-      /already come from it/.test(item ?? "") && (await evaluate(`document.querySelector('[data-testid="fix-heavier"]').getAttribute('aria-disabled')`)) === "true",
-      "made by the heavier model already: the menu says so, and the item cannot be picked",
-      item,
-    );
-    await shot("09-heavier-already.png");
-    await press("Escape");
-    throw new Done();
-  }
-  await fixItem("heavier");
-  await waitFor(`!!document.querySelector('.heavier-model [data-testid="heavier-facts"]')`, 60000, "the heavier model's facts");
-  const facts = await hint('.heavier-model [data-testid="heavier-facts"]');
-  await shot("09-heavier-model.png");
+  await clickAt(FIX);
+  await waitFor(`!!document.querySelector('[data-testid="fix-bigger"], [data-testid="fix-smaller"]')`, 5000, "the Fix menu's other model");
+  const tryKey = await evaluate(`document.querySelector('[data-testid="fix-bigger"], [data-testid="fix-smaller"]').dataset.testid.slice(4)`);
+  const label = await hint(`[data-testid="fix-${tryKey}"]`);
+  const before = s.result.separator.name;
+  await fixItem(tryKey);
+  await waitFor(`!!document.querySelector('.heavier-model [data-testid="try-model-facts"]')`, 60000, "the other model's time");
+  const facts = await hint('.heavier-model [data-testid="try-model-facts"]');
+  await shot("09-try-model.png");
   const t2 = performance.now();
   await clickButton("Separate again", ".heavier-model");
   await waitFor(`${T}.state().phase === "running"`, 5000, "the new run");
@@ -455,7 +445,7 @@ try {
   await shot("10-time-left.png");
   await waitFor(`["ready", "error"].includes(${T}.state().phase)`, 20 * 60 * 1000, "the second separation");
   s = await state();
-  check(s.phase === "ready" && s.result.separator.name === HEAVY, `separated again with ${HEAVY}`, `${((performance.now() - t2) / 1000).toFixed(1)} s (dialog said: ${facts})`);
+  check(s.phase === "ready" && s.result.separator.name !== before, `${label}: separated again with ${s.result?.separator.name}`, `${((performance.now() - t2) / 1000).toFixed(1)} s (dialog said: ${facts})`);
   if (s.runDir) made.push(basename(s.runDir));
   await evaluate(`${T}.refreshLibrary()`);
   await sleep(500);

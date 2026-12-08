@@ -931,6 +931,43 @@ main > .alert {
   font-size: var(--text-md);
 }
 
+/* v0.4.1: why the default model is not the better one here, a light callout under the models. */
+.default-note {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-wash);
+  background: var(--color-selection);
+  font-size: var(--text-sm);
+}
+
+.default-note .icon {
+  flex: none;
+  margin-top: 0.15em;
+}
+
+/* v0.4.1: what the engine's commands do, folded inside the advanced settings. */
+.engine-docs {
+  margin: var(--space-2) 0;
+  font-size: var(--text-sm);
+}
+
+.engine-docs summary {
+  cursor: pointer;
+  color: var(--color-ink-muted);
+}
+
+.engine-docs-list dt {
+  margin-top: var(--space-2);
+}
+
+.engine-docs-list dd {
+  margin: 0 0 0 var(--space-3);
+  color: var(--color-ink-soft);
+}
+
 .stage-list {
   list-style: none;
   padding: 0;
@@ -1895,10 +1932,6 @@ fieldset.field > legend {
   background-image: var(--tex-writeline-error);
 }
 
-.link-terms {
-  font-style: italic;
-}
-
 .link-result {
   width: 100%;
   max-width: 760px;
@@ -2099,14 +2132,10 @@ fieldset.field > legend {
   font-variation-settings: var(--vary-body);
 }
 
-.link-pick-prompt {
-  margin: var(--space-4) 0 var(--space-2);
-}
-
 /* An album or a playlist: its tracks, as buttons to pick one. Long lists scroll. */
 .track-list {
   list-style: none;
-  margin: 0;
+  margin: var(--space-3) 0 0;
   padding: 4px;
   max-height: 320px;
   overflow-y: auto;
@@ -2812,10 +2841,6 @@ fieldset.field > legend {
   gap: var(--space-1) var(--space-4);
 }
 
-.model-choice-subtitle {
-  color: var(--color-ink-soft);
-}
-
 .model-gauges {
   display: inline-flex;
   flex-wrap: wrap;
@@ -3030,11 +3055,6 @@ main > .setup-done {
   margin-top: var(--space-5);
 }
 
-.setup-sources {
-  margin-top: var(--space-4);
-  max-width: 70ch;
-}
-
 .setup-elapsed {
   margin: 0 0 var(--space-2);
 }
@@ -3121,6 +3141,22 @@ main > .setup-done {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
+}
+
+/* v0.4.1: the metronome's volume, under its box: a short slider and its value, its label in
+   line with Transpose's. */
+.metronome-volume {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.metronome-volume .slider {
+  width: 9rem;
+}
+
+.metronome-volume .db {
+  min-width: 4.5em;
 }
 
 /* "Beta" (the Tab tab of Play along, the Metronome): a small lavender label, not a warning. */
@@ -3270,19 +3306,6 @@ main > .setup-done {
   .menu-item:not([aria-disabled="true"]):hover {
     background: var(--color-selection) var(--tex-tooth);
   }
-}
-
-/* A second line under an item: why it cannot be picked now (the heavier model already used). */
-.menu-item:has(.menu-item-note) {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
-  padding-block: var(--space-2);
-}
-
-.menu-item-note {
-  font-size: var(--text-xs);
-  color: var(--color-ink-muted);
 }
 
 /* "What's wrong with the bass?": the answers stacked, one per line. */
@@ -3495,4 +3518,114 @@ main > .setup-done {
     stroke: CanvasText;
     opacity: 1;
   }
+}
+
+/* v0.4.1: Settings, Interface size: - 110% + and "Reset to 100%" on one line. */
+.interface-size {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.interface-size-value {
+  min-width: 3.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.interface-size .link {
+  margin-left: var(--space-3);
+}
+
+/* v0.4.1: "Play a part on repeat" under Practice: one button, folded; open, the section pills. */
+.repeat-card {
+  padding-block: var(--space-3);
+}
+
+.repeat-heading {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.repeat-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-control-md);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.repeat-toggle:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-box);
+}
+
+.repeat-caret {
+  margin-inline-start: auto;
+  transition: transform 0.15s ease;
+}
+
+.repeat-toggle[aria-expanded="true"] .repeat-caret {
+  transform: rotate(90deg);
+}
+
+/* Chords and Tab fold like "Play a part on repeat": the title is the button, the caret by it. */
+.pa-head h2 .repeat-toggle {
+  width: auto;
+}
+
+.pa-head h2 .repeat-caret {
+  margin-inline-start: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .repeat-caret {
+    transition: none;
+  }
+}
+
+.repeat-card .pa-sections {
+  margin-block: var(--space-2) 0;
+}
+
+/* The (i) note (InfoTip.tsx): moved from playalong.css in v0.4.1, used beyond Play along. */
+.info-tip {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Two classes: `.sketch` (styles.css) sets position: relative, and which sheet loads last differs
+   between builds; with one class the note could open inside the layout and push it down. */
+.info-tip .info-tip-pop {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-start: 0;
+  z-index: var(--z-dropdown);
+  width: min(320px, 80vw);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-paper-raised);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  color: var(--color-ink);
+}
+
+.info-tip-pop[hidden] {
+  display: none;
+}
+
+/* v0.4.1: a heading or a label with its (i) note beside it. */
+.export-head,
+.label-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }

@@ -4,10 +4,13 @@ import { describe, expect, it } from "vitest";
 import { reducer, initialState, type Action, type AppState, type ReworkState } from "../state";
 import { sampleResult } from "../test/fixtures";
 import { sampleModels } from "../test/modelFixtures";
+import type { EngineModel, ModelList } from "../contract";
+import { modelsBySize, tryModelLabel } from "../fixes";
 import type { Player } from "../usePlayer";
-import { heavierModel, HeavierModelDialog } from "./HeavierModel";
-import { FixDialog, FixMenu, heavierBlocked, otherSixPartModel, problemsFor, redoableParts, reworkAnnouncement, type FixContext, type Problem } from "./FixPanel";
+import { TryModelDialog } from "./TryModel";
+import { FixDialog, FixMenu, otherSixPartModel, problemsFor, redoableParts, reworkAnnouncement, type FixContext, type Problem } from "./FixPanel";
 import { Mixer } from "./Mixer";
+import { MissingPartDialog, missingNames, missingRepairs } from "./MissingPart";
 import type { ModelsState } from "./Panels";
 
 function ready(actions: Action[] = []): AppState {
@@ -40,6 +43,7 @@ const menu = (f: FixContext = fix()) => renderToStaticMarkup(<FixMenu fix={f} on
 const player: Player = {
   playing: false,
   playhead: fixedPlayhead(0),
+  cue: fixedPlayhead(0),
   duration: 183,
   peaks: {},
   pitchCorrectionAvailable: true,
@@ -59,61 +63,153 @@ function sixPart() {
   return r;
 }
 
-describe("the Fix menu", () => {
-  const items = (html: string) => [...html.matchAll(/role="menuitem"[^>]*><span>([^<]+)<\/span>(?:<span class="menu-item-note">([^<]+)<\/span>)?<\/button>/g)].map((m) => [m[1], m[2] ?? null]);
+const SIX = ["drums", "bass", "other", "vocals", "guitar", "piano"];
 
-  it("is one button in the top bar that opens a menu of exactly two repairs", () => {
-    const closed = renderToStaticMarkup(<FixMenu fix={fix()} onPick={() => {}} />);
+/** The sample list with the weights' sizes the real engine gives (`download_mb`). */
+function sizedModels(extra: EngineModel[] = []): ModelList {
+  const list = sampleModels();
+  const mb: Record<string, number> = { bs_roformer_sw: 699, htdemucs_6s: 55, htdemucs_ft: 336, melband_guitar: 45 };
+  list.models = [...list.models.map((m) => (mb[m.name] ? { ...m, download_mb: mb[m.name] } : m)), ...extra];
+  return list;
+}
+
+/** A 6-part run made by `model`, the piano not found. */
+function sixRun(model = "htdemucs_6s") {
+  const r = sampleResult();
+  r.separator = { ...r.separator, name: model, sources: SIX };
+  r.stems = SIX.map((name) => ({ ...r.stems[0], name, present: name !== "piano" }));
+  return r;
+}
+
+const sized = (over: Partial<FixContext> = {}) => fix({ result: sixRun(), models: { status: "ready", list: sizedModels() }, ...over });
+
+describe("the Fix menu", () => {
+  const items = (html: string) => [...html.matchAll(/role="menuitem"[^>]*><span>([^<]+)<\/span><\/button>/g)].map((m) => m[1]);
+
+  it("is one button in the top bar that opens a menu: another model, one part, a missing part", () => {
+    const closed = renderToStaticMarkup(<FixMenu fix={sized()} onPick={() => {}} />);
     expect(closed).toMatch(/<button type="button" class="btn btn-sm" id="fix-menu-button" aria-haspopup="menu" aria-expanded="false" data-testid="fix-menu">/);
     expect(closed).not.toContain('role="menu"');
-    const html = menu(fix({ result: sixPart() }));
+    const html = menu(sized());
     expect(html).toMatch(/aria-expanded="true" aria-controls="[^"]+" data-testid="fix-menu"/);
     expect(html).toContain('role="menu" aria-label="Fix"');
-    expect(items(html)).toEqual([
-      ["Sound not great? Separate again with the heavier model", null],
-      ["One part isn’t separated well…", null],
-    ]);
-    // Nothing else: comparing with the original is the O key, the changes are in the part's dialog.
+    expect(items(html)).toEqual(["Try the bigger model (BS-RoFormer SW)", "One part isn’t separated well…", "A part is missing…"]);
+    // No line under any item (v0.4.1), no A/B, no comparing with the original (the O key).
+    expect(html).not.toContain("menu-item-note");
     expect(html).not.toContain("Compare");
-    expect(html).not.toContain("menuitemcheckbox");
     expect(html).not.toContain("Changes made");
   });
 
-  it("says so when the parts already come from the heavier model, and does not offer it", () => {
-    const fromSw = sixPart();
-    fromSw.separator = { ...fromSw.separator, name: "bs_roformer_sw" };
-    const html = menu(fix({ result: fromSw }));
-    expect(items(html)[0]).toEqual(["Sound not great? Separate again with the heavier model", "These parts already come from it (BS-RoFormer SW)."]);
-    expect(html).toMatch(/role="menuitem" aria-disabled="true" tabindex="-1" class="menu-item" data-testid="fix-heavier"/);
-    expect(heavierBlocked(fix({ result: fromSw }))).toBe("These parts already come from it (BS-RoFormer SW).");
-    // While a change runs, a new separation waits.
+  it("from the bigger model, offers the smaller one", () => {
+    const html = menu(sized({ result: sixRun("bs_roformer_sw") }));
+    expect(items(html)[0]).toBe("Try the smaller model (HT Demucs 6)");
+    expect(html).toMatch(/data-testid="fix-smaller"/);
+  });
+
+  it("waits while a change runs, saying why in the item's tooltip", () => {
     const running: ReworkState = { status: "running", change: { action: "undo" }, percent: 0, message: "", cancelling: false };
-    expect(heavierBlocked(fix({ rework: running }))).toBe("Wait for the change in progress to finish.");
-    expect(heavierBlocked(fix())).toBeNull();
+    const html = menu(sized({ rework: running }));
+    expect(html).toMatch(/aria-disabled="true" tabindex="-1" class="menu-item" data-testid="fix-bigger" title="Wait for the change in progress to finish\."/);
+  });
+
+  it("names no model before the list is there, and none the engine lacks", () => {
+    expect(items(menu(sized({ models: { status: "loading" } })))[0]).toBe("Try another model");
+    expect(menu(sized({ models: { status: "loading" } }))).toMatch(/aria-disabled="true"[^>]*data-testid="fix-try"/);
+    const list = sizedModels();
+    list.models = list.models.filter((m) => m.name !== "bs_roformer_sw");
+    expect(items(menu(sized({ models: { status: "ready", list } })))).toEqual(["One part isn’t separated well…", "A part is missing…"]);
   });
 });
 
-describe("the heavier model dialog", () => {
-  const render = (models: ModelsState, current = "htdemucs_6s") =>
-    renderToStaticMarkup(<HeavierModelDialog models={models} current={current} estimate={() => 200} onReload={() => {}} onStart={() => {}} onClose={() => {}} />);
+describe("the bigger and the smaller model, from the engine's list (v0.4.1)", () => {
+  const six = (name: string, mb: number | null): EngineModel => ({ name, default: false, sources: SIX, uses_accelerator: true, development_only: false, description: "", download_mb: mb });
+  const names = (list: ModelList, current: string) => modelsBySize(list, SIX, current).map((t) => `${t.direction} ${t.model.name}`);
 
-  it("names the model, what it does better, its time, and that nothing is lost", () => {
-    const html = render({ status: "ready", list: sampleModels() });
-    expect(html).toContain("Separate again with the heavier model</h2>");
-    expect(html).toContain("BS-RoFormer SW separates the whole track again, more slowly than HT Demucs 6 and usually more cleanly");
+  it("sizes the models by their weights: BS-RoFormer SW is the bigger one", () => {
+    expect(names(sizedModels(), "htdemucs_6s")).toEqual(["bigger bs_roformer_sw"]);
+    expect(names(sizedModels(), "bs_roformer_sw")).toEqual(["smaller htdemucs_6s"]);
+  });
+
+  it("picks the nearest in size each way when there are more, and only models with the same parts", () => {
+    const list = sizedModels([six("middle", 300), six("huge", 2000), six("unsized", null), { ...six("dev", 100), development_only: true }]);
+    expect(names(list, "htdemucs_6s")).toEqual(["bigger middle"]);
+    expect(names(list, "middle")).toEqual(["bigger bs_roformer_sw", "smaller htdemucs_6s"]);
+    expect(names(list, "bs_roformer_sw")).toEqual(["bigger huge", "smaller middle"]);
+    // htdemucs_ft (4 parts, 336 MB) never stands in for a 6-part model.
+    expect(names(list, "htdemucs_6s")).not.toContain("bigger htdemucs_ft");
+    // A model of unknown size has no place, and neither has anything from it.
+    expect(names(list, "unsized")).toEqual([]);
+  });
+
+  it("names the item by size and model", () => {
+    const list = sizedModels();
+    expect(modelsBySize(list, SIX, "htdemucs_6s").map((t) => tryModelLabel(list, t))).toEqual(["Try the bigger model (BS-RoFormer SW)"]);
+  });
+});
+
+describe("a part is missing (v0.4.1)", () => {
+  const allFound = () => {
+    const r = sixRun();
+    r.stems = r.stems.map((st) => ({ ...st, present: true }));
+    return r;
+  };
+
+  it("is offered only when a part was not found, saying why in its tooltip", () => {
+    expect(menu(sized({ result: allFound() }))).toMatch(/aria-disabled="true" tabindex="-1" class="menu-item" data-testid="fix-missing" title="Every part was found in this track\."/);
+    expect(menu(sized())).not.toMatch(/aria-disabled="true"[^>]*data-testid="fix-missing"/);
+  });
+
+  it("offers the other model by size, as the menu words it, then what was found anyway, the reasons in (i) notes", () => {
+    const html = renderToStaticMarkup(<MissingPartDialog fix={sized()} onShow={() => {}} onClose={() => {}} />);
+    expect(html).toContain("A part is missing");
+    expect(html).toContain(">Try the bigger model (BS-RoFormer SW)</button>");
+    expect(html).toContain("Show what was found anyway");
+    expect(html.indexOf("missing-redo")).toBeLessThan(html.indexOf("missing-show"));
+    expect(html).not.toContain("missing-split"); // the piano has no specialist in this list
+    expect(html).not.toContain("missing-which"); // one part: no question
+    expect(html).not.toContain('class="hint"');
+    expect(html).toContain('aria-label="About trying another model"');
+    expect(html).toContain('aria-label="About showing what was found"');
+  });
+
+  it("looks for a guitar in Other with the guitar model", () => {
+    const r = sixRun();
+    r.stems = r.stems.map((st) => (st.name === "guitar" ? { ...st, present: false } : st));
+    const { redo, split } = missingRepairs("guitar", sizedModels(), r);
+    expect(redo.map((t) => t.model.name)).toEqual(["bs_roformer_sw"]);
+    expect(split.map((m) => m.name)).toEqual(["melband_guitar"]);
+    expect(missingRepairs("piano", sizedModels(), r).split).toEqual([]);
+    expect(missingNames(r)).toEqual(["guitar", "piano"]);
+  });
+
+  it("shows the part anyway for the session, and only a part that was missing", () => {
+    const shown = reducer(ready(), { type: "show_missing_part", name: "piano" });
+    expect(shown.result!.stems.find((s) => s.name === "piano")!.present).toBe(true);
+    expect(shown.mixer.focused).toBe("piano");
+    expect(reducer(shown, { type: "show_missing_part", name: "piano" })).toBe(shown);
+    expect(reducer(ready(), { type: "show_missing_part", name: "drums" })).toEqual(ready());
+  });
+});
+
+describe("trying the bigger or the smaller model", () => {
+  const list = sizedModels();
+  const [bigger] = modelsBySize(list, SIX, "htdemucs_6s");
+  const render = (models: ModelsState, target = bigger) =>
+    renderToStaticMarkup(<TryModelDialog models={models} target={target} estimate={() => 200} onReload={() => {}} onStart={() => {}} onClose={() => {}} />);
+
+  it("names the model and its time, and nothing more", () => {
+    const html = render({ status: "ready", list });
+    expect(html).toContain("Try the bigger model (BS-RoFormer SW)</h2>");
     expect(html).toContain("This track takes about 3.5 min.");
-    expect(html).toContain("The parts in the mixer stay in your library, and nothing is fetched again.");
+    expect(html).not.toContain("A/B");
+    expect(html).not.toContain("more cleanly");
     expect(html).toMatch(/<button type="button" class="btn btn-primary">Separate again<\/button>/);
   });
 
-  it("does not pretend when the engine lacks the model", () => {
-    const list = sampleModels();
-    list.models = list.models.filter((m) => m.name !== "bs_roformer_sw");
-    const html = render({ status: "ready", list });
-    expect(html).toContain("This engine does not have BS-RoFormer SW.");
+  it("does not pretend when there is no model to try", () => {
+    const html = render({ status: "ready", list }, null as never);
+    expect(html).toContain("This engine has no other model for these parts.");
     expect(html).toMatch(/<button type="button" class="btn btn-primary" disabled="">Separate again<\/button>/);
-    expect(heavierModel(list)).toBeNull();
-    expect(heavierModel(sampleModels())?.name).toBe("bs_roformer_sw");
   });
 });
 
@@ -156,7 +252,7 @@ describe("one part isn't separated well", () => {
     const html = dialog(fix({ result: r }), { ...ready(), mixer: { ...ready().mixer, focused: "mystery" } });
     expect(html).not.toContain("fix-question");
     expect(html).toContain('data-testid="fix-bleed"');
-    expect(html).toContain("The app takes out of the mystery the sound that belongs to the other parts.");
+    expect(html).not.toContain("The app takes out of");
     expect(html).toMatch(/type="range"[^>]*aria-label="Bleed of the mystery"[^>]*aria-valuetext="As separated"/);
     expect(html).toContain("Takes about 10 s.");
   });
@@ -235,12 +331,12 @@ describe("the mixer while the parts change", () => {
     expect(html).not.toContain("Try another model");
     expect(html).toMatch(/<p class="visually-hidden" role="status" data-testid="rework-announcement"><\/p>/);
     const original = render(ready([{ type: "set_listen", listen: "original" }]), fix());
-    expect(original).toContain("You hear the original track: the parts below are silent until you go back to them (O). ");
+    expect(original).toContain("You hear the original track. ");
     expect(original).toContain('<button type="button" class="link">Back to the parts</button>');
     expect(original).toContain('class="channels channels-original"');
     expect(original.indexOf('data-testid="original-note"')).toBeLessThan(original.indexOf("Parts heard"));
     const noOriginal = render(ready([{ type: "set_listen", listen: "original" }]), fix(), { ...player, hasOriginal: false });
-    expect(noOriginal).toContain("You hear every part at full volume (this track&#x27;s original was not kept): the settings below come back with the parts (O).");
+    expect(noOriginal).toContain("You hear every part at full volume. ");
   });
 
   it("shows a running change above the parts", () => {

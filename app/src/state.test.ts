@@ -125,8 +125,20 @@ describe("mixer actions", () => {
       transpose: 0,
       loop: { a: null, b: null, on: false },
       metronome: false,
+      metronomeDb: 0,
       listen: "parts",
     });
+  });
+
+  it("keeps the metronome's volume for the next track, within its slider", () => {
+    let s = apply([{ type: "set_metronome_volume", db: 4.4 }], ready);
+    expect(s.mixer.metronomeDb).toBe(4);
+    s = reducer(s, { type: "run_requested", inputPath: "y" });
+    expect(s.mixer.metronomeDb).toBe(4);
+    expect(reducer(s, { type: "reset" }).mixer.metronomeDb).toBe(4);
+    expect(reducer(s, { type: "set_metronome_volume", db: 50 }).mixer.metronomeDb).toBe(12);
+    expect(reducer(s, { type: "set_metronome_volume", db: -99 }).mixer.metronomeDb).toBe(-30);
+    expect(reducer(s, { type: "set_metronome_volume", db: Number.NaN }).mixer.metronomeDb).toBe(0);
   });
 
   it("keeps the metronome on for the next track", () => {
@@ -228,7 +240,7 @@ describe("keyboard focus on mixer rows", () => {
     s = reducer(s, { type: "focus_step", delta: -1 });
     expect(s.mixer.focused).toBe("drums");
     s = apply([{ type: "focus_step", delta: 1 }, { type: "focus_step", delta: 1 }, { type: "focus_step", delta: 1 }], s);
-    // The piano was not detected (scribbled out in the mixer): the highlight never lands on it.
+    // The piano was not detected (no row in the mixer): the highlight never lands on it.
     expect(s.mixer.focused).toBe("bass");
     expect(reducer(s, { type: "focus_channel", name: "piano" })).toBe(s);
     s = reducer(s, { type: "focus_channel", name: "bass" });

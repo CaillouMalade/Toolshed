@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { chordShape, DIAGRAM_FRETS, findBarre, shapeBass, shapePitchClasses } from "./chordShapes";
+import { type ChordQuality, chordShape, DIAGRAM_FRETS, findBarre, INTERVALS, shapeBass, shapePitchClasses } from "./chordShapes";
+
+const QUALITIES = Object.keys(INTERVALS) as ChordQuality[];
 
 const triad = (root: number, minor: boolean) => [root, (root + (minor ? 3 : 4)) % 12, (root + 7) % 12].sort((a, b) => a - b);
 
@@ -24,9 +26,24 @@ describe("chord shapes", () => {
     }
   });
 
+  it("every other chord plays only its own notes, with its root in the bass and its third and seventh", () => {
+    for (let root = 0; root < 12; root++) {
+      for (const quality of QUALITIES) {
+        const { frets } = chordShape(root, quality);
+        const tones = INTERVALS[quality].map((i) => (root + i) % 12);
+        const played = shapePitchClasses(frets);
+        expect(played.every((pc) => tones.includes(pc)), `${root} ${quality} plays ${played}`).toBe(true);
+        expect(shapeBass(frets), `${root} ${quality}`).toBe(root);
+        // Every note but the fifth is there (a seventh chord may leave the fifth out, as C7 does).
+        const needed = tones.filter((_, i) => !(INTERVALS[quality][i] === 7 && tones.length > 3));
+        for (const pc of needed) expect(played, `${root} ${quality} lacks ${pc}`).toContain(pc);
+      }
+    }
+  });
+
   it("fits every shape in the diagram's frets", () => {
     for (let root = 0; root < 12; root++) {
-      for (const quality of ["maj", "min", "5"] as const) {
+      for (const quality of QUALITIES) {
         const { frets, baseFret } = chordShape(root, quality);
         for (const f of frets) if (f > 0) expect(f - baseFret).toBeLessThan(DIAGRAM_FRETS);
       }

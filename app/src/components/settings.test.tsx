@@ -88,8 +88,8 @@ describe("the activity log in Settings", () => {
     expect(html).toContain('data-testid="activity-log"');
     expect(html).toContain('<p class="label">Activity log</p>');
     expect(html).toMatch(/<button type="button" class="btn" aria-describedby="activity-log-hint">.*Save the activity log…<\/button>/);
-    expect(html).toContain("Your home folder and user name are left out");
-    expect(html).toContain("nothing is sent anywhere");
+    expect(html).toContain("It leaves out your home folder and user name");
+    expect(html).toContain("Nothing is sent anywhere");
   });
   it("is not offered where the app cannot keep one (a browser tab)", () => {
     expect(settings(one)).not.toContain("activity-log");
@@ -108,9 +108,11 @@ describe("the engine command in Settings", () => {
   const one: ModelList = { default: "bs_roformer_sw", models: [{ ...sw, default: true }] };
   it("is folded away when the engine works as installed, with its own Save", () => {
     const html = settings(one);
-    expect(html).toContain('<details class="settings-advanced"><summary>Engine command (advanced)</summary>');
+    expect(html).toContain('<details class="settings-advanced"><summary>Advanced engine settings</summary>');
     expect(html).toContain(">Save the command</button>");
-    expect(html).toContain(">Refresh the model list</button>");
+    // v0.4.1: no "Refresh the model list"; the list is asked for when Settings opens.
+    expect(html).not.toContain("Refresh the model list");
+    expect(html).not.toContain("model-reload");
     // The footer is only Close: Save there read as saving the whole dialog.
     expect(html).toMatch(/<div class="dialog-actions"><button type="button" class="btn">Close<\/button><\/div>/);
   });
@@ -131,20 +133,21 @@ describe("model picker in Settings", () => {
     const html = settings({ default: "bs_roformer_sw", models: [{ ...sw, default: true }, demucs] });
     expect(checked(html)).toBe("bs_roformer_sw");
     expect(card(html, "bs_roformer_sw")).toContain("The default on this computer.");
-    expect(card(html, "bs_roformer_sw")).toContain("Downloads about 699 MB the first time it is used. Licence: No licence declared: non-commercial, personal use only.");
-    expect(card(html, "bs_roformer_sw")).toContain("Slower but better.");
-    expect(card(html, "htdemucs_6s")).toContain("Quick backing tracks; weak on single instruments.");
+    expect(card(html, "bs_roformer_sw")).toContain("Downloads about 699 MB the first time it is used.");
+    // v0.4.1: the licences are in THIRD_PARTY_NOTICES and the README, not under the models.
+    expect(html).not.toContain("Licence");
+    expect(html).not.toContain("Slower but better.");
     expect(card(html, "htdemucs_6s")).not.toContain("The default on this computer.");
     expect(html).toContain('aria-label="Quality: 5 out of 5"');
     expect(html).not.toContain("model-list-note");
   });
 
-  it("without CUDA, HT Demucs 6 is the default and the engine's reason is shown", () => {
+  it("without CUDA, HT Demucs 6 is the default and a short callout says why", () => {
     const note = "No CUDA graphics card was found, so the default is HT Demucs (6 parts, fast).";
     const html = settings({ default: "htdemucs_6s", note, models: [{ ...demucs, default: true }, sw] });
     expect(checked(html)).toBe("htdemucs_6s");
-    expect(html).toContain(`data-testid="model-list-note">${note}</p>`);
-    expect(card(html, "htdemucs_6s")).toContain("Downloads about 55 MB the first time it is used. Licence: Likely CC BY-NC.");
+    expect(html).toMatch(/<p class="default-note" data-testid="model-list-note">.*<span>BS-RoFormer SW separates better but is slower\.<\/span><\/p>/);
+    expect(card(html, "htdemucs_6s")).toContain("Downloads about 55 MB the first time it is used.");
     // The better model can still be chosen by hand.
     expect(checked(settings({ default: "htdemucs_6s", note, models: [{ ...demucs, default: true }, sw] }, "bs_roformer_sw"))).toBe("bs_roformer_sw");
   });
@@ -173,7 +176,7 @@ describe("model picker in Settings", () => {
   });
 
   it("warns that --model in the extra options wins, however it is written", () => {
-    const warning = "also contain --model";
+    const warning = "also set --model";
     expect(settings(withGpu)).not.toContain(warning);
     expect(settings(withGpu, null, { extra_args: ["--device", "cpu"] })).not.toContain(warning);
     for (const extra_args of [["--model", "htdemucs_6s"], ["--model=htdemucs_6s"], ["--mod", "htdemucs_6s"]]) {
@@ -181,8 +184,19 @@ describe("model picker in Settings", () => {
     }
   });
 
-  it("always offers to ask the engine for its list again", () => {
-    expect(settings(withGpu)).toContain('data-testid="model-reload"');
+  it("on a Mac, the callout is the same one sentence, with no timing", () => {
+    const html = settings({ default: "htdemucs_6s", accelerator: "mps", note: "engine words", models: [{ ...demucs, default: true }, sw] });
+    expect(html).toMatch(/<p class="default-note" data-testid="model-list-note">.*?<span>BS-RoFormer SW separates better but is slower\.<\/span><\/p>/);
+    expect(html).not.toContain("engine words");
+  });
+
+  it("folds a short reference of the engine's commands inside the advanced settings", () => {
+    const html = settings(withGpu);
+    expect(html).toContain('<details class="engine-docs" data-testid="engine-docs"><summary>What do these do?</summary>');
+    for (const cmd of ["process &lt;file or link&gt; --out &lt;folder&gt;", "--model &lt;name&gt;", "--device auto|cuda|mps|cpu", "--json", "rework &lt;run folder&gt;", "tab --part guitar|bass", "resolve &lt;link&gt;", "models"]) {
+      expect(html).toContain(`<code>${cmd}</code>`);
+    }
+    expect(html.indexOf("settings-advanced")).toBeLessThan(html.indexOf("engine-docs"));
   });
 });
 
@@ -265,13 +279,52 @@ describe("the engine line on the start screen", () => {
 describe("the start card for a returning musician", () => {
   const card = (returning: boolean) =>
     renderToStaticMarkup(<DropZone onChoose={() => {}} dragging={false} status={null} onOpenSettings={() => {}} returning={returning} />);
-  it("drops the drawing and the introduction when the library has tracks, keeping the title", () => {
-    expect(card(false)).toContain("The app separates it into parts");
+  it("drops the drawing when the library has tracks, keeping the title; no introduction at all (v0.4.1)", () => {
+    expect(card(false)).not.toContain("The app separates it into parts");
     const html = card(true);
     expect(html).toContain('class="sketch card dropzone dropzone-returning"');
     expect(html).toContain("Find a song, paste a link or drop a file");
-    expect(html).not.toContain("The app separates it into parts");
     expect(html).not.toContain('class="doodle"');
     expect(card(false)).toContain('class="doodle"');
+  });
+});
+
+describe("Settings, Interface size", () => {
+  const panel = (zoom: number | null) =>
+    renderToStaticMarkup(
+      <SettingsPanel
+        status={null}
+        models={{ status: "idle" }}
+        onSave={async () => {}}
+        onChooseModel={async () => {}}
+        onReloadModels={() => {}}
+        onClose={() => {}}
+        letterShortcuts={true}
+        onLetterShortcuts={() => {}}
+        zoom={zoom}
+        onZoom={() => {}}
+      />,
+    );
+
+  it("shows the size with - and + and Reset to 100%", () => {
+    const html = panel(1.1);
+    expect(html).toContain("Interface size");
+    expect(html).toContain(">110%</output>");
+    expect(html).toContain('aria-label="Smaller"');
+    expect(html).toContain('aria-label="Larger"');
+    expect(html).toContain("Reset to 100%");
+  });
+
+  it("cannot go past its ends, and Reset is idle at 100%", () => {
+    expect(panel(0.75)).toMatch(/aria-label="Smaller"[^>]*aria-disabled="true"/);
+    expect(panel(1.75)).toMatch(/aria-label="Larger"[^>]*aria-disabled="true"/);
+    expect(panel(1)).toMatch(/aria-disabled="true"[^>]*>Reset to 100%/);
+  });
+
+  it("is not there where it cannot be set (a browser tab)", () => {
+    const html = renderToStaticMarkup(
+      <SettingsPanel status={null} models={{ status: "idle" }} onSave={async () => {}} onChooseModel={async () => {}} onReloadModels={() => {}} onClose={() => {}} letterShortcuts={true} onLetterShortcuts={() => {}} />,
+    );
+    expect(html).not.toContain("Interface size");
   });
 });

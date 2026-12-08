@@ -1650,3 +1650,210 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
   until new runs outnumber them; chords made before a Fix are not made again (older than v0.4, but
   every run has chords now); the export's longest frame gap (up to 0.46 s, outside the vocoder);
   a cold CUDA init in `models`; Arthur's ears on a Mac.
+- **Released.** `v0.4-bold` rebased onto `main` and pushed (fast-forward, noreply emails only).
+  The first release run, 48016203182, failed in Tests (windows-latest): the Whisper CUDA-path test
+  ran on the processor build of PyTorch, which has no cuBLAS to find. 0ed8e6f skips it where
+  PyTorch ships no `cublas64_*.dll`; the tag v0.4.0 was moved onto 0ed8e6f and pushed again. Run
+  48017459781 passed every job (tests on Windows and macOS, both builds, the draft). Published
+  Toolshed v0.4.0 as Latest with `Toolshed_0.4.0_aarch64.dmg` and `Toolshed_0.4.0_x64-setup.exe`;
+  both download links return 200.
+
+## 2026-12-08: chords v2, measured (branch `chords-v2`, from main at v0.4.0)
+
+Arthur, who plays guitar, found the chords in Play along "never right". v0.4.0 had never been
+measured on real recordings. Now it is, and the causes were measured one by one before anything
+was changed (docs/justification/engine.md section 24).
+
+- **Benchmark.** `engine/eval/eval_chords.py`, mir_eval metrics (eval group only): 180 GuitarSet
+  comp takes (real acoustic guitar), 20 Tiny AAM songs from their true stems and from each
+  separator, and 36 generated songs (sevenths, sus, slash chords, a band 40 cents sharp, power
+  chords). Audio and annotations stay outside git; rebuild steps in section 24.1. Scores in
+  `engine/eval/results/chords-*.json`.
+- **Before and after (majmin, pooled).** GuitarSet .580 → .783 (→ .841 with the optional chord
+  model), AAM .699 → .897 (.911), AAM through HT Demucs .653 → .871 (.902), through BS-RoFormer
+  .681 → .879 (.913), generated rich .715 → .760 (.808), generated 40 cents sharp .535 → .717
+  (.738). GuitarSet sevenths .476 → .658 (.706), mirex .510 → .709 (.766). Rock .585 → .898,
+  singer-songwriter .727 → .908; jazz .477 → .629 (.775) and funk .438 → .602 (.674) stay weakest.
+- **Why they were wrong.** First, the power-chord rule (v0.3): it named played triads "E5",
+  and turning it off alone gave +17.8 points on GuitarSet and +15.1 on AAM. Second, no tuning
+  estimate: +15.3 on the detuned set. Then loud notes drowning the chord (log compression +1.6 /
+  +3.8), a key prior twice too strong (+1.5 / +0.4), the beat grid (up to +3.5 with perfect
+  beats; not changed), stem bleed (−4.6 with HT Demucs; the chord model halves it), and the
+  vocabulary (39 % of GuitarSet's played time is outside maj/min/7/maj7/m7). Not causes: the
+  change penalty, wrong labels or enharmonics (5,335 labels checked), the app's names and
+  transpose.
+- **Changed.** `chords.py` v2: tuning, compression, key bonus 0.03, no power-chord naming,
+  sevenths named when clearly there, `bass` and `tuning_cents` in `chords.json`. Optional
+  ChordNet (ChordMini, MIT code and weights, 27.5 MB, data not all cleared for commercial use):
+  off by default, downloaded only when the user ticks "Use the chord model", added to the
+  template scores (alone it only ties v2). BTC and allin1 stay out. **Paste chords**: the user
+  pastes a sheet; it is lined up with the beats (any transposition, repeated lines) into
+  `chord-sheet.json`. With a complete sheet GuitarSet scores .897 majmin and .890 sevenths;
+  with a half sheet or a lead sheet that differs from what is played, about as well as the
+  recogniser. **Fix this chord**: root and chord picked by hand, kept in `chord-edits.json`,
+  which the engine never writes, so the fixes survive running the chords again. No chord site
+  is scraped, and no chord API with suitable terms was found. Contract additive (schema 1):
+  `--model`, `--sheet`, new fields and files in CONTRACT.md. Chord diagrams for every quality.
+- **Verified.** Engine `pytest` 346 passed (39 new: sheet parsing and alignment, tuning,
+  sevenths, slash names, the chord model stubbed); app `vitest` 642 passed, 1 skipped; `tsc`
+  clean; `cargo test` 105 passed. The benchmark runs above through the real `chords` command,
+  the chord model's pinned download checked against its SHA-256. Browser preview on a generated
+  track (the real engine's chords and sheet on the mock engine's tone stems): the sheet line,
+  a chord fixed by hand and the paste panel, light-mode screenshots in
+  `app/screenshots/chords-v2/` (git-ignored).
+- **Quiet interface (rule 7, same day).** The four grey captions the chord tools added are gone:
+  the sheet's fit line under the radios, the time span and "kept" line in the Fix panel, the
+  "chords fixed by hand" count, and the paste hint. The paste hint and the chord model's
+  download and licence note now sit behind an (i) beside "Your chord sheet" and "Use the chord
+  model". Instead of the fit line, a sheet that hardly fits (fit below 0.5) is kept but not
+  played from; the user can still pick it. "Fix this chord" between two chords takes the
+  nearest one instead of showing a "no chord here" caption. The Lyrics captions are left to the
+  v0.4.1 branch. Verified: app `vitest` 644 passed, 1 skipped, `tsc` clean; engine `pytest`
+  346 passed; screenshots retaken under the same names.
+- **Only Arthur on a Mac can confirm:** that the chords now sound right on his songs; the
+  chord model's download and speed on Apple Silicon (it runs on the CPU here); the paste and
+  fix panels in WKWebView.
+- **Open:** jazz and funk voicings; slash, sus and 6 chords from audio; the sheet aligner does
+  not use the chord model; GuitarSet may be in the chord model's training data (its gain there
+  is the least certain number); with Keep pitch off and the speed changed, the names do not
+  follow the pitch. UI changes are kept to a new `ChordTools.tsx` and a few lines of
+  `PlayAlong.tsx`, so they rebase onto the v0.4.1 panel work.
+
+## 2026-12-08: Toolshed v0.4.1 (branch `v0.4.1`, from main at v0.4.0)
+
+- **What.** Arthur's list for this round, then two requests that came during it.
+  1. Leaving a track always stops and releases its audio. Opening another track from the
+     Library dialog skipped the clean-up, so the first song played on.
+  2. The other model from the Fix menu. An A/B switch between two versions was built first
+     and removed after Arthur saw the screenshots ("i don't want litteral A/B testing"). The
+     menu's first item is now "Try the bigger model (BS-RoFormer SW)" from an HT Demucs 6 run,
+     "Try the smaller model (HT Demucs 6)" from a BS-RoFormer SW run: the nearest model by
+     weights (`download_mb`) each way among the pickable models with the same parts, taken
+     from the engine's list, not a pair written in the app. It separates the whole track again
+     and opens the result; the first version stays in the library.
+  3. A missing part has no scribble, no row and no chip: one grey line under the parts, "Not
+     detected: Piano.", with a link to a new Fix item, "A part is missing...". Its dialog offers
+     "Try the bigger/smaller model" (same words as the menu), the instrument's own model on
+     Other (guitar or piano), or showing what was found anyway, each with an (i) note on why.
+  4. Chords and Tab are two cards, Chords above Tab.
+  5. A volume slider for the metronome, -30 dB (off) to +12 dB.
+  6. Interface size in Settings, 75 % to 175 %, and Ctrl (Cmd) with -, + and 0.
+  7. Settings copy rewritten in plain sentences. No licence line under the models and no
+     "Refresh the model list". A light callout says why the default is not BS-RoFormer SW; on a
+     Mac it gives the one measurement there is, 119.6 s for one song on the Apple GPU, start to
+     finish. "What do these do?" explains each engine command in one line.
+  8. Version 0.4.1 in the app, the desktop shell and the engine.
+  9. "Play a part on repeat" under Practice holds the song's sections.
+  10. A capo in the Chords card, up to the 9th fret: names and shapes for the capo, same sound.
+  11. A short fact or tip while a track separated was built, then removed at Arthur's request
+      ("remove the small funfact idea it's horrible"): the separating screen is v0.4.0's.
+  12. Fewer lines of text, after the screenshots ("wayy to heavy on AI slop uselss captions").
+      All 91 `hint`/`soft` caption elements in `app/src` were gone through. Removed: the capo
+      banner, the descriptions under Find the chords / Build the tab / Make the drum sheet, the
+      lyrics' "words with the chords over them", "Click a part to play from it…", the missing-part
+      intro, the Fix dialog's "takes out of … the other parts", the New track hint, the A/B hint,
+      the engine-commands intro, the start screen's note and lead, the model picker's
+      subtitles, the Library's "To play it again…", the link results' "Pick a song…" and "pick
+      one" prompts. Moved into a small (i) note: what Get the lyrics sends to lrclib.net, where
+      the lyrics came from, the tab's note count and tuning, the drum legend, what the separate
+      parts are in Export, the downloading terms, where the engine downloads come from, the
+      bleed, redo, finder and split explanations in Fix, the three missing-part reasons, the
+      activity log and the engine command. Kept for screen readers only (visually hidden, still
+      `aria-describedby`): Keep pitch, the metronome (visible when the track has no beats),
+      Appearance, Interface size, Letter keys, the link field. Kept and shortened: progress and
+      busy lines, empty states, the draft warnings, the original-note, the Library's empty
+      state, Export's speed line, the engine setup leads. Kept as they were: labels, values,
+      errors and statuses. "What do these do?" stays, collapsed by default. The (i) note is now
+      placed against the window, so a dialog or a card cannot cut it off.
+  - **Lag (first priority).** Clicks answer as fast as in v0.3.2 again, or faster. Two causes:
+    v0.4.0 suspended the audio context 1.5 s into a pause, so every play had to wake it first;
+    and mix changes used a 15 ms time constant (v0.3.2 too), about a 0.1 s fade. The suspend is
+    removed; the time constant is 2 ms (about 14 ms to -60 dB).
+  - **Play along timing (second priority).** The chord and tab times are identical in v0.3.2
+    and this branch on the same generated tracks, so the engine is not the cause. The suspend
+    and resume moved the clock the playhead reads. Play along now follows a cue 60 ms ahead of
+    the sound while playing, built in, not a setting: chords, tab, drums, lyrics and sections
+    light up a little before they sound. Paused, it is the playhead itself.
+- **Measured, lag.** Desktop shell on Windows (WebView2, release builds of each version's
+  frontend with test hooks, the mock engine's generated A minor loop), `scripts/latency-check.mjs`,
+  click to the audio graph's change, median of 5. Play after a 3 s pause, to sound: v0.3.2 33 ms,
+  v0.4.0 76 ms (42 to 189; 223 ms in a first single trial), now 33 ms (23 to 36). A part off, to
+  -40 dB: 92, 86, 22 ms. A part on: 84, 74, 17. Hear alone: 91, 90, 22. A preset: 82, 83, 20.
+  Speed step: 20, 16, 10. A section's loop: 29, 18, 17. Pause: 15, 13, 8. Click to painted frame
+  was 8 to 61 ms in all three, no version clearly slower. Separation is untouched.
+- **Measured, Play along timing.** Engine, both source trees on 6 generated chord songs and 6
+  generated riffs: chord changes 33.6 ms after the truth (78 changes) and notes 4.0 ms before it
+  (315 notes), the same in v0.3.2 and now. In the app, where the sound reaching the output is
+  when the shown chord changes (getOutputTimestamp; positive is late): v0.4.0 +16 ms right after a
+  play that follows a 3 s pause and +15 ms mid-play (an earlier single trial gave +3.5 and +3.6);
+  v0.3.2 +8 ms mid-play (its play after a pause did not start under the script); this branch
+  without the lead +3 and -6 ms; with the 60 ms lead -53 and -67 ms, ahead as meant. WebView2
+  reports an output latency of 48 to 56 ms. On Windows the regression is small (about 10 to 20
+  ms); the Mac's WKWebView may take longer to wake a suspended context, which only the Mac can
+  show.
+- **Verified.** `tsc` clean; app `vitest` 679 passed, 1 skipped (2 workers); `cargo test` 105 + 8
+  passed; engine `pytest` 307 passed (one process); `npx tauri build` makes
+  `Toolshed_0.4.1_x64-setup.exe` (2.47 MiB). The production exe of that build, with the mock
+  engine and a separate data folder, real clicks: a track opened from the start screen and
+  played (-9 dBFS out), another opened from the Library dialog while it played; the first
+  track's audio context is then closed, nothing plays until play is pressed, and then one
+  context plays (6 of 6 checks; the page's AudioContext wrapped to read each context's output).
+  The release build before the fix was not run the same way.
+- **Round 3, after the round-2 screenshots.** Five changes, nothing else. (1) Lyrics as in
+  v0.4.0: they appear by themselves, and the Artist and Title fields with Get the lyrics and
+  Transcribe the singing sit behind "Wrong lyrics?", also when there are no lyrics yet; the (i)
+  beside the buttons is gone. (2) The Chords and Tab cards start folded; the title is the
+  button that opens and closes each, like "Play a part on repeat", and nothing is kept. (3) No
+  "Not detected: …" line under the mixer: the Fix menu's "A part is missing…" covers it. (4) The
+  Settings note is one sentence, "BS-RoFormer SW separates better but is slower.", with no CUDA
+  or timing words. (5) The metronome's Volume label lines up with Transpose, in the same label
+  style. Verified: `tsc` clean; app `vitest` 670 passed, 1 skipped (2 workers); the screenshots
+  retaken (16 shots: the mixer, Practice, Chords and Tab folded, "Wrong lyrics?" open, Chords
+  open with lyrics, Settings); `npx tauri build` again: `Toolshed_0.4.1_x64-setup.exe`, 2.46 MiB.
+- **Verified again after the screenshots round** (A/B and facts removed, captions cleaned up):
+  `tsc` clean; app `vitest` 672 passed, 1 skipped (2 workers); `cargo test` 105 + 8 passed; the
+  engine is untouched, so `pytest` was not rerun; `npx tauri build` makes
+  `Toolshed_0.4.1_x64-setup.exe` (2.46 MiB); the production exe of that build passes the same
+  6 of 6 audio checks. Light-mode screenshots on generated tracks in `app/screenshots/v0.4.1/`
+  (git-ignored, 14 shots, the earlier set replaced): the separating screen, the mixer, the Fix
+  menu with "Try the bigger model (BS-RoFormer SW)", its dialog, the missing-part dialog with an
+  (i) note open, Practice and the repeat card, Chords with a capo on fret 2 (no banner), Tab
+  with its (i) note open, Settings. Found by them: an (i) note opened in a dialog was cut off by
+  the dialog's scroller; it is now placed against the window.
+- **Machine rules.** The G14 crashed twice during this round. From then on: one heavy job at a
+  time, started only with more than 12 GB of free commit, test runners with 2 workers, and every
+  app instance closed after use. The tests and the installer build waited for another session's evaluations
+  three times.
+- **Only a Mac can confirm:** play after a pause answering at once in WKWebView, and the late
+  highlight gone; the 60 ms lead feeling right by ear; "Try the bigger model" with a real
+  separation; the (i) notes' placement in WKWebView; Interface size and Ctrl/Cmd - + 0 in
+  WKWebView; `Toolshed.app` and the `.dmg` for 0.4.1.
+- **Open:** the README's screenshots still show v0.4.0 (scribbled Piano, one Play along card,
+  the two-item Fix menu) until Arthur picks new ones; `Scribbled.tsx` is no longer used (left in place).
+
+## 2026-12-08: chords v2 merged into v0.4.1 (one release)
+
+- **What.** `chords-v2` (head a370684) merged into `v0.4.1` after round 3 (b5621a2), a merge
+  commit, no rebase. The version stays 0.4.1 everywhere.
+- **Conflicts.** `PlayAlong.tsx`: the chords v2 line (a pasted sheet or the chords heard, with
+  the chords fixed by hand), the chord sheet's progress and `ChordTools` (Paste chords, Fix this
+  chord, Use the chord model) now sit inside the folded Chords card, under the chord line; the
+  card still starts folded, the lyrics still work as in v0.4.0 with only "Wrong lyrics?", and
+  "Find the chords" keeps no description under it (rule 7). The capo's shapes follow the chords
+  v2 line. `prefs.ts` and `playalong.css`: both sides kept. This log: both entries kept, in date
+  order. `ChordTools.tsx` takes `InfoTip` from its own file, not through `PlayAlong.tsx`.
+- **Verified.** `tsc` clean; app `vitest` 680 passed, 1 skipped (2 workers); engine `pytest`
+  346 passed (one process, `-p no:cacheprovider`); `cargo test` 106 + 8 passed; each started
+  alone, with more than 12 GB of free commit. The first `pytest` run had 91 setup errors, all
+  "Access is denied" on the shared `pytest-of-<user>` temp folder; run again with its own
+  `--basetemp`, everything passed. Light-mode screenshots retaken in `app/screenshots/v0.4.1/`
+  (git-ignored, 17 shots), with the Chords card folded, then open on a track with the chord
+  tools and the lyrics; the chords there come from the mock engine, not chords v2.
+  `npx tauri build` makes `Toolshed_0.4.1_x64-setup.exe` (2.48 MiB).
+- **Only a Mac can confirm:** what the chords v2 entry lists (the chords on Arthur's songs, the
+  chord model on Apple Silicon, the paste and fix panels in WKWebView), and the v0.4.1 list above.
+- **Released.** `v0.4.1` (with chords v2 merged in) pushed to `main` as a fast-forward to 4fa592d,
+  noreply emails only. Rechecked before the push: app vitest 680 passed, 1 skipped; engine pytest
+  346 passed. Tag v0.4.1 on 4fa592d; release run 48050255753 passed every job (tests on Windows
+  and macOS, both builds, the draft), with no retry needed. Published Toolshed v0.4.1 as Latest
+  with `Toolshed_0.4.1_aarch64.dmg` and `Toolshed_0.4.1_x64-setup.exe`; the .dmg link returns 200.

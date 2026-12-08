@@ -6,6 +6,9 @@ import { initialPlayAlong, type PlayAlongState } from "../playalong/state";
 import type { ChordsResult, DrumsResult, LyricsResult, SectionsResult, TabResult } from "../playalong/types";
 import { sampleResult } from "../test/fixtures";
 import { DownloadQuestion, PlayAlong, refocusTarget } from "./PlayAlong";
+import { RepeatCard } from "./RepeatCard";
+import type { LoopState } from "../mixer/practice";
+import { namedSections } from "../playalong/timeline";
 
 const stem = (name: string, present = true): StemInfo => ({
   name, path: `C:\\runs\\1\\stems\\${name}.wav`, present, energy_share: 0.2, rms_dbfs: -20, active_seconds: 100, active_ranges: [[0, 100]],
@@ -69,20 +72,23 @@ describe("play along: before anything is made", () => {
     expect(buttonTag(html, "Find the chords")).not.toContain("disabled");
     expect(buttonTag(html, "Build the guitar tab")).not.toContain("disabled");
     expect(buttonTag(html, "Get the lyrics")).not.toContain("disabled");
-    expect(html).toContain("sends its artist and title to lrclib.net");
+    // The fields and buttons are folded behind "Wrong lyrics?", as in v0.4.0, with no (i) beside them.
+    expect(html).toMatch(/<details class="pa-more pa-wrong"><summary>Wrong lyrics\?<\/summary><form class="pa-lyrics-form">/);
+    expect(html).not.toContain("About getting the lyrics");
   });
 
   it("says what a track without the part cannot have, and offers no button for it", () => {
     const html = render(state({ part: "bass" }), { result: { ...sampleResult(), stems: [stem("drums"), stem("piano")] } });
-    expect(html).toContain("This track has no bass part, so there is no bass tab.");
+    expect(html).toContain(">This track has no bass part.</p>");
     expect(html).toContain("This track has no vocal part");
     expect(html).not.toContain(">Get the lyrics</button>");
   });
 
   it("makes the guitar tab from the Other part when there is no guitar part", () => {
     const html = render(state(), { result: { ...sampleResult(), stems: [stem("vocals"), stem("other")] } });
-    expect(html).toContain("The notes of the other part");
     expect(html).toContain(">Build the guitar tab</button>");
+    // v0.4.1: no line saying what the tab will be before it is built.
+    expect(html).not.toContain("The notes of the");
   });
 });
 
@@ -93,7 +99,7 @@ describe("play along: while a job runs", () => {
     expect(html).toContain('aria-valuenow="40"');
     expect(buttonTag(html, "Stop")).not.toContain("disabled");
     expect(buttonTag(html, "Find the chords")).toContain("disabled");
-    expect(html).toContain("Building the guitar tab first: this can start once that is done.");
+    expect(html).toContain(">Building the guitar tab…</p>");
     // The polite status line carries the step, rendered before it changes.
     expect(html).toContain('role="status">Building the guitar tab: Picking out the notes</p>');
   });
@@ -131,7 +137,7 @@ describe("play along: results follow the player", () => {
   it("shows the tab as a draft, the note sounding now, and the capo when transposed", () => {
     let html = render(state({ tabs: { guitar: TAB, bass: null } }), { position: 5 });
     expect(html).toContain('data-testid="tab-draft"');
-    expect(html).toContain("A draft to correct: a program picked these notes and frets from the separated guitar part.");
+    expect(html).toContain("A draft: expect wrong, missing and extra notes.");
     // Drawn on a canvas (tabCanvas.test.ts checks the drawing); the strip still names its strings.
     expect(html).toContain('data-testid="tab-strip"');
     expect(html).toContain('class="tab-canvas"');
@@ -195,7 +201,7 @@ describe("play along: after the interface review", () => {
     const result = bandResult();
     const html = render(state(), { result: { ...result, stems: result.stems.map((s) => (s.name === "vocals" ? { ...s, present: false } : s)) } });
     expect(buttonTag(html, "Transcribe the singing")).toContain("disabled");
-    expect(html).toContain("No singing was heard in the vocal part, so there is nothing to transcribe");
+    expect(html).toContain(">No singing was heard in the vocal part.</p>");
   });
 
   it("marks the section headings as places the focus can be put", () => {
@@ -219,8 +225,8 @@ describe("play along: chord shapes", () => {
 
 describe("play along: the speech model download", () => {
   it("names the size before the first transcription, while the speech model is not here", () => {
-    expect(render(state())).toContain("after a one-time download of about 486 MB");
-    expect(render(state(), { speechReady: true })).not.toContain("486 MB");
+    // Said in the question asked before the first transcription (below), not beside the buttons.
+    expect(render(state())).not.toContain("486 MB");
   });
 
   it("asks before downloading, with the size, and offers Not now", () => {
@@ -235,13 +241,24 @@ describe("play along: the speech model download", () => {
 });
 
 describe("Play along v0.3", () => {
-  it("opens on Chords, with Tab beside it marked Beta, and no blurb under the title", () => {
+  it("has two cards, Chords then Tab marked Beta, both shown at once, and no blurb under the title (v0.4.1)", () => {
     const html = render(state({ chords: CHORDS, tabs: { guitar: TAB, bass: null } }));
-    expect(html).toContain('role="tablist" aria-label="Play along"');
-    expect(html).toMatch(/role="tab" id="pa-tab-chords" aria-selected="true" aria-controls="pa-panel-chords" tabindex="0"/);
-    expect(html).toMatch(/role="tab" id="pa-tab-tab" aria-selected="false" aria-controls="pa-panel-tab" tabindex="-1"[^>]*>Tab<span class="badge-beta">Beta<\/span><\/button>/);
-    expect(html).toMatch(/<div role="tabpanel" id="pa-panel-chords" aria-labelledby="pa-tab-chords">/);
-    expect(html).toMatch(/<div role="tabpanel" id="pa-panel-tab" aria-labelledby="pa-tab-tab" hidden="">/);
+    expect(html).not.toContain('role="tablist"');
+    expect(html).not.toContain('role="tabpanel"');
+    const chords = html.indexOf('<section class="sketch card playalong pa-chords-card" aria-labelledby="pa-chords-title" data-testid="playalong">');
+    const tab = html.indexOf('<section class="sketch card playalong pa-tab-card" aria-labelledby="pa-tab-title" data-testid="playalong-tab">');
+    expect(chords).toBeGreaterThan(-1);
+    expect(tab).toBeGreaterThan(chords);
+    // Both folded by default: the title is the button that opens the card (v0.4.1, round 3).
+    expect(html).toMatch(/<h2 id="pa-chords-title" tabindex="-1"><button type="button" class="repeat-toggle" aria-expanded="false" aria-controls="pa-chords-body" data-testid="chords-toggle"><span>Chords<\/span>/);
+    expect(html).toMatch(/<h2 id="pa-tab-title" tabindex="-1"><button type="button" class="repeat-toggle" aria-expanded="false" aria-controls="pa-tab-body" data-testid="tab-toggle"><span>Tab <span class="badge-beta">Beta<\/span><\/span>/);
+    expect(html).toContain('<div id="pa-chords-body" hidden="">');
+    expect(html).toContain('<div id="pa-tab-body" hidden="">');
+    // The lyrics stay with the chords; the tab and its instrument choice are in the second card.
+    expect(html.indexOf('id="pa-lyrics-title"')).toBeGreaterThan(chords);
+    expect(html.indexOf('id="pa-lyrics-title"')).toBeLessThan(tab);
+    expect(html.indexOf('name="pa-part"')).toBeGreaterThan(tab);
+    expect(html.indexOf("Copy the tab as text")).toBeGreaterThan(tab);
     expect(html).not.toContain("saved with it. They follow the player");
   });
 
@@ -259,6 +276,36 @@ describe("Play along v0.3", () => {
   });
 });
 
+describe("the capo (v0.4.1)", () => {
+  const withCapo = (capo: number, transpose = 0) =>
+    renderToStaticMarkup(<PlayAlong runDir="d" result={bandResult()} player={player} transpose={transpose} initial={state({ chords: CHORDS })} speechReady={false} initialCapo={capo} />);
+
+  it("says Capo: none, with - and +, and no note without a capo", () => {
+    const html = withCapo(0);
+    expect(html).toMatch(/<span id="pa-capo-label" class="label">Capo<\/span>/);
+    expect(html).toContain(">none</output>");
+    expect(html).toMatch(/aria-label="Capo down a fret"[^>]*aria-disabled="true"/);
+    expect(html).not.toContain('data-testid="capo-note"');
+  });
+
+  it("moves every chord name down by the capo, with no line about it (v0.4.1)", () => {
+    const plain = withCapo(0);
+    const capo = withCapo(2);
+    expect(capo).toContain(">2nd fret</output>");
+    expect(capo).not.toContain("capo-note");
+    expect(capo).not.toContain("Shapes for capo");
+    const now = (html: string) => html.match(/data-testid="chord-now">([^<]+)</)?.[1];
+    const names = (html: string) => [...html.matchAll(/class="chord-name[^"]*">([^<]+)</g)].map((m) => m[1]);
+    expect(now(plain)).toBeTruthy();
+    expect(now(capo)).not.toBe(now(plain));
+    // The key heard stays as it is; only the shapes move.
+    expect(capo.match(/Key: ([^<]+)</)?.[1]).toBe(plain.match(/Key: ([^<]+)</)?.[1]);
+    // Transposing up 2 with a capo on 2: the shapes of the original.
+    expect(now(withCapo(2, 2))).toBe(now(plain));
+    expect(names(withCapo(2, 2))).toEqual(names(plain));
+  });
+});
+
 describe("sections in Play along", () => {
   const SECTIONS: SectionsResult = {
     schema_version: 1, kind: "sections", basis: "lyrics", confident: true,
@@ -270,7 +317,7 @@ describe("sections in Play along", () => {
       <PlayAlong runDir="d" result={bandResult()} player={player} transpose={0} initial={state({ chords: CHORDS, sections: SECTIONS })} speechReady={false} onLoop={() => {}} />,
     );
     expect(render(state({ chords: CHORDS, sections: SECTIONS }))).not.toContain("Loop Chorus"); // no loop without the player's loop
-    const bar = html.slice(html.indexOf('data-testid="sections"'), html.indexOf('id="pa-chords-title"'));
+    const bar = html.slice(html.indexOf('data-testid="sections"'), html.indexOf('class="pa-section"'));
     expect(bar).toContain('<span class="section-name">Intro</span><span class="seek-time">0:00</span>');
     expect(bar).toMatch(/<li class="section-item section-chorus section-now"><button type="button" class="section-go" aria-current="true"/);
     // Each loop button names its times: several choruses must be told apart.
@@ -284,6 +331,30 @@ describe("sections in Play along", () => {
     );
     expect(html).toMatch(/class="btn btn-icon btn-ghost btn-sm section-loop on" aria-pressed="true" aria-label="Loop Chorus, 0:04 to 0:08" title="Stop looping Chorus"/);
     expect(render(state({ chords: CHORDS, sections: { ...SECTIONS, confident: false } }))).not.toContain('data-testid="sections"');
+  });
+
+  it("leaves the sections out of the Chords card where Play a part on repeat shows them (v0.4.1)", () => {
+    const html = renderToStaticMarkup(
+      <PlayAlong runDir="d" result={bandResult()} player={player} transpose={0} initial={state({ chords: CHORDS, sections: SECTIONS })} speechReady={false} onLoop={() => {}} onSections={() => {}} />,
+    );
+    expect(html).not.toContain('data-testid="sections"');
+    expect(html).toContain('data-testid="chord-strip"');
+  });
+
+  it("Play a part on repeat: one folded button, the same pills when open, nothing without sections", () => {
+    const named = namedSections(SECTIONS);
+    const card = (open: boolean, loop: LoopState = { a: null, b: null, on: false }) =>
+      renderToStaticMarkup(<RepeatCard sections={named} playhead={fixedPlayhead(5)} onSeek={() => {}} loop={loop} onLoop={() => {}} open={open} onOpen={() => {}} />);
+    const closed = card(false);
+    expect(closed).toMatch(/<button type="button" class="repeat-toggle" aria-expanded="false" aria-controls="[^"]+" data-testid="repeat-toggle">/);
+    expect(closed).toContain("Play a part on repeat");
+    expect(closed).toMatch(/<div id="[^"]+" hidden="">/);
+    const open = card(true, { a: 4.1, b: 8, on: true });
+    expect(open).toContain('aria-expanded="true"');
+    expect(open).not.toMatch(/<div id="[^"]+" hidden="">/);
+    expect(open).toContain('<span class="section-name">Intro</span><span class="seek-time">0:00</span>');
+    expect(open).toMatch(/section-loop on" aria-pressed="true" aria-label="Loop Chorus, 0:04 to 0:08"/);
+    expect(renderToStaticMarkup(<RepeatCard sections={[]} playhead={fixedPlayhead(0)} onSeek={() => {}} loop={{ a: null, b: null, on: false }} onLoop={() => {}} open={true} onOpen={() => {}} />)).toBe("");
   });
 
   it("names the section a lyric line opens, over it and in its spoken name", () => {
@@ -311,23 +382,23 @@ describe("play along: the drum sheet (v0.3.2)", () => {
     expect(html).toMatch(/<input type="radio" name="pa-part" value="drums"\/>Drums<span class="badge-beta">Beta<\/span>/);
   });
 
-  it("builds the sheet on request, says there is nothing to download, and says when the track has no drums", () => {
+  it("builds the sheet on request, and says when the track has no drums", () => {
     let html = render(state({ part: "drums" }));
     expect(buttonTag(html, "Build the drum sheet")).not.toContain("disabled");
-    expect(html).toContain("The kick, the snare and the hi-hat of the drum part as a drum tab");
-    expect(html).toContain("Nothing to download");
+    expect(html).not.toContain("The kick, the snare and the hi-hat of the drum part as a drum tab");
     html = render(state({ part: "drums" }), { result: { ...sampleResult(), stems: [stem("bass"), stem("other")] } });
-    expect(html).toContain("This track has no drum part, so there is no drum sheet.");
+    expect(html).toContain(">This track has no drum part.</p>");
     expect(html).not.toContain(">Build the drum sheet</button>");
   });
 
-  it("shows the sheet as a draft that follows the player, with its counts, a legend and the text", () => {
+  it("shows the sheet as a draft that follows the player, its counts and legend in the (i) note, and the text", () => {
     const html = render(state({ part: "drums", drums: DRUMS }));
     expect(html).toContain('data-testid="drums-draft"');
-    expect(html).toContain("Toms and other cymbals are left out");
+    expect(html).toContain("A draft with the kick, the snare and the hi-hat only: expect missed and extra hits.");
     expect(html).toContain('data-testid="drum-strip"');
     expect(html).toMatch(/<ol class="tab-names" aria-hidden="true"><li>HH<\/li><li>SD<\/li><li>BD<\/li><\/ol>/);
-    expect(html).toContain("1 kick, 2 snare, 1 hi-hat. A cross is a hi-hat, a dot a drum, a small one a ghost note. In 4/4 (a guess), on sixteenth notes.");
+    expect(html).toMatch(/aria-label="About this drum sheet"[^>]*title="1 kick, 2 snare, 1 hi-hat\. A cross is a hi-hat, a dot a drum, a small one a ghost note\. In 4\/4 \(a guess\), on sixteenth notes\./);
+    expect(html).not.toContain('data-testid="drums-legend"');
     expect(html).toContain(">Copy the drum sheet as text</button>");
     expect(html).toContain("<summary>Show the drum sheet as text</summary>");
   });

@@ -3768,3 +3768,97 @@ dates, `settings-radios-*`, `appearance-*` with the title bar).
   the dialogs drawn in WebKit.
 - The drum sheet's sync in WKWebView at 1x, 0.5x and in a loop (checked in WebView2 and Edge).
 - `Toolshed.app` and the `.dmg` for 0.3.2 (built by the release workflow on a Mac runner).
+
+## 53. Toolshed v0.4.1 (2026-12-08, branch `v0.4.1`)
+
+Arthur's list for this round has eleven items, then two that came during it: the app felt less
+instant than v0.3.2, and Play along ran a little behind the music on his Mac. The measurements
+and the full list are in `PROJECT_LOG.md` (2026-12-08, v0.4.1). This section says why each
+choice was made.
+
+### 53.1 Clicks: why the suspend went and the fade got shorter
+
+v0.4.0 suspended the audio context 1.5 s after a pause to save 8 to 12 % of a core. Every play
+after a pause, and the first play after a track opened, then had to wait for `resume()`. In
+WebView2 that cost a median of 43 ms more than v0.3.2 (76 against 33 ms, click to sound) and up
+to 189 ms. WebKit may take longer to wake a context, and the saving is small next to a play that
+does not answer, so the suspend is removed rather than tuned. A paused track costs that small
+share of a core again.
+
+A mute, a solo, a preset or the original ramps each gain with `setTargetAtTime`. Its time
+constant was 15 ms since v0.1: about 0.1 s to -60 dB, which reads as lag on a mute. At 2 ms the
+gain is at -60 dB in about 14 ms. That is still a ramp, not a step, so there is no click; a step
+of a full-level part can click. Measured, click to -40 dB: 86 to 92 ms before, 17 to 22 ms now.
+
+### 53.2 Play along: why a cue 60 ms ahead
+
+The engine's chord and tab times were compared first, on the same generated songs in both
+source trees: identical, chord changes 33.6 ms after the truth, notes 4 ms before. So the cause
+was not `beats.json` or the chords made inside `process`. What changed was the clock: the
+playhead reads the audio context's time, and a resumed context moved it, so the highlight came
+up to 16 ms after the sound in WebView2. Without the suspend it is 3 ms late to 6 ms early.
+
+A player needs to see the change slightly before hearing it, so Play along now reads a cue
+60 ms ahead of the playhead while playing (`PLAY_ALONG_LEAD_S`, `src/playhead.ts`). 60 ms is in
+the 50 to 80 ms Arthur asked for and under a sixteenth note at 200 BPM (75 ms), so the
+highlight never jumps a whole note early on fast parts. Paused, the cue is the playhead, so a
+seek or a click on a chord shows exactly where the song is. It is not a setting: the lead is
+the same on every machine, and the late highlight it answers was a bug, not a device's latency.
+The mixer's waveforms and the time readout keep the true playhead.
+
+### 53.3 The other model, named by size
+
+An A/B switch between the two models' versions was built first, then removed after Arthur saw
+it: he wanted to try the other model, not compare two versions side by side. The Fix menu's
+first item is now "Try the bigger model (…)" or "Try the smaller model (…)". It separates the
+whole track again with that model, from the decoded original kept in the run folder, opens the
+result, and leaves the first version in the library. Nothing holds two versions in memory.
+
+Which model is bigger comes from the engine's model list, not from a pair written in the app:
+each model's weights (`download_mb`) size it. The candidates are the models a user can pick
+that give exactly the run's parts, so a 4-part model never stands in for a 6-part one, and a
+model of unknown size is left out rather than guessed. With more than one candidate each way,
+the nearest in size is offered, the smallest step up or down. Today that is BS-RoFormer SW
+(699 MB) and HT Demucs 6 (55 MB). The weights are a fair proxy for how heavy a model is to run,
+and they are the one number every model in the list carries. The missing-part dialog offers
+the same item with the same words, limited to models that can bring that part back.
+
+### 53.4 A missing part
+
+The scribble said "Not detected" loudly for something that is not an error, and a struck-out
+row looked like a part you could use. A missing part now has no row and no chip; one grey line
+names it and links to the Fix menu. The dialog offers what can actually bring it back, best
+first: the other model (the two models hear differently, and the engine decides again whether
+the part is there), the instrument's own model on Other for a guitar or a piano (where they
+usually end up), and showing what was found anyway. The last works because every part's file is
+always written: "present" only decides what is shown. Lowering the engine's threshold would do
+the same and no more, so there is no threshold setting.
+
+### 53.5 Smaller items
+
+- The facts and tips while a track separated were removed after the screenshots, at Arthur's
+  request: the separating screen is the one from v0.4.0.
+- Interface size uses the webview's own zoom (Tauri `set_zoom`), so canvases and clicks stay in
+  step, which a CSS scale would not guarantee.
+- The capo changes only what is drawn: the shapes for a capo on fret N are the chords N
+  semitones lower, after the mixer's transpose, spelled for the shapes' key.
+
+### 53.6 Fewer lines of text
+
+Arthur found the screens crowded with small grey sentences under headings and controls, most
+added one round at a time since v0.1. Each of the 91 caption elements in `app/src` was looked
+at again. A line stays only if it is a label, a value, a status, an error or an empty state;
+a line that explains is removed, or, when it carries something a user truly needs (what
+"Get the lyrics" sends to lrclib.net, where the downloads come from), moves into the small (i)
+note beside the control. Where a control pointed at its line with `aria-describedby` (Keep
+pitch, the metronome, Appearance, Interface size), the line stays for screen readers as
+visually hidden text, so nothing is lost to them. No new copy replaces what went. The (i) note
+is now placed against the window, so a dialog's scroller or a card cannot cut it off.
+
+### 53.7 What only a Mac can confirm
+
+- Play after a pause answering at once in WKWebView, and the highlight no longer late.
+- The 60 ms lead feeling right by ear, on a real song.
+- "Try the bigger model" with a real separation, and the (i) notes' placement in WKWebView.
+- Interface size and Ctrl/Cmd with -, + and 0 in WKWebView.
+- `Toolshed.app` and the `.dmg` for 0.4.1.

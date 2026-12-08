@@ -78,3 +78,22 @@ export function usePlayheadFrame(playhead: Playhead, onFrame: PlayheadListener):
     return playhead.subscribe(call);
   }, [playhead]);
 }
+
+/**
+ * How far ahead of the sound Play along runs while playing: a chord, a note, a drum hit or a
+ * lyric lights up this much before it is heard, the way a reader looks a little ahead. 60 ms is
+ * under a sixteenth note at 200 bpm (75 ms), so the highlight is never on the next note early.
+ */
+export const PLAY_ALONG_LEAD_S = 0.06;
+
+/**
+ * `playhead` moved `lead` seconds ahead while `playing()` says the music plays (paused, it is the
+ * playhead itself, so a stopped highlight is exactly where play will start).
+ */
+export function leadingPlayhead(playhead: Playhead, playing: () => boolean, lead = PLAY_ALONG_LEAD_S): Playhead {
+  const at = (t: number) => (playing() ? t + lead : t);
+  return {
+    get: () => at(playhead.get()),
+    subscribe: (listener) => playhead.subscribe((t) => listener(at(t))),
+  };
+}
