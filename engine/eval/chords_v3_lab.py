@@ -32,7 +32,7 @@ HOP = 512
 BPO = 36
 COMPRESSION = 30.0
 BASS_OCTAVES = 4  # C1 to B4 of the bass stem
-F0_BINS = 2 * BPO + 24  # fundamentals looked for from C1 to B3
+F0_BINS = 2 * BPO + 24  # fundamentals looked for from C1 to G#3
 ALL_SETS = ["gs", "aam", "aam-htdemucs_6s", "aam-bs_roformer_sw", "syn-rich", "syn-detuned", "syn-power",
             "syn-walk", "gs-walk"]
 CN_SOURCES = ("mix", "harmonic", "nobass")
@@ -163,6 +163,46 @@ def features(run_dir: str) -> str:
     return str(out)
 
 
+LOW_CUTS = {"c2": 1, "c3": 2}  # octaves of the CQT (from C1) left out of a low-cut picture
+
+
+def features_low_cut(run_dir: str) -> str:
+    """The harmony pictures heard only above the bass register (`lab3hi.npz`): `nb_c2` and
+    `nb_c3` are the no-bass chroma from C2 and from C3 up, `all_c3` every harmonic stem from C3
+    up. A separator leaks some of the bass into the other stems; this leaves the leak out."""
+    from music_encoder_engine.playalong import chords, common
+
+    run_path = Path(run_dir)
+    out = run_path / "lab3hi.npz"
+    if out.is_file() or not (run_path / "lab3.npz").is_file():
+        return str(out)
+    z = np.load(run_path / "lab3.npz")
+    run = common.load_run(run_path)
+    stems = chords.harmonic_stems(run)
+    y = common.load_mono(run, stems)
+    tuning = float(z["tuning"])
+    pictures = {}
+    Ca = cqt(y, tuning, 7)
+    Ca[: LOW_CUTS["c3"] * BPO] = 0
+    pictures["all_c3"] = compressed_chroma(Ca)
+    del Ca
+    if bool(z["has_bass"]):
+        yb = common.load_mono(run, ["bass"])
+        n = min(len(y), len(yb))
+        C = cqt(y[:n] - yb[:n], tuning, 7)
+        for name, octaves in LOW_CUTS.items():
+            C[: octaves * BPO] = 0
+            pictures[f"nb_{name}"] = compressed_chroma(C)
+    arrays = {}
+    for g in ("beats", "ext", "oracle"):
+        for name, x in pictures.items():
+            arrays[f"{g}/{name}"] = frame_mean(x, z[f"{g}/edges"]).astype(np.float32)
+    tmp = out.with_name(out.stem + ".part.npz")
+    np.savez_compressed(tmp, **arrays)
+    tmp.replace(out)
+    return str(out)
+
+
 def cn_logits(run_dir: str, checkpoint: str, source: str) -> str:
     """ChordNet's frame logits of a mix of the run's stems (`cn-<source>.npz`): `mix` every
     stem, `harmonic` without drums and vocals, `nobass` without the bass as well."""
@@ -194,6 +234,11 @@ def load_item(run_dir: str) -> dict | None:
     if not (run / "lab3.npz").is_file():
         return None
     z = dict(np.load(run / "lab3.npz"))
+    if (run / "lab3hi.npz").is_file():
+        try:
+            z |= dict(np.load(run / "lab3hi.npz"))
+        except (OSError, ValueError, EOFError):
+            pass
     ref = json.loads((run / "reference.json").read_text(encoding="utf-8"))
     desc = json.loads((run / "result.json").read_text(encoding="utf-8")).get("description") or {}
     item = {"set": run.parent.name, "name": run.name, "ref": ref, "z": z, "key": desc.get("key"),
@@ -427,7 +472,10 @@ def decode_once(item: dict, cfg: dict, key: dict | None) -> list[dict]:
     z, g = item["z"], cfg["grid"]
     edges = z[f"{g}/edges"]
     has_bass = bool(z["has_bass"])
-    chroma = z[f"{g}/ch_nb"] if cfg["harm"] == "nobass" and has_bass else z[f"{g}/ch_all"]
+    harm = {"nobass": "ch_nb", "all": "ch_all"}.get(cfg["harm"], cfg["harm"])
+    if not has_bass and (harm == "ch_nb" or harm.startswith("nb_")):
+        harm = cfg.get("harm_alone", "ch_all")  # no bass stem: the whole harmony picture
+    chroma = z[f"{g}/{harm}"]
     level = z[f"{g}/level"]
     n = chroma.shape[1]
     T, labels = chords.templates()
@@ -505,7 +553,8 @@ def decode_once(item: dict, cfg: dict, key: dict | None) -> list[dict]:
         relative_roots(segs, chroma, z[f"{g}/b_f0_on"], z[f"{g}/b_f0"], cfg)
     if cfg["sevenths"]:
         chords.SEVENTH_MARGIN, keep = cfg["sevenths"], chords.SEVENTH_MARGIN
-        chords.name_sevenths([sg for sg in segs if not sg.get("renamed")], chroma,
+        sev_chroma = z[f"{g}/ch_all"] if cfg.get("sev_src") == "all" else chroma
+        chords.name_sevenths([sg for sg in segs if not sg.get("renamed")], sev_chroma,
                              [sg["frames"] for sg in segs if not sg.get("renamed")])
         chords.SEVENTH_MARGIN = keep
     if cfg["slash"] and has_bass:
@@ -698,7 +747,7 @@ def meter_report(sets: list[str]) -> None:
 
 def main() -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("action", choices=["features", "cn", "try", "table", "meter"])
+    p.add_argument("action", choices=["features", "lowcut", "cn", "try", "table", "meter"])
     p.add_argument("settings", nargs="*")
     p.add_argument("--sets", nargs="+", default=ALL_SETS)
     p.add_argument("--workers", type=int, default=2)
@@ -707,7 +756,7 @@ def main() -> int:
                                                / "chordmini-2e1d_model_best.pth"))
     p.add_argument("--out", type=Path, default=None)
     a = p.parse_args()
-    if a.action in ("features", "cn"):
+    if a.action in ("features", "lowcut", "cn"):
         dirs = []
         for s in a.sets:
             dirs += [str(ec.item_dir(s, args)) for _, args in ec.SETS[s]()
@@ -715,6 +764,8 @@ def main() -> int:
         with ProcessPoolExecutor(a.workers) as pool:
             if a.action == "features":
                 jobs = pool.map(features, dirs)
+            elif a.action == "lowcut":
+                jobs = pool.map(features_low_cut, dirs)
             else:
                 jobs = pool.map(cn_logits, dirs, [a.checkpoint] * len(dirs), [a.source] * len(dirs))
             for i, _ in enumerate(jobs):
