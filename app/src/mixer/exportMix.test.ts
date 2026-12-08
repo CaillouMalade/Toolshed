@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  correctPitchSteps,
   addResampled,
   audibleStems,
   fileStem,
@@ -241,5 +242,30 @@ describe("export file names", () => {
     expect(mixFileName("a.mp3", 0.75, 2)).toBe("a-mix-0.75x-+2st.wav");
     expect(mixFileName("a.mp3", 1, -3)).toBe("a-mix--3st.wav");
     expect(fileStem('C:\\x\\we"ird:na|me?.wav')).toBe("we_ird_na_me_");
+  });
+});
+
+describe("pitch correction in blocks (v0.4: the export worker uses smaller ones)", () => {
+  it("gives the same samples whatever the block size", () => {
+    const sr = 44100;
+    const frames = 3 * sr;
+    const tone = (hz: number) => Float32Array.from({ length: frames }, (_, i) => 0.3 * Math.sin((2 * Math.PI * hz * i) / sr));
+    const run = (block: number) => {
+      const steps = correctPitchSteps({ channels: [tone(220), tone(330)], frames, ratio: 1.25, sampleRate: sr, block });
+      let fractions = 0;
+      for (let r = steps.next(); ; r = steps.next()) {
+        if (r.done) return { out: r.value, fractions };
+        fractions++;
+      }
+    };
+    const big = run(1 << 18);
+    const small = run(1 << 14);
+    expect(small.fractions).toBeGreaterThan(big.fractions);
+    for (let ch = 0; ch < 2; ch++) {
+      expect(small.out[ch].length).toBe(frames);
+      let worst = 0;
+      for (let i = 0; i < frames; i++) worst = Math.max(worst, Math.abs(small.out[ch][i] - big.out[ch][i]));
+      expect(worst).toBeLessThan(1e-6);
+    }
   });
 });

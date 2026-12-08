@@ -11,7 +11,7 @@
 // pitch shifter the player uses (ratio = 1 / speed). Transpose goes through the same
 // shifter, with the same ratio as playback (practice.ts `pitchRatio`).
 
-import { PhaseVocoderShifter } from "./phaseVocoder";
+import { correctPitchSteps, type PitchJob, type PitchWorkerMessage } from "./pitchCorrect";
 import { formatSemitones, pitchRatio } from "./practice";
 
 export interface StemAudio {
@@ -38,6 +38,60 @@ export interface RenderOptions {
   isCancelled?: () => boolean;
   /** Frames rendered per block; progress and cancellation are checked between blocks. */
   blockFrames?: number;
+  /**
+   * Run the pitch correction (the long part: 18.5 s for 3 min at 0.80x on the test laptop) in a
+   * Web Worker, so the window keeps answering. Default: when the browser has workers. The
+   * result is the same: the worker runs `correctPitchSteps` below.
+   */
+  worker?: boolean;
+}
+
+/** Smaller blocks in the worker: cancelling and the progress bar answer within about a second. */
+const WORKER_BLOCK_FRAMES = 1 << 16;
+
+/** The correction in a worker; null when no worker could be started (the caller does it here). */
+async function correctInWorker(
+  job: PitchJob,
+  report: (fraction: number) => void,
+  cancelled: () => boolean,
+): Promise<Float32Array[] | null> {
+  let worker: Worker;
+  try {
+    const { default: PitchWorker } = await import("./pitchExport.worker.ts?worker");
+    worker = new PitchWorker();
+  } catch (err) {
+    console.warn("The export worker could not start; correcting the pitch here:", err);
+    return null;
+  }
+  return new Promise<Float32Array[] | null>((resolve, reject) => {
+    let started = false;
+    worker.onmessage = (e: MessageEvent<PitchWorkerMessage>) => {
+      started = true;
+      const m = e.data;
+      if ("progress" in m) {
+        if (cancelled()) {
+          worker.terminate();
+          reject(new RenderCancelled());
+        } else report(m.progress);
+      } else if ("done" in m) {
+        worker.terminate();
+        resolve(m.done);
+      } else {
+        worker.terminate();
+        reject(new Error(m.failed));
+      }
+    };
+    worker.onerror = (e) => {
+      worker.terminate();
+      // Never loaded (blocked, missing): do it here. Failed half-way: say so.
+      if (!started) {
+        console.warn("The export worker failed to start; correcting the pitch here:", e.message);
+        resolve(null);
+      } else reject(new Error(e.message || "The export worker stopped"));
+    };
+    // The summed mix is handed over, not copied: it is not used here any more.
+    worker.postMessage({ ...job, block: WORKER_BLOCK_FRAMES }, job.channels.map((c) => c.buffer));
+  });
 }
 
 export class RenderCancelled extends Error {
@@ -48,6 +102,7 @@ export class RenderCancelled extends Error {
 }
 
 export const OUTPUT_CHANNELS = 2;
+export { correctPitchSteps, type PitchJob } from "./pitchCorrect";
 const DEFAULT_BLOCK_FRAMES = 1 << 18; // about 6 s at 44.1 kHz
 
 /** Speeds closer to 1 than this are treated as exactly 1 (no resampling at all). */
@@ -163,35 +218,27 @@ export async function renderMix(
     return out;
   }
 
-  // Pitch correction on the summed mix, exactly as in playback. The shifter
-  // delays the signal by a known amount (about 50 ms at 0.5x); feed it that
-  // much extra silence and drop the same amount at the start, so the export
-  // stays lined up with the track.
-  const shifter = new PhaseVocoderShifter(OUTPUT_CHANNELS, sampleRate);
-  const latency = shifter.latencyFrames(ratio);
-  const corrected = Array.from({ length: OUTPUT_CHANNELS }, () => new Float32Array(frames));
-  const total = frames + latency;
-  for (let from = 0; from < total; from += block) {
-    check();
-    const to = Math.min(total, from + block);
-    const n = to - from;
-    const inputs = out.map((c) => {
-      const chunk = new Float32Array(n);
-      if (from < frames) chunk.set(c.subarray(from, Math.min(to, frames)));
-      return chunk;
-    });
-    const outputs = inputs.map(() => new Float32Array(n));
-    shifter.process(inputs, outputs, ratio);
-    for (let ch = 0; ch < OUTPUT_CHANNELS; ch++) {
-      // Output frame `from + k` belongs at `from + k - latency`.
-      const skip = Math.max(0, latency - from);
-      if (skip < n) corrected[ch].set(outputs[ch].subarray(skip), from + skip - latency);
+  // Pitch correction on the summed mix (correctPitchSteps): in a worker when there is one.
+  check();
+  const job: PitchJob = { channels: out, frames, ratio, sampleRate, block };
+  const step = (f: number) => report(mixShare + f * (1 - mixShare));
+  if (options.worker ?? typeof Worker !== "undefined") {
+    const done = await correctInWorker(job, step, () => !!options.isCancelled?.());
+    if (done) {
+      report(1);
+      return done;
     }
-    report(mixShare + (to / total) * (1 - mixShare));
-    await pause();
   }
-  report(1);
-  return corrected;
+  const steps = correctPitchSteps(job);
+  for (let r = steps.next(); ; r = steps.next()) {
+    if (r.done) {
+      report(1);
+      return r.value;
+    }
+    step(r.value);
+    await pause();
+    check();
+  }
 }
 
 /** Largest absolute sample across channels. */
