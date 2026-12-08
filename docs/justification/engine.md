@@ -2260,13 +2260,22 @@ What the misses are:
 - **An open hi-hat only on the off-beats, over a kick on every beat** (the "four" groove):
   hi-hat F 0.88 without bleed. The kick's beater click reads as a hi-hat on the beats the snare
   leaves free. A brighter kick template fixed it and cost a quarter of all the hi-hats.
+- **A burst of noise across the whole spectrum is a snare and a hi-hat at once.** The older test
+  song (`chord_song`, whose snare and hat are both unfiltered white noise, 0.18 s and 0.05 s)
+  separated by the app on the desktop: kick F 0.99 (63 found, 64 played), snare F 0.51 (189 found,
+  64 played), hi-hat F 0.80 (191 found, 127 played), the same on its unseparated drum part. Every
+  burst lands on both rows: flat noise fits both templates. A real hi-hat has little below about
+  5 kHz (`drum_groove` filters it so); a real crash or a very trashy snare may do the same thing.
+  Not fixed: merging a snare and a hi-hat struck at the same instant would remove the hi-hat a
+  drummer plays on beats 2 and 4.
 - Recall stays at 0.98 or more everywhere: the sheet rarely misses a hit; it adds some.
 
 **Speed:** 0.6 to 0.9 s per 20 s clip for the transcription (3 to 5 % of real time); the `drums`
 command on a 24 s run took 4.9 s with the beat tracking, nothing to download.
 
-**Not verified:** real recordings: no annotated drum recording was used. Real kits have toms, crashes and rides (read as hi-hat or
-missed), flams, swing and triplets (snapped to sixteenths). The app shows the result as a draft.
+**Not verified:** real recordings: no annotated drum recording was used. Real kits have toms,
+crashes and rides (read as hi-hat or missed), flams, swing and triplets (snapped to sixteenths).
+The app shows the result as a draft.
 
 ## Reproducing the numbers
 
