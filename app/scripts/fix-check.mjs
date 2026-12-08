@@ -184,6 +184,9 @@ async function heard() {
   const g = await graph();
   return { parts: Object.entries(g.tracks).filter(([, t]) => t.gain > 0.01).map(([n]) => n), original: g.original?.gain ?? null };
 }
+/** The original is silent: not loaded yet (it loads the first time it is asked for, since v0.2),
+ *  or faded under the same 0.01 as a part (a switch fades, it never cuts). */
+const originalSilent = (h) => h.original === null || h.original < 0.01;
 const stemFiles = (dir) => readdirSync(join(dir, "stems")).sort();
 const resultOf = (dir) => JSON.parse(readFileSync(join(dir, "result.json"), "utf8"));
 const hint = (sel) => evaluate(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`);
@@ -242,7 +245,7 @@ try {
   await waitFor(`${T}.player().playing`, 5000, "playback");
   await evaluate(`document.activeElement?.blur()`);
   let h = await heard();
-  check(h.parts.length === parts.length && h.original === 0, "playing the parts", JSON.stringify(h));
+  check(h.parts.length === parts.length && originalSilent(h), "playing the parts", JSON.stringify(h));
   await press("o");
   h = await heard();
   s = await state();
@@ -255,12 +258,12 @@ try {
   await shot("01-original.png");
   await clickButton("Back to the parts", '[data-testid="original-note"]');
   h = await heard();
-  check((await state()).mixer.listen === "parts" && h.parts.length === parts.length && h.original === 0, "Back to the parts: the parts again", JSON.stringify(h));
+  check((await state()).mixer.listen === "parts" && h.parts.length === parts.length && originalSilent(h), "Back to the parts: the parts again", JSON.stringify(h));
   await press("o");
   check((await state()).mixer.listen === "original", "O plays the original again");
   await press("o");
   h = await heard();
-  check((await state()).mixer.listen === "parts" && h.parts.length === parts.length && h.original === 0, "O again: back to the parts", JSON.stringify(h));
+  check((await state()).mixer.listen === "parts" && h.parts.length === parts.length && originalSilent(h), "O again: back to the parts", JSON.stringify(h));
 
   // ---------- 3. the Fix menu and its dialog, from the keyboard ----------
   const target = parts.includes("bass") ? "bass" : parts[0];
