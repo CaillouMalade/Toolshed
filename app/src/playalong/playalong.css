@@ -355,6 +355,9 @@
 }
 
 .tab-text {
+  /* Scrolls inside itself: a long line never widens the card (width 0, then the column's width). */
+  width: 0;
+  min-width: 100%;
   max-height: 24rem;
   overflow: auto;
   margin: 0;
@@ -364,6 +367,9 @@
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   line-height: 1.35;
+  /* Each "-" is one step to count: no ligature may join them into a line. */
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
 }
 
 /* ---------- Lists of places to play from (lyric lines, chords) ---------- */
