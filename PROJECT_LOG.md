@@ -1586,3 +1586,67 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
   download links return 200.
 - Still unchecked, Mac only: the title bar following Light, Dark and System, and the drum sheet and
   scribbled parts drawn in WebKit.
+
+## 2026-12-08: Toolshed v0.4.0 (branch `v0.4-bold`, from main at v0.3.2)
+
+- **What.** The audit's ranked ideas (`audit-v0.3`, `docs/audit/AUDIT-v0.3.md`), biggest measured
+  wins first. Engine: BS-RoFormer SW in native half precision on NVIDIA cards (band split and
+  mask estimators batched, `F.rms_norm`, the rotary embedding as one fp32 complex multiply; STFT,
+  iSTFT and mask kept in fp32; bf16 and CUDA graphs rejected); `models` without importing
+  PyTorch (a driver-API CUDA probe, the CUDA build read from `torch/version.py`); Whisper finds
+  cuBLAS/cuDNN through `os.add_dll_directory` instead of `import torch`; Basic Pitch eight
+  windows per call; chords, tab and drums share one `playalong/beats.json` per run; `process`
+  ends with the chords, so Play along opens on them; sections never start past the end. App: the
+  parts' transfer blocks freed (peaks copied out), silent parts not decoded, the AudioContext
+  suspended 1.5 s after a pause, each part handed to Web Audio as soon as it is read, the
+  keep-pitch export's phase vocoder in a Web Worker (in-page fallback), speed presets one click
+  away (0.5x to 1.25x, wheel steps), the progress fill drawn with `clip-path`, the setup keeping
+  only the FFmpeg files the engine runs. Version 0.4.0 everywhere.
+- **Measured, v0.3.2 against v0.4.0, same laptop (RTX 4050 Laptop 6 GB, Ryzen 9 8945HS), same
+  inputs, runs alternated.** BS-RoFormer SW per chunk 1,450.5 -> 741.2 ms (1.96x), peak allocated
+  1,541 -> 1,103 MiB, largest output difference 0.00044. A 3:00 generated mix, `process` on CUDA:
+  separation 39.6-40.1 -> 20.4-20.8 s, engine total 50.1-50.6 -> 30.4-31.3 s, wall 52.7-53.2 ->
+  33.0-34.0 s (36.6-36.7 s with the chords now made at the end), torch peak 1,656 -> 1,446 MB.
+  `scripts/e2e.py --seconds 180 --device cuda`: 36.6 s wall, separation 21.8 s, 1,561 MB GPU peak
+  (v0.3.2 log: 54.4 s, 41.7 s, 1.77 GB). HT Demucs 6 on the CPU unchanged (63.0 against 62.3 s).
+  `models --json` 4.27-5.52 -> 1.27-1.78 s, same answer (what is left is Python, imports and a
+  cold CUDA driver init of about 0.55 s). Whisper load 3.35 -> 1.58 s, same 12 lines and 208
+  words on 78 s of generated speech. Play along on a 3:00 generated band, each a new process,
+  chords first: guitar tab 7.75-7.82 -> 4.29-4.39 s, bass tab 7.30-7.36 -> 3.98-4.02 s, drums
+  7.17-7.27 -> 5.10-7.86 s, chords 6.2-6.6 s both; all four results identical; Basic Pitch alone
+  2.21 -> 1.50 s. Chords inside `process`: +2.75 s, identical to v0.3.2's `chords` (101
+  segments, same sections), and no 6-9 s wait when Play along opens. Desktop app (release builds
+  with test hooks, the same real 3:00 run replayed, 3 of 6 parts silent): a track opens in
+  3.29-3.40 -> 1.71-1.79 s; paused, private memory 1,094-1,096 -> 510-511 MB (working set
+  1,347-1,360 -> 751-762 MB) and CPU 2.1-4.3 % -> 0.1-0.3 % of a core; a 0.8x keep-pitch export
+  takes the same 17.5-18.0 s but the window draws 1,697-1,733 frames instead of 440-455 (about
+  96 fps against 25); its longest gap between frames is still 177-464 ms (465-509 before).
+  FFmpeg folder 202.0 -> 162.2 MB. Installer 2.44 -> 2.46 MiB.
+- **Quality.** 50 MUSDB18 7 s clips (outside git), BS-RoFormer SW on CUDA: median SDR vocals
+  12.13, drums 11.28, bass 10.17, other 8.00 dB before and after; paired per clip the median
+  change is 0.0002 dB or less and the largest 0.062 dB. Tabs, drum sheets, chords, sections and
+  the model list are byte-for-byte the same results (timings and version aside).
+- **Verified.** Engine `pytest` 307 passed; app `vitest` 634 passed, 1 skipped; `tsc` clean;
+  `cargo test` 104 + 8 passed; clippy clean; `npx tauri build` makes `Toolshed_0.4.0_x64-setup.exe`.
+  Desktop app with the real engine on a generated 60 s band with generated speech, separate data
+  folder: `playalong-check` 33 of 33 (it now knows the chords come with the run), `e2e-cdp` 62 of
+  63 (it now knows silent parts are not decoded; the one left wants development-only models,
+  which a production build with test hooks never shows). Light-mode screenshots in
+  `app/screenshots/v0.4/` (git-ignored). The trimmed FFmpeg folder encodes, probes and decodes.
+- **Skipped, and why.** The font subset: the file covers only Latin and Cyrillic, and pinning the
+  unused SPAC axis saves 20 KB of 727 KB. fp16 safetensors weights, a resident engine, opening
+  a track progressively, FLAC stems: medium or large, with contract and migration work. Replacing
+  `makeLoopCopy`: loop-seam sound to check by ear, and WebKit's buffers. Batched Whisper: it
+  changes the lyric lines and needs real singing. HT Demucs fp16 and a quick BS-RoFormer mode:
+  an SDR run each, and HT Demucs runs on the CPU for most users. Practice memory, a Continue card
+  and a speed trainer: not started. The `describe` speedups and a lighter `rework --bleed`: not
+  started.
+- **Only a Mac can confirm:** the AudioContext suspend and resume after a pause in WKWebView;
+  the export worker (`?worker` module worker) in WKWebView, else its in-page fallback; the
+  speed menu and the `clip-path` progress fill drawn by WebKit; `mps_available_quick` agreeing
+  with PyTorch on a real Mac; `Toolshed.app` and the `.dmg` for 0.4.0. The half-precision path is
+  CUDA only, so the Apple GPU runs as before.
+- **Open:** estimates learned from a machine's older BS-RoFormer runs stay about twice too long
+  until new runs outnumber them; chords made before a Fix are not made again (older than v0.4, but
+  every run has chords now); the export's longest frame gap (up to 0.46 s, outside the vocoder);
+  a cold CUDA init in `models`; Arthur's ears on a Mac.

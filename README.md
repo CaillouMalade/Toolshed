@@ -96,7 +96,7 @@ In Settings, you can choose between the two six-part separation models, BS-RoFor
 
 ## Download and first launch
 
-Download the latest installer from the [Releases page](https://github.com/CaillouMalade/Toolshed/releases). The 64-bit Windows `.exe` installer is 2.5 MB for v0.3.1, and 2.44 MiB when built locally for v0.3.2. The Apple Silicon macOS `.dmg` installer is 22.1 MB for v0.3.1 because it bundles a self-contained LGPL FFmpeg build. Before v0.2, Toolshed used the name Music Encoder. Your separated tracks and settings carry over because the data folder identifier `dev.musicencoder.app` stayed the same.
+Download the latest installer from the [Releases page](https://github.com/CaillouMalade/Toolshed/releases). The 64-bit Windows `.exe` installer is 2.5 MB for v0.3.1, and 2.46 MiB when built locally for v0.4.0. The Apple Silicon macOS `.dmg` installer is 22.1 MB for v0.3.1 because it bundles a self-contained LGPL FFmpeg build. Before v0.2, Toolshed used the name Music Encoder. Your separated tracks and settings carry over because the data folder identifier `dev.musicencoder.app` stayed the same.
 
 Both installers are unsigned, so your operating system asks you to confirm once:
 
@@ -109,7 +109,7 @@ The installer stays small because it omits Python, PyTorch, and model weights. I
 
 - Toolshed runs on 64-bit Windows 10 or 11 on Intel or AMD processors, or macOS 12 or later on Apple Silicon Macs with M1 or newer chips. PyTorch no longer supports Intel Macs.
 - You do not need a dedicated GPU. On Windows without an NVIDIA card, Toolshed defaults to HT Demucs 6. On a Ryzen 9 8945HS CPU, HT Demucs 6 separated a 2:57 track in 50 seconds and completed a full engine run on a 3:00 synthetic track in 58.4 seconds.
-- On Windows with an NVIDIA card and driver 528.33 or newer, Toolshed defaults to BS-RoFormer SW for higher separation quality. On an RTX 4050 Laptop GPU, BS-RoFormer SW separated a 2:57 track in 42.4 seconds. On a 3:00 synthetic track, the full CUDA run took 47.9 seconds in engine 0.1.0. In engine 0.3.2, with time signature detection added, the full CUDA run took 54.4 seconds total, with 41.7 seconds spent in separation. On CPU, BS-RoFormer SW took 777 seconds for the 2:57 track, about 13 minutes or 4.4x slower than real time.
+- On Windows with an NVIDIA card and driver 528.33 or newer, Toolshed defaults to BS-RoFormer SW for higher separation quality. On an RTX 4050 Laptop GPU, BS-RoFormer SW separated a 2:57 track in 42.4 seconds. On a 3:00 synthetic track, the full CUDA run took 47.9 seconds in engine 0.1.0. In engine 0.3.2, with time signature detection added, the full CUDA run took 54.4 seconds total, with 41.7 seconds spent in separation. Engine 0.4.0 runs the model in half precision on NVIDIA cards, about twice as fast with the same separation quality: 21.8 seconds of separation and 36.6 seconds for the full run, chords included. On CPU, BS-RoFormer SW took 777 seconds for the 2:57 track, about 13 minutes or 4.4x slower than real time.
 - On Apple Silicon Macs, Toolshed uses PyTorch's `mps` backend with CPU fallback and defaults to HT Demucs 6. BS-RoFormer SW is available in Settings. On one Apple Silicon Mac, BS-RoFormer SW separated a 4:45 song in under 5 minutes, though we have not benchmarked Apple Silicon Macs yet.
 - On Windows, the installed engine takes 1.43 GB measured for the processor build, shown as about 1.4 GB in setup, or 5.15 GB measured for the NVIDIA build, shown as about 5.1 GB. Plan extra disk space for downloaded models: 55 MB for HT Demucs 6, 699 MB for BS-RoFormer SW, 0.2 MB for Basic Pitch tabs, and 486 MB if you use local Whisper lyric transcription. Separated WAV files take about 0.35 MB per second per part, or about 500 MB for six parts of a 4-minute song, plus the kept original mix at the same rate.
 
@@ -150,10 +150,12 @@ We measured the numbers below on the development laptop: Windows 11, an RTX 4050
 
 | Model | Default on | Vocals, dB | Drums, dB | Bass, dB | Other, dB | Guitar remix, dB | Guitar hard, dB | 2:57 on GPU | 2:57 on CPU | Peak GPU memory | Download |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| BS-RoFormer SW | CUDA | 12.13 | 11.28 | 10.17 | 8.00 | 14.83 | 11.15 | 42.4 seconds, 4.2x real time | 777 seconds, 4.4x slower | 1,656 MB | 699 MB |
+| BS-RoFormer SW | CUDA | 12.13 | 11.28 | 10.17 | 8.00 | 14.83 | 11.15 | 42.4 seconds, 4.2x real time; 20.6 seconds on a 3:00 mix in v0.4 | 777 seconds, 4.4x slower | 1,656 MB, 1,446 MB in v0.4 | 699 MB |
 | HT Demucs 6 | CPU and Mac | 8.78 | 9.07 | 8.37 | 5.01 | 9.90 | 5.14 | 6.5 seconds, 27x real time | 50 seconds | 848 MB | 55 MB |
 
-BS-RoFormer SW beats HT Demucs 6 by 1.8 to 3.4 dB on MUSDB18 stems, by 4.9 dB on the guitar remix test, and by 6.0 dB on the harder subset. It uses 1,656 MB of GPU memory on a 6 GB card. It also beats every tested ensemble and cascade on quality per minute. A vocal-specialist cascade gained 0.26 dB on drums, ran 2.1x slower, and required an extra 913 MB download, so we left it out. On CPU, BS-RoFormer SW takes 777 seconds for a 2:57 song, about 13 minutes, while HT Demucs 6 finishes in 50 seconds. Because of that gap, the engine picks the default model for your hardware and falls back to HT Demucs 6 on CPU if CUDA runs out of memory in `auto` mode.
+Since v0.4, BS-RoFormer SW runs in half precision on NVIDIA cards. On the same 50 MUSDB18 clips, its medians are unchanged to the hundredth of a dB, and no clip moved by more than 0.062 dB on any part. We did not rerun the guitar remix test.
+
+BS-RoFormer SW beats HT Demucs 6 by 1.8 to 3.4 dB on MUSDB18 stems, by 4.9 dB on the guitar remix test, and by 6.0 dB on the harder subset. It uses 1,656 MB of GPU memory on a 6 GB card, or 1,446 MB since v0.4. It also beats every tested ensemble and cascade on quality per minute. A vocal-specialist cascade gained 0.26 dB on drums, ran 2.1x slower, and required an extra 913 MB download, so we left it out. On CPU, BS-RoFormer SW takes 777 seconds for a 2:57 song, about 13 minutes, while HT Demucs 6 finishes in 50 seconds. Because of that gap, the engine picks the default model for your hardware and falls back to HT Demucs 6 on CPU if CUDA runs out of memory in `auto` mode.
 
 Two caveats apply to these numbers. First, the tests score 6.8-second clips rather than full songs, with no blind listening test. Second, BS-RoFormer SW does not disclose its training data, so its MUSDB18 scores may be inflated. Its lead on the GuitarSet remixes and over the MUSDB-only `scnet_xl_ihf` still shows a real margin.
 
