@@ -2,6 +2,7 @@
 mir_eval (the MIREX chord metrics).
 
     uv run --group eval python eval/eval_chords.py prepare  [--sets ...] [--workers 2]
+    uv run --group eval python eval/eval_chords.py sep --sets rwc-htdemucs_6s [--min-free-gb 12]
     uv run --group eval python eval/eval_chords.py run      [--sets ...] [--method engine] \
         [--out eval/results/chords-<date>.json] [--workers 2]
 
@@ -25,7 +26,19 @@ Sets (each item is a run folder like `process` writes, plus `reference.json`):
   them is what stem bleed costs.
 - `syn-*` generated songs (`playalong/testsignals.py`, never real songs): `syn-rich` (sevenths,
   sus, slash chords, changes pushed an eighth early), `syn-detuned` (the same, 40 cents sharp),
-  `syn-power` (distorted power chords).
+  `syn-power` (distorted power chords), `syn-walk` (a bass that moves: walking, runs,
+  arpeggios, root and fifth, a pedal note; `walking_song`).
+- `gs-walk` the GuitarSet takes again, with a generated bass line added as a `bass` stem: it
+  follows the take's written lead sheet on the annotated beats and moves like `syn-walk`'s
+  (the style cycles over the takes). Real guitar, a bass that leaves the root. In every other
+  set the bass plays the chord's root on more than 99 % of the beats.
+- `syn-walk-<model>`, `gs-walk-<model>`: the same songs mixed down and separated again by the
+  app's real separation (`sep` action, then `prepare`), so the bass bleeds into the other
+  stems; every third take of `gs-walk`.
+- `rwc-<model>` RWC Popular (Goto et al. 2002, re-released 2026 under CC BY-NC 4.0, Zenodo
+  17177919; annotations github.com/rwc-music/rwc-annotations, CC BY-NC 4.0): 100 real studio
+  songs with chords, beats and the bass line (aligned MIDI), separated by the app. Non-commercial:
+  used here only to measure, never to choose a setting and never shipped.
 
 Every run folder gets its description from the engine's `describe` (key, tempo, beats), as
 `process` does, so the chords see what they would see in the app.
@@ -213,6 +226,245 @@ def prepare_gs(take: str) -> None:
         "style": re.match(r"[A-Za-z]+", take.split("_")[1]).group(0)}), encoding="utf-8")
 
 
+WALK_STYLES = ("walk", "runs", "arp", "fifths")
+
+
+def harte_tones(label: str) -> tuple[int, tuple[int, ...]] | None:
+    """(root, intervals above it) of a Harte label, None for N or X."""
+    import mir_eval
+
+    root, bitmap, _ = mir_eval.chord.encode(label)
+    if root < 0:
+        return None
+    ivs = tuple(int(i) for i in np.flatnonzero(bitmap))
+    return int(root), ivs if 0 in ivs else (0, *ivs)
+
+
+def prepare_gs_walk(take: str) -> None:
+    """The take of `gs` with a bass line (`testsignals.moving_bass`) on its written chords."""
+    from music_encoder_engine.playalong import testsignals as ts
+
+    run = WORK / "gs-walk" / take
+    if (run / "reference.json").is_file():
+        return
+    prepare_gs(take)
+    ref = json.loads((WORK / "gs" / take / "reference.json").read_text(encoding="utf-8"))
+    beats = ref["beats"]
+    y = read_audio(ROOT / "guitarset" / "audio_mono-mic" / f"{take}_mic.wav")
+    index = gs_items().index(take)
+    style = WALK_STYLES[index % len(WALK_STYLES)]
+    rng = np.random.default_rng(1000 + index)
+    downs = {round(d, 3) for d in ref["downbeats"]}
+    positions, pos = [], 0
+    for b in beats:
+        pos = 1 if round(b, 3) in downs else pos + 1
+        positions.append(pos)
+
+    def chord_at(t: float):
+        for s, e, lab in ref["leadsheet"]:
+            if s - 1e-3 <= t < e - 1e-3:
+                return harte_tones(lab)
+        return None
+
+    line = ts.moving_bass([chord_at(b) for b in beats], style, rng, positions=positions)
+    kind = "upright" if rng.random() < 0.5 else "pluck"
+    bass = np.zeros(len(y), np.float32)
+    step = float(np.median(np.diff(beats)))
+    notes = []
+    for at, length, m in line:
+        i = int(at)
+        nxt = beats[i + 1] if i + 1 < len(beats) else beats[i] + step
+        start = beats[i] + (at - i) * (nxt - beats[i])
+        seconds = length * (nxt - beats[i])
+        ts.place(bass, ts.bass_note(m, seconds, kind, rng), start, SR)
+        notes.append([round(start, 4), round(start + seconds, 4), int(m)])
+    loud = np.abs(y) > 0.1 * np.max(np.abs(y))
+    level = float(np.sqrt(np.mean(y[loud] ** 2))) if loud.any() else 0.1
+    bass *= level / max(float(np.sqrt(np.mean(bass[np.abs(bass) > 1e-4] ** 2))), 1e-9)
+    write_run(run, {"guitar": y, "bass": bass}, f"{take}+bass")
+    (run / "reference.json").write_text(json.dumps(ref | {"bass_notes": notes, "bass_style": style}), encoding="utf-8")
+
+
+# RWC Popular ---------------------------------------------------------------------------------------
+
+def midi_tracks(path: Path) -> list[tuple[str, int | None, list[tuple[float, float, int]]]]:
+    """(track name, first program, notes as (start s, end s, midi)) per track of a standard
+    MIDI file, drums (channel 10) left out. Small on purpose: no MIDI package in the engine."""
+    data = path.read_bytes()
+    assert data[:4] == b"MThd"
+    division = int.from_bytes(data[12:14], "big")
+    pos = 14
+    raw: list[tuple[str, int | None, list[tuple[int, int, int]]]] = []
+    tempos: list[tuple[int, int]] = []
+    while pos < len(data):
+        length = int.from_bytes(data[pos + 4:pos + 8], "big")
+        chunk, pos = data[pos + 8:pos + 8 + length], pos + 8 + length
+        i, tick, status, name, program = 0, 0, 0, "", None
+        on: dict[tuple[int, int], int] = {}
+        notes: list[tuple[int, int, int]] = []
+        while i < len(chunk):
+            delta = 0
+            while True:
+                b = chunk[i]
+                i += 1
+                delta = (delta << 7) | (b & 0x7F)
+                if b < 0x80:
+                    break
+            tick += delta
+            if chunk[i] & 0x80:
+                status = chunk[i]
+                i += 1
+            if status == 0xFF or status in (0xF0, 0xF7):
+                kind = chunk[i] if status == 0xFF else None
+                i += status == 0xFF
+                n = 0
+                while True:
+                    b = chunk[i]
+                    i += 1
+                    n = (n << 7) | (b & 0x7F)
+                    if b < 0x80:
+                        break
+                body, i = chunk[i:i + n], i + n
+                if kind == 0x51:
+                    tempos.append((tick, int.from_bytes(body, "big")))
+                elif kind == 0x03 and not name:
+                    name = body.decode("latin-1").strip()
+                continue
+            kind, channel = status & 0xF0, status & 0x0F
+            if kind in (0xC0, 0xD0):
+                if kind == 0xC0 and program is None:
+                    program = chunk[i]
+                i += 1
+                continue
+            a, b = chunk[i], chunk[i + 1]
+            i += 2
+            if channel == 9:
+                continue
+            if kind == 0x90 and b > 0:
+                on.setdefault((channel, a), tick)
+            elif kind == 0x80 or (kind == 0x90 and b == 0):
+                start = on.pop((channel, a), None)
+                if start is not None:
+                    notes.append((start, tick, a))
+        raw.append((name, program, notes))
+    tempos = sorted(tempos) or [(0, 500000)]
+    if tempos[0][0] > 0:
+        tempos.insert(0, (0, 500000))
+    ticks = np.array([t for t, _ in tempos])
+    usec = np.array([u for _, u in tempos], dtype=float)
+    at = np.concatenate([[0.0], np.cumsum(np.diff(ticks) * usec[:-1] / division / 1e6)])
+
+    def seconds(tick: int) -> float:
+        k = int(np.searchsorted(ticks, tick, side="right") - 1)
+        return float(at[k] + (tick - ticks[k]) * usec[k] / division / 1e6)
+
+    return [(name, program, [(seconds(a), seconds(b), n) for a, b, n in notes]) for name, program, notes in raw]
+
+
+def rwc_items() -> list[str]:
+    return sorted(p.stem for p in (ROOT / "rwc" / "rwc-annotations" / "01_annotations_preprocessed" / "chords"
+                                   / "RWC-P").glob("RWC_P*.csv"))
+
+
+def rwc_reference(track: str) -> dict:
+    """Chords, beats, downbeats and the bass line (from the aligned MIDI) of an RWC Popular song."""
+    ann = ROOT / "rwc" / "rwc-annotations" / "01_annotations_preprocessed"
+    chords = []
+    for line in (ann / "chords" / "RWC-P" / f"{track}.csv").read_text(encoding="utf-8").splitlines()[1:]:
+        if line.strip():
+            s, e, lab = line.split(";")
+            chords.append([float(s), float(e), lab.strip()])
+    beats, downs = [], []
+    for line in (ann / "beats" / "RWC-P" / f"{track}.csv").read_text(encoding="utf-8").splitlines()[1:]:
+        if line.strip():
+            t, b = line.split(";")
+            beats.append(float(t))
+            if int(float(b)) == 1:
+                downs.append(float(t))
+    bass = []
+    midi = ann / "MIDI_aligned" / "RWC-P" / f"{track}.mid"
+    if midi.is_file():
+        for name, program, notes in midi_tracks(midi):
+            if "BASS" in name.upper() or (program is not None and 32 <= program <= 39):
+                bass += [[round(s, 3), round(e, 3), int(n)] for s, e, n in notes]
+    return {"chords": chords, "beats": beats, "downbeats": downs, "bass_notes": sorted(bass)}
+
+
+# Separated again ------------------------------------------------------------------------------------
+
+SEPARATED = ("syn-walk", "gs-walk", "rwc")  # sets that also exist as "<set>-<model>"
+GS_WALK_SEPARATED = 3  # every third take of gs-walk is separated (60 takes)
+
+
+def separated_items(base: str) -> list[str]:
+    if base == "rwc":
+        return rwc_items()
+    if base == "gs-walk":
+        return gs_items()[::GS_WALK_SEPARATED]
+    return [f"{s:03d}" for s in range(SYN_WALK_SONGS)]
+
+
+def free_commit_gb() -> float:
+    """Free commit memory on Windows (what is left before the machine runs out); a large
+    number elsewhere."""
+    if sys.platform != "win32":
+        return 1e9
+    import ctypes
+
+    class Status(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+            (n, ctypes.c_ulonglong) for n in ("total_phys", "avail_phys", "total_page", "avail_page",
+                                              "total_virtual", "avail_virtual", "avail_extended")]
+
+    st = Status()
+    st.length = ctypes.sizeof(st)
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st))
+    return st.avail_page / 2 ** 30
+
+
+def separate(base: str, item: str, model: str, min_free_gb: float = 0.0, gate_cmd: str | None = None) -> None:
+    """The app's real separation of one song, into work/<base>-<model>/<item>: `process` on
+    the song's file (rwc) or on the sum of the true stems (the generated sets), so the parts
+    carry the bleed a user's track has. One song at a time; waits while memory is short."""
+    import subprocess
+
+    from music_encoder_engine.decode import load_wav, write_wav
+
+    out = ROOT / "work" / f"{base}-{model}" / item
+    if (out / "result.json").is_file():
+        return
+    if base == "rwc":
+        mix = ROOT / "rwc" / "audio" / f"{item}.wav"
+    else:
+        mix = ROOT / "work" / f"{base}-mix" / f"{item}.wav"
+        if not mix.is_file():
+            total = None
+            for f in sorted((WORK / base / item / "stems").glob("*.wav")):
+                audio, sr = load_wav(f)
+                total = audio if total is None else total + audio
+            mix.parent.mkdir(parents=True, exist_ok=True)
+            write_wav(mix, total, sr)
+    while free_commit_gb() < min_free_gb or (gate_cmd and subprocess.run(gate_cmd, shell=True).returncode != 0):
+        time.sleep(30)
+    subprocess.run([sys.executable, "-m", "music_encoder_engine", "process", str(mix), "--model", model,
+                    "--out", str(out)], check=True, stdout=subprocess.DEVNULL)
+
+
+def prepare_separated(base: str, item: str, model: str) -> None:
+    """The run folder `separate` made, with the reference of the song it came from."""
+    run = WORK / f"{base}-{model}" / item
+    if (run / "reference.json").is_file():
+        return
+    src = ROOT / "work" / f"{base}-{model}" / item
+    if not (src / "result.json").is_file():
+        raise FileNotFoundError(f"{src} has no separation yet (the `sep` action)")
+    if run.exists():
+        shutil.rmtree(run)
+    shutil.copytree(src, run, ignore=shutil.ignore_patterns("mix.wav", "playalong"))
+    ref = rwc_reference(item) if base == "rwc" else json.loads((WORK / base / item / "reference.json").read_text(encoding="utf-8"))
+    (run / "reference.json").write_text(json.dumps(ref), encoding="utf-8")
+
+
 # AAM -----------------------------------------------------------------------------------------------
 
 AAM_BASS = {"ElectricBass", "DoubleBassPizz", "DoubleBassArco", "OrganBass"}
@@ -299,6 +551,24 @@ def prepare_syn(kind: str, seed: int) -> None:
                                         encoding="utf-8")
 
 
+SYN_WALK = ("walk", "walk", "runs", "arp", "fifths", "pedal")
+SYN_WALK_SONGS = 36
+
+
+def prepare_syn_walk(seed: int) -> None:
+    from music_encoder_engine.playalong import testsignals as ts
+
+    run = WORK / "syn-walk" / f"{seed:03d}"
+    if (run / "reference.json").is_file():
+        return
+    style = SYN_WALK[seed % len(SYN_WALK)]
+    song = ts.walking_song(seed + 400, duration=40.0, style=style)
+    write_run(run, dict(song.parts), f"generated/walk/{seed}")
+    (run / "reference.json").write_text(json.dumps({
+        "chords": song.harte, "beats": song.beats, "downbeats": song.downbeats, "bass_style": style,
+        "bass_notes": [list(n) for n in song.notes["bass"]], "key": f"{song.key[0]}:{song.key[1]}"}), encoding="utf-8")
+
+
 SETS = {
     "gs": lambda: [("gs", (t,)) for t in gs_items()],
     "aam": lambda: [("aam", (t, "reference")) for t in aam_items()],
@@ -307,16 +577,23 @@ SETS = {
     "syn-rich": lambda: [("syn", ("rich", s)) for s in range(SYN_SONGS)],
     "syn-detuned": lambda: [("syn", ("detuned", s)) for s in range(SYN_SONGS)],
     "syn-power": lambda: [("syn", ("power", s)) for s in range(SYN_SONGS)],
+    "syn-walk": lambda: [("syn-walk", (s,)) for s in range(SYN_WALK_SONGS)],
+    "gs-walk": lambda: [("gs-walk", (t,)) for t in gs_items()],
 }
-PREPARE = {"gs": prepare_gs, "aam": prepare_aam, "syn": prepare_syn}
+MODELS = ("htdemucs_6s", "bs_roformer_sw")
+for _base in SEPARATED:
+    for _model in MODELS:
+        SETS[f"{_base}-{_model}"] = (lambda b=_base, m=_model: [("separated", (b, t, m)) for t in separated_items(b)])
+PREPARE = {"gs": prepare_gs, "aam": prepare_aam, "syn": prepare_syn, "syn-walk": prepare_syn_walk,
+           "gs-walk": prepare_gs_walk, "separated": prepare_separated}
 
 
 def item_dir(set_name: str, args: tuple) -> Path:
-    if set_name == "gs":
-        return WORK / "gs" / args[0]
-    if set_name.startswith("aam"):
+    if len(args) == 3 and args[0] in SEPARATED:
+        return WORK / set_name / args[1]
+    if set_name.startswith(("gs", "aam")):
         return WORK / set_name / args[0]
-    return WORK / set_name / f"{args[1]:03d}"
+    return WORK / set_name / f"{args[-1]:03d}"
 
 
 def _prepare(kind: str, args: tuple) -> str:
@@ -331,6 +608,11 @@ def method_engine(run: Path, options: dict) -> list[dict]:
     from music_encoder_engine.playalong import common
     from music_encoder_engine.playalong.chords import run_chords
 
+    from music_encoder_engine.playalong import chords
+
+    options = dict(options)
+    for name in [k for k in options if k.isupper()]:  # a module constant, for an A/B ("HEAR_WITHOUT_BASS")
+        setattr(chords, name, options.pop(name))
     rep = common.make_reporter(io.StringIO(), True)
     return json.loads(Path(run_chords(run, rep, **options)).read_text(encoding="utf-8"))["chords"]
 
@@ -417,7 +699,7 @@ def evaluate(set_name: str, run_dir: str, method: str, options: dict, reference:
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("action", choices=["prepare", "run"])
+    p.add_argument("action", choices=["prepare", "run", "sep"])
     p.add_argument("--sets", nargs="+", default=["gs", "aam", "aam-htdemucs_6s", "aam-bs_roformer_sw",
                                                  "syn-rich", "syn-detuned", "syn-power"])
     p.add_argument("--method", default="engine", choices=sorted(METHODS))
@@ -427,7 +709,22 @@ def main() -> int:
     p.add_argument("--limit", type=int, default=None)
     p.add_argument("--out", type=Path, default=None)
     p.add_argument("--label", default=None, help="a name for this run in the output")
+    p.add_argument("--min-free-gb", type=float, default=0.0,
+                   help="sep: wait before each song while less commit memory than this is free")
+    p.add_argument("--gate-cmd", default=None,
+                   help="sep: a shell command run before each song, again every 30 s until it exits 0 "
+                        "(a machine's own check that no other heavy job runs)")
     a = p.parse_args()
+    if a.action == "sep":
+        for s in a.sets:
+            for i, (_, (base, item, model)) in enumerate(SETS[s]()[: a.limit]):
+                t0 = time.perf_counter()
+                try:
+                    separate(base, item, model, a.min_free_gb, a.gate_cmd)
+                except Exception as exc:  # noqa: BLE001 - report and go on
+                    print("FAILED", s, item, repr(exc), file=sys.stderr, flush=True)
+                print(f"{s} {i + 1} {item} {time.perf_counter() - t0:.0f} s", file=sys.stderr, flush=True)
+        return 0
     jobs = []
     for s in a.sets:
         items = SETS[s]()[: a.limit]
