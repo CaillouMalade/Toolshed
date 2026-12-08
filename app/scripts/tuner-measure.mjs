@@ -20,6 +20,7 @@ const detectorName = flag("--detector") ?? "yin2";
 const quick = args.includes("--quick");
 const jsonOut = flag("--json");
 const only = flag("--only"); // "plucks" or "strings": one part of the report
+const timbreOnly = flag("--timbre"); // one kind of tone, e.g. karplus-strong
 const threshold = flag("--threshold") ? Number(flag("--threshold")) : undefined;
 const trackerOptions = flag("--tracker") ? JSON.parse(flag("--tracker")) : {};
 
@@ -139,7 +140,13 @@ function onePluck(str, timbre, detune, noise, sr, seed) {
   let flips = 0;
   const tuneFrames = frames.filter((f) => f.t >= ONSET + 0.3 && f.t <= ONSET + SOUND && f.reading);
   for (let i = 1; i < tuneFrames.length; i++) if (tuneFrames[i].reading.inTune !== tuneFrames[i - 1].reading.inTune) flips++;
-  const wrong = frames.filter((f) => f.reading && f.reading.midi !== truthMidi).length;
+  const wrongFrames = frames.filter((f) => f.reading && f.reading.midi !== truthMidi);
+  const wrong = wrongFrames.length;
+  if (args.includes("--debug") && wrong)
+    console.log(
+      `   wrong: midi ${str.midi} ${detune}c noise ${noise ?? "none"} ${sr} Hz seed ${seed}: ${wrong} frames, ` +
+        wrongFrames.slice(0, 6).map((f) => `${f.t.toFixed(2)}s ${f.reading.midi}${f.reading.held ? "h" : ""} raw ${f.raw ? hzToMidi(f.raw.hz).toFixed(2) + "/" + f.raw.clarity.toFixed(2) : "-"}`).join(", "),
+    );
   const beforeOnset = frames.filter((f) => f.t < ONSET && f.reading).length;
   const last = frames[frames.length - 1];
   const rawErrs = frames
@@ -179,7 +186,7 @@ let n = 0;
 let seed = 1;
 const t0 = Date.now();
 for (const sr of only === "strings" ? [] : RATES)
-  for (const timbre of Object.keys(TIMBRES))
+  for (const timbre of Object.keys(TIMBRES).filter((t) => !timbreOnly || t === timbreOnly))
     for (const str of STRINGS)
       for (const detune of DETUNES)
         for (const noise of NOISES) {
@@ -291,7 +298,7 @@ function tuningRun(strings, timbre, sr, seedBase, gap, damp) {
 if (only !== "plucks") console.log("\nstring by string (each string muted as the next is plucked, damped 0.3 s later, or left to ring):");
 const seqSummary = [];
 for (const sr of only === "plucks" ? [] : RATES)
-  for (const timbre of ["pluck", "pluck, weak fundamental", "karplus-strong"])
+  for (const timbre of ["pluck", "pluck, weak fundamental", "karplus-strong"].filter((t) => !timbreOnly || t === timbreOnly))
     for (const [name, strings] of [
       ["bass", BASS],
       ["guitar", GUITAR],

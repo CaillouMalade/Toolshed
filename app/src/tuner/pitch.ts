@@ -129,6 +129,15 @@ export function yin(x: ArrayLike<number>, sampleRate: number, threshold = YIN_TH
     let best = tauMin;
     for (let t = tauMin + 1; t <= tauMax; t++) if (dn[t] < dn[best]) best = t;
     tau = best;
+  } else if (dn[tau] > 0.05 && 2 * tau + 2 <= tauMax) {
+    // The octave check: a string with a weak fundamental (a Karplus-Strong string whose pick
+    // noise missed it) is nearly periodic at half its period, so the first dip under the
+    // threshold is an octave up. If the dip at twice that period is much deeper, it is the note.
+    const lo = Math.floor(2 * tau * 0.97);
+    const hi = Math.min(tauMax - 1, Math.ceil(2 * tau * 1.03));
+    let t2 = lo;
+    for (let t = lo + 1; t <= hi; t++) if (dn[t] < dn[t2]) t2 = t;
+    if (dn[t2] < 0.5 * dn[tau]) tau = t2;
   }
   if (tau <= 1 || tau >= tauMax) return null;
   const off = parabolic(dn[tau - 1], dn[tau], dn[tau + 1]);
@@ -228,38 +237,36 @@ function harmonicEnergies(block: ArrayLike<number>, sampleRate: number, hz: numb
 
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
 
-/**
- * Two strings ringing together (the last one tuned and the next one) repeat at a common period
- * below both: D3 and G3 together repeat at G1, and YIN rightly finds that. A single note has
- * energy on nearly every multiple of its fundamental, even with a weak fundamental (a bass
- * through a small microphone still has the 3rd, 5th and 7th); two notes in a 3:4 ratio leave
- * out the 1st, 2nd, 5th and 7th. So: list the harmonics of the estimate that are present; if
- * they are all multiples of one m >= 2, the note is m times higher; if of two numbers m1 and m2
- * (each present itself), two notes are sounding and the louder one is returned. Otherwise the
- * estimate stands. The factor found, 1 when nothing changes.
- */
-export function harmonicFactor(block: ArrayLike<number>, sampleRate: number, hz: number): number {
-  const count = Math.min(12, Math.floor(Math.min(3000, sampleRate * 0.4) / hz));
-  if (count < 4) return 1;
-  const e = harmonicEnergies(block, sampleRate, hz, count);
+/** The harmonics (1-based) at least PRESENT of the strongest one. */
+function presentOf(e: number[]): number[] {
   const top = Math.max(...e);
-  if (top <= 0) return 1;
   const present: number[] = [];
-  e.forEach((v, i) => {
-    if (v >= PRESENT * top) present.push(i + 1);
-  });
-  const one = present.reduce(gcd, 0);
-  if (one >= 2) return one;
+  if (top > 0) e.forEach((v, i) => v >= PRESENT * top && present.push(i + 1));
+  return present;
+}
+
+/**
+ * Two numbers m1 < m2, neither a multiple of the other, whose multiples are all the present
+ * harmonics: two notes, at m1 and m2 times the base. Each accounts for two or more of them, which
+ * a single note late in its decay with only its 2nd, 3rd and 4th harmonics left does not give
+ * (3 has only itself). Each is present itself, except from 3 up: bass strings through a small
+ * microphone have weak fundamentals, but an absent 2 would turn D3 and G3 (3 and 4 over G1) into
+ * G2. The louder one's m, or 1 when there is no such pair.
+ */
+function louderOfPair(present: number[], e: number[]): number {
+  const last = present[present.length - 1] ?? 0;
+  const covers = (m: number) => present.filter((k) => k % m === 0).length;
+  const usable = (m: number) => covers(m) >= 2 && (m >= 3 || present.includes(m));
   let best = 1;
   let bestEnergy = -1;
-  for (const m1 of present) {
-    if (m1 < 2) continue;
-    for (const m2 of present) {
-      if (m2 <= m1 || m2 % m1 === 0) continue;
+  for (let m1 = 2; m1 < last; m1++) {
+    if (!usable(m1)) continue;
+    for (let m2 = m1 + 1; m2 <= last; m2++) {
+      if (m2 % m1 === 0 || !usable(m2)) continue;
       if (!present.every((k) => k % m1 === 0 || k % m2 === 0)) continue;
       for (const m of [m1, m2]) {
         let energy = 0;
-        for (let k = m; k <= count; k += m) energy += e[k - 1];
+        for (let k = m; k <= e.length; k += m) energy += e[k - 1];
         if (energy > bestEnergy) {
           bestEnergy = energy;
           best = m;
@@ -268,6 +275,36 @@ export function harmonicFactor(block: ArrayLike<number>, sampleRate: number, hz:
     }
   }
   return best;
+}
+
+/**
+ * Two strings ringing together (the last one tuned and the next one) repeat at a common period
+ * below both: D3 and G3 together repeat at G1, and YIN rightly finds that. A single note has
+ * energy on nearly every multiple of its fundamental, even with a weak fundamental (a bass
+ * through a small microphone still has the 3rd, 5th and 7th); two notes in a 3:4 ratio leave
+ * out the 1st, 2nd, 5th and 7th. So: list the harmonics of the estimate that are present; if
+ * they are all multiples of one g >= 2, the note is g times higher; if of two numbers (see
+ * louderOfPair), two notes are sounding and the louder one is returned.
+ *
+ * When the common period is below the range, YIN reports the octave above it: D2 and G2 repeat
+ * at G0, YIN finds G1, and D2 sits at 1.5 times that, between its harmonics. So when nothing is
+ * found, the same pair test on half the estimate (only when those harmonics share no divisor:
+ * a single note there gives 2). The factor found, against the estimate; 1 when nothing changes.
+ */
+export function harmonicFactor(block: ArrayLike<number>, sampleRate: number, hz: number): number {
+  const count = Math.min(12, Math.floor(Math.min(3000, sampleRate * 0.4) / hz));
+  if (count < 4) return 1;
+  const e = harmonicEnergies(block, sampleRate, hz, count);
+  const present = presentOf(e);
+  const g = present.reduce(gcd, 0);
+  if (g === 0) return 1;
+  if (g >= 2) return g;
+  const m = louderOfPair(present, e);
+  if (m > 1) return m;
+  const half = harmonicEnergies(block, sampleRate, hz / 2, 2 * count);
+  const below = presentOf(half);
+  if (below.reduce(gcd, 0) !== 1) return 1;
+  return Math.max(1, louderOfPair(below, half) / 2);
 }
 
 /**

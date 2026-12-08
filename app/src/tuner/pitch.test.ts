@@ -115,11 +115,34 @@ describe("pitch detection on generated tones", () => {
     expect(harmonicFactor(alone, SR, midiToHz(50))).toBe(1);
   });
 
+  it("names the new string when the two repeat below the range", () => {
+    // D2 and G2 repeat at G0, under the lowest note, so YIN finds G1; D2 sits at 1.5 times that.
+    // Weak fundamentals, as a bass through a small microphone.
+    const d2 = pluck(midiToHz(38), SR, 2.5, { inharmonicity: 1e-4, fundamental: 0.1, seed: 1 });
+    const g2 = pluck(midiToHz(43), SR, 1.3, { inharmonicity: 1e-4, fundamental: 0.1, seed: 2 });
+    const x = overlap([d2, g2], SR, 1.2);
+    const end = Math.round(1.5 * SR);
+    const plain = yin(x.subarray(end - BLOCK, end), SR)!;
+    expect(Math.round(hzToMidi(plain.hz))).toBe(31); // G1
+    expect(harmonicFactor(x.subarray(end - BUFFER, end), SR, plain.hz)).toBe(2);
+    expect(Math.round(hzToMidi(at(x, 1.5)!.hz))).toBe(43);
+  });
+
   it("leaves a single note with a missing fundamental alone (its 3rd, 5th and 7th are there)", () => {
     const x = pluck(midiToHz(28), SR, 1, { inharmonicity: 1e-4, fundamental: 0.01, pluckAt: 0.12 });
     const end = Math.round(0.5 * SR);
     expect(harmonicFactor(x.subarray(end - BUFFER, end), SR, midiToHz(28))).toBe(1);
     expect(Math.round(hzToMidi(at(x, 0.5)!.hz))).toBe(28);
+  });
+
+  it("does not take a decaying note's 2nd and 3rd harmonics for two strings a fifth apart", () => {
+    // Late in this string's decay its fundamental is 18 dB under the 3rd harmonic and the
+    // 5th and up have died: harmonics 2, 3 and 4 alone, which a 2:3 pair would also give.
+    const hz = midiToHz(64 - 0.3);
+    const x = karplusStrong(hz, SR, 3, 221);
+    const end = Math.round(1.0 * SR);
+    expect(harmonicFactor(x.subarray(end - BUFFER, end), SR, hz)).toBe(1);
+    expect(Math.round(hzToMidi(at(x, 1.0)!.hz))).toBe(64);
   });
 
   it("finds nothing clear in silence or noise", () => {
