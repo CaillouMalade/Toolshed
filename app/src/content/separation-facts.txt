@@ -1,0 +1,39 @@
+# Facts and tips shown one at a time while a track separates (ProgressPanel.tsx).
+# One per line. Lines starting with # and empty lines are skipped. Keep each one short and
+# true: general music and audio facts, how stem separation works, and Toolshed tips.
+# No figures that cannot be checked, no quotes or lyrics, nothing about real artists.
+
+# Music and sound
+Concert pitch puts the A above middle C at 440 Hz.
+An octave up doubles the frequency: the A above A 440 is at 880 Hz.
+Equal temperament splits the octave into 12 equal semitones, each a frequency ratio of about 1.0595.
+Each fret on a guitar raises the note by one semitone, so the 12th fret plays the octave of the open string.
+A guitar in standard tuning is E A D G B E, from the lowest string to the highest.
+A four-string bass is usually tuned E A D G, an octave below the guitar's four lowest strings.
+A major triad is a major third with a minor third on top. A minor triad is the other way round.
+C sharp and D flat are the same key on a piano and the same fret on a guitar.
+At 120 beats per minute, each beat lasts half a second.
+CD audio holds 44,100 samples per second for each channel.
+A sample rate can hold frequencies up to half its value, so 44.1 kHz reaches 22.05 kHz.
+Human hearing reaches roughly 20 Hz to 20 kHz, and the top end comes down with age.
+Raising a level by 6 dB roughly doubles the signal's amplitude.
+
+# How separation works
+Separation models learn from songs recorded one instrument per track, where the true parts are known.
+Many separators work on a spectrogram, a map of which frequencies sound at each moment.
+HT Demucs looks at the waveform and its spectrogram together.
+BS-RoFormer splits the spectrum into frequency bands and follows each one with a transformer.
+The parts are estimates: a little of one instrument can leak into another's part.
+Instruments that share a range and a rhythm, like guitar and piano, are the hardest to pull apart.
+The parts add back up to nearly the original mix.
+
+# Toolshed tips
+Space plays and pauses, and the left and right arrows jump 10 seconds.
+Press - or + to slow the song down or speed it up. With Keep pitch on, it stays in the same key.
+Press S to hear the chosen part alone, and S again to hear everything.
+Set a loop with [ and ], then press L to turn it on or off.
+Press O to switch between the original and the separated parts.
+"Play a part on repeat" loops a whole verse or chorus in one click.
+A part sounds wrong? The Fix menu next to the mixer can separate it again.
+Playing with a capo? Set it in the Chords card and the shapes follow.
+Ctrl or Cmd with + and - makes the whole window larger or smaller.
