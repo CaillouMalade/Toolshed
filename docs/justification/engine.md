@@ -2207,6 +2207,12 @@ be 4 standard errors clear and 1.6 times the other grouping, over at least 8 bar
 and a 3/4 waltz, at 90, 120 and 150 BPM, with 0 to 2 beats before the first bar): right 18 times
 out of 18, bar position included. Even clicks, white noise and a 10 s clip give null.
 
+**Cost:** 0.70 to 0.76 s for a 3:00 mix (`meter()` alone, at 22.05 kHz, three runs), inside
+`describe`, which took 2.4 s in all on the same 3:00 generated band (`scripts/e2e.py --seconds
+180 --device cuda`, BS-RoFormer SW: 54.4 s from the command to the result, the separation
+41.7 s, 4.3 times real time, 1.77 GB of GPU memory at the peak; the meter found 4/4 at confidence
+0.98).
+
 **Not verified:** real songs, and 6/8 (not generated: by design it should read as 3/4 or 4/4,
 depending on how the beat tracker counts it). 5/4 and 7/8 cannot be named; they should come out
 null.
