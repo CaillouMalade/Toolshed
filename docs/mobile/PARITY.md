@@ -12,7 +12,8 @@ and the engine's commands (`engine/src/music_encoder_engine/cli.py`). The state 
 `android-parity` branch's; [ANDROID.md](ANDROID.md) says how the phone app is built.
 
 States: **done**, **missing** (to build, in the queue below), **out of scope** (Arthur's call),
-**adapted** (Android forces a different form of the same thing).
+**adapted** (Android forces a different form of the same thing), **cannot run** (nothing that
+runs on Android does it; the app says so where the desktop would do it).
 
 ## How the phone runs the desktop's analysis
 
@@ -94,11 +95,11 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 | Use the chord model (ChordNet, optional download) | done | the same 27.5 MB checkpoint, downloaded on first use and checked against its SHA-256; the network runs through ONNX Runtime in Rust (`sep/src/chordnet.rs`), the rest is the engine's `chordmodel.py`; the same `chords.json` as the desktop on the test song |
 | Paste chords (a chord sheet lined up with the beats) | done | the engine's `sheet.py`; the same `chord-sheet.json` |
 | Fix this chord | done | the page's, saved to `chord-edits.json` |
-| Sections (verse, chorus...) and Repeat | done | the engine's `sections.py`; sections from the lyrics come with loop 5 |
+| Sections (verse, chorus...) and Repeat | done | the engine's `sections.py`, from the chords and the lyrics |
 | Guitar tab and bass tab (Basic Pitch), the tab as text | done | the engine's `tab` command in the app's Python; Basic Pitch's network (the desktop's pinned `nmp.onnx`, downloaded on first use) through ONNX Runtime in Rust (`sep/src/basicpitch.rs`); on the same parts the desktop gives the same `tab-guitar.json` and `tab-bass.json`. Copying the text was not tried on the emulator |
 | Drum sheet | done | the engine's `drums.py` over `phone_compat`; on the same parts the desktop gives the same `drums.json` |
-| Lyrics from lrclib.net, synced, words timed on the vocal part | missing (loop 5) | `playalong/lyrics.py`, `wordtimes.py` |
-| Lyrics that lrclib only has unsynced (timed by a speech model), or transcribed singing | to decide in loop 5 | faster-whisper (CTranslate2) has no Android build |
+| Lyrics from lrclib.net, synced, words timed on the vocal part | done | the engine's `lyrics` command in the app's Python (lrclib.net over HTTPS, the word timing over `phone_compat`); on the same parts the desktop gives the same `lyrics.json` and `sections.json` |
+| Lyrics that lrclib only has unsynced (timed by a speech model), or transcribed singing | cannot run | faster-whisper (CTranslate2) has no Android build and the `small` model is a 486 MB download; the phone does not offer "Transcribe the singing" or the download, and where lrclib.net has only unsynced lyrics it says "timing them needs the speech model, which does not run on the phone". A port (Whisper through ONNX Runtime) would give other words and times than the desktop's, so it is left out rather than made different |
 
 ### Settings
 
@@ -127,7 +128,8 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 4. ~~Guitar and bass tabs (Basic Pitch) and the drum sheet.~~ Done: on the phone's parts the
    desktop engine gives the phone's `tab-guitar.json`, `tab-bass.json` and `drums.json` exactly
    (ANDROID.md).
-5. Lyrics: lrclib and the word timing; say plainly what cannot run.
+5. ~~Lyrics: lrclib and the word timing; say plainly what cannot run.~~ Done: synced lyrics as
+   on the desktop; transcribing the singing cannot run (above).
 6. The Fix menu: less bleed, undo and reset, show a missing part.
 7. The Fold 7's inner screen.
 

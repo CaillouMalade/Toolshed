@@ -228,7 +228,8 @@ export function asSentence(text: string): string {
 }
 
 /** Title, message and next step for a failed play-along job. */
-export function playAlongError(job: Job, error: AppError): PlayAlongErrorView {
+/** `transcribes`: whether the singing can be transcribed instead (not on the phone). */
+export function playAlongError(job: Job, error: AppError, transcribes = true): PlayAlongErrorView {
   const message = asSentence(error.message);
   const title = FAILED_TITLES[job];
   switch (error.kind) {
@@ -247,7 +248,7 @@ export function playAlongError(job: Job, error: AppError): PlayAlongErrorView {
       // The track itself is the problem (no such part, nothing heard): trying again changes nothing.
       return { title, message, hint: null, canRetry: false };
     case "source":
-      return { title, message, hint: "Check the artist and the title, or transcribe the singing instead.", canRetry: true };
+      return { title, message, hint: transcribes ? "Check the artist and the title, or transcribe the singing instead." : "Check the artist and the title.", canRetry: true };
     case "model":
       return {
         title,

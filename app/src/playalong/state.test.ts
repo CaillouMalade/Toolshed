@@ -90,6 +90,10 @@ describe("words for the player's transpose and for failures", () => {
     expect(asSentence("Done.")).toBe("Done.");
     const input = playAlongError("chords", { kind: "engine_failed", message: "no harmonic part", engine_error_type: "input" });
     expect(input).toMatchObject({ title: "The chords could not be found", canRetry: false });
+    const notFound = { kind: "engine_failed", message: "lrclib.net has no lyrics", engine_error_type: "source" } as const;
+    expect(playAlongError("lyrics", notFound).hint).toContain("transcribe the singing");
+    // The phone cannot transcribe: it does not suggest it.
+    expect(playAlongError("lyrics", notFound, false).hint).toBe("Check the artist and the title.");
     const model = playAlongError("lyrics", { kind: "engine_failed", message: "download failed", engine_error_type: "model" });
     expect(model.hint).toContain("speech model");
     expect(playAlongError("tab_bass", { kind: "engine_not_found", message: "not found" }).hint).toContain("Settings");

@@ -44,7 +44,7 @@ desktop (`app/src-tauri/tests/phone_result.rs`).
 | the model's download | in the engine | Kotlin (`ModelDownload.kt`), asked by the Rust run | the Rust core has no HTTP client of its own |
 | files in | drop, or a file dialog | Android's picker and the share sheet, copied into the app | no file paths on Android |
 | Export | the page renders the mix from the parts it decoded (exportMix.ts, wav.ts) and saves it through a save dialog; the parts are copied | the same render in Rust (`player/src/export.rs`, identical to the TypeScript sample for sample), written into the file chosen in Android's save dialog; the parts are written as 32-bit float WAV from the FLAC parts | the phone's page holds no decoded parts (the native player streams them); Android has no file paths |
-| Play along's chords, Paste chords, sections, tabs, drum sheet | the engine's `chords`, `tab` and `drums` commands (librosa; the chord model in PyTorch, Basic Pitch in onnxruntime for Python) | the engine's own play-along code run in the app's Python over `phone_compat`, on the parts decoded by Rust into raw float files; the chord model's and Basic Pitch's networks through ONNX Runtime in Rust, their input and output handled by the engine's own Python | no PyTorch or librosa on Android |
+| Play along's chords, Paste chords, sections, tabs, drum sheet, lyrics | the engine's `chords`, `tab`, `drums` and `lyrics` commands (librosa; the chord model in PyTorch, Basic Pitch in onnxruntime for Python) | the engine's own play-along code run in the app's Python over `phone_compat`, on the parts decoded by Rust into raw float files; the chord model's and Basic Pitch's networks through ONNX Runtime in Rust, their input and output handled by the engine's own Python | no PyTorch or librosa on Android |
 | the A/B with the original | the O key | an Original button in the mixer's heading; the original plays as one more source of the native player, silent unless heard | no keyboard |
 
 ### What the phone does not do, and why
@@ -58,7 +58,7 @@ numba for 3.8), and no soundfile, onnxruntime, ctranslate2 or torch.
 
 | desktop feature | why not on the phone |
 | --- | --- |
-| Play along's lyrics (loop 5) | faster-whisper with ctranslate2 has no Android wheel; the chords, tabs and drum sheet run as described above |
+| Transcribing the singing, and timing lyrics lrclib.net has only without times | faster-whisper with ctranslate2 has no Android wheel; the lrclib.net lookup and the word timing of synced lyrics run as described above, and the phone says where the speech model would be needed |
 | The Fix menu: redo a part, look inside a part, less bleed | redo and look inside need the other models (BS-RoFormer and the specialists, PyTorch; Arthur: HT Demucs only on the phone); less bleed is the engine's `rework.py`, which imports librosa (through `describe.py`) and reads and writes the parts with soundfile |
 | Other separation models | PyTorch; HT Demucs 6 is the one model on the phone, through ONNX Runtime |
 
@@ -184,6 +184,17 @@ desktop engine at the track's level: the desktop's `tab --part guitar`, `tab --p
 the desktop's own separation of the song, whose parts differ a little (above), the tabs stay
 close: 1,644 of 1,646 guitar notes and 491 of 506 bass notes on the same string and fret within
 30 ms, all 1,780 drum hits on the same drum. The first tab downloads Basic Pitch (230 KB).
+
+### The same lyrics as the laptop
+
+The test song's names are not known, so a public lrclib.net entry of the same length (4:08)
+stood in: the phone looked it up over the network, timed its words on the vocal part and named
+the sections from it, and the desktop engine on the phone's parts gave the same `lyrics.json`
+and `sections.json`, with the same chords (with the chord model), tabs and drum sheet. The
+words are not this song's; the check is that the same code gives the same result. "Transcribe
+the singing" is not shown; the wording when lrclib.net has nothing, or only unsynced lyrics, is
+checked by the tests (`playalong/state.test.ts`, `engine/tests/test_phone_playalong.py`), not
+on the emulator.
 
 ### The same separation as the laptop
 

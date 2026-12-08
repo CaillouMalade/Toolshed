@@ -132,7 +132,10 @@ chaquopy {
                 "music_encoder_engine/playalong/vendor/basic_pitch/__init__.py",
                 "music_encoder_engine/playalong/vendor/basic_pitch/notes.py",
                 "music_encoder_engine/playalong/vendor/basic_pitch/LICENSE",
-                "music_encoder_engine/playalong/vendor/basic_pitch/NOTICE")
+                "music_encoder_engine/playalong/vendor/basic_pitch/NOTICE",
+                // The lyrics: lrclib.net and the word timing (no speech model on the phone).
+                "music_encoder_engine/playalong/lyrics.py", "music_encoder_engine/playalong/lrc.py",
+                "music_encoder_engine/playalong/wordtimes.py")
         }
     }
 }

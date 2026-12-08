@@ -66,8 +66,8 @@ interface Props {
   onSections?: (sections: (Section & { name: string })[]) => void;
   /** Tests start with a capo instead of reading the saved one. */
   initialCapo?: number;
-  /** What this app can make (the phone makes some of it so far: docs/mobile/PARITY.md); every job when left out. */
-  jobs?: readonly Job[];
+  /** Whether the singing can be transcribed: the phone has no speech model (docs/mobile/PARITY.md). */
+  transcribes?: boolean;
 }
 
 const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", drums: "pa-tab-title", lyrics: "pa-lyrics-title", chord_sheet: "pa-chords-title" };
@@ -87,8 +87,7 @@ const READY_WORDS: Record<Job, string> = {
   chord_sheet: "The chord sheet is lined up with the song.",
 };
 
-export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven, onChords, loop, onLoop, onSections, initialCapo, jobs }: Props) {
-  const can = (job: Job) => !jobs || jobs.includes(job);
+export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven, onChords, loop, onLoop, onSections, initialCapo, transcribes = true }: Props) {
   const stems = result.stems;
   const [state, dispatch] = useReducer(playAlongReducer, initial ?? { ...initialPlayAlong, runDir, part: defaultPart(stems) });
   useEffect(() => {
@@ -183,8 +182,8 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
       const error = err as AppError;
       dispatch({ type: "failed", job, error });
       // The lookup found nothing and transcribing would download the speech model: ask.
-      if (job === "lyrics" && lyrics?.source === "lrclib" && error.engine_error_type === "source") setAskDownload("not_found");
-      setAnnounce(error.kind === "cancelled" ? "Stopped." : `${playAlongError(job, error).title}.`);
+      if (transcribes && job === "lyrics" && lyrics?.source === "lrclib" && error.engine_error_type === "source") setAskDownload("not_found");
+      setAnnounce(error.kind === "cancelled" ? "Stopped." : `${playAlongError(job, error, transcribes).title}.`);
       if (!auto) refocus(job);
     }
   };
@@ -217,7 +216,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
   );
   const name = useCallback((c: ChordSegment) => chordName(c, shift, key), [shift, key]);
   const jobArea = (job: Job) => (
-    <JobArea job={job} state={state} onStop={stop} onRetry={() => (job === "lyrics" ? getLyrics("auto") : start(job))} />
+    <JobArea job={job} state={state} transcribes={transcribes} onStop={stop} onRetry={() => (job === "lyrics" ? getLyrics("auto") : start(job))} />
   );
   const busyWith = (job: Job) => (state.running && state.running.job !== job ? state.running.job : null);
 
@@ -225,7 +224,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
   const hasVocals = stems.some((s) => s.name === "vocals");
   const fetchedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (initial || !can("lyrics") || fetchedFor.current === runDir || !shouldFetchLyrics(state, hasVocals)) return;
+    if (initial || fetchedFor.current === runDir || !shouldFetchLyrics(state, hasVocals)) return;
     fetchedFor.current = runDir;
     void start("lyrics", lyricsQuery(state, "lrclib"), true);
     // Runs when the saved results are in, or once a job that was running ends.
@@ -293,7 +292,6 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
               dispatch={dispatch}
               onStart={(job) => void start(job)}
               chordModel={chordModel}
-              canPaste={can("chord_sheet")}
               onChordModel={(on) => {
                 setChordModel(on);
                 writeChordModel(on);
@@ -304,7 +302,6 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
           </div>
 
           {/* ---------- Lyrics ---------- */}
-          {can("lyrics") && (
           <LyricsSection
             state={state}
             hasVocals={hasVocals}
@@ -319,6 +316,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
             jobArea={jobArea("lyrics")}
             dispatch={dispatch}
             askDownload={askDownload}
+            transcribes={transcribes}
             onDownload={() => void start("lyrics", lyricsQuery(state, "transcribe"))}
             onNotNow={() => {
               setAskDownload(null);
@@ -326,12 +324,11 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
               requestAnimationFrame(() => document.getElementById("pa-lyrics-title")?.focus());
             }}
           />
-          )}
         </div>
       </section>
 
       {/* ---------- Tab (its own card) ---------- */}
-      {(can("tab_guitar") || can("tab_bass") || can("drums")) && <TabSection state={state} stems={stems} playhead={player.playhead} transpose={transpose} reduced={reduced} onSeek={player.seek} onStart={start} busyWith={busyWith} jobArea={jobArea} dispatch={dispatch} />}
+      <TabSection state={state} stems={stems} playhead={player.playhead} transpose={transpose} reduced={reduced} onSeek={player.seek} onStart={start} busyWith={busyWith} jobArea={jobArea} dispatch={dispatch} />
     </>
   );
 }
@@ -387,7 +384,7 @@ function StartJob({ action, onStart, busyWith, loaded }: { action: string; onSta
 }
 
 /** Progress with a Stop button while the job runs; what went wrong, and Try again, after. */
-function JobArea({ job, state, onStop, onRetry }: { job: Job; state: PlayAlongState; onStop: () => void; onRetry: () => void }) {
+function JobArea({ job, state, transcribes, onStop, onRetry }: { job: Job; state: PlayAlongState; transcribes: boolean; onStop: () => void; onRetry: () => void }) {
   const stopRef = useRef<HTMLButtonElement>(null);
   const running = state.running?.job === job && !state.running.auto;
   // The button that started the job is gone: the focus goes to the one that stops it, without
@@ -423,7 +420,7 @@ function JobArea({ job, state, onStop, onRetry }: { job: Job; state: PlayAlongSt
   }
   const error = state.errors[job];
   if (!error) return null;
-  const view = playAlongError(job, error);
+  const view = playAlongError(job, error, transcribes);
   return (
     <div className="sketch alert alert-danger pa-error" data-testid={`error-${job}`}>
       <Icon name="danger" />
@@ -738,6 +735,7 @@ function LyricsSection({
   jobArea,
   dispatch,
   askDownload,
+  transcribes,
   onDownload,
   onNotNow,
 }: {
@@ -754,6 +752,7 @@ function LyricsSection({
   jobArea: ReactElement;
   dispatch: Dispatch;
   askDownload: null | "transcribe" | "not_found";
+  transcribes: boolean;
   onDownload: () => void;
   onNotNow: () => void;
 }) {
@@ -799,9 +798,11 @@ function LyricsSection({
         <button type="submit" className="btn btn-sm" disabled={busy || !state.loaded}>
           Get the lyrics
         </button>
-        <button type="button" className="btn btn-sm" disabled={busy || !state.loaded || !vocalsHeard} onClick={() => onGet("transcribe")}>
-          Transcribe the singing
-        </button>
+        {transcribes && (
+          <button type="button" className="btn btn-sm" disabled={busy || !state.loaded || !vocalsHeard} onClick={() => onGet("transcribe")}>
+            Transcribe the singing
+          </button>
+        )}
       </div>
       {!vocalsHeard && <p className="hint">No singing was heard in the vocal part.</p>}
       {busyWith && <p className="hint">{jobWords(busyWith)}…</p>}

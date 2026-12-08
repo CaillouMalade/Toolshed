@@ -284,13 +284,20 @@ def _tab_input(args: dict, job: str, progress) -> dict:
             "weights": {"url": w.url, "file": w.filename, "size": w.size, "sha256": w.sha256}}
 
 
+# What the phone says where the desktop would load faster-whisper, which has no Android build.
+NO_SPEECH_MODEL = ("lrclib.net has these lyrics only without their times, and timing them needs the speech "
+                   "model, which does not run on the phone")
+
+
 def _playalong(args: dict, job: str, progress) -> dict:
     """The engine's own play-along command (`chords`, `chords --sheet`, `tab`, `drums`), run as
     the desktop runs `music-encoder-engine <argv> --json`, on a run folder of the phone's library
     (`_Decoded`). With the chord model, `chord_model` names the network's summed outputs, which
     the Rust core worked out from `_chord_model_input` (sep/src/chordnet.rs): the engine's
     chordmodel turns them into probabilities as on the desktop. For a tab, `tab_model` names
-    Basic Pitch's outputs for the windows of `_tab_input` (sep/src/basicpitch.rs)."""
+    Basic Pitch's outputs for the windows of `_tab_input` (sep/src/basicpitch.rs). The lyrics
+    are the engine's lookup and word timing; where it would load the speech model, the phone
+    says it cannot (NO_SPEECH_MODEL)."""
     import numpy as np
     from music_encoder_engine import cli
 
@@ -313,6 +320,16 @@ def _playalong(args: dict, job: str, progress) -> dict:
         restore = [(chordmodel, "load", chordmodel.load), (chordmodel, "frame_probabilities", chordmodel.frame_probabilities)]
         chordmodel.load = lambda progress=None: (None, float(model["mean"]), float(model["std"]))
         chordmodel.frame_probabilities = outputs
+    if parsed.command == "lyrics":
+        from music_encoder_engine.errors import EngineError
+        from music_encoder_engine.playalong import lyrics
+
+        def no_speech_model(device, progress):
+            raise EngineError(NO_SPEECH_MODEL, "input", "load_model")
+
+        restore += [(lyrics, "whisper_device", lyrics.whisper_device), (lyrics, "load_whisper", lyrics.load_whisper)]
+        lyrics.whisper_device = lambda requested: "cpu"
+        lyrics.load_whisper = no_speech_model
     notes = args.get("tab_model")
     if notes:
         from music_encoder_engine.playalong import tab

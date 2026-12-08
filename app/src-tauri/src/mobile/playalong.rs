@@ -15,7 +15,9 @@
 //! The tabs' note transcription (Basic Pitch) is split the same way: the engine's transcribe()
 //! cuts the part into its windows, the network runs here (toolshed_sep::basicpitch) from the
 //! desktop's own pinned model file, and the engine decodes the notes and makes the tab. The
-//! drum sheet is signal processing only and runs in Python as it is.
+//! drum sheet is signal processing only and runs in Python as it is. The lyrics are the engine's
+//! lrclib.net lookup and word timing; transcribing the singing (faster-whisper) has no Android
+//! build, which the phone says (toolshed_android NO_SPEECH_MODEL).
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -61,7 +63,7 @@ fn begin() -> Result<Slot, AppError> {
 
 /// The jobs the phone runs so far (docs/mobile/PARITY.md has the rest).
 fn supported(job: Job) -> bool {
-    matches!(job, Job::Chords | Job::ChordSheet | Job::TabGuitar | Job::TabBass | Job::Drums)
+    matches!(job, Job::Chords | Job::ChordSheet | Job::TabGuitar | Job::TabBass | Job::Drums | Job::Lyrics)
 }
 
 /// The engine's arguments for `job`, as the desktop passes them (playalong::job_args) without
@@ -360,7 +362,7 @@ fn run(app: &AppHandle, dir: &Path, job: Job, options: &LyricsQuery, cancel: &At
 
 // ---------- Tauri commands, as the desktop's (playalong.rs) ----------
 
-/// Transcribing the singing is not on the phone yet: never ready.
+/// Transcribing the singing does not run on the phone (no Android build of faster-whisper).
 #[tauri::command]
 pub fn speech_model_ready() -> bool {
     false

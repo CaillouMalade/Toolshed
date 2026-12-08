@@ -3,7 +3,7 @@ import { fixedPlayhead } from "../playhead";
 import { describe, expect, it } from "vitest";
 import type { EngineResult, StemInfo } from "../contract";
 import { initialPlayAlong, type PlayAlongState } from "../playalong/state";
-import type { ChordsResult, DrumsResult, Job, LyricsResult, SectionsResult, TabResult } from "../playalong/types";
+import type { ChordsResult, DrumsResult, LyricsResult, SectionsResult, TabResult } from "../playalong/types";
 import { sampleResult } from "../test/fixtures";
 import { DownloadQuestion, PlayAlong, refocusTarget } from "./PlayAlong";
 import { RepeatCard } from "./RepeatCard";
@@ -434,22 +434,13 @@ describe("refocusTarget", () => {
 });
 
 describe("play along on the phone", () => {
-  it("offers only what the phone makes: the chords with the chord model, Paste chords, Fix this chord, the tabs and drums", () => {
-    const phone = (jobs: Job[]) =>
-      renderToStaticMarkup(
-        <PlayAlong runDir="d" result={bandResult()} player={player} transpose={0} initial={state({ chords: CHORDS })} speechReady={false} jobs={jobs} />,
-      );
-    const html = phone(["chords", "chord_sheet", "tab_guitar", "tab_bass", "drums"]);
-    expect(html).toContain('data-testid="playalong"');
-    expect(html).toContain(">Paste chords</button>");
-    expect(html).toContain('data-testid="fix-chord"');
-    expect(html).toContain('data-testid="chord-model"');
-    expect(html).toContain('data-testid="playalong-tab"');
-    expect(html).not.toContain('id="pa-lyrics-title"');
-    expect(phone(["chords", "chord_sheet"])).not.toContain('data-testid="playalong-tab"');
-    // The desktop's, with every job.
-    const desk = render(state({ chords: CHORDS }));
-    expect(desk).toContain('id="pa-lyrics-title"');
-    expect(desk).toContain('data-testid="playalong-tab"');
+  it("on the phone: everything but transcribing the singing, which needs the speech model", () => {
+    const html = renderToStaticMarkup(
+      <PlayAlong runDir="d" result={bandResult()} player={player} transpose={0} initial={state({ chords: CHORDS })} speechReady={false} transcribes={false} />,
+    );
+    for (const part of ['data-testid="chord-model"', ">Paste chords</button>", 'data-testid="fix-chord"', 'data-testid="playalong-tab"', 'id="pa-lyrics-title"', "Get the lyrics"])
+      expect(html).toContain(part);
+    expect(html).not.toContain("Transcribe the singing");
+    expect(render(state({ chords: CHORDS }))).toContain("Transcribe the singing");
   });
 });

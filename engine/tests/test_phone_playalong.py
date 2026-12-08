@@ -1,4 +1,4 @@
-"""Play along on the phone: the engine's chords, chord-sheet, tab and drums commands over
+"""Play along on the phone: the engine's chords, chord-sheet, tab, drums and lyrics commands over
 phone_compat give the desktop's answers, and the app's Python bridge (toolshed_android.analysis
 "playalong") runs them on a run folder whose parts it cannot decode itself, with the tab's
 network run outside Python as the phone's Rust core runs it. All audio is generated here."""
@@ -190,3 +190,36 @@ def test_the_tab_through_the_bridge_is_the_desktops(tmp_path, monkeypatch):
     from music_encoder_engine.playalong import tab
 
     assert tab.load_session is tr.load_session
+
+
+def lrc(lines: list[dict]) -> str:
+    return "\n".join(f"[{int(l['start'] // 60):02d}:{l['start'] % 60:05.2f}]{l['text']}" for l in lines)
+
+
+def test_the_lyrics_through_the_bridge_are_the_desktops(tmp_path, monkeypatch):
+    """Synced lyrics from lrclib.net, their words timed on the vocal part over phone_compat: the
+    desktop's lyrics.json. Only plain lyrics: the phone says the speech model is needed."""
+    from music_encoder_engine.playalong import lyrics as ly
+
+    song, _, lines = ts.structured_song(2)
+    entry = {"id": 9, "artistName": "The Band", "trackName": "Song", "albumName": None, "duration": song.duration,
+             "instrumental": False, "plainLyrics": "\n".join(l["text"] for l in lines), "syncedLyrics": lrc(lines)}
+    monkeypatch.setattr(ly, "lookup_lrclib", lambda *a, **k: entry)
+    desk = ts.write_run(song, tmp_path / "desk", bleed=0.1)  # as phone_run writes it
+    want = without_timings(ly.run_lyrics(desk, common.make_reporter(open(tmp_path / "e.txt", "w"), True), "The Band", "Song"))
+    assert want["word_times"] == "vocals" and want["lines"]
+    monkeypatch.setattr(decode, "sf", psf)
+    phone_libraries(monkeypatch)
+    run, args = phone_run(song, tmp_path / "run")
+    argv = ["lyrics", str(run), "--artist", "The Band", "--title", "Song", "--source", "lrclib"]
+    out = json.loads(toolshed_android.analysis("playalong", json.dumps({**args, "argv": argv}), "job-5", Progress()))
+    assert out["ok"] is True, out
+    assert without_timings(run / "playalong" / "lyrics.json") == want
+    assert not (desk / "playalong" / "sections.json").exists()  # no chords: no sections, on either side
+    assert not (run / "playalong" / "sections.json").exists()
+
+    entry["syncedLyrics"] = None
+    out = json.loads(toolshed_android.analysis("playalong", json.dumps({**args, "argv": argv}), "job-6", Progress()))
+    assert out["ok"] is False and out["error"]["error_type"] == "input"
+    assert out["error"]["message"] == toolshed_android.NO_SPEECH_MODEL
+    assert ly.load_whisper.__name__ == "load_whisper"  # the desktop's again
