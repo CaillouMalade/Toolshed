@@ -264,6 +264,8 @@
 /* The chord sounding now: the selection wash behind it and its name in bold (not colour alone). */
 .chord-shape-now {
   background-color: var(--color-selection);
+  /* v0.4: an uneven wash like the rest of the paper, not a flat rectangle. */
+  border-radius: var(--radius-wash);
 }
 
 .chord-shape-name {

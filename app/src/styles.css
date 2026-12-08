@@ -911,7 +911,10 @@ main > .alert {
     repeating-linear-gradient(-55deg, var(--color-hatch-peach) 0 1.4px, transparent 1.4px 7px),
     var(--tex-tooth);
   transform: translate(2px, 2px);
-  transition: width var(--duration-base) var(--ease-out);
+  /* v0.4: clipped instead of resized (paint, no layout); the clip's own rounding keeps the
+     uneven pencil edge at the moving end. */
+  clip-path: inset(0 calc(100% - var(--pct, 0%)) 0 0 round 6px 10px 5px 12px / 9px 5px 11px 6px);
+  transition: clip-path var(--duration-base) var(--ease-out);
 }
 
 .progress-pct {
@@ -1218,6 +1221,34 @@ html:has(.player-bar) {
 .pb-speed-reset {
   padding-inline: var(--space-2);
   font-size: var(--text-xs);
+}
+
+/* v0.4: the speed opens its presets, upwards (the player bar is at the bottom of the window). */
+.pb-speed-menu {
+  position: relative;
+}
+
+.pb-speed-value.btn {
+  padding-inline: var(--space-2);
+}
+
+.pb-speed-presets.menu {
+  top: auto;
+  bottom: calc(100% + var(--space-2));
+  inset-inline-start: 50%;
+  inset-inline-end: auto;
+  translate: -50% 0;
+  min-width: 7.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-speed-presets .menu-item {
+  justify-content: center;
+}
+
+.pb-speed-presets .menu-item[aria-checked="true"] {
+  font-weight: var(--weight-semibold);
+  background: var(--color-selection) var(--tex-tooth);
 }
 
 .loop-point {
@@ -1544,6 +1575,9 @@ kbd {
   text-decoration-color: var(--color-line);
   text-decoration-thickness: var(--line);
   text-underline-offset: 3px;
+  /* v0.4: the line breaks around descenders (p in Loop, g and y in No guitar, Everything)
+     instead of cutting through them. */
+  text-decoration-skip-ink: auto;
 }
 
 .volume {

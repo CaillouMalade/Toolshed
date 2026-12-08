@@ -7,7 +7,7 @@
 // It re-renders when the mixer's state changes or playback starts and stops, never per frame:
 // the time, the seek line and its spoken value follow the playhead themselves (playhead.ts).
 
-import { memo, useEffect, useRef, useState, type CSSProperties, type Dispatch } from "react";
+import { memo, useEffect, useId, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { formatTime } from "../mixer/clock";
 import { MAX_SPEED, MIN_SPEED } from "../mixer/gains";
 import { formatLoopTime } from "../mixer/practice";
@@ -99,9 +99,7 @@ export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch }: Pr
           >
             <Icon name="minus" size={18} />
           </button>
-          <span className="pb-speed-value" data-testid="pb-speed">
-            {mixer.speed.toFixed(2)}x
-          </span>
+          <SpeedMenu speed={mixer.speed} dispatch={dispatch} />
           <button
             type="button"
             className="btn btn-icon btn-sm btn-step"
@@ -166,6 +164,121 @@ export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch }: Pr
     </div>
   );
 });
+
+/** The speeds one click away: the usual practice steps down to half, and one faster. */
+export const SPEED_PRESETS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.25] as const;
+
+/**
+ * The speed, as a button: it opens the presets (0.70x was six clicks on "−"), a menu of radio
+ * items with the current one checked, keyboard as the Fix menu (arrows, Home, End, Escape). The
+ * mouse wheel over the speed steps it, a step a notch, without scrolling the page.
+ */
+export function SpeedMenu({ speed, dispatch, defaultOpen = false }: { speed: number; dispatch: Dispatch<Action>; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const menuId = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLUListElement>(null);
+  const items = () => Array.from(menu.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? []);
+  const focusItem = (i: number) => {
+    const all = items();
+    if (all.length) all[(i + all.length) % all.length].focus();
+  };
+  const current = SPEED_PRESETS.findIndex((p) => Math.abs(p - speed) < 1e-9);
+  const show = () => {
+    setOpen(true);
+    requestAnimationFrame(() => focusItem(current >= 0 ? current : SPEED_PRESETS.indexOf(1)));
+  };
+  const close = (refocus = true) => {
+    setOpen(false);
+    if (refocus) button.current?.focus();
+  };
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  // A wheel notch over the speed is one step; the page must not scroll under the player bar,
+  // which needs a listener that is not passive (React's wheel handler is).
+  useEffect(() => {
+    const el = button.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (e.deltaY === 0) return;
+      e.preventDefault();
+      dispatch({ type: "step_speed", delta: e.deltaY < 0 ? 1 : -1 });
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, [dispatch]);
+
+  return (
+    <span className="pb-speed-menu">
+      <button
+        ref={button}
+        type="button"
+        className={`btn btn-sm btn-ghost pb-speed-value${open ? " on" : ""}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label={`Speed ${speed.toFixed(2)}x, choose a speed`}
+        title="Choose a speed (the wheel steps it)"
+        data-testid="pb-speed"
+        onClick={() => (open ? close(false) : show())}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            show();
+          }
+        }}
+      >
+        {speed.toFixed(2)}x
+      </button>
+      {open && (
+        <ul
+          ref={menu}
+          id={menuId}
+          role="menu"
+          aria-label="Speed"
+          className="sketch menu pb-speed-presets"
+          data-testid="pb-speed-presets"
+          onKeyDown={(e) => {
+            const at = items().indexOf(document.activeElement as HTMLElement);
+            if (e.key === "ArrowDown") focusItem(at + 1);
+            else if (e.key === "ArrowUp") focusItem(at - 1);
+            else if (e.key === "Home") focusItem(0);
+            else if (e.key === "End") focusItem(-1);
+            else if (e.key === "Escape") close();
+            else if (e.key === "Tab") setOpen(false);
+            else return;
+            if (e.key !== "Tab") e.preventDefault();
+            e.stopPropagation();
+          }}
+        >
+          {SPEED_PRESETS.map((p, i) => (
+            <li key={p} role="none">
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={i === current}
+                tabIndex={-1}
+                className="menu-item"
+                onClick={() => {
+                  close();
+                  dispatch({ type: "set_speed", speed: p });
+                }}
+              >
+                {p.toFixed(2)}x
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </span>
+  );
+}
 
 /** Where the loop points are, short: "A 0:12.3 · B 0:20.0", or what to do first. A point not set
  * shows a dash and is read as "not set". */

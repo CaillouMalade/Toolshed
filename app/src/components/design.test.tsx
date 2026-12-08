@@ -36,7 +36,9 @@ describe("progress", () => {
       /role="progressbar" aria-label="Export progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="42"/,
     );
     expect(renderToStaticMarkup(<ProgressBar fraction={3} label="x" />)).toContain('aria-valuenow="100"');
-    expect(renderToStaticMarkup(<ProgressBar fraction={-1} label="x" />)).toContain("width:0%");
+    // The done part is a clip on the full-width fill (v0.4), never below 0 %.
+    expect(renderToStaticMarkup(<ProgressBar fraction={-1} label="x" />)).toContain("--pct:0%");
+    expect(renderToStaticMarkup(<ProgressBar fraction={0.5} label="x" />)).toContain("--pct:50%");
   });
 
   it("says each stage's state in words, not by icon and colour alone", () => {

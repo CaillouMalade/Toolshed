@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { baseName, stageChecklist, stageLabel } from "../describe";
 import { formatEstimate, remainingFromPace, remainingWords, separationFraction } from "../estimate";
 import type { ModelList } from "../contract";
@@ -36,7 +36,9 @@ export function ProgressBar({ fraction, label }: { fraction: number; label: stri
   const pct = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
   return (
     <div className="sketch progress-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-      <div className="progress-fill" style={{ width: `${Math.min(1, Math.max(0, fraction)) * 100}%` }} />
+      {/* Its full width, clipped to the done part: moving the clip only repaints, where a changing
+          width laid the page out again on every progress event. */}
+      <div className="progress-fill" style={{ "--pct": `${Math.min(1, Math.max(0, fraction)) * 100}%` } as CSSProperties} />
     </div>
   );
 }

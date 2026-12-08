@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { fixedPlayhead } from "../playhead";
 import { initialState, reducer, type Action, type AppState } from "../state";
 import { sampleResult } from "../test/fixtures";
-import { LoopWords, PlayerBar } from "./PlayerBar";
+import { LoopWords, PlayerBar, SPEED_PRESETS, SpeedMenu } from "./PlayerBar";
 
 function ready(actions: Action[] = []): AppState {
   const start = [
@@ -38,8 +38,8 @@ describe("player bar", () => {
     expect(html).toContain('<span class="visually-hidden" role="status" data-testid="pb-speed-said"></span>');
     expect(html).toContain('data-testid="pb-time">1:15 / 3:03</span>');
     expect(html).toContain('aria-label="Seek"');
-    // The speed is plain text, not a button styled as text.
-    expect(html).toContain('<span class="pb-speed-value" data-testid="pb-speed">1.00x</span>');
+    // The speed is a button (v0.4): it opens the presets.
+    expect(html).toMatch(/<button type="button" class="btn btn-sm btn-ghost pb-speed-value" aria-haspopup="menu" aria-expanded="false" aria-label="Speed 1.00x, choose a speed"[^>]*data-testid="pb-speed">1.00x<\/button>/);
     expect(html).toContain(">Set A</button>");
     expect(html).toContain(">Set B</button>");
     // Comparing with the original is the O key (v0.3.2: no longer in the Fix menu).
@@ -75,7 +75,7 @@ describe("player bar", () => {
     let html = render(ready([{ type: "set_speed", speed: 0.5 }]));
     expect(html).toMatch(/aria-label="Slower"[^>]*aria-disabled="true"/);
     expect(html).not.toMatch(/aria-label="Faster"[^>]*aria-disabled/);
-    expect(html).toContain('>0.50x</span>');
+    expect(html).toContain('data-testid="pb-speed">0.50x</button>');
     expect(buttonTag(html, "1x")).toBe('<button type="button" class="btn btn-sm btn-ghost pb-speed-reset" aria-label="Back to 1.00x" title="Back to 1.00x">');
     html = render(ready([{ type: "set_speed", speed: 1.5 }]));
     expect(html).toMatch(/aria-label="Faster"[^>]*aria-disabled="true"/);
@@ -88,5 +88,22 @@ describe("player bar", () => {
     const set = render(ready([{ type: "set_loop_point", which: "b", time: 20, duration: 183.42 }]));
     expect(set).toMatch(/aria-label="Clear the loop" title="Clear the loop">/);
     expect(set).toContain(">A 0:00.0 · B 0:20.0</span>"); // B alone loops from the start
+  });
+});
+
+describe("speed presets (v0.4)", () => {
+  it("lists the presets as radio items, the current one checked, 0.70x one click away", () => {
+    const html = renderToStaticMarkup(<SpeedMenu speed={0.7} dispatch={() => {}} defaultOpen />);
+    expect(html).toContain('role="menu" aria-label="Speed"');
+    expect(html).toContain('aria-expanded="true"');
+    const items = [...html.matchAll(/role="menuitemradio" aria-checked="(true|false)"[^>]*>([0-9.]+x)</g)].map((m) => [m[2], m[1]]);
+    expect(items.map((i) => i[0])).toEqual(SPEED_PRESETS.map((p) => `${p.toFixed(2)}x`));
+    expect(items.filter((i) => i[1] === "true")).toEqual([["0.70x", "true"]]);
+    expect(SPEED_PRESETS).toContain(1);
+  });
+
+  it("checks none when the speed is between presets", () => {
+    const html = renderToStaticMarkup(<SpeedMenu speed={0.65} dispatch={() => {}} defaultOpen />);
+    expect(html).not.toContain('aria-checked="true"');
   });
 });
