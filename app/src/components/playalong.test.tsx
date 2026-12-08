@@ -327,7 +327,7 @@ describe("play along: the drum sheet (v0.3.2)", () => {
     expect(html).toContain("Toms and other cymbals are left out");
     expect(html).toContain('data-testid="drum-strip"');
     expect(html).toMatch(/<ol class="tab-names" aria-hidden="true"><li>HH<\/li><li>SD<\/li><li>BD<\/li><\/ol>/);
-    expect(html).toContain("1 kick, 2 snare, 1 hi-hat. A cross is a hi-hat, a dot a drum, a small one a ghost note; bars of 4 (a guess), in sixteenth notes.");
+    expect(html).toContain("1 kick, 2 snare, 1 hi-hat. A cross is a hi-hat, a dot a drum, a small one a ghost note. In 4/4 (a guess), on sixteenth notes.");
     expect(html).toContain(">Copy the drum sheet as text</button>");
     expect(html).toContain("<summary>Show the drum sheet as text</summary>");
   });

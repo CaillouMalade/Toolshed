@@ -958,7 +958,7 @@ function DrumSheet({
           <DrumView result={result} playhead={playhead} onSeek={onSeek} paged={reduced} />
         )}
         <p className="hint" data-testid="drums-legend">
-          {hitCounts(result)}. A cross is a hi-hat, a dot a drum, a small one a ghost note; {hasGrid ? `bars of ${result.beats_per_bar}${result.bars_from === "assumed" ? " (a guess)" : ""}, in sixteenth notes.` : "no beat was found, so hits are where they were heard."}
+          {hitCounts(result)}. A cross is a hi-hat, a dot a drum, a small one a ghost note. {hasGrid ? `In ${result.beats_per_bar}/4${result.bars_from === "assumed" ? " (a guess)" : ""}, on sixteenth notes.` : "No beat was found, so the hits are where they were heard."}
           {result.hits.length > 0 ? " Click the sheet to play from there." : ""}
         </p>
         {hasGrid && result.hits.length > 0 && (
