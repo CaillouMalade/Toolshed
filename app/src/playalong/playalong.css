@@ -624,3 +624,47 @@
   letter-spacing: 0.02em;
   color: var(--color-ink-soft);
 }
+
+/* ---------- Chord tools (chords v2): paste a sheet, fix a chord, the chord model ---------- */
+.pa-chord-tools {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  max-width: var(--content-width);
+}
+
+.pa-chord-tools > p {
+  margin: 0;
+}
+
+.pa-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pa-source .hint {
+  flex-basis: 100%;
+}
+
+.pa-paste,
+.pa-fix {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.pa-paste .hint,
+.pa-fix .hint {
+  margin: 0;
+}
+
+.pa-sheet-text {
+  resize: vertical;
+  min-height: 10rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  line-height: 1.5;
+}
