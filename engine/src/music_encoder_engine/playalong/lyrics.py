@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import socket
 import ssl
 import sys
@@ -150,11 +151,31 @@ def without_pyav() -> None:
     sys.modules["av"] = stub
 
 
+def expose_cuda_libraries() -> None:
+    """Let CTranslate2 find PyTorch's CUDA libraries (cuBLAS, cuDNN; the engine has no other copy).
+
+    On Windows they are DLLs in torch/lib: adding that folder to the DLL search path does it in
+    a few milliseconds, where importing PyTorch for the same effect took 3.3 s (v0.3.1 audit).
+    Elsewhere, or when the folder is not where it should be, PyTorch is imported as before."""
+    if sys.platform == "win32":
+        try:
+            import importlib.util
+
+            spec = importlib.util.find_spec("torch")
+            lib = Path(spec.origin).parent / "lib" if spec and spec.origin else None
+            if lib is not None and any(lib.glob("cublas64_*.dll")):
+                os.add_dll_directory(str(lib))
+                # CTranslate2 may load them with the plain search order, which reads PATH.
+                os.environ["PATH"] = str(lib) + os.pathsep + os.environ.get("PATH", "")
+                return
+        except Exception:  # anything odd: the slow way below still works
+            pass
+    import torch  # noqa: F401
+
+
 def load_whisper(device: str, progress: Callable[[float, str], None]):
-    # On Windows, importing PyTorch first puts its CUDA libraries (cuBLAS, cuDNN) in the
-    # process, where CTranslate2 finds them; the engine has no other copy.
     if device == "cuda":
-        import torch  # noqa: F401
+        expose_cuda_libraries()
     without_pyav()
     from faster_whisper import WhisperModel
     from huggingface_hub import snapshot_download
