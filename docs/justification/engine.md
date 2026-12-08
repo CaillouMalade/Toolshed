@@ -2423,6 +2423,8 @@ A complete sheet beats every recogniser, by most on sevenths (gs .890 against .7
 that writes only half the song, or a lead sheet whose chords differ from what is played, is
 about as good as the recogniser alone. The jump-back cost was tuned (0.6 → 0.35: half sheets
 +0.7 gs, full sheets unchanged). The app keeps both lines: the user picks the one to play from.
+A newly lined-up sheet is played from only when its `fit` is 0.5 or more; below that it is kept
+and the chords heard stay, so a sheet from another song does not replace them unasked.
 
 A chord can be fixed by hand (`chord-edits.json`, kept by the app, never written by the engine,
 so finding the chords again keeps it).

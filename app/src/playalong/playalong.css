@@ -633,8 +633,11 @@
   max-width: var(--content-width);
 }
 
-.pa-chord-tools > p {
-  margin: 0;
+/* A control and its (i), side by side. */
+.pa-tip-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .pa-source {
@@ -647,19 +650,10 @@
   border: 0;
 }
 
-.pa-source .hint {
-  flex-basis: 100%;
-}
-
 .pa-paste,
 .pa-fix {
   display: grid;
   gap: var(--space-3);
-}
-
-.pa-paste .hint,
-.pa-fix .hint {
-  margin: 0;
 }
 
 .pa-sheet-text {

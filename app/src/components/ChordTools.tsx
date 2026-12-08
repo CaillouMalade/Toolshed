@@ -2,20 +2,29 @@
 // now by hand, and the optional chord model. Kept apart from PlayAlong.tsx so the panel's layout
 // can change around it. What is chosen is kept in the track's folder (chord-sheet.txt,
 // chord-edits.json), never written by the engine, so finding the chords again keeps it.
+// Quiet interface: no captions under the controls; what needs saying sits behind an (i).
 
-import { useState, type Dispatch, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type Dispatch, type FormEvent } from "react";
 import { CHORD_MODEL_MB, saveChordEdits, saveChordSheet } from "../playalong/api";
 import { type ChordLine, isEdited, NO_EDITS, PICKER_QUALITIES, withEdit, withoutEdit } from "../playalong/chordEdits";
 import type { PlayAlongAction, PlayAlongState } from "../playalong/state";
-import { activeAt, CHORD_SUFFIX, clock, keyUsesFlats } from "../playalong/timeline";
+import { CHORD_SUFFIX, keyUsesFlats } from "../playalong/timeline";
 import type { ChordEdits, ChordQuality, ChordSegment, Job } from "../playalong/types";
 import type { Playhead } from "../playhead";
 import { Notice } from "./Panels";
+// A cycle with PlayAlong.tsx, harmless: InfoTip is only used when rendering.
+import { InfoTip } from "./PlayAlong";
 
 const SHARPS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const FLATS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 const mod12 = (n: number) => ((n % 12) + 12) % 12;
 const MAX_SHEET_CHARS = 200_000;
+/** Below this fit a newly lined-up sheet is kept but not played from: the chords heard stay. */
+export const SHEET_FIT_MIN = 0.5;
+
+export const SHEET_NOTE =
+  "Chord names are read and lined up with the song; words between them are skipped and a capo line is followed. " +
+  "The sheet stays in this track's folder, on this computer.";
 
 export const CHORD_MODEL_NOTE =
   `The chord model is ChordNet from ChordMini (MIT licence), a ${CHORD_MODEL_MB} MB download the first time. ` +
@@ -48,9 +57,18 @@ export function ChordTools({ runDir, state, line, playhead, transpose, dispatch,
     saveChordEdits(runDir, next).catch((e: { message?: string }) => setError(`Not saved: ${e?.message ?? "the file could not be written"}.`));
   };
 
+  // A sheet just lined up is played from when it fits the song; otherwise the chords heard stay.
+  // Decided once the job ends: a failed run, or another track opened meanwhile, changes nothing.
+  const choosing = useRef<{ runDir: string; before: typeof sheet } | null>(null);
+  useEffect(() => {
+    const asked = choosing.current;
+    if (!asked || busy) return;
+    choosing.current = null;
+    if (asked.runDir === runDir && sheet && sheet !== asked.before) keep({ ...(edits ?? NO_EDITS), use: sheetChoice(sheet.fit) });
+  }, [sheet, busy]); // only the job's end decides
+
   const openFix = () => {
-    const now = line ? activeAt(line.chords, playhead.get()) : null;
-    setFixing(now);
+    setFixing(line ? chordNear(line.chords, playhead.get()) : null);
     setPanel(panel === "fix" ? null : "fix");
   };
 
@@ -60,17 +78,19 @@ export function ChordTools({ runDir, state, line, playhead, transpose, dispatch,
         <button type="button" className="btn btn-sm" aria-expanded={panel === "paste"} onClick={() => setPanel(panel === "paste" ? null : "paste")} disabled={!state.loaded}>
           Paste chords
         </button>
-        {line && (
+        {line && line.chords.length > 0 && (
           <button type="button" className="btn btn-sm" aria-expanded={panel === "fix"} onClick={openFix} data-testid="fix-chord">
             Fix this chord
           </button>
         )}
-        <label className="check" title={CHORD_MODEL_NOTE}>
-          <input type="checkbox" checked={chordModel} disabled={busy} onChange={(e) => onChordModel(e.target.checked)} data-testid="chord-model" />
-          Use the chord model
-        </label>
+        <span className="pa-tip-pair">
+          <label className="check">
+            <input type="checkbox" checked={chordModel} disabled={busy} onChange={(e) => onChordModel(e.target.checked)} data-testid="chord-model" />
+            Use the chord model
+          </label>
+          <InfoTip label="About the chord model">{CHORD_MODEL_NOTE}</InfoTip>
+        </span>
       </div>
-      {chordModel && <p className="hint">{CHORD_MODEL_NOTE}</p>}
 
       {sheet && (
         <fieldset className="pa-source">
@@ -83,10 +103,8 @@ export function ChordTools({ runDir, state, line, playhead, transpose, dispatch,
             <input type="radio" name="pa-chord-source" checked={line?.source === "sheet"} onChange={() => keep({ ...(edits ?? NO_EDITS), use: "sheet" })} data-testid="use-sheet" />
             From your chord sheet
           </label>
-          <span className="hint" data-testid="sheet-fit">{sheetWords(sheet.fit, sheet.shift, sheet.capo)}</span>
         </fieldset>
       )}
-      {line && line.edited > 0 && <p className="hint">{line.edited === 1 ? "1 chord fixed by hand." : `${line.edited} chords fixed by hand.`}</p>}
 
       {panel === "paste" && (
         <PasteSheet
@@ -100,7 +118,7 @@ export function ChordTools({ runDir, state, line, playhead, transpose, dispatch,
               return;
             }
             setPanel(null);
-            keep({ ...(edits ?? NO_EDITS), use: "sheet" });
+            choosing.current = { runDir, before: sheet };
             onStart("chord_sheet");
           }}
         />
@@ -132,26 +150,44 @@ export function ChordTools({ runDir, state, line, playhead, transpose, dispatch,
   );
 }
 
-/** "Your sheet fits the song well (82%)", with the capo or the key change it needed. */
-export function sheetWords(fit: number, shift: number, capo: number): string {
-  const pct = Math.round(fit * 100);
-  const how = fit >= 0.65 ? `Your sheet fits the song well (${pct}%)` : fit >= 0.5 ? `Your sheet fits the song in part (${pct}%)` : `Your sheet hardly fits this song (${pct}%): is it the same song?`;
-  const moved = shift === 0 ? "" : `, moved ${shift > 6 ? 12 - shift : shift} ${Math.min(shift, 12 - shift) === 1 ? "semitone" : "semitones"} ${shift > 6 ? "down" : "up"} to match the recording`;
-  const withCapo = capo > 0 ? ` (it asks for a capo on fret ${capo})` : "";
-  return `${how}${moved}${withCapo}.`;
+/** Which line a newly lined-up sheet leaves playing: the sheet, unless it hardly fits the song. */
+export function sheetChoice(fit: number): "sheet" | "audio" {
+  return fit >= SHEET_FIT_MIN ? "sheet" : "audio";
+}
+
+/** The chord under the playhead, or else the nearest one (between two chords, or past the ends). */
+export function chordNear(chords: readonly ChordSegment[], t: number): ChordSegment | null {
+  let best: ChordSegment | null = null;
+  let gap = Infinity;
+  for (const c of chords) {
+    if (t >= c.start && t < c.end) return c;
+    const d = t < c.start ? c.start - t : t - c.end;
+    if (d < gap) {
+      best = c;
+      gap = d;
+    }
+  }
+  return best;
 }
 
 function PasteSheet({ busy, onCancel, onLineUp }: { busy: boolean; onCancel: () => void; onLineUp: (text: string) => void }) {
   const [text, setText] = useState("");
+  const id = useId();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (text.trim()) onLineUp(text);
   };
   return (
     <form className="pa-paste" onSubmit={submit} data-testid="paste-sheet">
-      <label className="field">
-        <span className="label">Your chord sheet</span>
+      <div className="field">
+        <span className="pa-tip-pair">
+          <label className="label" htmlFor={id}>
+            Your chord sheet
+          </label>
+          <InfoTip label="About pasting chords">{SHEET_NOTE}</InfoTip>
+        </span>
         <textarea
+          id={id}
           className="input pa-sheet-text"
           rows={8}
           maxLength={MAX_SHEET_CHARS}
@@ -160,11 +196,7 @@ function PasteSheet({ busy, onCancel, onLineUp }: { busy: boolean; onCancel: () 
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
-      </label>
-      <p className="hint">
-        Chord names are read and lined up with the song; words between them are skipped, a capo line is followed. The sheet stays in this
-        track's folder, on this computer.
-      </p>
+      </div>
       <div className="pa-actions">
         <button type="submit" className="btn btn-sm" disabled={busy || !text.trim()}>
           Line it up
@@ -198,27 +230,13 @@ function FixChord({
   // The picker shows the names the player shows (after a transpose); the file keeps the recording's.
   const [shown, setShown] = useState<number | "N">(chord && chord.root !== null ? mod12(chord.root + transpose) : "N");
   const [quality, setQuality] = useState<ChordQuality>(chord?.quality && chord.quality !== "5" ? chord.quality : "maj");
-  if (!chord) {
-    return (
-      <div className="pa-fix" data-testid="fix-panel">
-        <p className="hint">No chord is playing here. Play or move to the chord to fix, then press Fix this chord.</p>
-        <div className="pa-actions">
-          <button type="button" className="btn btn-sm" onClick={onCancel}>
-            Close
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (!chord) return null;
   const save = (e: FormEvent) => {
     e.preventDefault();
     onSave(shown === "N" ? null : mod12(shown - transpose), shown === "N" ? null : quality);
   };
   return (
     <form className="pa-fix" onSubmit={save} data-testid="fix-panel">
-      <p className="hint">
-        The chord from {clock(chord.start)} to {clock(chord.end)}. Your choice is kept when the chords are found again.
-      </p>
       <div className="pa-fields">
         <label className="field">
           <span className="label">Root</span>

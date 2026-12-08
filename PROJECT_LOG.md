@@ -1699,8 +1699,17 @@ was changed (docs/justification/engine.md section 24).
   clean; `cargo test` 105 passed. The benchmark runs above through the real `chords` command,
   the chord model's pinned download checked against its SHA-256. Browser preview on a generated
   track (the real engine's chords and sheet on the mock engine's tone stems): the sheet line,
-  the fit note, a chord fixed by hand and the paste panel, light-mode screenshots in
+  a chord fixed by hand and the paste panel, light-mode screenshots in
   `app/screenshots/chords-v2/` (git-ignored).
+- **Quiet interface (rule 7, same day).** The four grey captions the chord tools added are gone:
+  the sheet's fit line under the radios, the time span and "kept" line in the Fix panel, the
+  "chords fixed by hand" count, and the paste hint. The paste hint and the chord model's
+  download and licence note now sit behind an (i) beside "Your chord sheet" and "Use the chord
+  model". Instead of the fit line, a sheet that hardly fits (fit below 0.5) is kept but not
+  played from; the user can still pick it. "Fix this chord" between two chords takes the
+  nearest one instead of showing a "no chord here" caption. The Lyrics captions are left to the
+  v0.4.1 branch. Verified: app `vitest` 644 passed, 1 skipped, `tsc` clean; engine `pytest`
+  346 passed; screenshots retaken under the same names.
 - **Only Arthur on a Mac can confirm:** that the chords now sound right on his songs; the
   chord model's download and speed on Apple Silicon (it runs on the CPU here); the paste and
   fix panels in WKWebView.
