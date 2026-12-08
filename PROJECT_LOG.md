@@ -1906,6 +1906,11 @@ was changed (docs/justification/engine.md section 24).
   notification on the phone's own Android, audio focus, headphones and Bluetooth, YouTube's
   checks on a mobile network, sharing from other apps, the model's download on a slow
   connection (listed in `ANDROID.md`).
+- **Released (2026-12-08, Arthur's approval).** The three desktop suites re-run once each on
+  this branch (pytest 347, vitest 688 + 1 skipped, cargo all green), `apksigner verify`
+  passes (v2 scheme, CN=Toolshed). Branch `android` pushed, tagged `android-v0.1.0`, and
+  published as a GitHub pre-release with `Toolshed-android-universal.apk`; desktop v0.4.1
+  stays Latest. The release workflow only runs on `v*` tags, so this tag starts no build.
 
 Build (from `app/`, with JDK 21, the Android SDK and NDK 29):
 
