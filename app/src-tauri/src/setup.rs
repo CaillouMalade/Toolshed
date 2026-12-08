@@ -86,10 +86,12 @@ const PYTHON_DOWNLOAD_MACOS: u64 = 25_237_581;
 
 /// Room taken by what does not depend on the PyTorch build, measured after the setup on
 /// Windows on 2026-12-05 (app.md section 30): uv's three programs, FFmpeg's folder, Python.
+/// FFmpeg's figure is its folder after [`trim_ffmpeg`]: 202,026,044 bytes unpacked, less the
+/// 39,841,196 bytes of ffplay.exe, doc, include and lib (measured on 2026-12-08).
 /// On macOS: uv's archive unpacked (28.6 MB, measured here) and Windows' figure for Python, not
 /// measured on a Mac.
 const UV_UNPACKED_WINDOWS: u64 = 33_259_408;
-const FFMPEG_UNPACKED_WINDOWS: u64 = 202_026_044;
+const FFMPEG_UNPACKED_WINDOWS: u64 = 162_184_848;
 const PYTHON_UNPACKED: u64 = 65_781_086;
 const UV_UNPACKED_MACOS: u64 = 28_643_568;
 
@@ -246,6 +248,40 @@ impl Layout {
             self.engine().join("bin").join("python")
         }
     }
+}
+
+/// Parts of the FFmpeg archive the engine never uses: the player, the manual, and the headers and
+/// import libraries for building against it. LICENSE.txt and the libraries ffmpeg.exe and
+/// ffprobe.exe load stay. Safe to run on every launch; returns the bytes freed.
+const FFMPEG_UNUSED: [&str; 4] = ["bin/ffplay.exe", "doc", "include", "lib"];
+
+pub fn trim_ffmpeg(dir: &Path) -> u64 {
+    let mut freed = 0;
+    for rel in FFMPEG_UNUSED {
+        let path = dir.join(rel);
+        let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
+        let bytes = if meta.is_dir() { dir_bytes(&path) } else { meta.len() };
+        let gone = if meta.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        if gone.is_ok() {
+            freed += bytes;
+        }
+    }
+    freed
+}
+
+fn dir_bytes(dir: &Path) -> u64 {
+    std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| match e.metadata() {
+                    Ok(m) if m.is_dir() => dir_bytes(&e.path()),
+                    Ok(m) => m.len(),
+                    Err(_) => 0,
+                })
+                .sum()
+        })
+        .unwrap_or(0)
 }
 
 fn exe(name: &str, windows: bool) -> String {
@@ -658,6 +694,8 @@ pub async fn run_setup(plan: &SetupPlan, cancel: &SetupCancel, emit: Emit<'_>) -
             let _ = std::fs::remove_dir_all(&staging);
             std::fs::write(&stamp, ffmpeg.name).map_err(|e| explain(Step::Ffmpeg, &e.to_string()))?;
         }
+        // Also trims a folder an earlier version unpacked whole.
+        trim_ffmpeg(&layout.ffmpeg_dir());
         emit(SetupEvent::StepDone { step: Step::Ffmpeg });
     }
 
@@ -1257,8 +1295,8 @@ mod tests {
         assert_eq!(c[1].download_bytes, 295_000_000 + UV_WINDOWS.size + FFMPEG_WINDOWS.size + PYTHON_DOWNLOAD_WINDOWS);
         // This test manifest has the wheel sizes from before play along (2,774 and 295 MB); the
         // ratios are the ones measured with it (1.72 and 3.33): about 5.1 GB and 1.3 GB.
-        assert_eq!(c[1].disk_bytes, 33_259_408 + 202_026_044 + 65_781_086 + 982_350_000);
-        assert_eq!(c[0].disk_bytes / 1_000_000, 5_072);
+        assert_eq!(c[1].disk_bytes, 33_259_408 + 162_184_848 + 65_781_086 + 982_350_000);
+        assert_eq!(c[0].disk_bytes / 1_000_000, 5_032);
         assert_eq!(c[1].parts.iter().map(|p| p.bytes).sum::<u64>(), c[1].download_bytes);
         assert_eq!(c[1].parts.iter().map(|p| p.step).collect::<Vec<_>>(), [Step::Tools, Step::Ffmpeg, Step::Libraries]);
         let m = platform("macos", "aarch64").unwrap();
@@ -1332,6 +1370,38 @@ mod tests {
         }
         let mac_layout = Layout::new(&dir.path().join("mac-data"));
         assert_eq!(ffmpeg_for_engine(&mac_layout, Some(&res), false), Some((res.join("ffmpeg/ffmpeg"), res.join("ffmpeg/ffprobe"))));
+    }
+
+    #[test]
+    fn the_ffmpeg_folder_keeps_only_what_the_engine_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let ff = dir.path();
+        for d in ["bin", "doc/sub", "include/libavcodec", "lib", "presets"] {
+            std::fs::create_dir_all(ff.join(d)).unwrap();
+        }
+        for (f, n) in [
+            ("bin/ffmpeg.exe", 10),
+            ("bin/ffprobe.exe", 10),
+            ("bin/avcodec-63.dll", 10),
+            ("bin/ffplay.exe", 100),
+            ("doc/ffmpeg.html", 20),
+            ("doc/sub/x.css", 5),
+            ("include/libavcodec/avcodec.h", 7),
+            ("lib/avcodec.lib", 3),
+            ("LICENSE.txt", 1),
+            ("presets/x.ffpreset", 1),
+        ] {
+            std::fs::write(ff.join(f), vec![0u8; n]).unwrap();
+        }
+        assert_eq!(trim_ffmpeg(ff), 135);
+        for kept in ["bin/ffmpeg.exe", "bin/ffprobe.exe", "bin/avcodec-63.dll", "LICENSE.txt", "presets/x.ffpreset"] {
+            assert!(ff.join(kept).is_file(), "{kept} must stay");
+        }
+        for gone in ["bin/ffplay.exe", "doc", "include", "lib"] {
+            assert!(!ff.join(gone).exists(), "{gone} must go");
+        }
+        assert_eq!(trim_ffmpeg(ff), 0, "a second run has nothing left to do");
+        assert_eq!(trim_ffmpeg(&ff.join("missing")), 0);
     }
 
     #[test]
