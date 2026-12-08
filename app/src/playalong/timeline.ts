@@ -58,12 +58,20 @@ export function keyName(key: KeyInfo | null, semitones = 0): string | null {
   return `${(flats ? FLATS : SHARPS)[mod12(pc + semitones)]} ${key.mode}`;
 }
 
-/** A chord's name after a transpose, spelled for the transposed key. "N" stays "N". */
-export function chordName(chord: Pick<ChordSegment, "root" | "quality" | "label">, semitones: number, key: KeyInfo | null): string {
+/** How each quality is written after the root (as the engine's chords.SUFFIX). */
+export const CHORD_SUFFIX: Record<NonNullable<ChordSegment["quality"]>, string> = {
+  maj: "", min: "m", "5": "5", "7": "7", maj7: "maj7", min7: "m7", sus2: "sus2", sus4: "sus4", dim: "dim",
+  aug: "aug", maj6: "6", min6: "m6", dim7: "dim7", hdim7: "m7b5", minmaj7: "m(maj7)",
+};
+
+/** A chord's name after a transpose, spelled for the transposed key, with its bass ("C/E").
+ *  "N" stays "N". Untransposed, the engine's (or the sheet's) own label. */
+export function chordName(chord: Pick<ChordSegment, "root" | "quality" | "label" | "bass">, semitones: number, key: KeyInfo | null): string {
   if (chord.root === null || chord.quality === null) return "N";
   if (semitones === 0 && chord.label) return chord.label;
-  const flats = key ? keyUsesFlats(key, semitones) : false;
-  return (flats ? FLATS : SHARPS)[mod12(chord.root + semitones)] + (chord.quality === "min" ? "m" : chord.quality === "5" ? "5" : "");
+  const names = (key ? keyUsesFlats(key, semitones) : false) ? FLATS : SHARPS;
+  const bass = chord.bass === undefined || chord.bass === null ? "" : `/${names[mod12(chord.bass + semitones)]}`;
+  return names[mod12(chord.root + semitones)] + (CHORD_SUFFIX[chord.quality] ?? "") + bass;
 }
 
 /** The chord in force and the next different one, for the "now / next" display. */

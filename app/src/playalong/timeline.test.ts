@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { activeAt, chordKeyTarget, chordName, chordsOverLine, inWindow, indexAt, keyName, keyUsesFlats, lineEnds, namedSections, nowAndNext, sectionAt, sectionOpenedBy, stripView, syllables, tabAsText, timeAtX } from "./timeline";
 import type { ChordSegment, KeyInfo, LyricLine, SectionsResult, TabResult } from "./types";
 
-const seg = (start: number, end: number, root: number | null, quality: "maj" | "min" | "5" | null, label: string): ChordSegment => ({ start, end, root, quality, label });
+const seg = (start: number, end: number, root: number | null, quality: ChordSegment["quality"], label: string): ChordSegment => ({ start, end, root, quality, label });
 const AM: KeyInfo = { tonic: "A", mode: "minor", label: "A minor" };
 const F_MAJOR: KeyInfo = { tonic: "F", mode: "major", label: "F major" };
 
@@ -96,6 +96,11 @@ describe("chords over lyric lines", () => {
 
   it("names power chords and transposes them", () => {
     expect(chordName(seg(0, 1, 4, "5", "E5"), 0, null)).toBe("E5");
+    // Engine 0.5: sevenths, sheet chords and a bass note keep their suffix when transposed.
+    expect(chordName({ ...seg(0, 1, 7, "7", "G7"), bass: 11 }, 3, F_MAJOR)).toBe("Bb7/D");
+    expect(chordName(seg(0, 1, 9, "min7", "Am7"), 2, null)).toBe("Bm7");
+    expect(chordName(seg(0, 1, 11, "hdim7", "Bm7b5"), 1, null)).toBe("Cm7b5");
+    expect(chordName(seg(0, 1, 0, "maj7", "Cmaj7"), -1, null)).toBe("Bmaj7");
     expect(chordName(seg(0, 1, 4, "5", "E5"), 3, null)).toBe("G5");
   });
 

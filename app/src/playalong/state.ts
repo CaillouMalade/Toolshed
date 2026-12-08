@@ -2,7 +2,7 @@
 // running, errors per result, the tab's part and the names used to look the lyrics up.
 
 import type { AppError, EngineEvent, StemInfo } from "../contract";
-import type { ChordsResult, DrumsResult, Job, LyricsResult, SavedPlayAlong, SectionsResult, TabPart, TabResult } from "./types";
+import type { ChordEdits, ChordSheetResult, ChordsResult, DrumsResult, Job, LyricsResult, SavedPlayAlong, SectionsResult, TabPart, TabResult } from "./types";
 
 export interface JobProgress {
   job: Job;
@@ -18,6 +18,10 @@ export interface PlayAlongState {
   /** False until the saved results of this track have been read. */
   loaded: boolean;
   chords: ChordsResult | null;
+  /** A pasted chord sheet lined up with the song (chords v2 on). */
+  chordSheet: ChordSheetResult | null;
+  /** Chords fixed by hand, and which line the user plays from (chord-edits.json). */
+  chordEdits: ChordEdits | null;
   tabs: { guitar: TabResult | null; bass: TabResult | null };
   drums: DrumsResult | null;
   lyrics: LyricsResult | null;
@@ -46,12 +50,15 @@ export type PlayAlongAction =
   | { type: "failed"; job: Job; error: AppError }
   | { type: "set_part"; part: TabPart }
   | { type: "set_artist"; artist: string }
-  | { type: "set_title"; title: string };
+  | { type: "set_title"; title: string }
+  | { type: "chord_edits"; edits: ChordEdits };
 
 export const initialPlayAlong: PlayAlongState = {
   runDir: null,
   loaded: false,
   chords: null,
+  chordSheet: null,
+  chordEdits: null,
   tabs: { guitar: null, bass: null },
   drums: null,
   lyrics: null,
@@ -74,6 +81,8 @@ export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction)
         ...state,
         loaded: true,
         chords: action.saved.chords,
+        chordSheet: action.saved.chord_sheet ?? null,
+        chordEdits: action.saved.chord_edits ?? null,
         tabs: { guitar: action.saved.tab_guitar, bass: action.saved.tab_bass },
         drums: action.saved.drums ?? null,
         lyrics: action.saved.lyrics,
@@ -109,6 +118,8 @@ export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction)
           return { ...next, drums: action.value as DrumsResult };
         case "lyrics":
           return { ...next, lyrics: action.value as LyricsResult };
+        case "chord_sheet":
+          return { ...next, chordSheet: action.value as ChordSheetResult };
       }
       return next;
     }
@@ -122,6 +133,8 @@ export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction)
       return { ...state, artist: action.artist };
     case "set_title":
       return { ...state, title: action.title };
+    case "chord_edits":
+      return { ...state, chordEdits: action.edits };
   }
 }
 
@@ -166,6 +179,8 @@ export function jobWords(job: Job): string {
       return "Building the drum sheet";
     case "lyrics":
       return "Getting the lyrics";
+    case "chord_sheet":
+      return "Lining the chord sheet up with the song";
   }
 }
 
@@ -201,6 +216,7 @@ const FAILED_TITLES: Record<Job, string> = {
   tab_bass: "The bass tab could not be built",
   drums: "The drum sheet could not be built",
   lyrics: "The lyrics could not be made",
+  chord_sheet: "The chord sheet could not be lined up",
 };
 
 /** "this track has no vocal part" → "This track has no vocal part." (a domain keeps its case). */
@@ -238,7 +254,9 @@ export function playAlongError(job: Job, error: AppError): PlayAlongErrorView {
         message,
         hint: job === "lyrics"
           ? "The first time, the speech model (about 500 MB) is downloaded: check the internet connection and try again."
-          : "The first time, the note model is downloaded: check the internet connection and try again.",
+          : job === "chords"
+            ? "The first time, the chord model (28 MB) is downloaded: check the internet connection and try again, or turn the chord model off."
+            : "The first time, the note model is downloaded: check the internet connection and try again.",
         canRetry: true,
       };
     case "io":
