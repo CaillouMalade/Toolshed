@@ -12,7 +12,7 @@ Windows, Linux and macOS, so only the pre- and post-processing around it is need
 | here | upstream | change |
 |---|---|---|
 | `notes.py` | `basic_pitch/constants.py` (the constants used) | none |
-| `notes.py` | `basic_pitch/inference.py`: `window_audio_file`, `unwrap_output`, `run_inference`, the `predict` defaults and the ONNX tensor names | takes audio already loaded at 22 050 Hz and a function that runs one window, instead of a path and a `Model` |
+| `notes.py` | `basic_pitch/inference.py`: `window_audio_file`, `unwrap_output`, `run_inference`, the `predict` defaults and the ONNX tensor names | takes audio already loaded at 22 050 Hz and a function that runs a batch of windows (eight at a time since v0.4), instead of a path and a `Model` |
 | `notes.py` | `basic_pitch/note_creation.py`: `model_frames_to_time`, `get_infered_onsets`, `constrain_frequency`, `output_to_notes_polyphonic` | a guard against dividing by zero on silent input; pitch bends and MIDI output left out |
 
 Only code is vendored. The weights (`nmp.onnx`, 230 444 bytes) are downloaded at first use from

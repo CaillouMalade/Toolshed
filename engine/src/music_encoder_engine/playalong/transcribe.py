@@ -29,6 +29,9 @@ BASIC_PITCH_ONNX = WeightFile(
     size=230444,
 )
 SAMPLE_RATE = bp.AUDIO_SAMPLE_RATE
+# Two-second windows run eight at a time: the model's batch axis is dynamic, and a batch keeps
+# onnxruntime's threads busy where one window at a time left them waiting (v0.4).
+BATCH = 8
 
 
 def load_session(progress: Callable[[float, str], None] | None = None):
@@ -59,11 +62,11 @@ def transcribe(audio_22k_mono: np.ndarray, session, min_midi: int | None = None,
     # The model was trained on normalised audio; a quiet stem would fall under its thresholds.
     audio = (audio_22k_mono / peak * 0.9).astype(np.float32)
 
-    def run(window: np.ndarray):
-        note, onset, contour = session.run(list(bp.ONNX_OUTPUTS), {bp.ONNX_INPUT: window})
+    def run(windows: np.ndarray):
+        note, onset, contour = session.run(list(bp.ONNX_OUTPUTS), {bp.ONNX_INPUT: windows})
         return note, onset, contour
 
-    output = bp.run_inference(audio, run, progress)
+    output = bp.run_inference(audio, run, progress, batch=BATCH)
     # The decoder rounds these to a pitch index and zeroes from max's index up and below min's:
     # -0.4 keeps min_midi, +0.6 rounds to max_midi + 1 and so keeps max_midi.
     min_freq = float(librosa.midi_to_hz(min_midi - 0.4)) if min_midi is not None else None

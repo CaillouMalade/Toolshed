@@ -3,7 +3,8 @@
 # Apache License 2.0, Copyright 2022 Spotify AB: see LICENSE and NOTICE next to this file.
 # Changes: only the parts the engine needs are kept (windowing, unwrapping, note decoding);
 # the TensorFlow / CoreML / TFLite / MIDI / sonification code is left out, and the ONNX
-# session is passed in by the caller. The decoding logic is unchanged.
+# session is passed in by the caller, and run_inference can run several windows per call. The
+# decoding logic is unchanged.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -68,22 +69,37 @@ def unwrap_output(output: np.ndarray, audio_original_length: int, n_overlapping_
 
 
 def run_inference(audio_22k_mono: np.ndarray, run: Callable[[np.ndarray], Tuple[np.ndarray, np.ndarray, np.ndarray]],
-                  progress: Optional[Callable[[float], None]] = None) -> Dict[str, np.ndarray]:
-    """The model over the whole signal (mono, AUDIO_SAMPLE_RATE). `run(window)` returns
-    (note, onset, contour) for one window."""
+                  progress: Optional[Callable[[float], None]] = None, batch: int = 1) -> Dict[str, np.ndarray]:
+    """The model over the whole signal (mono, AUDIO_SAMPLE_RATE). `run(windows)` returns
+    (note, onset, contour) for up to `batch` windows stacked on the first axis (the model's
+    batch axis is dynamic; each window is computed on its own, so the result does not depend
+    on `batch`)."""
     overlap_len = N_OVERLAPPING_FRAMES * FFT_HOP
     hop_size = AUDIO_N_SAMPLES - overlap_len
     original_length = audio_22k_mono.shape[0]
     padded = np.concatenate([np.zeros((overlap_len // 2,), dtype=np.float32), audio_22k_mono.astype(np.float32)])
     outputs: Dict[str, List[np.ndarray]] = {"note": [], "onset": [], "contour": []}
     total = max(1, int(np.ceil(padded.shape[0] / hop_size)))
-    for n, window in enumerate(window_audio(padded, hop_size)):
-        note, onset, contour = run(window)
+    pending: List[np.ndarray] = []
+    done = 0
+
+    def flush() -> None:
+        nonlocal done
+        note, onset, contour = run(np.concatenate(pending))
         outputs["note"].append(note)
         outputs["onset"].append(onset)
         outputs["contour"].append(contour)
+        done += len(pending)
+        pending.clear()
         if progress:
-            progress((n + 1) / total)
+            progress(done / total)
+
+    for window in window_audio(padded, hop_size):
+        pending.append(window)
+        if len(pending) >= max(1, batch):
+            flush()
+    if pending:
+        flush()
     return {k: unwrap_output(np.concatenate(v), original_length, N_OVERLAPPING_FRAMES) for k, v in outputs.items()}
 
 
