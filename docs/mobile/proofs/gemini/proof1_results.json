@@ -1,0 +1,371 @@
+{
+  "note": "Measured on Windows desktop (Ryzen 9 8945HS, RTX 4050 Laptop 6 GB); GPU contention from concurrent agents possible.",
+  "torch_version": "2.14.1+cu126",
+  "cuda_available": true,
+  "cuda_device_name": "NVIDIA GeForce RTX 4050 Laptop GPU",
+  "song_seconds": 180,
+  "sample_rate": 44100,
+  "models": {
+    "htdemucs_6s": {
+      "stems": [
+        "drums",
+        "bass",
+        "other",
+        "vocals",
+        "guitar",
+        "piano"
+      ],
+      "params": 27414996,
+      "checkpoint_mb": 52.34,
+      "raw_weights_mb": {
+        "fp32": 104.58,
+        "fp16": 52.29,
+        "int8": 26.14
+      },
+      "chunk_samples": 343980,
+      "chunk_s": 7.8,
+      "overlap": 0.25,
+      "chunks_180s": 31,
+      "flops_per_chunk_gflops": 178.23,
+      "tflops_180s": 5.53,
+      "cpu_4t_chunk_s": 2.8874,
+      "cpu_4t_180s_extrap_s": 89.5,
+      "cpu_4t_int8_chunk_s": 3.3402,
+      "cpu_4t_int8_180s_extrap_s": 103.5,
+      "cpu_8t_chunk_s": 2.2858,
+      "cpu_8t_180s_extrap_s": 70.9,
+      "cuda_fp32": {
+        "available": true,
+        "chunk_s": 0.1584,
+        "peak_allocated_mb": 602.2,
+        "peak_reserved_mb": 794.0
+      },
+      "cuda_fp16_autocast": {
+        "available": true,
+        "chunk_s": 0.1237,
+        "peak_allocated_mb": 586.2,
+        "peak_reserved_mb": 754.0
+      },
+      "cuda_fp16_native_core": {
+        "available": true,
+        "chunk_s": 0.1028,
+        "peak_allocated_mb": 638.9,
+        "peak_reserved_mb": 864.0
+      },
+      "cuda_bf16_autocast": {
+        "available": true,
+        "chunk_s": 0.1343,
+        "peak_allocated_mb": 586.2,
+        "peak_reserved_mb": 754.0
+      },
+      "precision_fidelity": {
+        "fp32_sum_vs_mix_snr_db": 15.27,
+        "fp16_autocast_vs_fp32": {
+          "overall_snr_db": 61.46,
+          "low_200hz_overall_snr_db": 65.11,
+          "max_abs_diff": 0.000731,
+          "sum_vs_ref_sum_snr_db": 59.23,
+          "sum_vs_mix_snr_db": 15.27,
+          "per_stem_snr_db": {
+            "drums": 58.91,
+            "bass": 62.75,
+            "other": 51.9,
+            "vocals": 63.26,
+            "guitar": 49.0,
+            "piano": 21.7
+          },
+          "low_200hz_per_stem_snr_db": {
+            "drums": 61.39,
+            "bass": 67.51,
+            "other": 56.58,
+            "vocals": 45.47,
+            "guitar": 54.33,
+            "piano": 27.46
+          }
+        },
+        "bf16_autocast_vs_fp32": {
+          "overall_snr_db": 42.58,
+          "low_200hz_overall_snr_db": 46.82,
+          "max_abs_diff": 0.006959,
+          "sum_vs_ref_sum_snr_db": 41.39,
+          "sum_vs_mix_snr_db": 15.3,
+          "per_stem_snr_db": {
+            "drums": 41.73,
+            "bass": 44.18,
+            "other": 29.39,
+            "vocals": 44.12,
+            "guitar": 30.06,
+            "piano": 4.4
+          },
+          "low_200hz_per_stem_snr_db": {
+            "drums": 44.86,
+            "bass": 49.11,
+            "other": 34.98,
+            "vocals": 26.42,
+            "guitar": 33.0,
+            "piano": 7.13
+          }
+        },
+        "fp16_native_core_vs_fp32": {
+          "overall_snr_db": 60.02,
+          "low_200hz_overall_snr_db": 63.28,
+          "max_abs_diff": 0.000791,
+          "sum_vs_ref_sum_snr_db": 57.57,
+          "sum_vs_mix_snr_db": 15.27,
+          "per_stem_snr_db": {
+            "drums": 58.02,
+            "bass": 61.86,
+            "other": 48.83,
+            "vocals": 61.75,
+            "guitar": 44.79,
+            "piano": 19.46
+          },
+          "low_200hz_per_stem_snr_db": {
+            "drums": 60.67,
+            "bass": 66.69,
+            "other": 51.0,
+            "vocals": 43.78,
+            "guitar": 47.17,
+            "piano": 25.17
+          }
+        },
+        "int8_dynamic_linear_vs_fp32": {
+          "overall_snr_db": 30.7,
+          "low_200hz_overall_snr_db": 29.84,
+          "max_abs_diff": 0.01703,
+          "sum_vs_ref_sum_snr_db": 40.68,
+          "sum_vs_mix_snr_db": 15.22,
+          "per_stem_snr_db": {
+            "drums": 42.29,
+            "bass": 39.14,
+            "other": 13.15,
+            "vocals": 40.71,
+            "guitar": 8.78,
+            "piano": 27.31
+          },
+          "low_200hz_per_stem_snr_db": {
+            "drums": 42.7,
+            "bass": 44.43,
+            "other": 12.38,
+            "vocals": 19.79,
+            "guitar": 8.74,
+            "piano": 20.16
+          }
+        }
+      }
+    },
+    "melband_guitar": {
+      "arch": "mel_band_roformer",
+      "stems": [
+        "guitar",
+        "other"
+      ],
+      "params": 22435140,
+      "checkpoint_mb": 43.05,
+      "raw_weights_mb": {
+        "fp32": 85.58,
+        "fp16": 42.79,
+        "int8": 21.4
+      },
+      "chunk_samples": 485100,
+      "chunk_s": 11.0,
+      "overlap": 0.5,
+      "chunks_180s": 32,
+      "chunks_180s_at_025_overlap": 22,
+      "flops_per_chunk_gflops": 1141.17,
+      "tflops_180s": 36.52,
+      "tflops_180s_at_025_overlap": 25.11,
+      "cpu_4t_chunk_s": 23.8714,
+      "cpu_4t_180s_extrap_s": 763.9,
+      "cpu_8t_chunk_s": 14.3591,
+      "cpu_8t_180s_extrap_s": 459.5,
+      "cuda_fp32": {
+        "available": true,
+        "chunk_s": 0.8711,
+        "peak_allocated_mb": 1164.4,
+        "peak_reserved_mb": 1632.0
+      },
+      "cuda_fp16": {
+        "available": true,
+        "chunk_s": 0.5611,
+        "peak_allocated_mb": 905.6,
+        "peak_reserved_mb": 1136.0
+      },
+      "precision_fidelity": {
+        "fp16_autocast_vs_fp32": {
+          "overall_snr_db": 63.2,
+          "low_200hz_overall_snr_db": 64.14,
+          "max_abs_diff": 0.000143,
+          "sum_vs_ref_sum_snr_db": 63.2,
+          "sum_vs_mix_snr_db": 0.45,
+          "per_stem_snr_db": {
+            "guitar": 63.2
+          },
+          "low_200hz_per_stem_snr_db": {
+            "guitar": 64.14
+          }
+        }
+      }
+    },
+    "scnet_xl_ihf": {
+      "arch": "scnet",
+      "stems": [
+        "drums",
+        "bass",
+        "other",
+        "vocals"
+      ],
+      "params": 53466800,
+      "checkpoint_mb": 204.15,
+      "raw_weights_mb": {
+        "fp32": 203.96,
+        "fp16": 101.98,
+        "int8": 50.99
+      },
+      "chunk_samples": 485100,
+      "chunk_s": 11.0,
+      "overlap": 0.5,
+      "chunks_180s": 32,
+      "chunks_180s_at_025_overlap": 22,
+      "flops_per_chunk_gflops": 1473.3,
+      "tflops_180s": 47.15,
+      "tflops_180s_at_025_overlap": 32.41,
+      "cpu_4t_chunk_s": 33.5114,
+      "cpu_4t_180s_extrap_s": 1072.4,
+      "cpu_8t_chunk_s": 18.053,
+      "cpu_8t_180s_extrap_s": 577.7,
+      "cuda_fp32": {
+        "available": true,
+        "chunk_s": 1.3584,
+        "peak_allocated_mb": 2121.6,
+        "peak_reserved_mb": 3570.0
+      },
+      "cuda_fp16": {
+        "available": true,
+        "chunk_s": 0.8691,
+        "peak_allocated_mb": 1346.4,
+        "peak_reserved_mb": 2552.0
+      },
+      "precision_fidelity": {
+        "fp16_autocast_vs_fp32": {
+          "overall_snr_db": 47.31,
+          "low_200hz_overall_snr_db": 56.95,
+          "max_abs_diff": 0.003549,
+          "sum_vs_ref_sum_snr_db": 47.92,
+          "sum_vs_mix_snr_db": 40.61,
+          "per_stem_snr_db": {
+            "drums": 43.92,
+            "bass": 46.64,
+            "other": 48.09,
+            "vocals": 56.95
+          },
+          "low_200hz_per_stem_snr_db": {
+            "drums": 52.55,
+            "bass": 59.26,
+            "other": 54.85,
+            "vocals": 33.49
+          }
+        }
+      }
+    },
+    "bs_roformer_sw": {
+      "arch": "bs_roformer",
+      "stems": [
+        "bass",
+        "drums",
+        "other",
+        "vocals",
+        "guitar",
+        "piano"
+      ],
+      "params": 174656564,
+      "checkpoint_mb": 667.01,
+      "raw_weights_mb": {
+        "fp32": 666.26,
+        "fp16": 333.13,
+        "int8": 166.57
+      },
+      "chunk_samples": 588800,
+      "chunk_s": 13.351,
+      "overlap": 0.5,
+      "chunks_180s": 26,
+      "chunks_180s_at_025_overlap": 18,
+      "flops_per_chunk_gflops": 3941.66,
+      "tflops_180s": 102.48,
+      "tflops_180s_at_025_overlap": 70.95,
+      "cpu_4t_chunk_s": 51.3344,
+      "cpu_4t_180s_extrap_s": 1334.7,
+      "cpu_8t_chunk_s": 33.2456,
+      "cpu_8t_180s_extrap_s": 864.4,
+      "cuda_fp32": {
+        "available": true,
+        "chunk_s": 2.8081,
+        "peak_allocated_mb": 1830.9,
+        "peak_reserved_mb": 2298.0
+      },
+      "cuda_fp16": {
+        "available": true,
+        "chunk_s": 0.6602,
+        "peak_allocated_mb": 1769.9,
+        "peak_reserved_mb": 2106.0
+      },
+      "precision_fidelity": {
+        "fast_fp16_vs_fp32": {
+          "overall_snr_db": 60.13,
+          "low_200hz_overall_snr_db": 61.58,
+          "max_abs_diff": 0.002907,
+          "sum_vs_ref_sum_snr_db": 72.64,
+          "sum_vs_mix_snr_db": 35.43,
+          "per_stem_snr_db": {
+            "bass": 60.92,
+            "drums": 64.34,
+            "other": 59.39,
+            "vocals": 40.05,
+            "guitar": 42.01,
+            "piano": 54.36
+          },
+          "low_200hz_per_stem_snr_db": {
+            "bass": 63.41,
+            "drums": 64.63,
+            "other": 53.14,
+            "vocals": 41.45,
+            "guitar": 43.31,
+            "piano": 34.64
+          }
+        }
+      }
+    },
+    "htdemucs_ft": {
+      "stems": [
+        "drums",
+        "bass",
+        "other",
+        "vocals"
+      ],
+      "submodels": 4,
+      "params": 167937824,
+      "checkpoint_mb": 320.53,
+      "raw_weights_mb": {
+        "fp32": 640.63,
+        "fp16": 320.32,
+        "int8": 160.16
+      },
+      "chunk_samples": 343980,
+      "chunk_s": 7.8,
+      "overlap": 0.25,
+      "chunks_180s": 31,
+      "flops_per_chunk_gflops": 897.87,
+      "tflops_180s": 27.83,
+      "cpu_4t_chunk_s": 11.5509,
+      "cpu_4t_180s_extrap_s": 358.1,
+      "cpu_8t_chunk_s": 7.3832,
+      "cpu_8t_180s_extrap_s": 228.9,
+      "cuda_fp32": {
+        "available": true,
+        "chunk_s": 0.8338,
+        "peak_allocated_mb": 1048.3,
+        "peak_reserved_mb": 1390.0
+      }
+    }
+  }
+}

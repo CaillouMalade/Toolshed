@@ -1,0 +1,4 @@
+{"mode": "default", "model": "htdemucs_6s_core_static.onnx", "peak_working_set_mb": 4807}
+{"mode": "lean", "model": "htdemucs_6s_core_static.onnx", "peak_working_set_mb": 1995}
+{"mode": "default", "model": "htdemucs_6s_core_static_mixed.onnx", "peak_working_set_mb": 6006}
+{"mode": "lean", "model": "htdemucs_6s_core_static_mixed.onnx", "peak_working_set_mb": 2308}

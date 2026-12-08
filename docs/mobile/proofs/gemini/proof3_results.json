@@ -1,0 +1,246 @@
+{
+  "song_seconds": 180,
+  "sample_rate": 44100,
+  "channels": 2,
+  "formats": {
+    "wav_f32": {
+      "ok": true,
+      "stems_6_mb": 363.37,
+      "stems_6_plus_mix_mb": 423.94,
+      "library_10_songs_stems_only_gb": 3.55,
+      "library_50_songs_stems_only_gb": 17.74,
+      "encode_6_stems_s": 1.13,
+      "decode_6_stems_s": 0.6,
+      "detected_lag_samples": 0,
+      "per_stem_raw_snr_db": {
+        "drums": 140.0,
+        "bass": 140.0,
+        "other": 140.0,
+        "vocals": 140.0,
+        "guitar": 140.0,
+        "piano": 140.0
+      },
+      "per_stem_aligned_snr_db": {
+        "drums": 140.0,
+        "bass": 140.0,
+        "other": 140.0,
+        "vocals": 140.0,
+        "guitar": 140.0,
+        "piano": 140.0
+      },
+      "median_stem_aligned_snr_db": 140.0,
+      "sum_6_stems_vs_mix_raw_snr_db": 145.52,
+      "sum_6_stems_vs_mix_aligned_snr_db": 145.52
+    },
+    "wav_i16": {
+      "ok": true,
+      "stems_6_mb": 181.69,
+      "stems_6_plus_mix_mb": 211.97,
+      "library_10_songs_stems_only_gb": 1.77,
+      "library_50_songs_stems_only_gb": 8.87,
+      "encode_6_stems_s": 0.56,
+      "decode_6_stems_s": 0.7,
+      "detected_lag_samples": 0,
+      "per_stem_raw_snr_db": {
+        "drums": 75.15,
+        "bass": 82.47,
+        "other": 72.98,
+        "vocals": 77.85,
+        "guitar": 77.03,
+        "piano": 70.89
+      },
+      "per_stem_aligned_snr_db": {
+        "drums": 75.15,
+        "bass": 82.47,
+        "other": 72.98,
+        "vocals": 77.85,
+        "guitar": 77.03,
+        "piano": 70.89
+      },
+      "median_stem_aligned_snr_db": 76.09,
+      "sum_6_stems_vs_mix_raw_snr_db": 77.69,
+      "sum_6_stems_vs_mix_aligned_snr_db": 77.69
+    },
+    "flac_16_l5": {
+      "ok": true,
+      "stems_6_mb": 28.45,
+      "stems_6_plus_mix_mb": 40.47,
+      "library_10_songs_stems_only_gb": 0.28,
+      "library_50_songs_stems_only_gb": 1.39,
+      "encode_6_stems_s": 1.58,
+      "decode_6_stems_s": 0.58,
+      "detected_lag_samples": 0,
+      "per_stem_raw_snr_db": {
+        "drums": 75.15,
+        "bass": 82.47,
+        "other": 72.98,
+        "vocals": 77.85,
+        "guitar": 77.03,
+        "piano": 70.89
+      },
+      "per_stem_aligned_snr_db": {
+        "drums": 75.15,
+        "bass": 82.47,
+        "other": 72.98,
+        "vocals": 77.85,
+        "guitar": 77.03,
+        "piano": 70.89
+      },
+      "median_stem_aligned_snr_db": 76.09,
+      "sum_6_stems_vs_mix_raw_snr_db": 77.69,
+      "sum_6_stems_vs_mix_aligned_snr_db": 77.69
+    },
+    "flac_16_l8": {
+      "ok": true,
+      "stems_6_mb": 27.9,
+      "stems_6_plus_mix_mb": 39.63,
+      "library_10_songs_stems_only_gb": 0.27,
+      "library_50_songs_stems_only_gb": 1.36,
+      "encode_6_stems_s": 3.4,
+      "decode_6_stems_s": 0.65,
+      "detected_lag_samples": 0,
+      "per_stem_raw_snr_db": {
+        "drums": 75.15,
+        "bass": 82.47,
+        "other": 72.98,
+        "vocals": 77.85,
+        "guitar": 77.03,
+        "piano": 70.89
+      },
+      "per_stem_aligned_snr_db": {
+        "drums": 75.15,
+        "bass": 82.47,
+        "other": 72.98,
+        "vocals": 77.85,
+        "guitar": 77.03,
+        "piano": 70.89
+      },
+      "median_stem_aligned_snr_db": 76.09,
+      "sum_6_stems_vs_mix_raw_snr_db": 77.69,
+      "sum_6_stems_vs_mix_aligned_snr_db": 77.69
+    },
+    "flac_24_l5": {
+      "ok": true,
+      "stems_6_mb": 58.48,
+      "stems_6_plus_mix_mb": 83.06,
+      "library_10_songs_stems_only_gb": 0.57,
+      "library_50_songs_stems_only_gb": 2.86,
+      "encode_6_stems_s": 1.86,
+      "decode_6_stems_s": 0.6,
+      "detected_lag_samples": 0,
+      "per_stem_raw_snr_db": {
+        "drums": 117.41,
+        "bass": 125.05,
+        "other": 115.29,
+        "vocals": 120.2,
+        "guitar": 119.42,
+        "piano": 113.14
+      },
+      "per_stem_aligned_snr_db": {
+        "drums": 117.41,
+        "bass": 125.05,
+        "other": 115.29,
+        "vocals": 120.2,
+        "guitar": 119.42,
+        "piano": 113.14
+      },
+      "median_stem_aligned_snr_db": 118.41,
+      "sum_6_stems_vs_mix_raw_snr_db": 113.33,
+      "sum_6_stems_vs_mix_aligned_snr_db": 113.33
+    },
+    "opus_128": {
+      "ok": true,
+      "stems_6_mb": 20.52,
+      "stems_6_plus_mix_mb": 23.49,
+      "library_10_songs_stems_only_gb": 0.2,
+      "library_50_songs_stems_only_gb": 1.0,
+      "encode_6_stems_s": 10.28,
+      "decode_6_stems_s": 2.76,
+      "detected_lag_samples": 0,
+      "per_stem_raw_snr_db": {
+        "drums": 13.47,
+        "bass": 30.36,
+        "other": 36.21,
+        "vocals": 39.81,
+        "guitar": 35.37,
+        "piano": 38.2
+      },
+      "per_stem_aligned_snr_db": {
+        "drums": 13.47,
+        "bass": 30.36,
+        "other": 36.21,
+        "vocals": 39.81,
+        "guitar": 35.37,
+        "piano": 38.2
+      },
+      "median_stem_aligned_snr_db": 35.79,
+      "sum_6_stems_vs_mix_raw_snr_db": 23.25,
+      "sum_6_stems_vs_mix_aligned_snr_db": 23.25
+    },
+    "opus_192": {
+      "ok": true,
+      "stems_6_mb": 29.21,
+      "stems_6_plus_mix_mb": 33.61,
+      "library_10_songs_stems_only_gb": 0.29,
+      "library_50_songs_stems_only_gb": 1.43,
+      "encode_6_stems_s": 11.35,
+      "decode_6_stems_s": 3.08,
+      "detected_lag_samples": 0,
+      "per_stem_raw_snr_db": {
+        "drums": 17.3,
+        "bass": 30.38,
+        "other": 36.47,
+        "vocals": 40.15,
+        "guitar": 35.91,
+        "piano": 39.06
+      },
+      "per_stem_aligned_snr_db": {
+        "drums": 17.3,
+        "bass": 30.38,
+        "other": 36.47,
+        "vocals": 40.15,
+        "guitar": 35.91,
+        "piano": 39.06
+      },
+      "median_stem_aligned_snr_db": 36.19,
+      "sum_6_stems_vs_mix_raw_snr_db": 26.44,
+      "sum_6_stems_vs_mix_aligned_snr_db": 26.44
+    },
+    "aac_192": {
+      "ok": true,
+      "stems_6_mb": 20.44,
+      "stems_6_plus_mix_mb": 24.69,
+      "library_10_songs_stems_only_gb": 0.2,
+      "library_50_songs_stems_only_gb": 1.0,
+      "encode_6_stems_s": 59.79,
+      "decode_6_stems_s": 1.11,
+      "detected_lag_samples": 0,
+      "per_stem_raw_snr_db": {
+        "drums": 17.69,
+        "bass": 33.42,
+        "other": 46.31,
+        "vocals": 51.7,
+        "guitar": 43.81,
+        "piano": 44.36
+      },
+      "per_stem_aligned_snr_db": {
+        "drums": 17.69,
+        "bass": 33.42,
+        "other": 46.31,
+        "vocals": 51.7,
+        "guitar": 43.81,
+        "piano": 44.36
+      },
+      "median_stem_aligned_snr_db": 44.09,
+      "sum_6_stems_vs_mix_raw_snr_db": 27.39,
+      "sum_6_stems_vs_mix_aligned_snr_db": 27.39
+    }
+  },
+  "playback_ram_models_mb": {
+    "desktop_webaudio_6_stems_48k_f32_mb": 395.5,
+    "desktop_webaudio_6_stems_plus_orig_48k_f32_mb": 461.4,
+    "native_ram_6_stems_44k_i16_mb": 181.7,
+    "native_streaming_6_stems_2s_ring_48k_f32_mb": 4.39,
+    "single_stem_44k_f32_mb": 60.6
+  }
+}

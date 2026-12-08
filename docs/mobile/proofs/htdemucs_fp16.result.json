@@ -1,0 +1,37 @@
+{
+  "A_fp16_storage_sdr_db": 242.7,
+  "B_mixed_onnx_mb": 58.1,
+  "B_ops_kept_fp32": [
+    "ReduceMean",
+    "Pow",
+    "Sqrt",
+    "Div",
+    "LayerNormalization",
+    "InstanceNormalization",
+    "Softmax",
+    "Erf",
+    "ReduceProd",
+    "Cast",
+    "Sub"
+  ],
+  "B_s_per_window_1t": 5.688,
+  "B_mixed_sdr_db": null,
+  "B_any_nan": true,
+  "B_s_per_window_8t": 2.255,
+  "C_ops_kept_fp32": [
+    "ReduceMean",
+    "Pow",
+    "Sqrt",
+    "Div",
+    "LayerNormalization",
+    "InstanceNormalization",
+    "Softmax"
+  ],
+  "C_onnx_mb": 58.1,
+  "C_fp32_static_s_per_window_default_threads": 1.708,
+  "C_fp32_static_any_nan": false,
+  "C_fp32_static_sdr_db": 88.0,
+  "C_mixed_s_per_window_default_threads": 1.977,
+  "C_mixed_any_nan": false,
+  "C_mixed_sdr_db": 54.8
+}

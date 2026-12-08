@@ -1,0 +1,480 @@
+{
+  "onnx_version": "1.23.2",
+  "onnxruntime_version": "1.32.0",
+  "torch_version": "2.14.1+cu126",
+  "htdemucs_6s": {
+    "wrapper_max_abs_diff_vs_pytorch": 0.0,
+    "export_time_s": 5.44,
+    "opset": 17,
+    "chunks_180s": 31,
+    "graph": {
+      "total_nodes": 3256,
+      "unique_op_count": 39,
+      "op_counts": {
+        "Constant": 1005,
+        "Mul": 339,
+        "Reshape": 295,
+        "Add": 259,
+        "Shape": 157,
+        "Unsqueeze": 157,
+        "Transpose": 135,
+        "Conv": 88,
+        "Div": 78,
+        "InstanceNormalization": 74,
+        "Concat": 73,
+        "Slice": 65,
+        "Gather": 60,
+        "Erf": 56,
+        "MatMul": 54,
+        "Sigmoid": 48,
+        "Split": 48,
+        "Cast": 46,
+        "Sqrt": 32,
+        "LayerNormalization": 26,
+        "Expand": 21,
+        "ConstantOfShape": 19,
+        "Squeeze": 15,
+        "Mod": 13,
+        "Sub": 13,
+        "Equal": 12,
+        "Where": 12,
+        "Gemm": 10,
+        "Softmax": 10,
+        "ConvTranspose": 8,
+        "ReduceMean": 6,
+        "ScatterND": 4,
+        "Tile": 4,
+        "Cos": 3,
+        "Pad": 3,
+        "Sin": 3,
+        "Range": 2,
+        "ReduceProd": 2,
+        "Pow": 1
+      }
+    },
+    "variants": {
+      "fp32": {
+        "ok": true,
+        "size_mb": 109.25,
+        "threads": {
+          "threads_1": {
+            "load_s": 0.8534,
+            "chunk_s": 5.1682,
+            "runs_s": [
+              5.1682
+            ],
+            "peak_rss_mb": 0.0,
+            "extrap_180s_s": 160.2,
+            "worker_imports_torch": true
+          },
+          "threads_4": {
+            "load_s": 0.6501,
+            "chunk_s": 2.1792,
+            "runs_s": [
+              2.3262,
+              2.0322
+            ],
+            "peak_rss_mb": 5134.6,
+            "extrap_180s_s": 67.6,
+            "worker_imports_torch": true
+          },
+          "threads_8": {
+            "load_s": 1.0347,
+            "chunk_s": 1.6598,
+            "runs_s": [
+              1.8748,
+              1.4447
+            ],
+            "peak_rss_mb": 0.0,
+            "extrap_180s_s": 51.5,
+            "worker_imports_torch": true
+          }
+        },
+        "fidelity": {
+          "overall_snr_db": 93.69,
+          "low_200hz_overall_snr_db": 95.76,
+          "sum_vs_ref_sum_snr_db": 97.35,
+          "sum_vs_mix_snr_db": 23.08,
+          "max_abs_diff": 3.6e-05,
+          "per_stem_snr_db": {
+            "drums": 93.28,
+            "bass": 96.01,
+            "other": 91.32,
+            "vocals": 69.94,
+            "guitar": 69.72,
+            "piano": 68.07
+          },
+          "low_200hz_per_stem_snr_db": {
+            "drums": 94.61,
+            "bass": 99.33,
+            "other": 85.44,
+            "vocals": 69.83,
+            "guitar": 68.65,
+            "piano": 63.86
+          }
+        }
+      },
+      "fp16": {
+        "ok": true,
+        "size_mb": 55.16,
+        "threads": {
+          "threads_1": {
+            "load_s": 1.206,
+            "chunk_s": 5.3036,
+            "runs_s": [
+              5.3036
+            ],
+            "peak_rss_mb": 0.0,
+            "extrap_180s_s": 164.4,
+            "worker_imports_torch": true
+          },
+          "threads_4": {
+            "load_s": 1.3075,
+            "chunk_s": 2.579,
+            "runs_s": [
+              2.6682,
+              2.4897
+            ],
+            "peak_rss_mb": 6493.6,
+            "extrap_180s_s": 79.9,
+            "worker_imports_torch": true
+          },
+          "threads_8": {
+            "load_s": 1.1624,
+            "chunk_s": 1.9799,
+            "runs_s": [
+              2.1009,
+              1.8588
+            ],
+            "peak_rss_mb": 0.0,
+            "extrap_180s_s": 61.4,
+            "worker_imports_torch": true
+          }
+        },
+        "fidelity": {
+          "overall_snr_db": null,
+          "low_200hz_overall_snr_db": null,
+          "sum_vs_ref_sum_snr_db": null,
+          "sum_vs_mix_snr_db": null,
+          "max_abs_diff": null,
+          "per_stem_snr_db": {
+            "drums": null,
+            "bass": null,
+            "other": null,
+            "vocals": null,
+            "guitar": null,
+            "piano": null
+          },
+          "low_200hz_per_stem_snr_db": {
+            "drums": null,
+            "bass": null,
+            "other": null,
+            "vocals": null,
+            "guitar": null,
+            "piano": null
+          }
+        }
+      },
+      "int8_dynamic": {
+        "ok": true,
+        "size_mb": 38.66,
+        "threads": {
+          "threads_1": {
+            "load_s": 0.8901,
+            "chunk_s": 5.1597,
+            "runs_s": [
+              5.1597
+            ],
+            "peak_rss_mb": 0.0,
+            "extrap_180s_s": 160.0,
+            "worker_imports_torch": true
+          },
+          "threads_4": {
+            "load_s": 0.9155,
+            "chunk_s": 2.0958,
+            "runs_s": [
+              2.3174,
+              1.8741
+            ],
+            "peak_rss_mb": 5176.5,
+            "extrap_180s_s": 65.0,
+            "worker_imports_torch": true
+          },
+          "threads_8": {
+            "load_s": 1.4229,
+            "chunk_s": 3.3284,
+            "runs_s": [
+              3.6666,
+              2.9901
+            ],
+            "peak_rss_mb": 0.0,
+            "extrap_180s_s": 103.2,
+            "worker_imports_torch": true
+          }
+        },
+        "fidelity": {
+          "overall_snr_db": 14.1,
+          "low_200hz_overall_snr_db": 23.35,
+          "sum_vs_ref_sum_snr_db": 14.12,
+          "sum_vs_mix_snr_db": 13.58,
+          "max_abs_diff": 0.942999,
+          "per_stem_snr_db": {
+            "drums": 11.7,
+            "bass": 24.2,
+            "other": 10.42,
+            "vocals": -28.77,
+            "guitar": -27.22,
+            "piano": -21.31
+          },
+          "low_200hz_per_stem_snr_db": {
+            "drums": 24.97,
+            "bass": 28.18,
+            "other": 11.87,
+            "vocals": -26.63,
+            "guitar": -27.08,
+            "piano": -25.79
+          }
+        }
+      },
+      "fp16_safe_norm": {
+        "ok": true,
+        "size_mb": 55.4,
+        "op_block_list_extra": [
+          "ReduceMean",
+          "Sub",
+          "Pow",
+          "Sqrt",
+          "Div",
+          "InstanceNormalization",
+          "LayerNormalization",
+          "Softmax"
+        ],
+        "threads": {
+          "threads_4": {
+            "load_s": 1.5474,
+            "chunk_s": 2.4207,
+            "runs_s": [
+              2.4845,
+              2.3568
+            ],
+            "peak_rss_mb": 6311.6,
+            "extrap_180s_s": 75.0,
+            "worker_imports_torch": true
+          }
+        },
+        "fidelity": {
+          "overall_snr_db": null,
+          "low_200hz_overall_snr_db": null,
+          "sum_vs_ref_sum_snr_db": null,
+          "sum_vs_mix_snr_db": null,
+          "max_abs_diff": null,
+          "per_stem_snr_db": {
+            "drums": null,
+            "bass": null,
+            "other": null,
+            "vocals": null,
+            "guitar": null,
+            "piano": null
+          },
+          "low_200hz_per_stem_snr_db": {
+            "drums": null,
+            "bass": null,
+            "other": null,
+            "vocals": null,
+            "guitar": null,
+            "piano": null
+          }
+        }
+      }
+    }
+  },
+  "roformer": {
+    "melband_guitar": {
+      "ok": true,
+      "size_mb": 90.63,
+      "export_time_s": 41.17,
+      "chunks_180s": 32,
+      "graph": {
+        "total_nodes": 2523,
+        "unique_op_count": 23,
+        "op_counts": {
+          "Constant": 536,
+          "Mul": 324,
+          "Add": 304,
+          "MatMul": 280,
+          "Tanh": 120,
+          "Unsqueeze": 93,
+          "Div": 92,
+          "Clip": 84,
+          "Expand": 84,
+          "ReduceL2": 84,
+          "Shape": 84,
+          "Squeeze": 84,
+          "Reshape": 74,
+          "Split": 70,
+          "Sigmoid": 68,
+          "Transpose": 34,
+          "Gather": 33,
+          "Concat": 19,
+          "Einsum": 16,
+          "Sub": 16,
+          "Erf": 8,
+          "Pow": 8,
+          "Softmax": 8
+        }
+      },
+      "threads_4": {
+        "load_s": 1.456,
+        "chunk_s": 23.1412,
+        "runs_s": [
+          23.1412
+        ],
+        "peak_rss_mb": 21231.2,
+        "extrap_180s_s": 740.5,
+        "worker_imports_torch": true
+      },
+      "mask_snr_vs_pytorch_db": 119.32
+    },
+    "bs_roformer_sw": {
+      "ok": true,
+      "size_mb": 680.99,
+      "export_time_s": 278.1,
+      "chunks_180s": 26,
+      "graph": {
+        "total_nodes": 3478,
+        "unique_op_count": 25,
+        "op_counts": {
+          "Constant": 1143,
+          "Mul": 490,
+          "Reshape": 275,
+          "Add": 247,
+          "MatMul": 175,
+          "Transpose": 149,
+          "Unsqueeze": 102,
+          "Gather": 96,
+          "Div": 80,
+          "Squeeze": 72,
+          "Sigmoid": 66,
+          "Split": 66,
+          "Clip": 56,
+          "Concat": 56,
+          "Expand": 56,
+          "ReduceL2": 56,
+          "Shape": 56,
+          "Slice": 49,
+          "Einsum": 48,
+          "Sub": 48,
+          "Erf": 24,
+          "Pow": 24,
+          "Softmax": 24,
+          "Cast": 14,
+          "Tanh": 6
+        }
+      },
+      "threads_4": {
+        "load_s": 1.8584,
+        "chunk_s": 80.1771,
+        "runs_s": [
+          80.1771
+        ],
+        "peak_rss_mb": 21534.8,
+        "extrap_180s_s": 2084.6,
+        "worker_imports_torch": true
+      },
+      "mask_snr_vs_pytorch_db": 125.07
+    }
+  },
+  "basic_pitch": {
+    "size_mb": 0.22,
+    "runs": {
+      "threads_1_batch_1": {
+        "threads": 1,
+        "batch": 1,
+        "seconds": 180,
+        "wall_s": 4.2098,
+        "frames": 15480,
+        "peak_rss_mb": 761.3,
+        "worker_imports_torch": true
+      },
+      "threads_1_batch_8": {
+        "threads": 1,
+        "batch": 8,
+        "seconds": 180,
+        "wall_s": 4.1033,
+        "frames": 15480,
+        "peak_rss_mb": 819.7,
+        "worker_imports_torch": true
+      },
+      "threads_4_batch_1": {
+        "threads": 4,
+        "batch": 1,
+        "seconds": 180,
+        "wall_s": 2.2464,
+        "frames": 15480,
+        "peak_rss_mb": 749.5,
+        "worker_imports_torch": true
+      },
+      "threads_4_batch_8": {
+        "threads": 4,
+        "batch": 8,
+        "seconds": 180,
+        "wall_s": 1.668,
+        "frames": 15480,
+        "peak_rss_mb": 821.6,
+        "worker_imports_torch": true
+      }
+    }
+  },
+  "observed_followups": {
+    "note": "Follow-up pure-ORT and host-normalized FP16 measurements recorded from diagnostic runs (task-257, task-263, task-267, task-319) without rerunning heavy ONNX memory probes.",
+    "fp16_nan_root_cause": "Naive and op-blocklist ONNX FP16 fail at node 11 (/Cast), casting ReduceProd=2752512 (element count N inside mag.std(dim=(1,2,3))) to float16 (>65504 -> +Inf -> NaN). Keeping standardization on the host alongside STFT/iSTFT fixes ONNX FP16 cleanly.",
+    "htdemucs_6s_fp16_host_norm": {
+      "size_mb": 55.15,
+      "chunk_s_4t_pure_ort": 2.5589,
+      "extrap_180s_s": 79.3,
+      "overall_snr_db": 62.94,
+      "low_200hz_overall_snr_db": 68.44,
+      "max_abs_diff": 0.0014
+    },
+    "htdemucs_6s_fp16_host_norm_op_blocklist": {
+      "overall_snr_db": 56.07,
+      "low_200hz_overall_snr_db": 60.87,
+      "max_abs_diff": 0.003665
+    },
+    "pure_ort_memory_mb": {
+      "htdemucs_6s_core_fp32": {
+        "arena_on": {
+          "peak_ws_mb": 2391.0,
+          "post_ws_mb": 2391.0,
+          "peak_commit_mb_task257": 3857.8
+        },
+        "arena_off": {
+          "peak_ws_mb": 2280.1,
+          "post_ws_mb": 307.0,
+          "peak_commit_mb_task257": 2744.8
+        }
+      },
+      "htdemucs_6s_core_int8": {
+        "arena_on": {
+          "peak_ws_mb": 2377.7,
+          "post_ws_mb": 2377.7
+        },
+        "arena_off": {
+          "peak_ws_mb": 2267.9,
+          "post_ws_mb": 242.4
+        }
+      },
+      "basic_pitch_180s_t4_b8": {
+        "arena_on": {
+          "peak_ws_mb": 170.3,
+          "post_ws_mb": 169.2
+        },
+        "arena_off": {
+          "peak_ws_mb": 110.5,
+          "post_ws_mb": 60.3
+        }
+      },
+      "roformer_oom_note": "melband_guitar_core_fp32 (21231.2 MB) and bs_roformer_sw_core_fp32 (21534.8 MB) exceeded 21 GB working set in worker runs with ORT CPU arena enabled and exhausted Windows commit memory when arena=False, ruling out full-chunk un-tiled RoFormer ONNX CPU execution on phones."
+    }
+  }
+}

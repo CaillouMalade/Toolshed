@@ -1,0 +1,13 @@
+{
+  "model": "bs_roformer_sw",
+  "chunk_samples": 588800,
+  "chunk_s": 13.35,
+  "parameters": 174656564,
+  "weights_loaded": true,
+  "gflop_per_chunk": 6069.0,
+  "gflop_per_second_of_audio": 454.6,
+  "chunks_per_3min_song_overlap_2": 26,
+  "gflop_per_3min_song": 157794,
+  "cpu_fp32_s_per_chunk_8t": 60.58,
+  "cpu_fp32_s_per_3min_song_8t": 1575.0
+}
