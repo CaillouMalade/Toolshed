@@ -39,7 +39,7 @@ windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
 tempfile = "3"
 
 [workspace]
-members = ["pcm"]
+members = ["pcm", "player", "sep"]
 
 [profile.release]
 codegen-units = 1
@@ -54,4 +54,17 @@ strip = true
 opt-level = 3
 
 [profile.dev.package.toolshed-pcm]
+opt-level = 3
+
+# The phone's audio callback and separation loops: built for speed like the rate converter.
+[profile.release.package.toolshed-player]
+opt-level = 3
+
+[profile.release.package.toolshed-sep]
+opt-level = 3
+
+[profile.dev.package.toolshed-player]
+opt-level = 3
+
+[profile.dev.package.toolshed-sep]
 opt-level = 3

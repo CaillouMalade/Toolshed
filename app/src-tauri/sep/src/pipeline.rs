@@ -1,0 +1,257 @@
+//! One track from a file to a finished run folder, in the desktop engine's layout
+//! (engine/CONTRACT.md): `result.json` and `stems/<part>.flac`, so the app's library and
+//! contract code read it unchanged.
+//!
+//! Stages and their share of the progress bar follow the contract: decode 0 to 5, load_model
+//! 5 to 10, separate 10 to 85, write 85 to 99, done at 100.
+
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use serde_json::{json, Value};
+
+use crate::activity::{stem_activity, HopEnergy};
+use crate::chunks::{self, Hooks};
+use crate::decode::{decode_file, RATE};
+use crate::flac::{to_i16, write_flac};
+use crate::model::WindowModel;
+use crate::{Event, SepError};
+
+pub const ENGINE_NAME: &str = "toolshed-sep";
+pub const RESULT_FILE: &str = "result.json";
+pub const WORK_DIR: &str = "work";
+/// Peak the 16-bit parts are scaled to when a part would clip; the result says by how much.
+const HEADROOM: f32 = 0.999;
+
+/// What the run reports about the model that ran (`separator` in result.json).
+pub struct ModelReport {
+    pub name: String,
+    pub runtime: String,
+    pub threads: usize,
+    pub first_download: bool,
+}
+
+fn clock(seconds: f64) -> String {
+    let s = seconds.round() as u64;
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
+fn summary(duration: f64, names: &[String], acts: &[crate::activity::Activity]) -> String {
+    let mut text = format!("{} long.", clock(duration));
+    let mut present: Vec<usize> = (0..names.len()).filter(|&i| acts[i].present).collect();
+    present.sort_by(|&a, &b| acts[b].energy_share.total_cmp(&acts[a].energy_share));
+    let where_ = |i: usize| {
+        let a = &acts[i];
+        if a.active_seconds >= 0.9 * duration {
+            "throughout".to_string()
+        } else if a.active_ranges.len() == 1 {
+            format!("{} to {}", clock(a.active_ranges[0][0]), clock(a.active_ranges[0][1]))
+        } else {
+            format!("in {} sections from {}", a.active_ranges.len(), clock(a.active_ranges[0][0]))
+        }
+    };
+    if present.is_empty() {
+        text.push_str(" No separated part is clearly audible.");
+    } else {
+        let items: Vec<String> = present
+            .iter()
+            .map(|&i| format!("{} ({}% of the energy, {})", names[i], (100.0 * acts[i].energy_share).round(), where_(i)))
+            .collect();
+        text.push_str(&format!(" Parts detected: {}.", items.join("; ")));
+    }
+    let absent: Vec<&str> = (0..names.len()).filter(|&i| !acts[i].present).map(|i| names[i].as_str()).collect();
+    if !absent.is_empty() {
+        text.push_str(&format!(" Not detected: {}.", absent.join(", ")));
+    }
+    text
+}
+
+fn snr_db(signal: f64, noise: f64) -> f64 {
+    if noise <= 0.0 {
+        return 200.0;
+    }
+    10.0 * (signal.max(1e-30) / noise).log10()
+}
+
+/// Separate `input` into `run_dir`. A `work` folder there with a checkpoint is carried on
+/// from. `load` builds the model once the track is decoded (its time is the load stage).
+pub fn process(
+    input: &Path,
+    display_input: &str,
+    run_dir: &Path,
+    load: &mut dyn FnMut() -> Result<(Box<dyn WindowModel>, ModelReport), SepError>,
+    hooks: &Hooks<'_>,
+    emit: &dyn Fn(Event),
+) -> Result<PathBuf, SepError> {
+    let t0 = Instant::now();
+    emit(Event::progress("start", 0.0, "Starting"));
+    emit(Event::progress("decode", 0.0, "Reading the file"));
+    let decoded = decode_file(input)?;
+    let length = decoded.left.len();
+    let duration = length as f64 / RATE as f64;
+    if duration < 1.0 {
+        return Err(SepError::input("the track is shorter than a second"));
+    }
+    let decode_s = t0.elapsed().as_secs_f64();
+    let mut ev = Event::progress("decode", 5.0, &format!("Read {}", clock(duration)));
+    ev.duration_s = Some(duration);
+    emit(ev);
+
+    let t1 = Instant::now();
+    emit(Event::progress("load_model", 5.0, "Loading the model"));
+    let (mut model, report) = load()?;
+    let names: Vec<String> = model.sources().to_vec();
+    let load_s = t1.elapsed().as_secs_f64();
+    emit(Event::progress("load_model", 10.0, "Model ready"));
+
+    let t2 = Instant::now();
+    let work = run_dir.join(WORK_DIR);
+    let progress = |done: usize, all: usize| {
+        (hooks.progress)(done, all);
+        emit(Event::progress("separate", 10.0 + 75.0 * done as f64 / all as f64, &format!("Part {done} of {all}")));
+    };
+    let inner = Hooks { progress: &progress, cancel: hooks.cancel, pace: hooks.pace };
+    chunks::separate_to_raw(model.as_mut(), &decoded.left, &decoded.right, &work, &inner)?;
+    drop(model); // the network's memory goes before the parts are written
+    let separate_s = t2.elapsed().as_secs_f64();
+
+    // Write: the gain that keeps every part under full scale, then each part to 16-bit FLAC,
+    // measured on the way, and the sum of the written parts against the mix.
+    let t3 = Instant::now();
+    emit(Event::progress("write", 85.0, "Writing the parts"));
+    let io = |what: &str, e: std::io::Error| SepError::io(format!("{what}: {e}"));
+    let mut peak = 0.0f32;
+    for name in &names {
+        let mut f = fs::File::open(chunks::raw_path(&work, name)).map_err(|e| io("reading a part", e))?;
+        let mut buf = vec![0u8; 1 << 20];
+        loop {
+            let n = f.read(&mut buf).map_err(|e| io("reading a part", e))?;
+            if n == 0 {
+                break;
+            }
+            for b in buf[..n].chunks_exact(4) {
+                peak = peak.max(f32::from_le_bytes([b[0], b[1], b[2], b[3]]).abs());
+            }
+        }
+    }
+    let gain = if peak > HEADROOM { HEADROOM / peak } else { 1.0 };
+    let stems_dir = run_dir.join("stems");
+    fs::create_dir_all(&stems_dir).map_err(|e| io("creating the parts folder", e))?;
+    let mut sum = vec![0.0f32; 2 * length];
+    let mut energies = Vec::new();
+    let mut ints: Vec<i32> = Vec::with_capacity(2 * length);
+    let (mut pl, mut pr) = (Vec::with_capacity(length), Vec::with_capacity(length));
+    for (k, name) in names.iter().enumerate() {
+        let bytes = fs::read(chunks::raw_path(&work, name)).map_err(|e| io("reading a part", e))?;
+        ints.clear();
+        pl.clear();
+        pr.clear();
+        for (i, b) in bytes.chunks_exact(4).enumerate() {
+            let q = to_i16(f32::from_le_bytes([b[0], b[1], b[2], b[3]]) * gain);
+            ints.push(q);
+            let v = q as f32 / 32767.0 / gain; // what playback hears, at the track's level
+            sum[i] += v;
+            if i % 2 == 0 { pl.push(v) } else { pr.push(v) }
+        }
+        drop(bytes);
+        let mut e = HopEnergy::new(RATE);
+        e.push(&pl, &pr);
+        energies.push(e);
+        write_flac(&stems_dir.join(format!("{name}.flac")), &ints, RATE)?;
+        emit(Event::progress("write", 85.0 + 14.0 * (k + 1) as f64 / names.len() as f64, &format!("Wrote {name}")));
+    }
+    let (mut sig, mut noise) = (0.0f64, 0.0f64);
+    for i in 0..length {
+        for (c, m) in [decoded.left[i], decoded.right[i]].into_iter().enumerate() {
+            sig += (m as f64).powi(2);
+            noise += (m as f64 - sum[2 * i + c] as f64).powi(2);
+        }
+    }
+    drop(sum);
+    let sum_vs_mix_db = snr_db(sig, noise);
+    let mut mix_energy = HopEnergy::new(RATE);
+    mix_energy.push(&decoded.left, &decoded.right);
+    let acts = stem_activity(&mix_energy, &energies, 2 * length, duration);
+    let peak_mix = decoded.left.iter().chain(&decoded.right).fold(0.0f32, |m, v| m.max(v.abs()));
+    let write_s = t3.elapsed().as_secs_f64();
+    let total_s = t0.elapsed().as_secs_f64();
+
+    let stems: Vec<Value> = names
+        .iter()
+        .zip(&acts)
+        .map(|(n, a)| {
+            json!({"name": n, "path": format!("stems/{n}.flac"), "present": a.present, "energy_share": a.energy_share,
+                   "rms_dbfs": a.rms_dbfs, "active_seconds": a.active_seconds, "active_ranges": a.active_ranges})
+        })
+        .collect();
+    let r2 = |v: f64| (v * 100.0).round() / 100.0;
+    let result = json!({
+        "schema_version": 1,
+        "engine": {"name": ENGINE_NAME, "version": env!("CARGO_PKG_VERSION")},
+        "input": {"path": display_input, "container": decoded.container, "audio_codec": decoded.codec,
+                  "original_sample_rate": decoded.original_rate, "original_channels": decoded.original_channels},
+        "audio": {"sample_rate": RATE, "channels": 2, "sample_format": "int16", "duration_s": r2(duration), "num_samples": length},
+        "separator": {"name": report.name, "device": "cpu", "sources": names, "segment_s": 7.8, "overlap": chunks::OVERLAP,
+                      "batch_size": 1, "shifts": 0, "precision": "fp32", "runtime": report.runtime, "threads": report.threads,
+                      "first_download": report.first_download, "stem_gain": gain, "format": "flac"},
+        "stems": stems,
+        "description": {"duration_s": r2(duration), "sample_rate": RATE, "tempo_bpm": null, "beat_count": 0, "key": null,
+                        "loudness_lufs": null, "peak_dbfs": (20.0 * (peak_mix.max(1e-6) as f64).log10() * 10.0).round() / 10.0,
+                        "summary": summary(duration, &names, &acts)},
+        "timings": {"decode_s": r2(decode_s), "load_model_s": r2(load_s), "separate_s": r2(separate_s),
+                    "write_s": r2(write_s), "total_s": r2(total_s)},
+        "resources": {"peak_vram_mb": null},
+        "checks": {"sum_vs_mix_db": (sum_vs_mix_db * 10.0).round() / 10.0},
+    });
+    let result_path = run_dir.join(RESULT_FILE);
+    let tmp = run_dir.join("result.json.tmp");
+    fs::write(&tmp, serde_json::to_string_pretty(&result).unwrap()).map_err(|e| io("writing result.json", e))?;
+    fs::rename(&tmp, &result_path).map_err(|e| io("writing result.json", e))?;
+    let _ = fs::remove_dir_all(&work);
+    let mut done = Event::progress("done", 100.0, &format!("Finished in {:.1} s", total_s));
+    done.event = "done";
+    done.result_path = Some(result_path.to_string_lossy().into_owned());
+    emit(done);
+    Ok(result_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chunks::tests::Shares;
+    use crate::decode::write_wav_f32;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Mutex;
+
+    #[test]
+    fn a_generated_track_becomes_a_run_folder_the_contract_accepts() {
+        let dir = tempfile::tempdir().unwrap();
+        let n = 44_100 * 6;
+        let l: Vec<f32> = (0..n).map(|i| (i as f32 * 0.0627).sin() * 0.6).collect();
+        let r: Vec<f32> = (0..n).map(|i| (i as f32 * 0.031).sin() * 0.5).collect();
+        let input = dir.path().join("in.wav");
+        write_wav_f32(&input, &l, &r).unwrap();
+        let run = dir.path().join("run");
+        let events = Mutex::new(Vec::new());
+        let cancel = AtomicBool::new(false);
+        let hooks = Hooks { progress: &|_, _| {}, cancel: &cancel, pace: &|| {} };
+        let names: Vec<String> = ["drums", "bass", "other"].iter().map(|s| s.to_string()).collect();
+        let mut load = || {
+            let model: Box<dyn WindowModel> = Box::new(Shares { names: names.clone(), segment: 44_100 * 2, calls: 0 });
+            Ok((model, ModelReport { name: "test".into(), runtime: "none".into(), threads: 1, first_download: false }))
+        };
+        let path = process(&input, "in.wav", &run, &mut load, &hooks, &|e| events.lock().unwrap().push(e)).unwrap();
+        let v: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(v["stems"].as_array().unwrap().len(), 3);
+        assert!(run.join("stems/drums.flac").is_file());
+        assert!(!run.join(WORK_DIR).exists());
+        // 16-bit parts of a 0.6-peak mix: the sum is within quantisation noise of the mix.
+        let db = v["checks"]["sum_vs_mix_db"].as_f64().unwrap();
+        assert!(db > 70.0, "sum vs mix {db} dB");
+        let ev = events.lock().unwrap();
+        assert_eq!(ev.last().unwrap().event, "done");
+        assert!(ev.windows(2).all(|w| w[1].percent >= w[0].percent), "progress never goes back");
+    }
+}
