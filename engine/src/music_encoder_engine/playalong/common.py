@@ -149,6 +149,48 @@ def beat_times(mono: np.ndarray, sr: int = ANALYSIS_SR) -> list[float]:
     return [round(float(b), 3) for b in np.asarray(beats, dtype=float)]
 
 
+# The beats of a run are the same for chords, tab and drums: worked out once, kept next to their
+# results, and used again while the stems are unchanged (same names, sizes and times), since v0.4.
+BEATS_FILE = "beats.json"
+BEATS_METHOD = "onset-strength+beat-track/1"
+
+
+def _stems_signature(run: Run) -> list[list]:
+    sig = []
+    for name in run.stem_names:
+        st = run.stem_path(name).stat()
+        sig.append([name, st.st_size, st.st_mtime_ns])
+    return sig
+
+
+def run_beats(run: Run, mix: np.ndarray | None = None) -> list[float]:
+    """`beat_times` of the mix of every stem, from `<run>/playalong/beats.json` when it was made
+    from these same stems; otherwise worked out (from `mix` when the caller has read it already)
+    and saved for the next command. A missing or unreadable file is never an error."""
+    path = run.out_path(BEATS_FILE)
+    try:
+        sig = _stems_signature(run)
+    except OSError:
+        sig = None
+    if sig is not None:
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            if (isinstance(saved, dict) and saved.get("method") == BEATS_METHOD and saved.get("stems") == sig
+                    and isinstance(saved.get("beats"), list)):
+                return [float(b) for b in saved["beats"]]
+        except (OSError, ValueError, TypeError):
+            pass
+    if mix is None:
+        mix = load_mono(run, run.stem_names)
+    beats = beat_times(mix)
+    if sig is not None:
+        try:
+            write_json(path, {"method": BEATS_METHOD, "stems": sig, "beats": beats})
+        except EngineError:
+            pass
+    return beats
+
+
 def header(kind: str) -> dict:
     return {"schema_version": SCHEMA_VERSION, "kind": kind,
             "engine": {"name": "music-encoder-engine", "version": __version__}}

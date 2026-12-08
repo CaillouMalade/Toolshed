@@ -174,6 +174,79 @@ def test_tab_command_transcribes_a_generated_riff(tmp_path):
     assert len(found) <= len(truth) * 1.2
 
 
+def test_the_beats_are_worked_out_once_per_run_and_again_when_a_stem_changes(tmp_path, monkeypatch):
+    import os
+
+    song = ts.chord_song(2, duration=12.0)
+    run = common.load_run(ts.write_run(song, tmp_path / "run"))
+    first = common.run_beats(run)
+    assert first and first == common.beat_times(common.load_mono(run, run.stem_names))
+    assert run.out_path(common.BEATS_FILE).is_file()
+
+    def no(*a, **k):
+        raise AssertionError("the saved beats should have been used")
+
+    monkeypatch.setattr(common, "beat_times", no)
+    assert common.run_beats(run) == first
+    monkeypatch.undo()
+
+    # A part made again (Fix) has another size or time: the beats are worked out again.
+    stem = run.stem_path(run.stem_names[0])
+    st = stem.stat()
+    os.utime(stem, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+    calls = []
+    real = common.beat_times
+    monkeypatch.setattr(common, "beat_times", lambda m: calls.append(1) or real(m))
+    assert common.run_beats(run) == first and calls == [1]
+    # An unreadable file is ignored, never an error.
+    run.out_path(common.BEATS_FILE).write_text("{not json", encoding="utf-8")
+    assert common.run_beats(run) == first and calls == [1, 1]
+
+
+def test_basic_pitch_windows_come_out_the_same_whatever_the_batch():
+    """run_inference stacks windows on the batch axis; a stand-in model that tags each window
+    with its own content must give the same frames batched as one at a time, in order."""
+    from music_encoder_engine.playalong.vendor.basic_pitch import notes as bp
+
+    calls = []
+
+    def fake(windows):
+        calls.append(len(windows))
+        frames = bp.ANNOT_N_FRAMES
+        step = windows.shape[1] // frames
+        means = windows[:, : frames * step, 0].reshape(len(windows), frames, step).mean(axis=2)  # (B, frames)
+        note = np.repeat(means[:, :, None], 88, axis=2)
+        return note, note * 2, np.repeat(means[:, :, None], 264, axis=2)
+
+    audio = np.random.default_rng(4).standard_normal(int(bp.AUDIO_SAMPLE_RATE * 19.3)).astype(np.float32)
+    one = bp.run_inference(audio, fake, batch=1)
+    single_calls = list(calls)
+    calls.clear()
+    seen = []
+    eight = bp.run_inference(audio, fake, progress=seen.append, batch=8)
+    assert set(single_calls) == {1} and max(calls) == 8 and sum(calls) == len(single_calls)
+    assert seen[-1] == 1.0 and seen == sorted(seen)
+    for k in ("note", "onset", "contour"):
+        assert one[k].shape == eight[k].shape
+        assert np.array_equal(one[k], eight[k])
+
+
+@needs_basic_pitch
+def test_basic_pitch_gives_the_same_notes_batched(monkeypatch):
+    from music_encoder_engine.playalong import transcribe as tr
+
+    song = ts.riff_song(5, duration=12.0, part="guitar")
+    import librosa
+    audio = librosa.resample(song.parts["guitar"].mean(axis=0) if song.parts["guitar"].ndim == 2
+                             else song.parts["guitar"], orig_sr=ts.SR, target_sr=tr.SAMPLE_RATE)
+    session = tr.load_session()
+    monkeypatch.setattr(tr, "BATCH", 1)
+    one = tr.transcribe(audio, session, 40, 86)
+    monkeypatch.setattr(tr, "BATCH", 8)
+    eight = tr.transcribe(audio, session, 40, 86)
+    assert one and one == eight
+
+
 @needs_basic_pitch
 def test_a_guitar_tab_on_a_four_stem_run_uses_other(tmp_path):
     from music_encoder_engine.playalong.tab import run_tab
@@ -561,6 +634,15 @@ def test_faster_whisper_imports_without_pyav(monkeypatch):
     assert not hasattr(av, "__file__")  # inspect.getmodule looks for it in every module
     import inspect
     assert inspect.getmodule(test_faster_whisper_imports_without_pyav) is not None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the DLL search path is Windows only")
+def test_whisper_finds_the_cuda_libraries_without_importing_pytorch():
+    code = ("import sys; from music_encoder_engine.playalong import lyrics; lyrics.expose_cuda_libraries(); "
+            "print('torch' in sys.modules)")
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == "False"
 
 
 def _ideal(root, intervals):

@@ -608,7 +608,11 @@ music-encoder-engine lyrics <run-dir> [--artist <name>] [--title <title>] [--sou
 be there). Each command writes **one file** in `<run-dir>/playalong/` and nothing else:
 `chords.json`, `tab-guitar.json` / `tab-bass.json`, `drums.json` (engine 0.3.2 on),
 `lyrics.json`; since engine 0.3.0,
-`chords` and `lyrics` also write `sections.json` again (below). Running a command again
+`chords` and `lyrics` also write `sections.json` again (below). Since engine 0.4.0, `chords`,
+`tab` and `drums` also keep `beats.json`: the beat times of the stems, with the name, size and
+modification time of each stem they came from, so the next of these commands reuses them while
+the stems are unchanged. It is a cache, not a result: an app never needs to read it, and a
+missing, outdated or unreadable one is simply worked out again. Running a command again
 replaces its file (written to a temporary name first, then renamed, so a reader never sees half
 a file). Deleting the run folder deletes them with it. An app reopening a track reads these
 files directly; there is nothing to run again.

@@ -244,7 +244,7 @@ def run_drums(run_dir: Path, reporter: common.PlayAlongReporter) -> Path:
     reporter.update("analyse", 0.7, f"{len(hits)} hits found; finding the beat")
     mix = common.load_mono(run, run.stem_names)
     duration = len(y) / SR
-    beats = common.beat_times(mix)
+    beats = common.run_beats(run, mix)
     grid = beat_grid(beats, duration)
     hits = quantise(hits, grid)
     per_bar, downbeat, source = bars(run, grid, mix)

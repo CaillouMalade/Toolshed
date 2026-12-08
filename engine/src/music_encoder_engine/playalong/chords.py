@@ -287,9 +287,8 @@ def run_chords(run_dir: Path, reporter: common.PlayAlongReporter) -> Path:
     run = common.load_run(run_dir)
     stems = harmonic_stems(run)
     reporter.update("analyse", 0, "Finding the beat")
-    mix = common.load_mono(run, run.stem_names)
-    beats = common.beat_times(mix)
-    duration = run.duration_s or len(mix) / common.ANALYSIS_SR
+    beats = common.run_beats(run)
+    duration = run.duration_s or len(common.load_mono(run, run.stem_names)) / common.ANALYSIS_SR
     edges = frame_edges(beats, duration)
     reporter.update("analyse", 0.25, f"Listening to the harmony ({', '.join(stems)})")
     y = common.load_mono(run, stems)

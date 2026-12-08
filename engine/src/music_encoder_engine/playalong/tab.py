@@ -109,8 +109,7 @@ def run_tab(run_dir: Path, part: str, reporter: common.PlayAlongReporter) -> Pat
     reporter.update("analyse", 0.85, f"{len(notes)} notes found; choosing strings and frets")
     tab, stats = build_tab(notes, inst, part)
     reporter.update("analyse", 0.9, "Finding the beat")
-    mix = common.load_mono(run, run.stem_names)
-    beats = common.beat_times(mix)
+    beats = common.run_beats(run)
     t_analyse = time.perf_counter()
 
     payload = common.header("tab") | {
