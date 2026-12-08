@@ -9,10 +9,11 @@ import type { LibraryEntry } from "./contract";
 /**
  * Seconds of separation per second of music, measured on an RTX 4050 Laptop GPU and a Ryzen 9
  * 8945HS with a 2:57 file (engine.md 11.4 and 11.7). Models not measured on a device give no
- * estimate there.
+ * estimate there. BS-RoFormer SW on CUDA since engine 0.4.0 (half precision): 20.4 to 20.8 s of
+ * separation for a 3:00 mix on the same laptop (39.6 to 40.1 s with engine 0.3.2).
  */
 export const MEASURED_SPEED: Record<string, Partial<Record<Device, number>>> = {
-  bs_roformer_sw: { cuda: 42.4 / 177, cpu: 777 / 177 },
+  bs_roformer_sw: { cuda: 20.6 / 180, cpu: 777 / 177 },
   htdemucs_6s: { cuda: 6.5 / 177, cpu: 50 / 177 },
   htdemucs_ft: { cuda: 25.7 / 177 },
   scnet_xl_ihf: { cuda: 32.4 / 177 },

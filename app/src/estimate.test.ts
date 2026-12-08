@@ -49,7 +49,7 @@ describe("time estimates", () => {
   });
 
   it("uses the speed measured on the development laptop until this machine has runs", () => {
-    expect(speedOf("bs_roformer_sw", "cuda", [])).toBeCloseTo(42.4 / 177);
+    expect(speedOf("bs_roformer_sw", "cuda", [])).toBeCloseTo(20.6 / 180);
     expect(speedOf("htdemucs_ft", "cpu", [])).toBeNull();
     expect(speedOf("made_up", "cuda", [])).toBeNull();
   });
@@ -71,7 +71,7 @@ describe("time estimates", () => {
   it("knows nothing for a track of unknown length", () => {
     expect(estimateRun("bs_roformer_sw", "cuda", 0, [])).toBeNull();
     expect(estimateChange("bleed", null, "cuda", 0, [])).toBeNull();
-    expect(estimateRun("bs_roformer_sw", "cuda", 177, [])).toBeCloseTo(ENGINE_START_S + 42.4 + DEFAULT_OVERHEAD_S + LOAD_S_PER_S * 177);
+    expect(estimateRun("bs_roformer_sw", "cuda", 180, [])).toBeCloseTo(ENGINE_START_S + 20.6 + DEFAULT_OVERHEAD_S + LOAD_S_PER_S * 180);
   });
 
   it("guesses the device from Settings, else the latest run, else the default model", () => {
