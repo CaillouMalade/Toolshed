@@ -3258,6 +3258,19 @@ main > .setup-done {
   min-width: min(30rem, calc(100vw - 3 * var(--space-4)));
 }
 
+/* A narrow screen where the bar puts Fix after other content (the phone): the menu spans the
+   screen under the button, so neither edge runs off it. */
+@media (max-width: 520px) {
+  .fix-menu .menu {
+    position: fixed;
+    top: auto;
+    inset-inline: var(--space-4);
+    min-width: 0;
+    max-width: none;
+    margin-top: var(--space-2);
+  }
+}
+
 .menu {
   --wash: var(--color-paper-raised);
   position: absolute;

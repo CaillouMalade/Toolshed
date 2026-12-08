@@ -5,7 +5,7 @@
 // "about".
 
 import type { LibraryEntry } from "./contract";
-import { thisDevice } from "./mobile/android";
+import { isAndroidApp, thisDevice } from "./mobile/android";
 
 /**
  * Seconds of separation per second of music, measured on an RTX 4050 Laptop GPU and a Ryzen 9
@@ -156,11 +156,19 @@ export function separationFraction(stage: string, percent: number): number | nul
 /**
  * A change to the parts (`rework`): a model run on the mix or on one part, plus reading and
  * writing the parts; a bleed change is arithmetic only (measured about 1 s per 20 s of music
- * plus Python's start).
+ * plus Python's start). The phone's takes longer: NumPy in place of PyTorch, and the parts
+ * decoded from FLAC and written back (90 s for a 4-minute song on the emulator).
  */
-export function estimateChange(kind: "model" | "bleed", model: string | null, device: Device, durationS: number, entries: LibraryEntry[]): number | null {
+export function estimateChange(
+  kind: "model" | "bleed",
+  model: string | null,
+  device: Device,
+  durationS: number,
+  entries: LibraryEntry[],
+  phone: boolean = isAndroidApp(),
+): number | null {
   if (!(durationS > 0)) return null;
-  if (kind === "bleed") return 4 + durationS / 20;
+  if (kind === "bleed") return phone ? 6 + durationS / 3 : 4 + durationS / 20;
   const speed = model ? speedOf(model, device, entries) : null;
   return speed === null ? null : speed * durationS + 6 + durationS / 20;
 }

@@ -101,6 +101,8 @@ describe("time estimates", () => {
 
   it("times a change: arithmetic for the bleed, a model run for the rest", () => {
     expect(estimateChange("bleed", null, "cuda", 200, [])).toBe(14);
+    // The phone: NumPy and FLAC, measured on the emulator.
+    expect(estimateChange("bleed", null, "cpu", 240, [], true)).toBe(86);
     expect(estimateChange("model", "melband_guitar", "cuda", 177, [])).toBeCloseTo(17.5 + 6 + 177 / 20);
     expect(estimateChange("model", "melband_guitar", "cpu", 177, [])).toBeNull();
   });

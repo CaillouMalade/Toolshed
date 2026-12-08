@@ -223,3 +223,93 @@ def test_the_lyrics_through_the_bridge_are_the_desktops(tmp_path, monkeypatch):
     assert out["ok"] is False and out["error"]["error_type"] == "input"
     assert out["error"]["message"] == toolshed_android.NO_SPEECH_MODEL
     assert ly.load_whisper.__name__ == "load_whisper"  # the desktop's again
+
+
+def phone_copy(run: Path, path: Path) -> tuple[Path, dict]:
+    """`run` copied as the phone keeps it: its parts and its original as FLAC the engine cannot
+    read here, and their samples as raw float32, as the Rust core decodes them."""
+    shutil.copytree(run, path)
+    result = json.loads((path / "result.json").read_text(encoding="utf-8"))
+    decoded = {}
+    for entry in [*result["stems"], result["mix"]]:
+        audio, rate = sf.read(path / entry["path"], dtype="float32", always_2d=True)
+        (path / entry["path"]).unlink()
+        entry["path"] = entry["path"].replace(".wav", ".flac")
+        (path / entry["path"]).write_bytes(b"not audio")
+        raw = path.parent / f"{path.name}-{Path(entry['path']).stem}.f32"
+        raw.write_bytes(np.ascontiguousarray(audio, dtype="<f4").tobytes())
+        decoded[str(path / entry["path"])] = str(raw)
+    (path / "result.json").write_text(json.dumps(result), encoding="utf-8")
+    return path, {"decoded": decoded, "sr": rate}
+
+
+def rust_commit(run: Path, out: dict, args: dict) -> dict:
+    """What the Rust core does with the bridge's answer (mobile/rework.rs): each changed part
+    to its FLAC file (here its raw samples, readable through `decoded`), then result.json."""
+    for w in out["written"]:
+        (run / w["file"]).write_bytes(b"not audio")
+        args["decoded"][str(run / w["file"])] = w["raw"]
+    shutil.copy(args["pending"], run / "result.json")
+    return json.loads((run / "result.json").read_text(encoding="utf-8"))
+
+
+def comparable(result: dict) -> dict:
+    """result.json without what differs between two runs of the same change: the time it took,
+    and the edit files' format."""
+    text = json.dumps(result).replace(".wav", ".flac")
+    out = json.loads(text)
+    for e in out.get("edits", []):
+        e["seconds"] = None
+    return out
+
+
+def test_less_bleed_undo_and_reset_through_the_bridge_are_the_desktops(song, tmp_path, monkeypatch):
+    from music_encoder_engine import rework
+    from music_encoder_engine.progress import Reporter
+
+    monkeypatch.setattr(decode, "sf", psf)
+    desk = ts.write_run(song, tmp_path / "desk", bleed=0.1)
+    result = json.loads((desk / "result.json").read_text(encoding="utf-8"))
+    parts = [decode.load_wav(desk / s["path"])[0] for s in result["stems"]]
+    decode.write_wav(desk / "mix.wav", sum(parts) * np.float32(0.98), result["audio"]["sample_rate"])
+    result["mix"] = {"path": "mix.wav"}
+    result["description"]["loudness_lufs"] = None  # what describe() adds and the summary reads
+    (desk / "result.json").write_text(json.dumps(result), encoding="utf-8")
+    phone, decoded = phone_copy(desk, tmp_path / "phone")
+    part = result["stems"][0]["name"]
+
+    def bridge(action: str, job: str, **kw) -> dict:
+        cache = tmp_path / f"cache-{job}"
+        cache.mkdir()
+        args = {**decoded, "run_dir": str(phone), "action": action, **kw, "out": str(cache), "pending": str(cache / "result.json")}
+        progress = Progress()
+        out = json.loads(toolshed_android.analysis("rework", json.dumps(args), job, progress))
+        assert out["ok"] is True and out["error"] is None, out
+        assert json.loads(progress.lines[-1])["event"] == "done"
+        return rust_commit(phone, out, {**args, "decoded": decoded["decoded"]}) | {"_written": out["written"]}
+
+    def desktop(action: str, **kw) -> dict:
+        rework.rework(desk, action, Reporter(open(tmp_path / "events.txt", "w"), True), **kw)
+        return json.loads((desk / "result.json").read_text(encoding="utf-8"))
+
+    want = desktop("bleed", part=part, amount=-0.5)
+    got = bridge("bleed", "job-r1", part=part, amount=-0.5)
+    written = got.pop("_written")
+    assert comparable(got) == comparable(want)
+    assert {w["file"] for w in written} == {f.replace(".wav", ".flac") for f in want["edits"][0]["files"]}
+    assert "torch" not in sys.modules or sys.modules["torch"].__name__ == "torch"
+    for w in written:
+        name = Path(w["file"]).name.replace(".flac", ".wav")
+        audio = np.fromfile(w["raw"], dtype="<f4").reshape(-1, 2).T
+        assert np.max(np.abs(audio - decode.load_wav(desk / "stems" / name)[0])) < 1e-5, name
+
+    # Undo and reset only point result.json back: nothing decoded, nothing written.
+    for action in ("undo", "reset"):
+        if action == "reset":
+            desktop("bleed", part=part, amount=-0.3)
+            bridge("bleed", "job-r2", part=part, amount=-0.3)
+        want = desktop(action)
+        got = bridge(action, f"job-{action}")
+        assert got.pop("_written") == []
+        assert comparable(got) == comparable(want)
+        assert [s["path"] for s in got["stems"]] == [s["path"].replace(".wav", ".flac") for s in result["stems"]]

@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -168,13 +169,15 @@ class _Decoded:
     track's level, which soundfile reads in their place."""
 
     def __init__(self, args: dict):
-        self.decoded = {os.path.normcase(os.path.abspath(k)): v for k, v in args["decoded"].items()}
+        # Real paths: the engine may resolve the run folder (rework.py), and on Android
+        # /data/user/0 is a link to /data/data.
+        self.decoded = {os.path.normcase(os.path.realpath(k)): v for k, v in args["decoded"].items()}
         self.rate = int(args["sr"])
 
     def read(self, path: str):
         import numpy as np
 
-        raw = self.decoded.get(os.path.normcase(os.path.abspath(path)))
+        raw = self.decoded.get(os.path.normcase(os.path.realpath(path)))
         if raw is None:
             raise RuntimeError(f"Error opening {path!r}: not decoded for this job")
         return np.memmap(raw, dtype="<f4", mode="r").reshape(-1, 2), self.rate
@@ -351,8 +354,94 @@ def _playalong(args: dict, job: str, progress) -> dict:
     return {"ok": code == 0, "done": events.done, "error": events.error}
 
 
+# An edit's part on the phone: the desktop's `stems/<part>.e<N>.wav`, kept as 16-bit FLAC.
+_PHONE_EDIT_FILE = re.compile(r"^(?P<name>.+)\.e(?P<id>\d+)\.flac$")
+
+
+def _rework(args: dict, job: str, progress) -> dict:
+    """The engine's own `rework` (rework.py) on a run of the phone's library: less bleed, undo
+    and reset, as the desktop runs `music-encoder-engine rework <run> --json`. Its bleed setting
+    computes over phone_compat.torch, put in place of PyTorch for this job only.
+
+    The phone keeps parts as FLAC, which only the Rust core writes. So where the engine writes
+    an edit's part (`stems/<part>.e<N>.wav`), its samples go to the app's cache as raw float32
+    (`written`); and the result.json it writes goes to `pending`, its edit files named `.flac`.
+    The Rust core encodes the parts, then puts the result.json in place and removes the files
+    nothing points to any more, which the engine would do for its WAV files."""
+    import sys
+
+    import numpy as np
+    from music_encoder_engine import rework
+    from music_encoder_engine.errors import EngineError
+    from music_encoder_engine.progress import Reporter
+    from phone_compat import torch as phone_torch
+
+    events = _Events(job, progress)
+    reporter = Reporter(events, True)
+    out = Path(args["out"])
+    written: list[dict] = []
+
+    def write_raw(path, audio, sample_rate) -> None:
+        stem = Path(path).name[: -len(".wav")]
+        raw = out / f"{stem}.f32"
+        np.ascontiguousarray(np.asarray(audio, dtype=np.float32).T).astype("<f4", copy=False).tofile(raw)
+        written.append({"file": f"stems/{stem}.flac", "raw": str(raw)})
+
+    def flac(rel: str) -> str:
+        name = rel.rsplit("/", 1)[-1]
+        return rel[: -len(".wav")] + ".flac" if rel.startswith("stems/") and rework.EDIT_FILE.match(name) else rel
+
+    def write_pending(run_dir, result: dict) -> None:
+        for s in result["stems"]:
+            s["path"] = flac(s["path"])
+        for e in result.get("edits", []):
+            e["files"] = [flac(f) for f in e.get("files", [])]
+            for s in e.get("previous_stems", []):
+                s["path"] = flac(s["path"])
+        text = json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False)
+        Path(args["pending"]).write_text(text, encoding="utf-8")
+
+    def next_edit_id(run_dir, result: dict) -> int:
+        used = [int(e.get("id", 0)) for e in result.get("edits", [])]
+        for f in (Path(run_dir) / "stems").glob("*.e*.flac"):
+            m = _PHONE_EDIT_FILE.match(f.name)
+            if m:
+                used.append(int(m.group("id")))
+        return max(used, default=0) + 1
+
+    restore = [(rework, name, getattr(rework, name)) for name in ("write_wav", "_write_result", "next_edit_id", "remove_orphans")]
+    rework.write_wav = write_raw
+    rework._write_result = write_pending
+    rework.next_edit_id = next_edit_id
+    rework.remove_orphans = lambda run_dir, result: []  # the Rust core does it, once result.json is in place
+    torch_before = sys.modules.get("torch")
+    sys.modules["torch"] = phone_torch
+    action = args["action"]
+    try:
+        with _Decoded(args):
+            path = rework.rework(Path(args["run_dir"]), action, reporter, part=args.get("part"), amount=args.get("amount"))
+        reporter.done(str(path), "Parts changed")
+    except _Cancelled:
+        return {"ok": False, "cancelled": True}
+    except EngineError as exc:
+        reporter.error(exc.stage or reporter.stage, exc.message, exc.error_type, exc.reason)
+    except Exception as exc:  # as the engine's command line: anything unexpected is an error event
+        log.exception("rework failed")
+        reporter.error(reporter.stage, f"internal error: {exc}", "internal")
+    finally:
+        for owner, name, value in restore:
+            setattr(owner, name, value)
+        if torch_before is None:
+            sys.modules.pop("torch", None)
+        else:
+            sys.modules["torch"] = torch_before
+        with _lock:
+            _cancelled.discard(job)
+    return {"ok": events.done is not None, "done": events.done, "error": events.error, "written": written}
+
+
 _ANALYSES = {"describe": lambda args, job, progress: _describe(args), "playalong": _playalong,
-             "chord_model_input": _chord_model_input, "tab_input": _tab_input}
+             "chord_model_input": _chord_model_input, "tab_input": _tab_input, "rework": _rework}
 
 
 def analysis(op: str, args_json: str, job: str = "", progress=None) -> str:

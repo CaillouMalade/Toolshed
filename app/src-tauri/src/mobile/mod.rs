@@ -17,6 +17,7 @@
 mod export;
 mod playalong;
 mod jni;
+mod rework;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -761,15 +762,16 @@ async fn start_run(
     outcome
 }
 
-/// Separating again with another model, and changing parts (`rework`), need the desktop engine.
+/// Separating again with another model needs the desktop engine (the phone has HT Demucs only).
 #[tauri::command]
 fn separate_again() -> Result<RunOutcome, AppError> {
     Err(AppError::new(ErrorKind::InvalidInput, "The phone separates with HT Demucs only."))
 }
 
+/// The Fix menu's less bleed, undo and reset (rework.rs).
 #[tauri::command]
-fn rework_track() -> Result<RunOutcome, AppError> {
-    Err(AppError::new(ErrorKind::InvalidInput, "Changing parts needs the desktop app."))
+async fn rework_track(app: AppHandle, id: String, change: crate::runner::ReworkAction, on_event: Channel<RunMessage>) -> Result<RunOutcome, AppError> {
+    rework::rework_track(app, id, change, on_event).await
 }
 
 /// The runs Android stopped half way that can carry on (their input and checkpoint are there).

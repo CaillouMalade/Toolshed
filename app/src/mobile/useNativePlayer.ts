@@ -19,6 +19,7 @@ const WAVEFORM_BUCKETS = 600;
 const POLL_PLAYING_MS = 200;
 /** Paused, the lock screen can still start it. */
 const POLL_PAUSED_MS = 1000;
+const PATH_SEPARATOR = "|";
 
 /** Where the sound is now, from the last answer and the time since (at `speed`, inside the loop). */
 export function predictPosition(
@@ -58,6 +59,17 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, bea
   const loopEnd = region?.end ?? null;
   const live = useRef({ speed, duration, loop: region });
   live.current = { speed, duration, loop: region };
+  // Every mixer setting to the engine at once: a reopened track starts from its defaults.
+  const applySettings = useRef<() => Promise<unknown>>(async () => {});
+  applySettings.current = () =>
+    Promise.all([
+      native.setGains(effectiveGains(channels)),
+      native.setSpeed(speed, keepPitch),
+      native.setSemitones(transpose),
+      native.setMetronome(beats ?? [], metronome, metronomeDb),
+      native.setListen(listen === "original"),
+      native.setLoop(loopStart, loopEnd),
+    ]);
 
   const take = useCallback(
     (s: NativeStatus | null) => {
@@ -73,12 +85,17 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, bea
   const result = state.result;
   const runDir = state.runDir;
   const loading = state.phase === "loading_audio";
+  // The files the player has open, to see a change of parts (the Fix menu) swap them.
+  const partsKey = result ? result.stems.map((s) => s.path).join(PATH_SEPARATOR) : "";
+  const openedParts = useRef("");
   useEffect(() => {
     if (!loading || !result || !runDir) return;
     let cancelled = false;
+    const parts = result.stems.map((s) => s.path).join(PATH_SEPARATOR);
     native.open(runDir, WAVEFORM_BUCKETS, title).then(
       (opened) => {
         if (cancelled) return;
+        openedParts.current = parts;
         const raw: Record<string, Float32Array> = {};
         for (const stem of result.stems) raw[stem.name] = Float32Array.from(opened.peaks[stem.name] ?? new Array(WAVEFORM_BUCKETS).fill(0));
         setPeaks(normalizeTogether(raw));
@@ -100,6 +117,33 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, bea
       cancelled = true;
     };
   }, [loading, result, runDir, dispatch, playhead, title]);
+
+  // A change of parts (the Fix menu) wrote new files: the player opens them where it was, as
+  // it was (playing or not, with the mixer's settings), as the desktop swaps them in.
+  useEffect(() => {
+    if (!open || loading || !result || !runDir || !openedParts.current || partsKey === openedParts.current) return;
+    openedParts.current = partsKey;
+    const at = playhead.get();
+    const wasPlaying = last.current.playing;
+    const stems = result.stems;
+    native.open(runDir, WAVEFORM_BUCKETS, title).then(
+      async (opened) => {
+        const raw: Record<string, Float32Array> = {};
+        for (const stem of stems) raw[stem.name] = Float32Array.from(opened.peaks[stem.name] ?? new Array(WAVEFORM_BUCKETS).fill(0));
+        setPeaks(normalizeTogether(raw));
+        setDuration(opened.duration_s);
+        setHasOriginal(opened.original);
+        await applySettings.current();
+        await native.seek(at);
+        if (wasPlaying) await native.play();
+        take(await native.status());
+      },
+      (err) => {
+        const e = toAppError(err);
+        dispatch({ type: "audio_failed", error: { ...e, message: `Could not load the parts for playback: ${e.message}` } });
+      },
+    );
+  }, [open, loading, result, runDir, partsKey, playhead, title, take, dispatch]);
 
   // Leaving the mixer (the library, a new separation, an error) closes the track.
   const hasMixer = keepsEngine(state.phase);

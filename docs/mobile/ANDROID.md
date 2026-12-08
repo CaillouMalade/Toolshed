@@ -45,6 +45,7 @@ desktop (`app/src-tauri/tests/phone_result.rs`).
 | files in | drop, or a file dialog | Android's picker and the share sheet, copied into the app | no file paths on Android |
 | Export | the page renders the mix from the parts it decoded (exportMix.ts, wav.ts) and saves it through a save dialog; the parts are copied | the same render in Rust (`player/src/export.rs`, identical to the TypeScript sample for sample), written into the file chosen in Android's save dialog; the parts are written as 32-bit float WAV from the FLAC parts | the phone's page holds no decoded parts (the native player streams them); Android has no file paths |
 | Play along's chords, Paste chords, sections, tabs, drum sheet, lyrics | the engine's `chords`, `tab`, `drums` and `lyrics` commands (librosa; the chord model in PyTorch, Basic Pitch in onnxruntime for Python) | the engine's own play-along code run in the app's Python over `phone_compat`, on the parts decoded by Rust into raw float files; the chord model's and Basic Pitch's networks through ONNX Runtime in Rust, their input and output handled by the engine's own Python | no PyTorch or librosa on Android |
+| the Fix menu's less bleed, undo and reset | the engine's `rework` (PyTorch's STFT), writing float WAV edits (`stems/<part>.e<N>.wav`) | the same `rework.py` in the app's Python, its STFT on NumPy (`phone_compat/torch.py`); the parts it changes come back as raw floats and Rust writes them as `stems/<part>.e<N>.flac` at the run's `stem_gain`, then puts the engine's `result.json` in place | no PyTorch on Android, and only Rust writes FLAC |
 | the A/B with the original | the O key | an Original button in the mixer's heading; the original plays as one more source of the native player, silent unless heard | no keyboard |
 
 ### What the phone does not do, and why
@@ -59,7 +60,7 @@ numba for 3.8), and no soundfile, onnxruntime, ctranslate2 or torch.
 | desktop feature | why not on the phone |
 | --- | --- |
 | Transcribing the singing, and timing lyrics lrclib.net has only without times | faster-whisper with ctranslate2 has no Android wheel; the lrclib.net lookup and the word timing of synced lyrics run as described above, and the phone says where the speech model would be needed |
-| The Fix menu: redo a part, look inside a part, less bleed | redo and look inside need the other models (BS-RoFormer and the specialists, PyTorch; Arthur: HT Demucs only on the phone); less bleed is the engine's `rework.py`, which imports librosa (through `describe.py`) and reads and writes the parts with soundfile |
+| The Fix menu: try another model, redo a part, look inside Other | they run the other models (BS-RoFormer and the specialists, PyTorch; Arthur: HT Demucs only on the phone); less bleed, undo and reset run as on the desktop |
 | Other separation models | PyTorch; HT Demucs 6 is the one model on the phone, through ONNX Runtime |
 
 Adapted for a touch screen: files arrive through Android's picker and share sheet instead of
@@ -129,7 +130,7 @@ cargo test -j 2 --test phone_result      # the desktop reads a phone run folder
 cd .. && npx vitest run --maxWorkers=2   # includes src/mobile/mobile.test.tsx
 cd ../engine && uv run pytest tests/test_bundled_tools.py   # yt-dlp finds QuickJS when the app gives it
 uv run pytest tests/test_phone_compat.py   # each stand-in against librosa, SciPy, pyloudnorm, soundfile; describe() identical
-uv run pytest tests/test_phone_playalong.py   # chords, sheet, drums over phone_compat; the bridge, the tab's record and replay
+uv run pytest tests/test_phone_playalong.py   # chords, sheet, drums over phone_compat; the bridge, the tab's record and replay, less bleed, undo, reset
 ```
 
 ## Checked on the emulator (2026-12-08)
@@ -196,6 +197,20 @@ the singing" is not shown; the wording when lrclib.net has nothing, or only unsy
 checked by the tests (`playalong/state.test.ts`, `engine/tests/test_phone_playalong.py`), not
 on the emulator.
 
+### The same change of parts as the laptop
+
+On the test song, Fix → One part isn't separated well → the guitar, less bleed 50%, while it
+played: the change took 90 s on the emulator (38 s of it the engine's arithmetic; the laptop's
+engine takes 9.5 s), all six parts were written as `stems/<part>.e1.flac`, and the player went
+on from where it was with the new files. The desktop engine, given the phone's parts before the
+change, made the same change: the same measures for every part (present, share, loudness,
+active ranges), the same label and list of changed parts, and the same samples once rounded to
+16 bits as the phone stores them (at most one step apart, in a few samples); no sample reached
+full scale. Undo (3 s) and Back to the first separation put `result.json` back on the first
+parts, removed the edit files and reopened the first parts in the player. The Fix menu lists
+only "One part isn't separated well…" and "A part is missing…" (none was missing in this song,
+so the second was not tried on the emulator; it is the page's own, as on the desktop).
+
 ### The same separation as the laptop
 
 The same song as a 44.1 kHz WAV, separated by the desktop engine (`process --model htdemucs_6s`,
@@ -234,6 +249,9 @@ battery, so these wait for a phone:
   phone warms up.
 - **Peak memory** during a separation (the model, the window and the parts written as they go);
   whether Android stops the app in the background on a phone with less memory, and "Carry on".
+- **Less bleed on arm64:** its time (the page's estimate is the emulator's 90 s for a 4-minute
+  song) and its peak memory, not measured yet: the engine holds every part, the original and
+  the changed parts in memory at once, as on the desktop.
 - **The lock screen and the notification:** play, pause and seek from them, on the phone's own
   Android skin; the sound staying in time after a long time locked.
 - **Audio focus and outputs:** a call or another app's sound pausing Toolshed, unplugging

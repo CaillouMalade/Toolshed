@@ -76,19 +76,27 @@ fn engine_argv(job: Job, dir: &Path, options: &LyricsQuery) -> Vec<String> {
     argv
 }
 
-/// The run's parts (result.json `stems`), decoded into `into` as raw float32; the map from each
-/// part's file to its decoded copy.
-fn decode_parts(dir: &Path, into: &Path, cancel: &AtomicBool) -> Result<HashMap<String, String>, AppError> {
+/// The run's parts (result.json `stems`), and with `with_mix` its kept original (`mix`),
+/// decoded into `into` as raw float32; the map from each file to its decoded copy.
+pub(super) fn decode_parts(dir: &Path, into: &Path, cancel: &AtomicBool, with_mix: bool) -> Result<HashMap<String, String>, AppError> {
     let text = std::fs::read_to_string(dir.join(crate::library::RESULT_FILE)).map_err(|e| AppError::io("reading the track", e))?;
     let result: serde_json::Value = serde_json::from_str(&text).map_err(|e| AppError::new(ErrorKind::BadResult, e.to_string()))?;
     let gain = result["separator"]["stem_gain"].as_f64().unwrap_or(1.0) as f32;
     let unscale = if gain > 0.0 { 1.0 / gain } else { 1.0 };
     std::fs::create_dir_all(into).map_err(|e| AppError::io("making the play-along cache", e))?;
+    let mut files: Vec<(String, String)> = result["stems"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| Some((s["name"].as_str()?.to_string(), s["path"].as_str()?.to_string())))
+        .collect();
+    if with_mix {
+        if let Some(rel) = result["mix"]["path"].as_str().filter(|rel| dir.join(rel).is_file()) {
+            files.push(("original".into(), rel.to_string()));
+        }
+    }
     let mut decoded = HashMap::new();
-    for (k, stem) in result["stems"].as_array().into_iter().flatten().enumerate() {
-        let (Some(name), Some(rel)) = (stem["name"].as_str(), stem["path"].as_str()) else {
-            continue;
-        };
+    for (k, (name, rel)) in files.iter().enumerate() {
         if cancel.load(Ordering::SeqCst) {
             return Err(AppError::new(ErrorKind::Cancelled, "Stopped"));
         }
@@ -320,7 +328,7 @@ fn run(app: &AppHandle, dir: &Path, job: Job, options: &LyricsQuery, cancel: &At
         }
         other => on_message(other),
     };
-    let decoded = decode_parts(dir, &cache, cancel)?;
+    let decoded = decode_parts(dir, &cache, cancel, false)?;
     let mut args = json!({"argv": engine_argv(job, dir, options), "decoded": decoded, "sr": RATE});
     if job == Job::Chords && options.chord_model.as_deref() == Some("chordnet") {
         args["chord_model"] = chord_model(app, dir, &cache, &decoded, cancel, &on_message)?;

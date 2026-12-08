@@ -210,3 +210,57 @@ def test_describe_gives_the_desktops_answer(monkeypatch):
     got, got_act = d.describe(mix, 44100, stems, parallel=False)
     assert got == want
     assert got_act == want_act
+
+
+# ---------- torch (rework.py's bleed setting) ----------
+
+def stems_for_bleed(seconds: float = 6.0, sr: int = 44100) -> dict[str, np.ndarray]:
+    """Three stereo parts sharing some sound, as a separation leaves them."""
+    rng = np.random.default_rng(3)
+    n = int(seconds * sr)
+    t = np.arange(n) / sr
+    tone = np.sin(2 * np.pi * 220 * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 0.5 * t))
+    hits = np.zeros(n)
+    hits[:: sr // 2] = 1.0
+    hits = np.convolve(hits, np.exp(-np.arange(2000) / 200), mode="same")
+    noise = 0.05 * rng.standard_normal(n)
+    parts = {"vocals": tone + 0.2 * hits + noise, "drums": hits + 0.1 * tone + noise, "other": 0.3 * tone + noise}
+    return {k: np.stack([v, 0.8 * v]).astype(np.float32) for k, v in parts.items()}
+
+
+def test_torch_stft_and_istft_match_pytorch():
+    import torch
+
+    from phone_compat import torch as ptorch
+
+    rng = np.random.default_rng(1)
+    x = rng.standard_normal((3, 20000)).astype(np.float32)
+    w, pw = torch.hann_window(4096), ptorch.hann_window(4096)
+    assert np.allclose(pw, w.numpy(), atol=1e-7)
+    spec = torch.stft(torch.from_numpy(x), 4096, 1024, window=w, return_complex=True)
+    pspec = ptorch.stft(ptorch.from_numpy(x), 4096, 1024, window=pw, return_complex=True)
+    assert pspec.shape == tuple(spec.shape) and pspec.dtype == np.complex64
+    assert np.allclose(pspec, spec.numpy(), atol=2e-3)
+    back = torch.istft(spec, 4096, 1024, window=w, length=20000).numpy()
+    pback = ptorch.istft(pspec, 4096, 1024, window=pw, length=20000).numpy()
+    assert np.allclose(pback, back, atol=1e-5)
+    assert np.allclose(pback, x, atol=1e-5)
+
+
+def test_the_bleed_setting_over_the_stand_in_matches_pytorch(monkeypatch):
+    from music_encoder_engine import rework
+
+    from phone_compat import torch as ptorch
+
+    stems = stems_for_bleed()
+    monkeypatch.setattr(rework, "BLOCK", 1 << 17)  # several blocks, as on a whole track
+    for amount in (-0.5, 0.7):
+        desk = rework.compute_bleed(stems, "vocals", amount)
+        with monkeypatch.context() as m:
+            m.setitem(sys.modules, "torch", ptorch)
+            phone = rework.compute_bleed(stems, "vocals", amount)
+        for name in stems:
+            assert phone[name].dtype == np.float32
+            assert np.max(np.abs(phone[name] - desk[name])) < 1e-5, name
+        moved = np.max(np.abs(desk["vocals"] - stems["vocals"]))
+        assert moved > 0.01

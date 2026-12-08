@@ -775,7 +775,7 @@ export function App() {
   fixHandlers.current = { rework, cancelRework, loadModels, estimate: (kind, model) => estimateChange(kind, model, device, trackS, entries) };
   const fixContext: FixContext | null = useMemo(
     () =>
-      tauri && !ANDROID && state.result && state.runDir
+      tauri && state.result && state.runDir
         ? {
             result: state.result,
             models,

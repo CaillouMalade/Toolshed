@@ -135,7 +135,9 @@ chaquopy {
                 "music_encoder_engine/playalong/vendor/basic_pitch/NOTICE",
                 // The lyrics: lrclib.net and the word timing (no speech model on the phone).
                 "music_encoder_engine/playalong/lyrics.py", "music_encoder_engine/playalong/lrc.py",
-                "music_encoder_engine/playalong/wordtimes.py")
+                "music_encoder_engine/playalong/wordtimes.py",
+                // The Fix menu's less bleed, undo and reset (phone_compat/torch.py for its spectrograms).
+                "music_encoder_engine/rework.py")
         }
     }
 }

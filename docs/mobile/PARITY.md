@@ -23,7 +23,8 @@ for Python. Chaquopy has none of those for the phone's Python 3.13, only numpy 1
 So that the phone gives the desktop's answers, the phone runs **the engine's own files**, and a
 small package, `engine/android/phone_compat`, stands in for the libraries underneath: a numpy
 port of the librosa 1.0.1 functions the engine calls (same algorithms, same defaults, same
-dtypes), the SciPy filters it calls, pyloudnorm's meter and soundfile's WAV reading (today);
+dtypes), the SciPy filters it calls, pyloudnorm's meter, soundfile's WAV reading, and the few PyTorch spectrogram calls of the
+bleed setting (`torch.py`, put in place for that job only);
 the phone's FLAC parts are decoded by Rust into raw float files the engine reads in place, and
 the networks run through ONNX Runtime in Rust (the chord model since loop 3). Each
 stand-in is checked against the real library on the desktop (`engine/tests/test_phone_compat.py`)
@@ -80,12 +81,13 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 
 | feature (desktop) | Android | why |
 | --- | --- | --- |
-| One part isn't separated well → less bleed | missing (loop 6) | `rework.py --bleed`, arithmetic on the spectrograms |
+| One part isn't separated well → less bleed | done | the engine's `rework.py` in the app's Python, its spectrograms on NumPy (`phone_compat/torch.py`, within 1e-5 of PyTorch); the changed parts written as FLAC at the run's `stem_gain` by Rust; the player reopens them where it was |
 | One part isn't separated well → redo with the other model | out of scope by Arthur | another model |
 | One part isn't separated well → find an instrument in Other | out of scope by Arthur | other (specialist) models |
 | A part is missing → try the other model, look in Other | out of scope by Arthur | other models |
-| A part is missing → show what was found anyway | missing (loop 6) | page only; comes with the Fix menu |
-| Changes made, undo, back to the first separation | missing (loop 6) | `rework --undo` / `--reset` |
+| A part is missing → show what was found anyway | done | the page's, as on the desktop |
+| Changes made, undo, back to the first separation | done | the engine's `rework --undo` / `--reset`; the edit files nothing points to are removed as the engine removes its WAV files |
+| Try a bigger or a smaller model | out of scope by Arthur | the menu lists none on the phone (HT Demucs is its one model), as the desktop does when no other model makes the same parts |
 
 ### Play along
 
@@ -130,7 +132,8 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
    (ANDROID.md).
 5. ~~Lyrics: lrclib and the word timing; say plainly what cannot run.~~ Done: synced lyrics as
    on the desktop; transcribing the singing cannot run (above).
-6. The Fix menu: less bleed, undo and reset, show a missing part.
+6. ~~The Fix menu: less bleed, undo and reset, show a missing part.~~ Done: the phone's
+   changed parts and `result.json` are the desktop engine's on the same parts (ANDROID.md).
 7. The Fold 7's inner screen.
 
 ## Licences of what the phone adds
