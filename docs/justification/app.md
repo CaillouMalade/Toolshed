@@ -3768,3 +3768,92 @@ dates, `settings-radios-*`, `appearance-*` with the title bar).
   the dialogs drawn in WebKit.
 - The drum sheet's sync in WKWebView at 1x, 0.5x and in a loop (checked in WebView2 and Edge).
 - `Toolshed.app` and the `.dmg` for 0.3.2 (built by the release workflow on a Mac runner).
+
+## 53. Toolshed v0.4.1 (2026-12-08, branch `v0.4.1`)
+
+Arthur's list for this round has eleven items, then two that came during it: the app felt less
+instant than v0.3.2, and Play along ran a little behind the music on his Mac. The measurements
+and the full list are in `PROJECT_LOG.md` (2026-12-08, v0.4.1). This section says why each
+choice was made.
+
+### 53.1 Clicks: why the suspend went and the fade got shorter
+
+v0.4.0 suspended the audio context 1.5 s after a pause to save 8 to 12 % of a core. Every play
+after a pause, and the first play after a track opened, then had to wait for `resume()`. In
+WebView2 that cost a median of 43 ms more than v0.3.2 (76 against 33 ms, click to sound) and up
+to 189 ms. WebKit may take longer to wake a context, and the saving is small next to a play that
+does not answer, so the suspend is removed rather than tuned. A paused track costs that small
+share of a core again.
+
+A mute, a solo, a preset or the original ramps each gain with `setTargetAtTime`. Its time
+constant was 15 ms since v0.1: about 0.1 s to -60 dB, which reads as lag on a mute. At 2 ms the
+gain is at -60 dB in about 14 ms. That is still a ramp, not a step, so there is no click; a step
+of a full-level part can click. Measured, click to -40 dB: 86 to 92 ms before, 17 to 22 ms now.
+
+### 53.2 Play along: why a cue 60 ms ahead
+
+The engine's chord and tab times were compared first, on the same generated songs in both
+source trees: identical, chord changes 33.6 ms after the truth, notes 4 ms before. So the cause
+was not `beats.json` or the chords made inside `process`. What changed was the clock: the
+playhead reads the audio context's time, and a resumed context moved it, so the highlight came
+up to 16 ms after the sound in WebView2. Without the suspend it is 3 ms late to 6 ms early.
+
+A player needs to see the change slightly before hearing it, so Play along now reads a cue
+60 ms ahead of the playhead while playing (`PLAY_ALONG_LEAD_S`, `src/playhead.ts`). 60 ms is in
+the 50 to 80 ms Arthur asked for and under a sixteenth note at 200 BPM (75 ms), so the
+highlight never jumps a whole note early on fast parts. Paused, the cue is the playhead, so a
+seek or a click on a chord shows exactly where the song is. It is not a setting: the lead is
+the same on every machine, and the late highlight it answers was a bug, not a device's latency.
+The mixer's waveforms and the time readout keep the true playhead.
+
+### 53.3 The A/B switch
+
+Both versions play in one audio engine. The other version's parts are added under a prefix
+(`b:`, `src/mixer/compare.ts`), started with the same sources and clock, and held at gain 0. A
+switch only sets gains, through the same 2 ms ramp, so it is as fast as a mute and the two can
+never drift apart. Restarting the other version's sources at the same position would add the
+play latency to every switch and a gap.
+
+The settings are shared: the mute, alone and volume of each part apply to whichever version is
+heard. The two models do not hand back parts at the same level, so B would often sound louder or
+quieter, and louder reads as better. B is therefore scaled to A's loudness for the parts heard:
+the energy of a mix with gains g is g'Gg, where G holds the inner products of the version's
+parts (every 8th frame of a mono sum, computed once when the parts load). The cross terms
+count because the parts bleed into each other; adding the parts' energies alone would be wrong
+when two parts carry the same sound. The match is limited to 6 dB either way, so a version that
+leaves a part almost empty is not pushed up by 20 dB.
+
+The other version is found in the library, not asked for: the same input file or link, the
+other of the two picker models, a different run. Only the parts with sound in them are loaded,
+as for the track itself. The export, the waveforms and Play along stay with the track that was
+opened, so nothing else changes meaning while comparing.
+
+### 53.4 A missing part
+
+The scribble said "Not detected" loudly for something that is not an error, and a struck-out
+row looked like a part you could use. A missing part now has no row and no chip; one grey line
+names it and links to the Fix menu. The dialog offers what can actually bring it back, best
+first: the other model (the two models hear differently, and the engine decides again whether
+the part is there), the instrument's own model on Other for a guitar or a piano (where they
+usually end up), and showing what was found anyway. The last works because every part's file is
+always written: "present" only decides what is shown. Lowering the engine's threshold would do
+the same and no more, so there is no threshold setting.
+
+### 53.5 Smaller items
+
+- The separation facts are a plain text file, one per line and `#` for comments, so they can be
+  edited without touching code. One every 12 s, inside the 10 to 15 s asked for, starting at a
+  random line; never announced to screen readers, and without the fade under reduced motion.
+- Interface size uses the webview's own zoom (Tauri `set_zoom`), so canvases and clicks stay in
+  step, which a CSS scale would not guarantee.
+- The capo changes only what is drawn: the shapes for a capo on fret N are the chords N
+  semitones lower, after the mixer's transpose, spelled for the shapes' key.
+
+### 53.6 What only a Mac can confirm
+
+- Play after a pause answering at once in WKWebView, and the highlight no longer late.
+- The 60 ms lead feeling right by ear, on a real song.
+- The A/B switch with two real separations: WebKit decoding both versions, and the memory of
+  twelve parts.
+- Interface size and Ctrl/Cmd with -, + and 0 in WKWebView.
+- `Toolshed.app` and the `.dmg` for 0.4.1.

@@ -1650,3 +1650,83 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
   until new runs outnumber them; chords made before a Fix are not made again (older than v0.4, but
   every run has chords now); the export's longest frame gap (up to 0.46 s, outside the vocoder);
   a cold CUDA init in `models`; Arthur's ears on a Mac.
+
+## 2026-12-08: Toolshed v0.4.1 (branch `v0.4.1`, from main at v0.4.0)
+
+- **What.** Arthur's list for this round, then two requests that came during it.
+  1. Leaving a track always stops and releases its audio. Opening another track from the
+     Library dialog skipped the clean-up, so the first song played on.
+  2. An A/B switch between the two models' versions of a track. When the library has the same
+     file or link separated with BS-RoFormer SW and with HT Demucs 6, the mixer shows "Compare
+     models", with A and B named by their model. The other version's parts load into the same
+     audio engine and play in step, silent, so a switch only moves gains: instant, at the same
+     place, with the same mutes, solos and volumes. B is matched to A's loudness for the parts
+     heard, from each version's inner products of its parts (the cross terms count, since the
+     parts bleed), within 6 dB. The Fix menu's first item is "Compare with <model>" when the
+     switch is there; from a BS-RoFormer SW track it offers to separate again with HT Demucs 6
+     to compare. Both versions stay in the library.
+  3. A missing part has no scribble, no row and no chip: one grey line under the parts, "Not
+     detected: Piano.", with a link to a new Fix item, "A part is missing...". Its dialog offers
+     the other model, the instrument's own model on Other (guitar or piano), or showing what was
+     found anyway, each with a sentence on why.
+  4. Chords and Tab are two cards, Chords above Tab.
+  5. A volume slider for the metronome, -30 dB (off) to +12 dB.
+  6. Interface size in Settings, 75 % to 175 %, and Ctrl (Cmd) with -, + and 0.
+  7. Settings copy rewritten in plain sentences. No licence line under the models and no
+     "Refresh the model list". A light callout says why the default is not BS-RoFormer SW; on a
+     Mac it gives the one measurement there is, 119.6 s for one song on the Apple GPU, start to
+     finish. "What do these do?" explains each engine command in one line.
+  8. Version 0.4.1 in the app, the desktop shell and the engine.
+  9. "Play a part on repeat" under Practice holds the song's sections.
+  10. A capo in the Chords card, up to the 9th fret: names and shapes for the capo, same sound.
+  11. A short fact or tip while a track separates, every 12 s, from a plain text file of 28
+      lines (`app/src/content/separation-facts.txt`). No fade with reduced motion.
+  - **Lag (first priority).** Clicks answer as fast as in v0.3.2 again, or faster. Two causes:
+    v0.4.0 suspended the audio context 1.5 s into a pause, so every play had to wake it first;
+    and mix changes used a 15 ms time constant (v0.3.2 too), about a 0.1 s fade. The suspend is
+    removed; the time constant is 2 ms (about 14 ms to -60 dB).
+  - **Play along timing (second priority).** The chord and tab times are identical in v0.3.2
+    and this branch on the same generated tracks, so the engine is not the cause. The suspend
+    and resume moved the clock the playhead reads. Play along now follows a cue 60 ms ahead of
+    the sound while playing, built in, not a setting: chords, tab, drums, lyrics and sections
+    light up a little before they sound. Paused, it is the playhead itself.
+- **Measured, lag.** Desktop shell on Windows (WebView2, release builds of each version's
+  frontend with test hooks, the mock engine's generated A minor loop), `scripts/latency-check.mjs`,
+  click to the audio graph's change, median of 5. Play after a 3 s pause, to sound: v0.3.2 33 ms,
+  v0.4.0 76 ms (42 to 189; 223 ms in a first single trial), now 33 ms (23 to 36). A part off, to
+  -40 dB: 92, 86, 22 ms. A part on: 84, 74, 17. Hear alone: 91, 90, 22. A preset: 82, 83, 20.
+  Speed step: 20, 16, 10. A section's loop: 29, 18, 17. Pause: 15, 13, 8. Click to painted frame
+  was 8 to 61 ms in all three, no version clearly slower. Separation is untouched.
+- **Measured, Play along timing.** Engine, both source trees on 6 generated chord songs and 6
+  generated riffs: chord changes 33.6 ms after the truth (78 changes) and notes 4.0 ms before it
+  (315 notes), the same in v0.3.2 and now. In the app, where the sound reaching the output is
+  when the shown chord changes (getOutputTimestamp; positive is late): v0.4.0 +16 ms right after a
+  play that follows a 3 s pause and +15 ms mid-play (an earlier single trial gave +3.5 and +3.6);
+  v0.3.2 +8 ms mid-play (its play after a pause did not start under the script); this branch
+  without the lead +3 and -6 ms; with the 60 ms lead -53 and -67 ms, ahead as meant. WebView2
+  reports an output latency of 48 to 56 ms. On Windows the regression is small (about 10 to 20
+  ms); the Mac's WKWebView may take longer to wake a suspended context, which only the Mac can
+  show.
+- **Verified.** `tsc` clean; app `vitest` 679 passed, 1 skipped (2 workers); `cargo test` 105 + 8
+  passed; engine `pytest` 307 passed (one process); `npx tauri build` makes
+  `Toolshed_0.4.1_x64-setup.exe` (2.47 MiB). The production exe of that build, with the mock
+  engine and a separate data folder, real clicks: a track opened from the start screen and
+  played (-9 dBFS out), another opened from the Library dialog while it played; the first
+  track's audio context is then closed, nothing plays until play is pressed, and then one
+  context plays (6 of 6 checks; the page's AudioContext wrapped to read each context's output).
+  The release build before the fix was not run the same way. Light-mode screenshots on
+  generated tracks in `app/screenshots/v0.4.1/` (git-ignored, 14 shots). Found by them: the A/B
+  switch did not show A as pressed (the button's wash covered its background); it now uses the
+  presets' pressed style.
+- **Machine rules.** The G14 crashed twice during this round. From then on: one heavy job at a
+  time, started only with more than 12 GB of free commit, test runners with 2 workers, and every
+  app instance closed after use. The tests and the installer build waited for another session's evaluations
+  three times.
+- **Only a Mac can confirm:** play after a pause answering at once in WKWebView, and the late
+  highlight gone; the 60 ms lead feeling right by ear; the A/B switch with two real separations
+  (WebKit decoding both versions, memory with twelve parts); Interface size and Ctrl/Cmd - + 0
+  in WKWebView; the fact's fade; `Toolshed.app` and the `.dmg` for 0.4.1.
+- **Open:** the README's screenshots still show v0.4.0 (scribbled Piano, one Play along card,
+  the two-item Fix menu) until Arthur picks new ones; `Scribbled.tsx` is no longer used (left in place); the A/B
+  loads the other version's played parts in full, so a track with both versions holds about twice
+  the audio in memory while the switch is there.
