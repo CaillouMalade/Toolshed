@@ -75,6 +75,41 @@ export function redoModels(list: ModelList | null, part: string, runParts: strin
   });
 }
 
+/** A model to separate the track again with, bigger or smaller than the one that made the parts. */
+export interface SizedModel {
+  model: EngineModel;
+  direction: "bigger" | "smaller";
+}
+
+/** The size of a model's weights in MB, from the engine's list, or null when unknown. */
+function weightsMb(m: EngineModel): number | null {
+  return typeof m.download_mb === "number" && m.download_mb > 0 ? m.download_mb : null;
+}
+
+/**
+ * The models to try instead of the one that made the parts (the Fix menu, v0.4.1): the ones that
+ * make exactly the run's parts, sized by their weights (`download_mb` in the engine's list). The
+ * nearest bigger one, then the nearest smaller one; nothing when a size is unknown. Read from
+ * the list, so a model the engine adds later takes its place by size.
+ */
+export function modelsBySize(list: ModelList | null, runParts: string[], current: string): SizedModel[] {
+  const own = list?.models.find((m) => m.name === current);
+  const ownMb = own ? weightsMb(own) : null;
+  if (!list || ownMb === null) return [];
+  const others = list.models.filter((m) => usable(m) && m.name !== current && sameSet(m.sources!, runParts) && weightsMb(m) !== null);
+  const bigger = others.filter((m) => weightsMb(m)! > ownMb).sort((a, b) => weightsMb(a)! - weightsMb(b)!)[0];
+  const smaller = others.filter((m) => weightsMb(m)! < ownMb).sort((a, b) => weightsMb(b)! - weightsMb(a)!)[0];
+  const out: SizedModel[] = [];
+  if (bigger) out.push({ model: bigger, direction: "bigger" });
+  if (smaller) out.push({ model: smaller, direction: "smaller" });
+  return out;
+}
+
+/** "Try the bigger model (BS-RoFormer SW)": the Fix menu's item and the missing-part dialog's button. */
+export function tryModelLabel(list: ModelList | null, sized: SizedModel): string {
+  return `Try the ${sized.direction} model (${modelName(list, sized.model.name)})`;
+}
+
 /**
  * Specialists that can look inside `part` for their instrument: the instrument found moves to
  * its own part (added when the run has none). Not offered on the specialist's own part.

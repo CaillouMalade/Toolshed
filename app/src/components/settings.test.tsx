@@ -136,8 +136,7 @@ describe("model picker in Settings", () => {
     expect(card(html, "bs_roformer_sw")).toContain("Downloads about 699 MB the first time it is used.");
     // v0.4.1: the licences are in THIRD_PARTY_NOTICES and the README, not under the models.
     expect(html).not.toContain("Licence");
-    expect(card(html, "bs_roformer_sw")).toContain("Slower but better.");
-    expect(card(html, "htdemucs_6s")).toContain("Quick backing tracks; weak on single instruments.");
+    expect(html).not.toContain("Slower but better.");
     expect(card(html, "htdemucs_6s")).not.toContain("The default on this computer.");
     expect(html).toContain('aria-label="Quality: 5 out of 5"');
     expect(html).not.toContain("model-list-note");
@@ -280,12 +279,11 @@ describe("the engine line on the start screen", () => {
 describe("the start card for a returning musician", () => {
   const card = (returning: boolean) =>
     renderToStaticMarkup(<DropZone onChoose={() => {}} dragging={false} status={null} onOpenSettings={() => {}} returning={returning} />);
-  it("drops the drawing and the introduction when the library has tracks, keeping the title", () => {
-    expect(card(false)).toContain("The app separates it into parts");
+  it("drops the drawing when the library has tracks, keeping the title; no introduction at all (v0.4.1)", () => {
+    expect(card(false)).not.toContain("The app separates it into parts");
     const html = card(true);
     expect(html).toContain('class="sketch card dropzone dropzone-returning"');
     expect(html).toContain("Find a song, paste a link or drop a file");
-    expect(html).not.toContain("The app separates it into parts");
     expect(html).not.toContain('class="doodle"');
     expect(card(false)).toContain('class="doodle"');
   });

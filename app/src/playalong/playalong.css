@@ -33,30 +33,6 @@
 }
 
 /* A note behind an (i): under its button, over what follows, paper-white. */
-.info-tip {
-  position: relative;
-  display: inline-flex;
-}
-
-/* Two classes: `.sketch` (styles.css) sets position: relative, and which sheet loads last differs
-   between builds; with one class the note could open inside the layout and push it down. */
-.info-tip .info-tip-pop {
-  position: absolute;
-  inset-block-start: calc(100% + var(--space-2));
-  inset-inline-start: 0;
-  z-index: var(--z-dropdown);
-  width: min(320px, 80vw);
-  padding: var(--space-3) var(--space-4);
-  background: var(--color-paper-raised);
-  font-size: var(--text-sm);
-  line-height: var(--leading-snug);
-  color: var(--color-ink);
-}
-
-.info-tip-pop[hidden] {
-  display: none;
-}
-
 /* "Wrong lyrics?": a small link, the fields behind it. */
 .pa-wrong > summary {
   font-size: var(--text-sm);
@@ -639,12 +615,3 @@
   font-variant-numeric: tabular-nums;
 }
 
-.pa-capo-note {
-  width: fit-content;
-  margin: var(--space-3) 0 0;
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-wash);
-  background: var(--color-butter);
-  color: var(--color-ink);
-  font-size: var(--text-sm);
-}

@@ -968,67 +968,11 @@ main > .alert {
   color: var(--color-ink-soft);
 }
 
-/* v0.4.1: A/B between the two models' versions of the track, above the backing presets. */
-.ab-switch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-3);
-}
-
-.ab-side {
-  gap: var(--space-2);
-}
-
-.ab-letter {
-  display: inline-grid;
-  place-items: center;
-  width: 1.4em;
-  height: 1.4em;
-  border: var(--line) solid currentColor;
-  border-radius: 50%;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-}
-
 /* v0.4.1: the parts the engine did not find, one quiet line under the mixer's rows. */
 .missing-line {
   margin: var(--space-3) 0 0;
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
-}
-
-/* v0.4.1: a fact or tip while the track separates, quiet under the stages. */
-.separation-fact {
-  display: flex;
-  gap: var(--space-2);
-  align-items: flex-start;
-  max-width: 60ch;
-  margin: var(--space-3) 0 0;
-  color: var(--color-ink-muted);
-  font-size: var(--text-sm);
-  min-height: 2.6em;
-}
-
-.separation-fact-mark {
-  flex: none;
-  margin-top: 0.15em;
-  opacity: 0.7;
-}
-
-.separation-fact span {
-  animation: fact-in var(--duration-slow) var(--ease-out);
-}
-
-@keyframes fact-in {
-  from { opacity: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .separation-fact span {
-    animation: none;
-  }
 }
 
 .stage-list {
@@ -1995,10 +1939,6 @@ fieldset.field > legend {
   background-image: var(--tex-writeline-error);
 }
 
-.link-terms {
-  font-style: italic;
-}
-
 .link-result {
   width: 100%;
   max-width: 760px;
@@ -2199,14 +2139,10 @@ fieldset.field > legend {
   font-variation-settings: var(--vary-body);
 }
 
-.link-pick-prompt {
-  margin: var(--space-4) 0 var(--space-2);
-}
-
 /* An album or a playlist: its tracks, as buttons to pick one. Long lists scroll. */
 .track-list {
   list-style: none;
-  margin: 0;
+  margin: var(--space-3) 0 0;
   padding: 4px;
   max-height: 320px;
   overflow-y: auto;
@@ -2912,10 +2848,6 @@ fieldset.field > legend {
   gap: var(--space-1) var(--space-4);
 }
 
-.model-choice-subtitle {
-  color: var(--color-ink-soft);
-}
-
 .model-gauges {
   display: inline-flex;
   flex-wrap: wrap;
@@ -3128,11 +3060,6 @@ main > .setup-done {
 
 .setup-card .actions {
   margin-top: var(--space-5);
-}
-
-.setup-sources {
-  margin-top: var(--space-4);
-  max-width: 70ch;
 }
 
 .setup-elapsed {
@@ -3386,19 +3313,6 @@ main > .setup-done {
   .menu-item:not([aria-disabled="true"]):hover {
     background: var(--color-selection) var(--tex-tooth);
   }
-}
-
-/* A second line under an item: why it cannot be picked now (the heavier model already used). */
-.menu-item:has(.menu-item-note) {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
-  padding-block: var(--space-2);
-}
-
-.menu-item-note {
-  font-size: var(--text-xs);
-  color: var(--color-ink-muted);
 }
 
 /* "What's wrong with the bass?": the answers stacked, one per line. */
@@ -3679,4 +3593,37 @@ main > .setup-done {
 
 .repeat-card .pa-sections {
   margin-block: var(--space-2) 0;
+}
+
+/* The (i) note (InfoTip.tsx): moved from playalong.css in v0.4.1, used beyond Play along. */
+.info-tip {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Two classes: `.sketch` (styles.css) sets position: relative, and which sheet loads last differs
+   between builds; with one class the note could open inside the layout and push it down. */
+.info-tip .info-tip-pop {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-start: 0;
+  z-index: var(--z-dropdown);
+  width: min(320px, 80vw);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-paper-raised);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  color: var(--color-ink);
+}
+
+.info-tip-pop[hidden] {
+  display: none;
+}
+
+/* v0.4.1: a heading or a label with its (i) note beside it. */
+.export-head,
+.label-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }

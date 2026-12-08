@@ -146,10 +146,11 @@ describe("the Practice card", () => {
     expect(html).toContain("Metronome");
   });
 
-  it("says what Keep pitch does in view, not only in a tooltip, and ties it to the box", () => {
+  it("says what Keep pitch does to screen readers only, tied to the box (v0.4.1: nothing under it on screen)", () => {
     let html = practice(ready());
     expect(html).toMatch(/<input type="checkbox" aria-describedby="keep-pitch-why" checked=""\/>/);
-    expect(html).toContain('<span id="keep-pitch-why" class="check-sub soft">same key at any speed</span>');
+    expect(html).toContain('<span id="keep-pitch-why" class="visually-hidden">same key at any speed</span>');
+    expect(html).toContain('<span id="metronome-why" class="visually-hidden">clicks on the track&#x27;s beats</span>');
     html = practice(ready([{ type: "set_keep_pitch", keepPitch: false }]));
     expect(html).toContain(">pitch follows the speed</span>");
     // Without the corrector the box is off and the reason is given instead.

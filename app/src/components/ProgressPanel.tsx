@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { baseName, stageChecklist, stageLabel } from "../describe";
-import { FACT_SECONDS, SEPARATION_FACTS } from "../content/facts";
 import { formatEstimate, remainingFromPace, remainingWords, separationFraction } from "../estimate";
 import type { ModelList } from "../contract";
 import { progressWords } from "../fixes";
@@ -124,7 +123,6 @@ export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCance
           </li>
         ))}
       </ol>
-      <SeparationFact />
       <div className="actions">
         {/* aria-disabled, not disabled: a disabled button drops the keyboard focus to the page. */}
         <button type="button" className="btn" onClick={cancelling ? undefined : onCancel} aria-disabled={cancelling || undefined}>
@@ -150,27 +148,5 @@ export function LoadingPanel({ loaded, total }: { loaded: number; total: number 
         Decoded {loaded} of {total} parts…
       </p>
     </section>
-  );
-}
-
-/**
- * One short fact or tip at a time while the track separates, changing every FACT_SECONDS: quiet
- * text under the stages, never announced (easy to ignore). It starts at a random one, so a
- * second run does not repeat the first; with reduced motion it changes without fading.
- */
-export function SeparationFact({ facts = SEPARATION_FACTS, start }: { facts?: readonly string[]; start?: number }) {
-  const [index, setIndex] = useState(() => start ?? Math.floor(Math.random() * Math.max(1, facts.length)));
-  useEffect(() => {
-    if (facts.length < 2) return;
-    const id = setInterval(() => setIndex((i) => (i + 1) % facts.length), FACT_SECONDS * 1000);
-    return () => clearInterval(id);
-  }, [facts.length]);
-  if (facts.length === 0) return null;
-  return (
-    <p className="separation-fact" data-testid="separation-fact">
-      <Icon name="info" size={16} className="separation-fact-mark" />
-      {/* The key makes each new fact fade in (styles.css; none with reduced motion). */}
-      <span key={index % facts.length}>{facts[index % facts.length]}</span>
-    </p>
   );
 }

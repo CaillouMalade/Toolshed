@@ -40,7 +40,6 @@ import { isUnityRatio, shifterLatencyFrames } from "./phaseVocoder";
 import { loopFrames, loopSeam, METRONOME_LOOKAHEAD_S, metronomeTimes, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
 import workletUrl from "./pitchCorrector.worklet.ts?worker&url";
 import { TEST_HOOKS } from "../testHooks";
-import { ALT_PREFIX } from "./compare";
 
 /** Scheduling headroom so all sources get the same start time even if the main thread is busy. */
 export const START_DELAY_S = 0.025;
@@ -277,7 +276,7 @@ export class AudioEngine {
     for (const [name, buffer] of Object.entries(buffers)) {
       const track = this.tracks.get(name);
       if (track) track.buffer = buffer;
-      else this.tracks.set(name, this.newTrack(buffer, this.listenOriginal && this.original ? 0 : (this.stemGains[name] ?? (name.startsWith(ALT_PREFIX) ? 0 : 1))));
+      else this.tracks.set(name, this.newTrack(buffer, this.listenOriginal && this.original ? 0 : (this.stemGains[name] ?? 1)));
       this.duration = Math.max(this.duration, buffer.duration);
     }
     // The loop copies are made from the new samples.
@@ -291,23 +290,12 @@ export class AudioEngine {
     return buffers;
   }
 
-  /**
-   * The decoded samples of every stem of the track in the mixer, in load order, at the context's
-   * rate (no copy is made). The other model's version (A/B, compare.ts) is not part of it.
-   */
+  /** The decoded samples of every stem, in load order, at the context's rate (no copy is made). */
   stemAudio(): StemAudio[] {
-    return Array.from(this.tracks)
-      .filter(([name]) => !name.startsWith(ALT_PREFIX))
-      .map(([name, track]) => ({
-        name,
-        channels: Array.from({ length: track.buffer.numberOfChannels }, (_, ch) => track.buffer.getChannelData(ch)),
-      }));
-  }
-
-  /** The samples of one stem (A/B loudness), or null. */
-  channelsOf(name: string): Float32Array[] | null {
-    const track = this.tracks.get(name);
-    return track ? Array.from({ length: track.buffer.numberOfChannels }, (_, ch) => track.buffer.getChannelData(ch)) : null;
+    return Array.from(this.tracks, ([name, track]) => ({
+      name,
+      channels: Array.from({ length: track.buffer.numberOfChannels }, (_, ch) => track.buffer.getChannelData(ch)),
+    }));
   }
 
   /** Current playhead in seconds: where the sources are (seeks, loops and the end use it). */
@@ -635,10 +623,7 @@ export class AudioEngine {
     };
     for (const [name, track] of this.tracks) {
       // Without a kept original, "the original" is every part at full volume.
-      // The other model's version (A/B) is silent unless its gains say otherwise, and never
-      // stands in for the original.
-      const alt = name.startsWith(ALT_PREFIX);
-      set(track.gain.gain, this.listenOriginal ? (original || alt ? 0 : 1) : (this.stemGains[name] ?? (alt ? 0 : 1)));
+      set(track.gain.gain, this.listenOriginal ? (original ? 0 : 1) : (this.stemGains[name] ?? 1));
     }
     if (this.original) set(this.original.gain.gain, original ? 1 : 0);
   }

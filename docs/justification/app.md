@@ -3806,27 +3806,22 @@ seek or a click on a chord shows exactly where the song is. It is not a setting:
 the same on every machine, and the late highlight it answers was a bug, not a device's latency.
 The mixer's waveforms and the time readout keep the true playhead.
 
-### 53.3 The A/B switch
+### 53.3 The other model, named by size
 
-Both versions play in one audio engine. The other version's parts are added under a prefix
-(`b:`, `src/mixer/compare.ts`), started with the same sources and clock, and held at gain 0. A
-switch only sets gains, through the same 2 ms ramp, so it is as fast as a mute and the two can
-never drift apart. Restarting the other version's sources at the same position would add the
-play latency to every switch and a gap.
+An A/B switch between the two models' versions was built first, then removed after Arthur saw
+it: he wanted to try the other model, not compare two versions side by side. The Fix menu's
+first item is now "Try the bigger model (…)" or "Try the smaller model (…)". It separates the
+whole track again with that model, from the decoded original kept in the run folder, opens the
+result, and leaves the first version in the library. Nothing holds two versions in memory.
 
-The settings are shared: the mute, alone and volume of each part apply to whichever version is
-heard. The two models do not hand back parts at the same level, so B would often sound louder or
-quieter, and louder reads as better. B is therefore scaled to A's loudness for the parts heard:
-the energy of a mix with gains g is g'Gg, where G holds the inner products of the version's
-parts (every 8th frame of a mono sum, computed once when the parts load). The cross terms
-count because the parts bleed into each other; adding the parts' energies alone would be wrong
-when two parts carry the same sound. The match is limited to 6 dB either way, so a version that
-leaves a part almost empty is not pushed up by 20 dB.
-
-The other version is found in the library, not asked for: the same input file or link, the
-other of the two picker models, a different run. Only the parts with sound in them are loaded,
-as for the track itself. The export, the waveforms and Play along stay with the track that was
-opened, so nothing else changes meaning while comparing.
+Which model is bigger comes from the engine's model list, not from a pair written in the app:
+each model's weights (`download_mb`) size it. The candidates are the models a user can pick
+that give exactly the run's parts, so a 4-part model never stands in for a 6-part one, and a
+model of unknown size is left out rather than guessed. With more than one candidate each way,
+the nearest in size is offered, the smallest step up or down. Today that is BS-RoFormer SW
+(699 MB) and HT Demucs 6 (55 MB). The weights are a fair proxy for how heavy a model is to run,
+and they are the one number every model in the list carries. The missing-part dialog offers
+the same item with the same words, limited to models that can bring that part back.
 
 ### 53.4 A missing part
 
@@ -3841,19 +3836,29 @@ the same and no more, so there is no threshold setting.
 
 ### 53.5 Smaller items
 
-- The separation facts are a plain text file, one per line and `#` for comments, so they can be
-  edited without touching code. One every 12 s, inside the 10 to 15 s asked for, starting at a
-  random line; never announced to screen readers, and without the fade under reduced motion.
+- The facts and tips while a track separated were removed after the screenshots, at Arthur's
+  request: the separating screen is the one from v0.4.0.
 - Interface size uses the webview's own zoom (Tauri `set_zoom`), so canvases and clicks stay in
   step, which a CSS scale would not guarantee.
 - The capo changes only what is drawn: the shapes for a capo on fret N are the chords N
   semitones lower, after the mixer's transpose, spelled for the shapes' key.
 
-### 53.6 What only a Mac can confirm
+### 53.6 Fewer lines of text
+
+Arthur found the screens crowded with small grey sentences under headings and controls, most
+added one round at a time since v0.1. Each of the 91 caption elements in `app/src` was looked
+at again. A line stays only if it is a label, a value, a status, an error or an empty state;
+a line that explains is removed, or, when it carries something a user truly needs (what
+"Get the lyrics" sends to lrclib.net, where the downloads come from), moves into the small (i)
+note beside the control. Where a control pointed at its line with `aria-describedby` (Keep
+pitch, the metronome, Appearance, Interface size), the line stays for screen readers as
+visually hidden text, so nothing is lost to them. No new copy replaces what went. The (i) note
+is now placed against the window, so a dialog's scroller or a card cannot cut it off.
+
+### 53.7 What only a Mac can confirm
 
 - Play after a pause answering at once in WKWebView, and the highlight no longer late.
 - The 60 ms lead feeling right by ear, on a real song.
-- The A/B switch with two real separations: WebKit decoding both versions, and the memory of
-  twelve parts.
+- "Try the bigger model" with a real separation, and the (i) notes' placement in WKWebView.
 - Interface size and Ctrl/Cmd with -, + and 0 in WKWebView.
 - `Toolshed.app` and the `.dmg` for 0.4.1.

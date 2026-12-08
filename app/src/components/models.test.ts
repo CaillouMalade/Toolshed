@@ -44,11 +44,11 @@ describe("model picker", () => {
 
   it("offers only the two 6-part models, the best first", () => {
     expect(pickerModels(sampleModels(), false).map((m) => m.name)).toEqual(["bs_roformer_sw", "htdemucs_6s"]);
-    expect(MODEL_FACTS.bs_roformer_sw).toMatchObject({ speed: 1, quality: 5, subtitle: "Slower but better." });
-    expect(MODEL_FACTS.htdemucs_6s).toMatchObject({ speed: 5, quality: 2, subtitle: "Quick backing tracks; weak on single instruments." });
+    expect(MODEL_FACTS.bs_roformer_sw).toMatchObject({ speed: 1, quality: 5 });
+    expect(MODEL_FACTS.htdemucs_6s).toMatchObject({ speed: 5, quality: 2 });
   });
 
-  it("shows each model's gauges, subtitle and time: this computer's own when it has runs, else the measured one", () => {
+  it("shows each model's gauges and time (no subtitle, v0.4.1): this computer's own when it has runs, else the measured one", () => {
     const list = sampleModels();
     const html = renderToStaticMarkup(
       createElement(ModelPicker, {
@@ -65,7 +65,8 @@ describe("model picker", () => {
     expect(html).toContain('aria-label="Quality: 5 out of 5"');
     expect(html).toContain('aria-label="Speed: 5 out of 5"');
     expect(html).toContain('aria-label="Quality: 2 out of 5"');
-    expect(html).toContain("Slower but better.");
+    expect(html).not.toContain("Slower but better.");
+    expect(html).not.toContain("model-choice-subtitle");
     expect(html).toContain("42 s for a 3-minute song on an RTX 4050; 119.6 s for one song on a Mac, in one test.");
     expect(html).toContain("About 10 s for a 3-minute song on this computer.");
     expect(html).not.toContain("6.5 s");

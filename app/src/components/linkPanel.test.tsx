@@ -121,7 +121,8 @@ describe("searching and the library", () => {
     expect(html).toContain("Results for “sea glass”");
     expect(html.match(/class="track-pick result-pick"/g)).toHaveLength(3);
     expect(html).toContain("Paper Lanterns · Low Tide");
-    expect(html).toContain("The 3 best of 40. Add a word to narrow it down.");
+    expect(html).toContain("The 3 best of 40.");
+    expect(html).not.toContain("Add a word");
   });
 
   it("says what to try when nothing was found", () => {

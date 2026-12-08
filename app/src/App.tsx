@@ -37,13 +37,12 @@ import { phaseChange } from "./runAnnounce";
 import { ENGINE_START_S, estimateChange, estimateRun, estimateWording, likelyDevice, ownTiming } from "./estimate";
 import { modelName, type ReworkChange } from "./fixes";
 import { entryLabel, entryMeta } from "./library";
-import { findVersion, otherPickerModel } from "./mixer/compare";
 import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
 import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
 import { readLetterShortcuts, readMetronomeDb, writeLetterShortcuts, writeMetronomeDb } from "./prefs";
 import { isMac, stepZoom, zoomKey } from "./zoom";
-import { clampMetronomeDb, compareOf, initialState, reducer, type AppState } from "./state";
+import { clampMetronomeDb, initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
 import { TEST_HOOKS } from "./testHooks";
 import { DescriptionPanel } from "./components/DescriptionPanel";
@@ -58,9 +57,9 @@ import { ACCEPTED_EXTENSIONS, DropZone, ErrorPanel, SettingsPanel, type ModelsSt
 import { LinkCard, LinkField } from "./components/LinkPanel";
 import { LibraryPanel, type LibraryState } from "./components/Library";
 import { Modal } from "./components/Modal";
-import { HeavierModelDialog } from "./components/HeavierModel";
+import { TryModelDialog } from "./components/TryModel";
 import { OpenTrackPill } from "./components/OpenTrackPill";
-import { FixDialog, FixMenu, type FixContext, type FixMode } from "./components/FixPanel";
+import { FixDialog, FixMenu, triesFor, type FixContext, type FixMode } from "./components/FixPanel";
 import { MissingPartDialog } from "./components/MissingPart";
 import { PracticeCard } from "./components/PracticeCard";
 import { readRepeatOpen, RepeatCard, writeRepeatOpen } from "./components/RepeatCard";
@@ -209,7 +208,7 @@ export function App() {
   const { keepPitch, transpose, metronome, metronomeDb } = state.mixer;
   const practiceMixer = useMemo(() => ({ keepPitch, transpose, metronome, metronomeDb }), [keepPitch, transpose, metronome, metronomeDb]);
   const openExport = useCallback(() => setExportOpen(true), []);
-  // The Fix menu's pick, in its dialog: the heavier model, or one part.
+  // The Fix menu's pick, in its dialog: a bigger or a smaller model, one part, or a missing one.
   const [fixMode, setFixMode] = useState<FixMode | null>(null);
   const openMissing = useCallback(() => setFixMode("missing"), []);
   const tauri = inTauri();
@@ -261,7 +260,7 @@ export function App() {
     [tauri, commandKey, status],
   );
   useEffect(() => {
-    const when = whenToListModels({ phase: state.phase, engineFound: status?.found === true, panelOpen: settingsOpen || fixMode === "heavier" });
+    const when = whenToListModels({ phase: state.phase, engineFound: status?.found === true, panelOpen: settingsOpen || fixMode === "bigger" || fixMode === "smaller" });
     if (when === "now") loadModels();
     if (when !== "later") return;
     const t = window.setTimeout(() => loadModels(), MODELS_AFTER_LAUNCH_MS);
@@ -453,22 +452,6 @@ export function App() {
   }, [processInput]);
 
   /** The library folder of the track in the mixer (its id). */
-  // A/B: the library's version of this track made with the other model, if there is one.
-  const libraryEntries = library.status === "ready" ? library.library.entries : null;
-  const compareTarget = useMemo(() => {
-    if (state.phase !== "ready" || !state.runDir || !state.result || !libraryEntries) return null;
-    const model = otherPickerModel(state.result.separator.name);
-    if (!model) return null;
-    const id = state.runDir.split(/[\\/]/).filter(Boolean).pop() ?? "";
-    return findVersion(libraryEntries, { id, input: state.fromLibrary?.input ?? state.inputPath, sourceUrl: state.fromLibrary?.source_url ?? null }, model);
-  }, [state.phase, state.runDir, state.result, state.fromLibrary, state.inputPath, libraryEntries]);
-  const activeCompare = compareOf(state);
-  const ownModel = state.result?.separator.name ?? "";
-  const mixerCompare = useMemo(() => (activeCompare ? { state: activeCompare, own: ownModel } : null), [activeCompare, ownModel]);
-  useEffect(() => {
-    if (compareTarget && state.runDir) dispatch({ type: "compare_found", forRun: state.runDir, id: compareTarget.id, model: compareTarget.model });
-  }, [compareTarget, state.runDir]);
-
   const currentRunId = () => {
     const dir = stateRef.current.runDir;
     return dir ? (dir.split(/[\\/]/).filter(Boolean).pop() ?? null) : null;
@@ -867,12 +850,7 @@ export function App() {
           )}
           <div className="topbar-actions">
             {state.phase === "ready" && fixContext && (
-              <FixMenu
-                fix={fixContext}
-                onPick={setFixMode}
-                compare={activeCompare && activeCompare.status !== "failed" ? { model: activeCompare.model, ready: activeCompare.status === "ready" } : null}
-                onCompare={() => dispatch({ type: "compare_hear", heard: activeCompare?.heard === "b" ? "a" : "b" })}
-              />
+              <FixMenu fix={fixContext} onPick={setFixMode} />
             )}
             {(state.phase === "ready" || state.phase === "error") && (
               <OpenTrackPill
@@ -1006,7 +984,7 @@ export function App() {
               />
               <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
             </div>
-            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} onMissing={openMissing} compare={mixerCompare} />
+            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} onMissing={openMissing} />
             {state.runDir && (
               <PlayAlong
                 runDir={state.runDir}
@@ -1064,11 +1042,10 @@ export function App() {
         <MissingPartDialog fix={fixContext} onShow={(name) => dispatch({ type: "show_missing_part", name })} onClose={() => setFixMode(null)} />
       )}
 
-      {fixMode === "heavier" && state.phase === "ready" && state.result && (
-        <HeavierModelDialog
+      {(fixMode === "bigger" || fixMode === "smaller") && state.phase === "ready" && fixContext && (
+        <TryModelDialog
           models={models}
-          current={state.result.separator.name}
-          target={otherPickerModel(state.result.separator.name) ?? undefined}
+          target={triesFor(fixContext).find((t) => t.direction === fixMode) ?? null}
           estimate={(model) => estimateRun(model, device, trackS, entries)}
           wording={(model) => estimateWording(model, device, entries)}
           onReload={() => loadModels(true)}
@@ -1080,7 +1057,6 @@ export function App() {
       {linkDialog === "new" && (
         <Modal titleId="link-dialog-title" closeLabel="Close" className="link-dialog" initialFocus="link-input" onClose={() => setLinkDialog(null)}>
           <h2 id="link-dialog-title">New track</h2>
-          <p className="hint">The track in the mixer stays until the new one opens.</p>
           {linkField()}
           <p className="dialog-file">
             <button type="button" className="btn" onClick={newFile}>

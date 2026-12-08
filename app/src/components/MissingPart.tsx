@@ -1,8 +1,8 @@
 // "A part is missing", the Fix menu's third item (v0.4.1): a part the engine did not find (too
 // little sound, for too short a time: `present: false`). What can bring it back, best first:
 //
-// 1. Look for it with the other model: the original is separated again and only this part is
-//    replaced (`rework --redo`). The two models hear differently; where one finds nothing, the
+// 1. Try the bigger or the smaller model (the Fix menu's wording): the original is separated
+//    again and only this part is replaced (`rework --redo`). The two models hear differently; where one finds nothing, the
 //    other can find the part. The engine then says again whether it is there.
 // 2. A guitar or a piano: look for it in Other, with the specialist for that instrument
 //    (`rework --split`): it is often mixed into Other rather than missing.
@@ -14,9 +14,10 @@
 import { useEffect, useId, useState, type CSSProperties } from "react";
 import type { EngineResult, ModelList } from "../contract";
 import { stemLabel, stemStyle } from "../describe";
-import { modelName, partWords, specialistTarget, splitModels } from "../fixes";
-import { FIX_BUTTON_ID, ModelsPending, otherSixPartModel, redoableParts, ReworkStatus, takes, type FixContext } from "./FixPanel";
+import { modelsBySize, partWords, specialistTarget, splitModels, tryModelLabel } from "../fixes";
+import { FIX_BUTTON_ID, ModelsPending, redoableParts, ReworkStatus, takes, type FixContext } from "./FixPanel";
 import { Icon } from "./Icon";
+import { InfoTip } from "./InfoTip";
 import { Modal } from "./Modal";
 
 /** The parts the engine did not find, in the result's order. */
@@ -26,8 +27,7 @@ export function missingNames(result: EngineResult): string[] {
 
 /** What can bring `part` back in this run, best first. */
 export function missingRepairs(part: string, list: ModelList | null, result: EngineResult) {
-  const other = otherSixPartModel(list, result.separator.name);
-  const redo = other && redoableParts(list, result, other).includes(part) ? other : null;
+  const redo = modelsBySize(list, result.separator.sources, result.separator.name).filter((t) => redoableParts(list, result, t.model.name).includes(part));
   const hasOther = result.stems.some((s) => s.name === "other" && s.present !== false);
   const split = hasOther && (part === "guitar" || part === "piano") ? splitModels(list, "other").filter((m) => specialistTarget(m) === part) : [];
   return { redo, split };
@@ -43,7 +43,7 @@ export function MissingPartDialog({ fix, onShow, onClose }: { fix: FixContext; o
   const [chosen, setChosen] = useState(names[0] ?? "");
   // Found by a change (or shown): the next one still missing, or none.
   const part = names.includes(chosen) ? chosen : (names[0] ?? "");
-  const { redo, split } = part ? missingRepairs(part, list, result) : { redo: null, split: [] };
+  const { redo, split } = part ? missingRepairs(part, list, result) : { redo: [], split: [] };
   const the = partWords(part);
   // Opened from the mixer's line as well as from the menu: the models are listed either way.
   const { onOpen } = fix;
@@ -65,7 +65,6 @@ export function MissingPartDialog({ fix, onShow, onClose }: { fix: FixContext; o
         </p>
       ) : (
         <>
-          <p className="hint">The separation found almost nothing for {names.length === 1 ? the : "these parts"}. If you can hear it in the song, try these, in this order.</p>
           {names.length > 1 && (
             <fieldset className="part-choices" data-testid="missing-which">
               <legend className="label">Which part?</legend>
@@ -81,16 +80,18 @@ export function MissingPartDialog({ fix, onShow, onClose }: { fix: FixContext; o
 
           {fix.models.status !== "ready" && <ModelsPending fix={fix} />}
 
-          {redo && (
+          {redo.length > 0 && (
             <div className="fix-group" data-testid="missing-redo">
               <div className="fix-actions">
-                <button type="button" className="btn btn-sm btn-primary" disabled={running} onClick={() => fix.onChange({ action: "redo", part, model: redo })}>
-                  Look for {the} with {modelName(list, redo)}
-                </button>
+                {redo.map((t, i) => (
+                  <button key={t.model.name} type="button" className={`btn btn-sm${i === 0 ? " btn-primary" : ""}`} disabled={running} onClick={() => fix.onChange({ action: "redo", part, model: t.model.name })}>
+                    {tryModelLabel(list, t)}
+                  </button>
+                ))}
+                <InfoTip label="About trying another model">
+                  {`Another model listens differently and often finds a part this one missed. It separates the original again and replaces only ${the}. ${takes(fix.estimate("model", redo[0].model.name))}`.trim()}
+                </InfoTip>
               </div>
-              <p className="hint">
-                The other model listens differently and often finds a part this one missed. It separates the original again and replaces only {the}. {takes(fix.estimate("model", redo))}
-              </p>
             </div>
           )}
 
@@ -98,14 +99,14 @@ export function MissingPartDialog({ fix, onShow, onClose }: { fix: FixContext; o
             <div className="fix-group" data-testid="missing-split">
               <div className="fix-actions">
                 {split.map((m) => (
-                  <button key={m.name} type="button" className={`btn btn-sm${redo ? "" : " btn-primary"}`} disabled={running} onClick={() => fix.onChange({ action: "split", part: "other", model: m.name })}>
+                  <button key={m.name} type="button" className={`btn btn-sm${redo.length > 0 ? "" : " btn-primary"}`} disabled={running} onClick={() => fix.onChange({ action: "split", part: "other", model: m.name })}>
                     Look for {the} in Other
                   </button>
                 ))}
+                <InfoTip label="About looking in Other">
+                  {`A ${stemLabel(part).toLowerCase()} often ends up mixed into Other. What the ${stemLabel(part).toLowerCase()} model finds there is moved into this part. ${takes(fix.estimate("model", split[0].name))}`.trim()}
+                </InfoTip>
               </div>
-              <p className="hint">
-                A {stemLabel(part).toLowerCase()} often ends up mixed into Other. What the {stemLabel(part).toLowerCase()} model finds there is moved into this part. {takes(fix.estimate("model", split[0].name))}
-              </p>
             </div>
           )}
 
@@ -113,7 +114,7 @@ export function MissingPartDialog({ fix, onShow, onClose }: { fix: FixContext; o
             <div className="fix-actions">
               <button
                 type="button"
-                className={`btn btn-sm${redo || split.length > 0 ? " btn-ghost" : " btn-primary"}`}
+                className={`btn btn-sm${redo.length > 0 || split.length > 0 ? " btn-ghost" : " btn-primary"}`}
                 disabled={running}
                 onClick={() => {
                   onShow(part);
@@ -122,8 +123,10 @@ export function MissingPartDialog({ fix, onShow, onClose }: { fix: FixContext; o
               >
                 Show what was found anyway
               </button>
+              <InfoTip label="About showing what was found">
+                {`The file for ${the} is always kept, even when it counts as missing. This puts its row back in the mixer until you close the track. It may be close to silent.`}
+              </InfoTip>
             </div>
-            <p className="hint">The file for {the} is always kept, even when it counts as missing. This puts its row back in the mixer until you close the track. It may be close to silent.</p>
           </div>
         </>
       )}

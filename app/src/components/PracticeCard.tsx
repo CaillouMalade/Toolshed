@@ -29,7 +29,6 @@ export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchC
       <h2 id="practice-title">Practice</h2>
       <div className="practice">
         <div className="practice-group keep">
-          {/* The line saying what the box does sits outside its label: inside, it was read twice. */}
           <span className="check-text">
             <label className="check keep-pitch">
               <input
@@ -42,7 +41,7 @@ export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchC
               Keep pitch
             </label>
             {shifter && (
-              <span id="keep-pitch-why" className="check-sub soft">
+              <span id="keep-pitch-why" className="visually-hidden">
                 {mixer.keepPitch ? "same key at any speed" : "pitch follows the speed"}
               </span>
             )}
@@ -110,7 +109,7 @@ export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchC
                 Beta
               </span>
             </label>
-            <span id="metronome-why" className="check-sub soft">
+            <span id="metronome-why" className={hasBeats ? "visually-hidden" : "check-sub soft"}>
               {hasBeats ? "clicks on the track's beats" : "no beat times for this track: separate it again, or find its chords"}
             </span>
           </span>

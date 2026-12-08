@@ -9,7 +9,7 @@
 // v0.3.2: Tab also offers the drum sheet (kick, snare, hi-hat), Beta too.
 // v0.4.1: Chords and Tab are two cards, one under the other, instead of two tabs of one card.
 
-import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent, type ReactElement } from "react";
 import type { AppError, EngineResult } from "../contract";
 import { stemLabel } from "../describe";
 import { copyText } from "../clipboard";
@@ -37,6 +37,7 @@ import "../playalong/playalong.css";
 import { capoWords, CAPO_MAX, readCapo, shapeShift, writeCapo } from "../playalong/capo";
 import type { Player } from "../usePlayer";
 import { usePlayheadValue, type Playhead } from "../playhead";
+import { InfoTip } from "./InfoTip";
 import { Icon } from "./Icon";
 import { Notice } from "./Panels";
 import { ProgressBar } from "./ProgressPanel";
@@ -240,13 +241,6 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
           {state.chords && <InfoTip label="About the shapes">{SHAPES_NOTE}</InfoTip>}
           <CapoControl capo={capo} onCapo={setCapo} />
         </div>
-        {capo > 0 && (
-          <p className="pa-capo-note" data-testid="capo-note">
-            Shapes for capo {capo}
-            {keyName(key, shift) ? `: played as in ${keyName(key, shift)}` : ""}. The names and diagrams below are what your fingers play; the sound does
-            not change.
-          </p>
-        )}
         <p className="visually-hidden" role="status">
           {state.running ? runningWords(state.running.job, state.running.message) : announce}
         </p>
@@ -261,7 +255,6 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
             state.running?.job !== "chords" &&
             !state.errors.chords && (
               <StartJob
-                text="A shape for each chord of the song, and a line of chords that moves with the music."
                 action="Find the chords"
                 onStart={() => start("chords")}
                 busyWith={busyWith("chords")}
@@ -341,15 +334,14 @@ function lyricsQuery(state: PlayAlongState, source: LyricsQuery["source"]): Lyri
   return { artist: state.artist.trim() || null, title: state.title.trim() || null, source };
 }
 
-/** The empty state of a section: what it will show, and the one button that makes it. */
-function StartJob({ text, action, onStart, busyWith, loaded }: { text: string; action: string; onStart: () => void; busyWith: Job | null; loaded: boolean }) {
+/** The empty state of a section: the one button that makes it. */
+function StartJob({ action, onStart, busyWith, loaded }: { action: string; onStart: () => void; busyWith: Job | null; loaded: boolean }) {
   return (
     <div className="pa-empty">
-      <p className="soft">{text}</p>
       <button type="button" className="btn btn-sm" onClick={onStart} disabled={!loaded || busyWith !== null}>
         {action}
       </button>
-      {busyWith && <p className="hint">{jobWords(busyWith)} first: this can start once that is done.</p>}
+      {busyWith && <p className="hint">{jobWords(busyWith)}…</p>}
     </div>
   );
 }
@@ -413,41 +405,6 @@ function JobArea({ job, state, onStop, onRetry }: { job: Job; state: PlayAlongSt
 
 export const SHAPES_NOTE =
   "Shapes in standard tuning (E A D G B E). Major, minor and power chords (E5: root and fifth): a seventh or a richer chord shows as the chord it is built on.";
-
-/** A small (i) button that shows a note beside it: open on click, closed on Escape or a click elsewhere. */
-export function InfoTip({ label, children, defaultOpen = false }: { label: string; children: string; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const id = useId();
-  const box = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        setOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", esc, true);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", esc, true);
-    };
-  }, [open]);
-  return (
-    <span className="info-tip" ref={box}>
-      <button type="button" className="btn btn-icon btn-ghost btn-sm" aria-label={label} aria-expanded={open} aria-controls={id} title={children} onClick={() => setOpen((o) => !o)}>
-        <Icon name="info" size={18} />
-      </button>
-      <span id={id} className="sketch info-tip-pop" role="note" hidden={!open}>
-        {children}
-      </span>
-    </span>
-  );
-}
 
 /**
  * The song's sections in order: a click plays from a section's start, its loop button loops it
@@ -529,7 +486,7 @@ function ChordsView({
   paged: boolean;
 }) {
   const real = useMemo(() => chords.filter((c) => c.label !== "N"), [chords]);
-  if (real.length === 0) return <p className="soft">No chords were found: the harmonic parts are silent or too quiet.</p>;
+  if (real.length === 0) return <p className="soft">No chords were found.</p>;
   return (
     <>
       <ChordShapes chords={real} transpose={transpose} name={name} playhead={playhead} />
@@ -645,10 +602,9 @@ function TabSection({
       {tab && state.running?.job !== job ? (
         <>
           <Notice tone="warning" testId="tab-draft">
-            A draft to correct: a program picked these notes and frets from the separated {stemLabel(tab.stem).toLowerCase()} part. Expect wrong, missing
-            and extra notes.
+            A draft: expect wrong, missing and extra notes.
           </Notice>
-          {tab.stem !== part && <p className="soft">This track has no {part} part of its own, so the tab is made from the {stemLabel(tab.stem)} part.</p>}
+          {tab.stem !== part && <p className="soft">Made from the {stemLabel(tab.stem)} part.</p>}
           {advice && (
             <Notice tone="info" testId="tab-transpose">
               {advice}
@@ -659,15 +615,18 @@ function TabSection({
           ) : (
             <TabView tab={tab} playhead={playhead} onSeek={onSeek} paged={reduced} />
           )}
-          <p className="hint">
-            {noteCount(tab.stats.notes)} in standard tuning ({tab.instrument.string_names.join(" ")})
-            {tab.stats.highest_fret !== null ? `, up to fret ${tab.stats.highest_fret}` : ""}.{tab.notes.length > 0 ? " Click the tab to play from there." : ""}
-          </p>
-          {tab.notes.length > 0 && (
-            <div className="pa-actions">
+          <div className="pa-actions">
+            {tab.notes.length > 0 && (
               <button type="button" className="btn btn-sm" onClick={copy}>
                 Copy the tab as text
               </button>
+            )}
+            <InfoTip label="About this tab">
+              {`${noteCount(tab.stats.notes)} in standard tuning (${tab.instrument.string_names.join(" ")})${tab.stats.highest_fret !== null ? `, up to fret ${tab.stats.highest_fret}` : ""}.${tab.notes.length > 0 ? " Click the tab to play from there." : ""}`}
+            </InfoTip>
+          </div>
+          {tab.notes.length > 0 && (
+            <div className="pa-actions">
               <span role="status" className="hint">
                 {copied === "done" ? "Copied." : copied === "failed" ? "Could not copy: select the text below instead." : ""}
               </span>
@@ -681,14 +640,13 @@ function TabSection({
           )}
         </>
       ) : !stem ? (
-        <p className="soft">This track has no {part} part, so there is no {part} tab.</p>
+        <p className="soft">This track has no {part} part.</p>
       ) : (
         state.running?.job !== job &&
         !state.errors[job] && (
           <>
-            {!stem.present && <p className="soft">No {stemLabel(stem.name).toLowerCase()} was heard in this track, so the tab may come out nearly empty.</p>}
+            {!stem.present && <p className="soft">No {stemLabel(stem.name).toLowerCase()} was heard in this track.</p>}
             <StartJob
-              text={`The notes of the ${stemLabel(stem.name).toLowerCase()} part on frets in standard tuning, chosen to keep the hand's moves small, scrolling with the music.`}
               action={`Build the ${part} tab`}
               onStart={() => onStart(job)}
               busyWith={busyWith(job)}
@@ -786,12 +744,6 @@ function LyricsSection({
           <input className="input" name="title" autoComplete="off" value={state.title} onChange={(e) => dispatch({ type: "set_title", title: e.target.value })} />
         </label>
       </div>
-      <p className="hint">
-        Looking the song up sends its artist and title to lrclib.net.{" "}
-        {speechReady
-          ? "Without them, or when it has no lyrics, the singing is transcribed on this computer."
-          : `When it has no lyrics, the singing can be transcribed on this computer, after a one-time download of about ${SPEECH_MODEL_MB} MB.`}
-      </p>
       <div className="pa-actions">
         <button type="submit" className="btn btn-sm" disabled={busy || !state.loaded}>
           Get the lyrics
@@ -799,9 +751,16 @@ function LyricsSection({
         <button type="button" className="btn btn-sm" disabled={busy || !state.loaded || !vocalsHeard} onClick={() => onGet("transcribe")}>
           Transcribe the singing
         </button>
+        <InfoTip label="About getting the lyrics">
+          {`Looking the song up sends its artist and title to lrclib.net. ${
+            speechReady
+              ? "Without them, or when it has no lyrics, the singing is transcribed on this computer."
+              : `When it has no lyrics, the singing can be transcribed on this computer, after a one-time download of about ${SPEECH_MODEL_MB} MB.`
+          }`}
+        </InfoTip>
       </div>
-      {!vocalsHeard && <p className="hint">No singing was heard in the vocal part, so there is nothing to transcribe: only a lookup can find the words.</p>}
-      {busyWith && <p className="hint">{jobWords(busyWith)} first: this can start once that is done.</p>}
+      {!vocalsHeard && <p className="hint">No singing was heard in the vocal part.</p>}
+      {busyWith && <p className="hint">{jobWords(busyWith)}…</p>}
     </form>
   );
   const download = askDownload && vocalsHeard && !busy && (
@@ -814,6 +773,11 @@ function LyricsSection({
         <h3 id="pa-lyrics-title" tabIndex={-1}>
           Lyrics
         </h3>
+        {lyrics && (
+          <InfoTip label="Where the lyrics come from" testId="lyrics-source">
+            {`${SOURCE_WORDS[lyrics.source]}${lyrics.lrclib && lyrics.source !== "transcribed" ? ` Found as ${lyrics.lrclib.artist} – ${lyrics.lrclib.title}.` : ""}${withChords ? " Chords above the words." : ""}`}
+          </InfoTip>
+        )}
         {lyrics && lines.length > 0 && (
           <label className="check pa-follow">
             <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
@@ -823,17 +787,12 @@ function LyricsSection({
       </div>
 
       {!hasVocals && !lyrics ? (
-        <p className="soft">This track has no vocal part, so there are no lyrics to get.</p>
+        <p className="soft">This track has no vocal part.</p>
       ) : lyrics ? (
         <>
-          <p className="hint" data-testid="lyrics-source">
-            {SOURCE_WORDS[lyrics.source]}
-            {lyrics.lrclib && lyrics.source !== "transcribed" ? ` Found as ${lyrics.lrclib.artist} – ${lyrics.lrclib.title}.` : ""}
-            {withChords ? " Chords above the words." : ""}
-          </p>
           {lyrics.note && <Notice tone="info">{lyrics.note}</Notice>}
           {lyrics.instrumental ? (
-            <p className="soft">lrclib.net lists this song as an instrumental: it has no lyrics.</p>
+            <p className="soft">lrclib.net lists this song as an instrumental.</p>
           ) : lines.length === 0 ? (
             <p className="soft">No words were heard in the vocal part.</p>
           ) : (
@@ -862,7 +821,6 @@ function LyricsSection({
         state.running?.job !== "lyrics" &&
         !state.errors.lyrics && (
           <div className="pa-empty">
-            <p className="soft">The words with the chords over them, moving with the song.</p>
             {form}
             {download}
           </div>
@@ -976,27 +934,31 @@ function DrumSheet({
       }
     };
     const hasGrid = result.hits.some((h) => h.step !== null);
+    const legend = `${hitCounts(result)}. A cross is a hi-hat, a dot a drum, a small one a ghost note. ${
+      hasGrid ? `In ${result.beats_per_bar}/4${result.bars_from === "assumed" ? " (a guess)" : ""}, on sixteenth notes.` : "No beat was found, so the hits are where they were heard."
+    }${result.hits.length > 0 ? " Click the sheet to play from there." : ""}`;
     return (
       <>
         <Notice tone="warning" testId="drums-draft">
-          A draft to check by ear: a program picked out the kick, the snare and the hi-hat from the separated drum part. Toms and other cymbals are left out;
-          expect missed and extra hits.
+          A draft with the kick, the snare and the hi-hat only: expect missed and extra hits.
         </Notice>
         {result.hits.length === 0 ? (
           <p className="soft">No hits were found in the drum part.</p>
         ) : (
           <DrumView result={result} playhead={playhead} onSeek={onSeek} paged={reduced} />
         )}
-        <p className="hint" data-testid="drums-legend">
-          {hitCounts(result)}. A cross is a hi-hat, a dot a drum, a small one a ghost note. {hasGrid ? `In ${result.beats_per_bar}/4${result.bars_from === "assumed" ? " (a guess)" : ""}, on sixteenth notes.` : "No beat was found, so the hits are where they were heard."}
-          {result.hits.length > 0 ? " Click the sheet to play from there." : ""}
-        </p>
+        {hasGrid && result.hits.length > 0 ? null : (
+          <div className="pa-actions">
+            <InfoTip label="About this drum sheet">{legend}</InfoTip>
+          </div>
+        )}
         {hasGrid && result.hits.length > 0 && (
           <>
             <div className="pa-actions">
               <button type="button" className="btn btn-sm" onClick={copy}>
                 Copy the drum sheet as text
               </button>
+              <InfoTip label="About this drum sheet">{legend}</InfoTip>
               <span role="status" className="hint">
                 {copied === "done" ? "Copied." : copied === "failed" ? "Could not copy: select the text below instead." : ""}
               </span>
@@ -1010,13 +972,12 @@ function DrumSheet({
       </>
     );
   }
-  if (!stem) return <p className="soft">This track has no drum part, so there is no drum sheet.</p>;
+  if (!stem) return <p className="soft">This track has no drum part.</p>;
   if (state.running?.job === "drums" || state.errors.drums) return null;
   return (
     <>
-      {!stem.present && <p className="soft">No drums were heard in this track, so the sheet may come out nearly empty.</p>}
+      {!stem.present && <p className="soft">No drums were heard in this track.</p>}
       <StartJob
-        text="The kick, the snare and the hi-hat of the drum part as a drum tab, in bars, scrolling with the music. Nothing to download: it takes a few seconds."
         action="Build the drum sheet"
         onStart={onStart}
         busyWith={busyWith}
@@ -1025,3 +986,5 @@ function DrumSheet({
     </>
   );
 }
+
+export { InfoTip };

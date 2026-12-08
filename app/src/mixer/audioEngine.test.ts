@@ -255,27 +255,6 @@ describe("AudioEngine: the original next to the parts, and changed parts", () =>
     expect(gains(engine)).toEqual({ drums: 1, bass: 1, original: null });
   });
 
-  it("holds the other model's version silent until its gains say otherwise, and leaves it out of the export (A/B)", async () => {
-    const { engine, ctx } = await engineWithTwoStems();
-    engine.setGains({ drums: 0.5, bass: 1 });
-    ctx.state = "running";
-    await engine.play();
-    engine.swapStems([{ name: "b:drums", pcm: ramp() }, { name: "b:bass", pcm: ramp() }], []);
-    expect(gains(engine)).toEqual({ drums: 0.5, bass: 1, "b:drums": 0, "b:bass": 0, original: null });
-    // All four play in step, from one start time.
-    const live = ctx.sources.filter((src) => src.startedWith && src.stoppedAt === null);
-    expect(live).toHaveLength(4);
-    expect(new Set(live.map((src) => src.startedWith!.when)).size).toBe(1);
-    engine.setGains({ drums: 0, bass: 0, "b:drums": 0.4, "b:bass": 0.8 });
-    expect(gains(engine)).toMatchObject({ drums: 0, bass: 0, "b:drums": 0.4, "b:bass": 0.8 });
-    // Without a kept original, the original is this version's parts at full volume, not both.
-    engine.setListenOriginal(true);
-    expect(gains(engine)).toMatchObject({ drums: 1, bass: 1, "b:drums": 0, "b:bass": 0 });
-    expect(engine.stemAudio().map((st) => st.name)).toEqual(["drums", "bass"]);
-    expect(engine.channelsOf("b:bass")).toHaveLength(ramp().channels.length);
-    expect(engine.channelsOf("piano")).toBeNull();
-  });
-
   it("swaps changed parts in while playing, from the same point, adding and removing parts", async () => {
     const { engine, ctx } = await engineWithTwoStems();
     engine.setGains({ drums: 1, bass: 0.5 });

@@ -19,6 +19,7 @@ import { WAV_FORMATS, type WavFormat } from "../mixer/wav";
 import type { MixerState } from "../state";
 import type { Player } from "../usePlayer";
 import { Icon } from "./Icon";
+import { InfoTip } from "./InfoTip";
 import { Modal } from "./Modal";
 import { Notice } from "./Panels";
 import { ProgressBar } from "./ProgressPanel";
@@ -172,9 +173,9 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
         {unity
           ? `Original speed, ${formatTime(player.duration)} long.`
           : `Speed ${mixer.speed.toFixed(2)}x: ${formatTime(player.duration / mixer.speed)} long, ${
-              keepPitch ? "pitch kept (same correction as playback)" : "pitch changes with the speed, like a tape"
+              keepPitch ? "pitch kept" : "pitch follows the speed"
             }.`}
-        {semitones !== 0 && ` Transposed ${semitones > 0 ? "up" : "down"} ${semitoneWords(semitones)}, as you hear it.`}
+        {semitones !== 0 && ` Transposed ${semitones > 0 ? "up" : "down"} ${semitoneWords(semitones)}.`}
       </p>
       <div className="field field-inline">
         <label className="label" htmlFor="export-format">
@@ -197,8 +198,10 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
 
       <hr className="divider" />
 
-      <h3>Separate parts, one file each</h3>
-      <p className="hint">Copies of the separated files as the engine wrote them (32-bit float WAV), without the mixer's volume or speed.</p>
+      <div className="export-head">
+        <h3>Separate parts, one file each</h3>
+        <InfoTip label="About the separate parts">Copies of the separated files as the engine wrote them (32-bit float WAV), without the mixer's volume or speed.</InfoTip>
+      </div>
       <ul className="export-stems">
         {result.stems.map((s) => (
           <li key={s.name} style={stemStyle(s.name) as CSSProperties}>

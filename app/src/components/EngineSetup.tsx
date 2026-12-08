@@ -15,6 +15,7 @@ import {
   setupReducer,
 } from "../setupState";
 import { Icon, type IconName } from "./Icon";
+import { InfoTip } from "./InfoTip";
 import { Notice } from "./Panels";
 import { lineCount, ProgressBar } from "./ProgressPanel";
 
@@ -156,7 +157,7 @@ export function EngineSetup({
             {view.doneBytes !== null && view.totalBytes ? ` (${formatBytes(view.doneBytes)} of ${formatBytes(view.totalBytes)})` : ""}
           </p>
           {view.startedAt !== null && view.phase === "running" && (
-            <p className="hint setup-elapsed">Running for {formatElapsed(now - view.startedAt)}. You can keep this window open and do something else.</p>
+            <p className="hint setup-elapsed">Running for {formatElapsed(now - view.startedAt)}.</p>
           )}
           <StepList view={view} />
           {view.phase === "running" && (
@@ -228,12 +229,11 @@ function ChooseStep({
     <>
       {mode === "update" ? (
         <p className="lead setup-lead">
-          The app was updated, and its engine needs the matching update. Usually only a small part is downloaded again.
+          The app was updated, and its engine needs the matching update.
         </p>
       ) : (
         <p className="lead setup-lead">
-          The app separates songs with an engine that runs on this computer. It needs a one-time download. After that, files work
-          offline; links and search still need the internet.
+          The app separates songs with an engine that runs on this computer. It needs a one-time download.
         </p>
       )}
       {cancelled && <Notice tone="info">{CANCELLED}</Notice>}
@@ -270,9 +270,7 @@ function ChooseStep({
       )}
 
       {status.recommendation_note && <Notice tone="warning">{status.recommendation_note}</Notice>}
-      {!status.gpu && status.platform === "windows" && (
-        <p className="hint">No NVIDIA graphics card was found, so the processor version is the one to use.</p>
-      )}
+      {!status.gpu && status.platform === "windows" && <p className="hint">No NVIDIA graphics card was found.</p>}
 
       <dl className="facts setup-facts">
         <div className="fact">
@@ -306,12 +304,10 @@ function ChooseStep({
             Use an engine installed another way
           </button>
         )}
+        <InfoTip label="Where the downloads come from">
+          {`Downloads come from GitHub (the uv installer${status.platform === "windows" ? ", FFmpeg" : ""} and Python), PyPI and download.pytorch.org. Each file is checked against a checksum fixed in this version of the app. Separation models are downloaded later, the first time each one is used.`}
+        </InfoTip>
       </div>
-      <p className="hint setup-sources">
-        Downloads come from GitHub (the uv installer{status.platform === "windows" ? ", FFmpeg" : ""} and Python), PyPI and
-        download.pytorch.org. Each file is checked against a checksum fixed in this version of the app. Separation models are
-        downloaded later, the first time each one is used.
-      </p>
     </>
   );
 }

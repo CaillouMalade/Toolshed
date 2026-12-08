@@ -7,6 +7,7 @@ import { errorMessage, explainError } from "../errors";
 import { modelName } from "../fixes";
 import { isMac, stepZoom, zoomPercent, ZOOM_STEPS } from "../zoom";
 import { FileToPartsDoodle, Icon, type IconName } from "./Icon";
+import { InfoTip } from "./InfoTip";
 import { Modal } from "./Modal";
 import { ModelPicker, pickerModels } from "./ModelPicker";
 
@@ -52,19 +53,13 @@ export function DropZone({
   linkField?: ReactNode;
   /** What the link lookup found, under both. */
   linkCard?: ReactNode;
-  /** The library has tracks: the drawing and the introduction make way, so the library shows without scrolling. */
+  /** The library has tracks: the drawing makes way, so the library shows without scrolling. */
   returning?: boolean;
 }) {
   return (
     <section className={`sketch card dropzone${dragging ? " dragging" : ""}${returning ? " dropzone-returning" : ""}`} aria-labelledby="drop-title">
       {!returning && <FileToPartsDoodle />}
       <h2 id="drop-title" tabIndex={-1}>Find a song, paste a link or drop a file</h2>
-      {!returning && (
-        <>
-          <p className="note">A song's name, a YouTube or Deezer link, an MP3 or a video…</p>
-          <p className="lead">The app separates it into parts and describes the track.</p>
-        </>
-      )}
       <div className="sources">
         <div className="source-file">
           <button type="button" className="btn btn-primary btn-lg" onClick={onChoose}>
@@ -261,7 +256,7 @@ function ModelField({
       {models.status === "loading" && (
         <>
           <p className="label">Separation model</p>
-          <p className="hint">Asking the engine for its models. This takes a few seconds…</p>
+          <p className="hint">Listing the models…</p>
         </>
       )}
       {models.status === "error" && (
@@ -356,7 +351,6 @@ export function EngineDocs() {
   return (
     <details className="engine-docs" data-testid="engine-docs">
       <summary>What do these do?</summary>
-      <p className="hint">The engine is a command-line program. The app calls it with these commands.</p>
       <dl className="engine-docs-list">
         <dt>
           <code>process &lt;file or link&gt; --out &lt;folder&gt;</code>
@@ -416,7 +410,7 @@ export function AppearanceField({ value, onChange }: { value: Appearance | null;
           </label>
         ))}
       </div>
-      <p className="hint" id="appearance-hint">
+      <p className="visually-hidden" id="appearance-hint">
         System follows your computer&apos;s light or dark setting.
       </p>
     </fieldset>
@@ -462,12 +456,18 @@ export function InterfaceSizeField({ value, onChange }: { value: number | null; 
           Reset to 100%
         </button>
       </div>
-      <p className="hint" id="interface-size-hint">
+      <p className="visually-hidden" id="interface-size-hint">
         Changes the size of all text and controls. Shortcuts: {mod} and +, {mod} and -, and {mod} and 0 for 100%.
       </p>
     </div>
   );
 }
+
+const ACTIVITY_LOG_NOTE =
+  "A text file of what the app and the engine did recently, to attach to a bug report. It leaves out your home folder and user name. Nothing is sent anywhere. You choose where to save it.";
+
+const ENGINE_COMMAND_NOTE =
+  "The app runs <command> process <file> --out <folder> --json [--model <model>] <extra options>. Put quotes around a path with spaces.";
 
 type LogSave = { state: "idle" } | { state: "saving" } | { state: "saved"; path: string } | { state: "failed"; message: string };
 
@@ -486,9 +486,8 @@ export function ActivityLogField({ onSave }: { onSave: () => Promise<string | nu
   return (
     <div className="field" data-testid="activity-log">
       <p className="label">Activity log</p>
-      <p className="hint" id="activity-log-hint">
-        A text file of what the app and the engine did recently, to attach to a bug report. It leaves out your home folder and user name. Nothing
-        is sent anywhere. You choose where to save it.
+      <p className="visually-hidden" id="activity-log-hint">
+        {ACTIVITY_LOG_NOTE}
       </p>
       <div className="actions">
         <button
@@ -501,6 +500,7 @@ export function ActivityLogField({ onSave }: { onSave: () => Promise<string | nu
           <Icon name="export" size={18} />
           {save.state === "saving" ? "Saving…" : "Save the activity log…"}
         </button>
+        <InfoTip label="About the activity log">{ACTIVITY_LOG_NOTE}</InfoTip>
       </div>
       <p className="hint" role="status">
         {save.state === "saved" && (
@@ -601,7 +601,7 @@ export function SettingsPanel({
           <input type="checkbox" checked={letterShortcuts} aria-describedby="letter-keys-hint" onChange={(e) => onLetterShortcuts(e.target.checked)} />
           Letter keys as mixer shortcuts
         </label>
-        <p className="hint" id="letter-keys-hint">
+        <p className="visually-hidden" id="letter-keys-hint">
           M takes a part out, S plays it alone, [ and ] set a loop, L turns the loop on or off, and O switches to the original. Turn them off if you use
           speech input or they get in the way. Space, the arrows and Enter keep working.
         </p>
@@ -615,11 +615,7 @@ export function SettingsPanel({
       )}
       {onSetUpEngine && status && (
         <div className="setup-from-settings" data-testid="set-up-engine">
-          <p className="hint">
-            {status.found
-              ? "Downloads and installs the engine again, to repair it or to choose another version."
-              : "The engine is not set up yet. The app can download and install it for you."}
-          </p>
+          {!status.found && <p className="hint">The engine is not set up yet.</p>}
           <button type="button" className="btn" onClick={onSetUpEngine}>
             <Icon name="export" size={18} />
             {status.found ? "Set up the engine again" : "Set up the engine"}
@@ -638,9 +634,12 @@ export function SettingsPanel({
       <details className="settings-advanced" open={advancedOpen}>
         <summary>Advanced engine settings</summary>
         <div className="field">
-          <label className="label" htmlFor="engine-command">
-            Engine command
-          </label>
+          <span className="label-row">
+            <label className="label" htmlFor="engine-command">
+              Engine command
+            </label>
+            <InfoTip label="How the app runs the engine">{ENGINE_COMMAND_NOTE}</InfoTip>
+          </span>
           <input
             id="engine-command"
             className="input"
@@ -669,7 +668,7 @@ export function SettingsPanel({
             onChange={(e) => setExtra(e.target.value)}
           />
         </div>
-        <p className="hint" id="engine-command-hint">
+        <p className="visually-hidden" id="engine-command-hint">
           The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json [--model &lt;model&gt;] &lt;extra options&gt;</code>. Put quotes around a path
           with spaces.
           {import.meta.env.DEV && (

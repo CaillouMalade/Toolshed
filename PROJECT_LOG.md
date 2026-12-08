@@ -1656,19 +1656,17 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
 - **What.** Arthur's list for this round, then two requests that came during it.
   1. Leaving a track always stops and releases its audio. Opening another track from the
      Library dialog skipped the clean-up, so the first song played on.
-  2. An A/B switch between the two models' versions of a track. When the library has the same
-     file or link separated with BS-RoFormer SW and with HT Demucs 6, the mixer shows "Compare
-     models", with A and B named by their model. The other version's parts load into the same
-     audio engine and play in step, silent, so a switch only moves gains: instant, at the same
-     place, with the same mutes, solos and volumes. B is matched to A's loudness for the parts
-     heard, from each version's inner products of its parts (the cross terms count, since the
-     parts bleed), within 6 dB. The Fix menu's first item is "Compare with <model>" when the
-     switch is there; from a BS-RoFormer SW track it offers to separate again with HT Demucs 6
-     to compare. Both versions stay in the library.
+  2. The other model from the Fix menu. An A/B switch between two versions was built first
+     and removed after Arthur saw the screenshots ("i don't want litteral A/B testing"). The
+     menu's first item is now "Try the bigger model (BS-RoFormer SW)" from an HT Demucs 6 run,
+     "Try the smaller model (HT Demucs 6)" from a BS-RoFormer SW run: the nearest model by
+     weights (`download_mb`) each way among the pickable models with the same parts, taken
+     from the engine's list, not a pair written in the app. It separates the whole track again
+     and opens the result; the first version stays in the library.
   3. A missing part has no scribble, no row and no chip: one grey line under the parts, "Not
      detected: Piano.", with a link to a new Fix item, "A part is missing...". Its dialog offers
-     the other model, the instrument's own model on Other (guitar or piano), or showing what was
-     found anyway, each with a sentence on why.
+     "Try the bigger/smaller model" (same words as the menu), the instrument's own model on
+     Other (guitar or piano), or showing what was found anyway, each with an (i) note on why.
   4. Chords and Tab are two cards, Chords above Tab.
   5. A volume slider for the metronome, -30 dB (off) to +12 dB.
   6. Interface size in Settings, 75 % to 175 %, and Ctrl (Cmd) with -, + and 0.
@@ -1679,8 +1677,26 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
   8. Version 0.4.1 in the app, the desktop shell and the engine.
   9. "Play a part on repeat" under Practice holds the song's sections.
   10. A capo in the Chords card, up to the 9th fret: names and shapes for the capo, same sound.
-  11. A short fact or tip while a track separates, every 12 s, from a plain text file of 28
-      lines (`app/src/content/separation-facts.txt`). No fade with reduced motion.
+  11. A short fact or tip while a track separated was built, then removed at Arthur's request
+      ("remove the small funfact idea it's horrible"): the separating screen is v0.4.0's.
+  12. Fewer lines of text, after the screenshots ("wayy to heavy on AI slop uselss captions").
+      All 91 `hint`/`soft` caption elements in `app/src` were gone through. Removed: the capo
+      banner, the descriptions under Find the chords / Build the tab / Make the drum sheet, the
+      lyrics' "words with the chords over them", "Click a part to play from it…", the missing-part
+      intro, the Fix dialog's "takes out of … the other parts", the New track hint, the A/B hint,
+      the engine-commands intro, the start screen's note and lead, the model picker's
+      subtitles, the Library's "To play it again…", the link results' "Pick a song…" and "pick
+      one" prompts. Moved into a small (i) note: what Get the lyrics sends to lrclib.net, where
+      the lyrics came from, the tab's note count and tuning, the drum legend, what the separate
+      parts are in Export, the downloading terms, where the engine downloads come from, the
+      bleed, redo, finder and split explanations in Fix, the three missing-part reasons, the
+      activity log and the engine command. Kept for screen readers only (visually hidden, still
+      `aria-describedby`): Keep pitch, the metronome (visible when the track has no beats),
+      Appearance, Interface size, Letter keys, the link field. Kept and shortened: progress and
+      busy lines, empty states, the draft warnings, the original-note, the Library's empty
+      state, Export's speed line, the engine setup leads. Kept as they were: labels, values,
+      errors and statuses. "What do these do?" stays, collapsed by default. The (i) note is now
+      placed against the window, so a dialog or a card cannot cut it off.
   - **Lag (first priority).** Clicks answer as fast as in v0.3.2 again, or faster. Two causes:
     v0.4.0 suspended the audio context 1.5 s into a pause, so every play had to wake it first;
     and mix changes used a 15 ms time constant (v0.3.2 too), about a 0.1 s fade. The suspend is
@@ -1714,19 +1730,24 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
   played (-9 dBFS out), another opened from the Library dialog while it played; the first
   track's audio context is then closed, nothing plays until play is pressed, and then one
   context plays (6 of 6 checks; the page's AudioContext wrapped to read each context's output).
-  The release build before the fix was not run the same way. Light-mode screenshots on
-  generated tracks in `app/screenshots/v0.4.1/` (git-ignored, 14 shots). Found by them: the A/B
-  switch did not show A as pressed (the button's wash covered its background); it now uses the
-  presets' pressed style.
+  The release build before the fix was not run the same way.
+- **Verified again after the screenshots round** (A/B and facts removed, captions cleaned up):
+  `tsc` clean; app `vitest` 672 passed, 1 skipped (2 workers); `cargo test` 105 + 8 passed; the
+  engine is untouched, so `pytest` was not rerun; `npx tauri build` makes
+  `Toolshed_0.4.1_x64-setup.exe` (2.46 MiB); the production exe of that build passes the same
+  6 of 6 audio checks. Light-mode screenshots on generated tracks in `app/screenshots/v0.4.1/`
+  (git-ignored, 14 shots, the earlier set replaced): the separating screen, the mixer, the Fix
+  menu with "Try the bigger model (BS-RoFormer SW)", its dialog, the missing-part dialog with an
+  (i) note open, Practice and the repeat card, Chords with a capo on fret 2 (no banner), Tab
+  with its (i) note open, Settings. Found by them: an (i) note opened in a dialog was cut off by
+  the dialog's scroller; it is now placed against the window.
 - **Machine rules.** The G14 crashed twice during this round. From then on: one heavy job at a
   time, started only with more than 12 GB of free commit, test runners with 2 workers, and every
   app instance closed after use. The tests and the installer build waited for another session's evaluations
   three times.
 - **Only a Mac can confirm:** play after a pause answering at once in WKWebView, and the late
-  highlight gone; the 60 ms lead feeling right by ear; the A/B switch with two real separations
-  (WebKit decoding both versions, memory with twelve parts); Interface size and Ctrl/Cmd - + 0
-  in WKWebView; the fact's fade; `Toolshed.app` and the `.dmg` for 0.4.1.
+  highlight gone; the 60 ms lead feeling right by ear; "Try the bigger model" with a real
+  separation; the (i) notes' placement in WKWebView; Interface size and Ctrl/Cmd - + 0 in
+  WKWebView; `Toolshed.app` and the `.dmg` for 0.4.1.
 - **Open:** the README's screenshots still show v0.4.0 (scribbled Piano, one Play along card,
-  the two-item Fix menu) until Arthur picks new ones; `Scribbled.tsx` is no longer used (left in place); the A/B
-  loads the other version's played parts in full, so a track with both versions holds about twice
-  the audio in memory while the switch is there.
+  the two-item Fix menu) until Arthur picks new ones; `Scribbled.tsx` is no longer used (left in place).

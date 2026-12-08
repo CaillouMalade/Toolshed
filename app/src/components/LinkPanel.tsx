@@ -11,6 +11,7 @@ import { formatCreated } from "../library";
 import { candidateSummary, confidenceNote, formatDuration, looksLikeLink } from "../links";
 import { backLabel, type LinkState } from "../linkState";
 import { Icon } from "./Icon";
+import { InfoTip } from "./InfoTip";
 import { downloadSize, Notice } from "./Panels";
 import { formatEstimate } from "../estimate";
 
@@ -79,12 +80,11 @@ export function LinkField({ link, label = "Search for a song, or paste a link", 
           <Icon name={isLink ? "link" : "search"} size={18} />
           {busy ? (link.lookup.status === "searching" ? "Searching…" : "Looking up…") : isLink ? "Look up" : "Search"}
         </button>
+        <InfoTip label="About downloading" testId="link-terms">{TERMS_NOTE}</InfoTip>
       </div>
-      <p className="hint" id="link-hint">
+      {/* The field's description, for screen readers; the placeholder says it on screen. */}
+      <p className="visually-hidden" id="link-hint">
         An artist or a title, or a YouTube, SoundCloud, Bandcamp or Deezer link. Ctrl+V anywhere in the window pastes a link.
-      </p>
-      <p className="hint link-terms" data-testid="link-terms">
-        {TERMS_NOTE}
       </p>
       {/* One region, always there, says what the search is doing and what it found: the cards
           come and go, and a region that appears with its text is often not read. */}
@@ -379,7 +379,6 @@ function ResultsCard({ found, onPickTrack, onClear, autoFocus }: CardProps & { f
         <p className="results-empty">Check the spelling, or try the artist's name alone. A link or a file works too.</p>
       ) : (
         <>
-          <p className="link-pick-prompt">Pick a song: the app then finds the same recording on YouTube.</p>
           <ul className="track-list result-list" aria-label={`Songs found for ${found.query}`}>
             {found.results.map((t, i) => (
               <li key={`${t.index}-${t.url}`}>
@@ -394,7 +393,7 @@ function ResultsCard({ found, onPickTrack, onClear, autoFocus }: CardProps & { f
               </li>
             ))}
           </ul>
-          {found.total > n && <p className="hint">The {n} best of {found.total}. Add a word to narrow it down.</p>}
+          {found.total > n && <p className="hint">The {n} best of {found.total}.</p>}
         </>
       )}
       <div className="actions">
@@ -425,7 +424,6 @@ function CollectionCard({ resolved: r, onPickTrack, onClear }: CardProps & { res
           <p className="link-facts">{[c.artist, `${c.total} tracks`].filter(Boolean).join(" · ")}</p>
         </div>
       </div>
-      <p className="link-pick-prompt">The app separates one track at a time: pick one.</p>
       <ol className="track-list" aria-label={`Tracks of this ${kind}`}>
         {c.tracks.map((t) => (
           <li key={`${t.index}-${t.url}`}>

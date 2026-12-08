@@ -58,7 +58,6 @@ export const RepeatCard = memo(function RepeatCard({
         </button>
       </h2>
       <div id={`${id}-body`} hidden={!open}>
-        <p className="hint">Click a part to play from it. Its loop button repeats it until you press it again.</p>
         <SectionsBar sections={sections} playhead={playhead} onSeek={onSeek} loop={loop} onLoop={onLoop} />
       </div>
     </section>
