@@ -151,7 +151,7 @@ pub fn process(
         for (i, b) in bytes.chunks_exact(4).enumerate() {
             let q = to_i16(f32::from_le_bytes([b[0], b[1], b[2], b[3]]) * gain);
             ints.push(q);
-            let v = q as f32 / 32767.0 / gain; // what playback hears, at the track's level
+            let v = q as f32 / 32768.0 / gain; // what playback hears, at the track's level
             sum[i] += v;
             if i % 2 == 0 { pl.push(v) } else { pr.push(v) }
         }
