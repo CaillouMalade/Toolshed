@@ -637,6 +637,18 @@ def test_faster_whisper_imports_without_pyav(monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the DLL search path is Windows only")
+def _torch_ships_cublas() -> bool:
+    """The NVIDIA build of PyTorch on Windows carries cuBLAS in torch/lib; the processor build does not."""
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.find_spec("torch")
+    return bool(sys.platform == "win32" and spec and spec.origin
+                and any((Path(spec.origin).parent / "lib").glob("cublas64_*.dll")))
+
+
+@pytest.mark.skipif(not _torch_ships_cublas(),
+                    reason="only the Windows NVIDIA build has PyTorch's CUDA libraries to expose")
 def test_whisper_finds_the_cuda_libraries_without_importing_pytorch():
     code = ("import sys; from music_encoder_engine.playalong import lyrics; lyrics.expose_cuda_libraries(); "
             "print('torch' in sys.modules)")
