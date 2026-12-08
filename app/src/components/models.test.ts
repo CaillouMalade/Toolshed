@@ -58,7 +58,7 @@ describe("model picker", () => {
         name: "m",
         legend: "Separation model",
         onChange: () => {},
-        timing: (m: string) => (m === "htdemucs_6s" ? "about 10 s for a 3-min song on this computer" : null),
+        timing: (m: string) => (m === "htdemucs_6s" ? "about 10 s for a 3-minute song on this computer" : null),
       }),
     );
     expect(html).toContain('aria-label="Speed: 1 out of 5"');
@@ -66,8 +66,8 @@ describe("model picker", () => {
     expect(html).toContain('aria-label="Speed: 5 out of 5"');
     expect(html).toContain('aria-label="Quality: 2 out of 5"');
     expect(html).toContain("Slower but better.");
-    expect(html).toContain("42 s for a 3-min song on an RTX 4050; up to 5 min on a Mac.");
-    expect(html).toContain("About 10 s for a 3-min song on this computer.");
+    expect(html).toContain("42 s for a 3-minute song on an RTX 4050; 119.6 s for one song on a Mac, in one test.");
+    expect(html).toContain("About 10 s for a 3-minute song on this computer.");
     expect(html).not.toContain("6.5 s");
     expect((html.match(/pip-on/g) ?? []).length).toBe(1 + 5 + 5 + 2);
     expect(html).toMatch(/checked="" value="htdemucs_6s"|value="htdemucs_6s" checked=""/);

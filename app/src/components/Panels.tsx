@@ -261,7 +261,7 @@ function ModelField({
       {models.status === "loading" && (
         <>
           <p className="label">Separation model</p>
-          <p className="hint">Asking the engine which models it has (a few seconds)…</p>
+          <p className="hint">Asking the engine for its models. This takes a few seconds…</p>
         </>
       )}
       {models.status === "error" && (
@@ -290,22 +290,17 @@ function ModelField({
               [
                 m.name === engineDefault ? "The default on this computer." : null,
                 modelDownloadNote(m),
-                m.licence ? `Licence: ${m.licence}` : null,
                 m.problem ? `The engine could not load its details: ${m.problem}` : null,
               ]
                 .filter(Boolean)
                 .join(" ") || null
             }
           />
-          {list.note && (
-            <p className="hint" data-testid="model-list-note">
-              {list.note}
-            </p>
-          )}
+          {list.note && <DefaultNote list={list} />}
           {forcedOntoCpu && (
             <p className="hint" data-testid="model-cpu-note">
-              The extra engine options below force the processor (--device cpu), where the engine's default is{" "}
-              {modelName(list, engineDefault)} instead of {modelName(list, list.default)}.
+              The extra engine options below include --device cpu. On the processor, the default is {modelName(list, engineDefault)}, not{" "}
+              {modelName(list, list.default)}.
             </p>
           )}
           {retired && (
@@ -313,11 +308,6 @@ function ModelField({
               Your saved model, {modelName(list, current)}, is no longer offered. New tracks still use it until you pick one above.
             </Notice>
           )}
-          <p className="hint">
-            <button type="button" className="link" data-testid="model-reload" aria-disabled={saving || undefined} onClick={saving ? undefined : onReload}>
-              Refresh the model list
-            </button>
-          </p>
         </>
       )}
       {!list && current && models.status !== "loading" && (
@@ -328,9 +318,80 @@ function ModelField({
           </button>
         </p>
       )}
-      {overridden && <Notice tone="warning">The extra engine options below also contain --model, which takes priority over this choice.</Notice>}
+      {overridden && <Notice tone="warning">The extra engine options below also set --model. The engine uses that model, not this choice.</Notice>}
       {error && <Notice tone="danger" role="alert">{error}</Notice>}
     </div>
+  );
+}
+
+/**
+ * Why the default model is not BS-RoFormer SW on this computer, as a short callout. The engine
+ * sends its own sentence (`list.note`); the app words it itself for a Mac (the Apple GPU,
+ * `accelerator: "mps"`) and for a computer with neither GPU, and shows the engine's otherwise.
+ */
+export function DefaultNote({ list }: { list: ModelList }) {
+  const fallback = modelName(list, list.default);
+  const better = modelName(list, "bs_roformer_sw");
+  const known = list.models.some((m) => m.name === "bs_roformer_sw");
+  let text: string;
+  if (!known) text = list.note ?? "";
+  else if (list.accelerator === "mps")
+    text = `On a Mac, ${fallback} is the default. ${better} separates better and also runs on the Apple GPU. In one test it took 119.6 s for one song, from start to finish.`;
+  else if (list.accelerator == null)
+    text = `This computer has no CUDA graphics card, so ${fallback} is the default. ${better} separates better, but on a laptop processor it took about 13 minutes for a 3-minute song.`;
+  else text = list.note ?? "";
+  return (
+    <p className="default-note" data-testid="model-list-note">
+      <Icon name="info" size={16} />
+      <span>{text}</span>
+    </p>
+  );
+}
+
+/**
+ * What the engine's commands and options do, folded inside the advanced settings for whoever
+ * runs the engine by hand (engine/CONTRACT.md has every detail).
+ */
+export function EngineDocs() {
+  return (
+    <details className="engine-docs" data-testid="engine-docs">
+      <summary>What do these do?</summary>
+      <p className="hint">The engine is a command-line program. The app calls it with these commands.</p>
+      <dl className="engine-docs-list">
+        <dt>
+          <code>process &lt;file or link&gt; --out &lt;folder&gt;</code>
+        </dt>
+        <dd>Separates a track into parts and writes them to the folder, with result.json. It also finds the chords.</dd>
+        <dt>
+          <code>--model &lt;name&gt;</code>
+        </dt>
+        <dd>The separation model: bs_roformer_sw or htdemucs_6s. Without it, the engine picks the default for this computer.</dd>
+        <dt>
+          <code>--device auto|cuda|mps|cpu</code>
+        </dt>
+        <dd>Where the model runs. auto uses a CUDA graphics card, else the Apple GPU on a Mac, else the processor.</dd>
+        <dt>
+          <code>--json</code>
+        </dt>
+        <dd>Progress as one JSON line per event, which the app reads. Without it, the engine prints lines for people.</dd>
+        <dt>
+          <code>rework &lt;run folder&gt;</code>
+        </dt>
+        <dd>Changes the parts of a separated track: --redo, --split, --bleed, --undo and --reset. The Fix menu uses it.</dd>
+        <dt>
+          <code>chords</code>, <code>tab --part guitar|bass</code>, <code>drums</code>, <code>lyrics</code>
+        </dt>
+        <dd>Play along: the chords, a tab, the drum sheet and the lyrics of a separated track.</dd>
+        <dt>
+          <code>resolve &lt;link&gt;</code>, <code>search &lt;words&gt;</code>
+        </dt>
+        <dd>Finds what a link points to, or searches for a song, without downloading any audio.</dd>
+        <dt>
+          <code>models</code>, <code>version</code>
+        </dt>
+        <dd>Lists the separation models, or prints the engine's version.</dd>
+      </dl>
+    </details>
   );
 }
 
@@ -402,7 +463,7 @@ export function InterfaceSizeField({ value, onChange }: { value: number | null; 
         </button>
       </div>
       <p className="hint" id="interface-size-hint">
-        Makes all text and controls larger or smaller. Shortcut: {mod} with - or +, and {mod} 0 for 100%.
+        Changes the size of all text and controls. Shortcuts: {mod} and +, {mod} and -, and {mod} and 0 for 100%.
       </p>
     </div>
   );
@@ -426,8 +487,8 @@ export function ActivityLogField({ onSave }: { onSave: () => Promise<string | nu
     <div className="field" data-testid="activity-log">
       <p className="label">Activity log</p>
       <p className="hint" id="activity-log-hint">
-        A text file of what the app and the engine did recently, to attach to a bug report. Your home folder and user name are left out, and
-        nothing is sent anywhere: you choose where to save it.
+        A text file of what the app and the engine did recently, to attach to a bug report. It leaves out your home folder and user name. Nothing
+        is sent anywhere. You choose where to save it.
       </p>
       <div className="actions">
         <button
@@ -541,8 +602,8 @@ export function SettingsPanel({
           Letter keys as mixer shortcuts
         </label>
         <p className="hint" id="letter-keys-hint">
-          M, S, L, O, [ and ] take a part out, hear it alone, loop and switch to the original. Turn them off if you use speech input or they get in the way;
-          Space, the arrows and Enter keep working.
+          M takes a part out, S plays it alone, [ and ] set a loop, L turns the loop on or off, and O switches to the original. Turn them off if you use
+          speech input or they get in the way. Space, the arrows and Enter keep working.
         </p>
       </div>
       <hr className="divider" />
@@ -556,7 +617,7 @@ export function SettingsPanel({
         <div className="setup-from-settings" data-testid="set-up-engine">
           <p className="hint">
             {status.found
-              ? "Setting the engine up again downloads and installs it again, to repair it or to choose another version."
+              ? "Downloads and installs the engine again, to repair it or to choose another version."
               : "The engine is not set up yet. The app can download and install it for you."}
           </p>
           <button type="button" className="btn" onClick={onSetUpEngine}>
@@ -575,7 +636,7 @@ export function SettingsPanel({
       {/* The command and the paths are for whoever installs the engine by hand; a musician never
           needs them, so they stay folded unless something about them needs attention. */}
       <details className="settings-advanced" open={advancedOpen}>
-        <summary>Engine command (advanced)</summary>
+        <summary>Advanced engine settings</summary>
         <div className="field">
           <label className="label" htmlFor="engine-command">
             Engine command
@@ -609,8 +670,8 @@ export function SettingsPanel({
           />
         </div>
         <p className="hint" id="engine-command-hint">
-          The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json [--model &lt;model&gt;] &lt;extra options&gt;</code>. Use quotes around paths with
-          spaces.
+          The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json [--model &lt;model&gt;] &lt;extra options&gt;</code>. Put quotes around a path
+          with spaces.
           {import.meta.env.DEV && (
             <>
               {" "}
@@ -618,6 +679,7 @@ export function SettingsPanel({
             </>
           )}
         </p>
+        <EngineDocs />
         {status && (
           <dl className="status-list">
             <dt>In use</dt>

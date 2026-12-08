@@ -29,15 +29,15 @@ export const MODEL_FACTS: Record<string, ModelFacts> = {
     speed: 1,
     quality: 5,
     subtitle: "Slower but better.",
-    measured: "42 s for a 3-min song on an RTX 4050",
-    mac: "up to 5 min on a Mac",
+    measured: "42 s for a 3-minute song on an RTX 4050",
+    mac: "119.6 s for one song on a Mac, in one test",
   },
   htdemucs_6s: {
     title: MODEL_TITLES.htdemucs_6s,
     speed: 5,
     quality: 2,
     subtitle: "Quick backing tracks; weak on single instruments.",
-    measured: "6.5 s for a 3-min song on an RTX 4050",
+    measured: "6.5 s for a 3-minute song on an RTX 4050",
     mac: null,
   },
 };

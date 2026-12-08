@@ -101,13 +101,13 @@ export function likelyDevice(extraArgs: string[], entries: LibraryEntry[], defau
 export const PICKER_SONG_S = 180;
 
 /**
- * "About 45 s for a 3-min song on this computer" when this computer has runs of `model` on
+ * "About 45 s for a 3-minute song on this computer" when this computer has runs of `model` on
  * `device` of its own, else null (the picker then shows the measured reference).
  */
 export function ownTiming(model: string, device: Device, entries: LibraryEntry[]): string | null {
   if (pastRuns(entries, model, device).length === 0) return null;
   const s = estimateRun(model, device, PICKER_SONG_S, entries);
-  return s === null ? null : `${formatEstimate(s)} for a 3-min song on this computer`;
+  return s === null ? null : `${formatEstimate(s)} for a 3-minute song on this computer`;
 }
 
 /**

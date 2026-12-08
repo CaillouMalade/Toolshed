@@ -243,9 +243,10 @@ def _cpu_default_note(display: dict, accelerator: str | None = None) -> str:
         return label if isinstance(label, str) else name
 
     if accelerator == "mps":
-        return (f"No CUDA graphics card on a Mac, so the default is {shown(CPU_DEFAULT_MODEL)}, run on the "
-                f"Apple GPU. {shown(DEFAULT_MODEL)} separates better; its speed on an Apple GPU has not "
-                f"been measured yet, and on a laptop processor it took about 13 minutes for a 3-minute song.")
+        # One measurement with engine 0.4.0 on an Apple Silicon Mac: one song from YouTube, start to finish.
+        return (f"On a Mac, the default is {shown(CPU_DEFAULT_MODEL)}, run on the Apple GPU. "
+                f"{shown(DEFAULT_MODEL)} separates better and also runs on the Apple GPU. In one test it "
+                f"took 119.6 s for one song, from start to finish.")
     return (f"No CUDA graphics card was found, so the default is {shown(CPU_DEFAULT_MODEL)}. "
             f"{shown(DEFAULT_MODEL)} separates better but is very slow without one: measured on one "
             f"laptop processor, about 13 minutes for a 3-minute song against under a minute.")

@@ -931,6 +931,43 @@ main > .alert {
   font-size: var(--text-md);
 }
 
+/* v0.4.1: why the default model is not the better one here, a light callout under the models. */
+.default-note {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-wash);
+  background: var(--color-selection);
+  font-size: var(--text-sm);
+}
+
+.default-note .icon {
+  flex: none;
+  margin-top: 0.15em;
+}
+
+/* v0.4.1: what the engine's commands do, folded inside the advanced settings. */
+.engine-docs {
+  margin: var(--space-2) 0;
+  font-size: var(--text-sm);
+}
+
+.engine-docs summary {
+  cursor: pointer;
+  color: var(--color-ink-muted);
+}
+
+.engine-docs-list dt {
+  margin-top: var(--space-2);
+}
+
+.engine-docs-list dd {
+  margin: 0 0 0 var(--space-3);
+  color: var(--color-ink-soft);
+}
+
 /* v0.4.1: the parts the engine did not find, one quiet line under the mixer's rows. */
 .missing-line {
   margin: var(--space-3) 0 0;
