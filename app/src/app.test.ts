@@ -42,3 +42,17 @@ describe("dialogs", () => {
     expect(css.indexOf("\n.dialog {")).toBeGreaterThan(css.indexOf("\n.sketch {"));
   });
 });
+
+describe("radios", () => {
+  it("are all drawn as pencil rings, never the browser's control (a grey disc on night paper)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+    for (const sel of [".model-choice input", ".candidate input"]) {
+      const rule = new RegExp(`\n${sel.replace(".", "\.")} \{([^}]*)\}`).exec(css)?.[1] ?? "";
+      expect(rule, sel).toMatch(/appearance: none;/);
+      expect(rule, sel).toMatch(/background: var\(--color-paper-raised\);/);
+      expect(css, sel).toContain(`${sel}:checked {`);
+    }
+    expect(css).not.toMatch(/accent-color/);
+  });
+});

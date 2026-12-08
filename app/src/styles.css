@@ -2000,10 +2000,20 @@ fieldset.field > legend {
 }
 
 .candidate input {
+  appearance: none;
   flex: none;
-  width: 18px;
-  height: 18px;
-  accent-color: var(--color-line);
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: var(--line) solid var(--color-line);
+  border-radius: var(--radius-blob);
+  background: var(--color-paper-raised);
+  cursor: pointer;
+}
+
+.candidate input:checked {
+  background-color: var(--color-line);
+  box-shadow: inset 0 0 0 4px var(--color-paper-raised);
 }
 
 .candidate input:focus-visible {
@@ -2809,12 +2819,23 @@ fieldset.field > legend {
   font-variant-numeric: tabular-nums;
 }
 
+/* The pencil ring with an ink dot of every other radio (.check), not the browser's own control,
+   which night paper got as a flat grey disc. */
 .model-choice input {
+  appearance: none;
   flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 3px;
-  accent-color: var(--color-line);
+  width: 20px;
+  height: 20px;
+  margin: 3px 0 0;
+  border: var(--line) solid var(--color-line);
+  border-radius: var(--radius-blob);
+  background: var(--color-paper-raised);
+  cursor: pointer;
+}
+
+.model-choice input:checked {
+  background-color: var(--color-line);
+  box-shadow: inset 0 0 0 4px var(--color-paper-raised);
 }
 
 .model-choice input:focus-visible {
