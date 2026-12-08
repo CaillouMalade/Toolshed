@@ -199,6 +199,16 @@ export function setAppearance(appearance: Appearance): Promise<Appearance> {
   return call("set_appearance", { appearance });
 }
 
+/** The saved interface size as a zoom factor (1 = 100%). */
+export function getInterfaceZoom(): Promise<number> {
+  return call("get_interface_zoom");
+}
+
+/** Save the interface size; the window zooms at once. Returns the size applied. */
+export function setInterfaceZoom(zoom: number): Promise<number> {
+  return call("set_interface_zoom", { zoom });
+}
+
 /** Save the activity log where the user picks (home folder and user name hidden). Null if the dialog was closed. */
 export function activitySave(): Promise<string | null> {
   return call("activity_save");

@@ -275,3 +275,43 @@ describe("the start card for a returning musician", () => {
     expect(card(false)).toContain('class="doodle"');
   });
 });
+
+describe("Settings, Interface size", () => {
+  const panel = (zoom: number | null) =>
+    renderToStaticMarkup(
+      <SettingsPanel
+        status={null}
+        models={{ status: "idle" }}
+        onSave={async () => {}}
+        onChooseModel={async () => {}}
+        onReloadModels={() => {}}
+        onClose={() => {}}
+        letterShortcuts={true}
+        onLetterShortcuts={() => {}}
+        zoom={zoom}
+        onZoom={() => {}}
+      />,
+    );
+
+  it("shows the size with - and + and Reset to 100%", () => {
+    const html = panel(1.1);
+    expect(html).toContain("Interface size");
+    expect(html).toContain(">110%</output>");
+    expect(html).toContain('aria-label="Smaller"');
+    expect(html).toContain('aria-label="Larger"');
+    expect(html).toContain("Reset to 100%");
+  });
+
+  it("cannot go past its ends, and Reset is idle at 100%", () => {
+    expect(panel(0.75)).toMatch(/aria-label="Smaller"[^>]*aria-disabled="true"/);
+    expect(panel(1.75)).toMatch(/aria-label="Larger"[^>]*aria-disabled="true"/);
+    expect(panel(1)).toMatch(/aria-disabled="true"[^>]*>Reset to 100%/);
+  });
+
+  it("is not there where it cannot be set (a browser tab)", () => {
+    const html = renderToStaticMarkup(
+      <SettingsPanel status={null} models={{ status: "idle" }} onSave={async () => {}} onChooseModel={async () => {}} onReloadModels={() => {}} onClose={() => {}} letterShortcuts={true} onLetterShortcuts={() => {}} />,
+    );
+    expect(html).not.toContain("Interface size");
+  });
+});

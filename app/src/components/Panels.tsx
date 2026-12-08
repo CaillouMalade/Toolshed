@@ -5,6 +5,7 @@ import { effectiveDefault, optionValue } from "../engineArgs";
 import { APPEARANCES, type Appearance } from "../design/scheme";
 import { errorMessage, explainError } from "../errors";
 import { modelName } from "../fixes";
+import { isMac, stepZoom, zoomPercent, ZOOM_STEPS } from "../zoom";
 import { FileToPartsDoodle, Icon, type IconName } from "./Icon";
 import { Modal } from "./Modal";
 import { ModelPicker, pickerModels } from "./ModelPicker";
@@ -361,6 +362,52 @@ export function AppearanceField({ value, onChange }: { value: Appearance | null;
   );
 }
 
+/** Settings: the size of everything in the window, in steps, saved; Ctrl or Cmd with - + 0 too. */
+export function InterfaceSizeField({ value, onChange }: { value: number | null; onChange: (zoom: number) => void }) {
+  const zoom = value ?? 1;
+  const smallest = zoom <= ZOOM_STEPS[0] + 1e-6;
+  const largest = zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1] - 1e-6;
+  const mod = isMac() ? "Cmd" : "Ctrl";
+  return (
+    <div className="field" data-testid="interface-size">
+      <p className="label" id="interface-size-label">
+        Interface size
+      </p>
+      <div className="interface-size" role="group" aria-labelledby="interface-size-label" aria-describedby="interface-size-hint">
+        <button
+          type="button"
+          className="btn btn-icon btn-sm btn-step"
+          aria-label="Smaller"
+          title="Smaller"
+          aria-disabled={smallest || undefined}
+          onClick={smallest ? undefined : () => onChange(stepZoom(zoom, -1))}
+        >
+          <Icon name="minus" size={18} />
+        </button>
+        <output className="interface-size-value" aria-live="polite">
+          {zoomPercent(zoom)}
+        </output>
+        <button
+          type="button"
+          className="btn btn-icon btn-sm btn-step"
+          aria-label="Larger"
+          title="Larger"
+          aria-disabled={largest || undefined}
+          onClick={largest ? undefined : () => onChange(stepZoom(zoom, 1))}
+        >
+          <Icon name="plus" size={18} />
+        </button>
+        <button type="button" className="link" aria-disabled={zoom === 1 || undefined} onClick={zoom === 1 ? undefined : () => onChange(1)}>
+          Reset to 100%
+        </button>
+      </div>
+      <p className="hint" id="interface-size-hint">
+        Makes all text and controls larger or smaller. Shortcut: {mod} with - or +, and {mod} 0 for 100%.
+      </p>
+    </div>
+  );
+}
+
 type LogSave = { state: "idle" } | { state: "saving" } | { state: "saved"; path: string } | { state: "failed"; message: string };
 
 /** Settings: save the activity log (what the app and the engine did lately) for a bug report. */
@@ -424,6 +471,8 @@ export function SettingsPanel({
   onSaveActivityLog = null,
   appearance = null,
   onAppearance = null,
+  zoom = null,
+  onZoom = null,
 }: {
   status: EngineStatus | null;
   models: ModelsState;
@@ -443,6 +492,10 @@ export function SettingsPanel({
   /** The saved appearance; null while unknown or where it cannot be set (a browser tab). */
   appearance?: Appearance | null;
   onAppearance?: ((a: Appearance) => void) | null;
+  /** The interface size as a zoom factor; null while unknown. */
+  zoom?: number | null;
+  /** Change the interface size; null where it cannot be set (a browser tab). */
+  onZoom?: ((zoom: number) => void) | null;
 }) {
   // The fields show what is saved, exactly as it was typed. Rebuilding them from the command
   // in use would drop the quotes around a path with spaces (saving again then broke it) and
@@ -473,6 +526,12 @@ export function SettingsPanel({
       {onAppearance && (
         <>
           <AppearanceField value={appearance} onChange={onAppearance} />
+          <hr className="divider" />
+        </>
+      )}
+      {onZoom && (
+        <>
+          <InterfaceSizeField value={zoom} onChange={onZoom} />
           <hr className="divider" />
         </>
       )}

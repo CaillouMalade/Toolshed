@@ -8,6 +8,7 @@ import {
   activityNote,
   activitySave,
   getAppearance,
+  getInterfaceZoom,
   inTauri,
   libraryDelete,
   libraryFind,
@@ -20,6 +21,7 @@ import {
   separateAgain as separateAgainApi,
   setEngineCommand,
   setAppearance as saveAppearance,
+  setInterfaceZoom,
   setEngineModel,
   setupStatus,
   startRun,
@@ -39,6 +41,7 @@ import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
 import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
 import { readLetterShortcuts, readMetronomeDb, writeLetterShortcuts, writeMetronomeDb } from "./prefs";
+import { isMac, stepZoom, zoomKey } from "./zoom";
 import { clampMetronomeDb, initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
 import { TEST_HOOKS } from "./testHooks";
@@ -113,6 +116,36 @@ export function App() {
       activityNote("settings", `Could not save the appearance: ${toAppError(e).message}`);
     });
   };
+  // Settings, Interface size: read once; the window already starts at it (lib.rs `setup`).
+  const [zoom, setZoom] = useState<number | null>(null);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  useEffect(() => {
+    if (!inTauri()) return;
+    getInterfaceZoom().then(setZoom, () => setZoom(1));
+  }, []);
+  const chooseZoom = useCallback((next: number) => {
+    const before = zoomRef.current;
+    setZoom(next);
+    setInterfaceZoom(next).then(setZoom, (e) => {
+      setZoom(before);
+      activityNote("settings", `Could not change the interface size: ${toAppError(e).message}`);
+    });
+  }, []);
+  // Ctrl (Cmd on a Mac) with - + 0, everywhere, as in a browser.
+  useEffect(() => {
+    if (!inTauri()) return;
+    const mac = isMac();
+    const onKey = (e: KeyboardEvent) => {
+      const what = zoomKey(e, mac);
+      if (!what) return;
+      e.preventDefault();
+      const now = zoomRef.current ?? 1;
+      chooseZoom(what === "reset" ? 1 : stepZoom(now, what === "in" ? 1 : -1));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [chooseZoom]);
   const [exportOpen, setExportOpen] = useState(false);
   const [letterShortcuts, setLetterShortcuts] = useState(readLetterShortcuts);
   const [models, setModels] = useState<ModelsState>({ status: "idle" });
@@ -1055,6 +1088,8 @@ export function App() {
           onSaveActivityLog={inTauri() ? activitySave : null}
           appearance={appearance}
           onAppearance={inTauri() ? chooseAppearance : null}
+          zoom={zoom}
+          onZoom={inTauri() ? chooseZoom : null}
           onClose={() => setSettingsOpen(false)}
           onSave={async (command, extraArgs) => {
             // A new engine command means a new model list: the effect above reloads it.

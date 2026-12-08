@@ -272,6 +272,27 @@ fn set_appearance(app: AppHandle, appearance: String) -> Result<String, AppError
     Ok(saved.unwrap_or_else(|| "system".into()))
 }
 
+/// The saved interface size as a zoom factor (1.0 = 100 %; Settings, Interface size).
+#[tauri::command]
+fn get_interface_zoom(app: AppHandle) -> Result<f64, AppError> {
+    Ok(paper::zoom_for(config::load_settings(&settings_path(&app)?).interface_zoom))
+}
+
+/// Save the interface size and apply it at once (the webview's zoom, like a browser's).
+#[tauri::command]
+fn set_interface_zoom(app: AppHandle, zoom: f64) -> Result<f64, AppError> {
+    let saved = paper::checked_zoom(zoom).map_err(|m| AppError::new(ErrorKind::InvalidInput, m))?;
+    let path = settings_path(&app)?;
+    let mut settings = config::load_settings(&path);
+    settings.interface_zoom = saved;
+    config::save_settings(&path, &settings)?;
+    let applied = saved.unwrap_or(1.0);
+    if let Some(window) = app.get_webview_window("main") {
+        window.set_zoom(applied).map_err(|e| AppError::new(ErrorKind::Io, format!("Could not change the interface size: {e}")))?;
+    }
+    Ok(applied)
+}
+
 /// The separators the configured engine offers.
 #[tauri::command]
 async fn engine_models(app: AppHandle) -> Result<ModelList, AppError> {
@@ -917,11 +938,17 @@ pub fn run() {
             }
             // The main window is made here, not from the config ("create": false), so that it
             // starts in the saved appearance: hidden, given its paper, then shown (paper.rs).
-            let theme = settings_path(app.handle())
-                .ok()
-                .and_then(|p| paper::theme_for(config::load_settings(&p).appearance.as_deref()));
+            // The interface size too, before the window is shown, so the page never jumps size.
+            let saved = settings_path(app.handle()).ok().map(|p| config::load_settings(&p)).unwrap_or_default();
+            let theme = paper::theme_for(saved.appearance.as_deref());
+            let zoom = paper::zoom_for(saved.interface_zoom);
             if let Some(config) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() {
                 let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.theme(theme).build()?;
+                if zoom != 1.0 {
+                    if let Err(e) = window.set_zoom(zoom) {
+                        eprintln!("interface size: {e}");
+                    }
+                }
                 paper::show_on_paper(&window);
             }
             Ok(())
@@ -969,7 +996,9 @@ pub fn run() {
             activity_note,
             activity_save,
             get_appearance,
-            set_appearance
+            set_appearance,
+            get_interface_zoom,
+            set_interface_zoom
         ])
         .build(tauri::generate_context!())
         .expect("error while running the Toolshed app")

@@ -3512,3 +3512,21 @@ main > .setup-done {
     opacity: 1;
   }
 }
+
+/* v0.4.1: Settings, Interface size: - 110% + and "Reset to 100%" on one line. */
+.interface-size {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.interface-size-value {
+  min-width: 3.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.interface-size .link {
+  margin-left: var(--space-3);
+}
