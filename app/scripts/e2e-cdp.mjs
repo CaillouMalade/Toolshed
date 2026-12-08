@@ -258,9 +258,11 @@ const dom = await evaluate(`({
   parts: document.querySelectorAll('.description .part-pill').length,
   rows: document.querySelectorAll('.channel').length,
   canvases: document.querySelectorAll('canvas.waveform').length,
+  scribbled: document.querySelectorAll('.channel.channel-missing').length,
 })`);
 check(["Key", "Tempo", "Length", "Model"].every((l) => dom.pills.includes(l)), "About this track shows key, tempo, length and model", dom.pills.join(", "));
-check(dom.parts === present && dom.rows === stems.length && dom.canvases === stems.length, "parts heard, rows and waveforms rendered", JSON.stringify(dom));
+// A part the engine did not find (present false) keeps a short scribbled row with no waveform (v0.3.2).
+check(dom.parts === present && dom.rows === stems.length && dom.canvases === present && dom.scribbled === stems.length - present, "parts heard, rows and waveforms rendered", JSON.stringify(dom));
 
 let e = await engine();
 check(Object.keys(e.tracks).length === stems.length, "every stem decoded into an AudioBuffer", `ctx ${e.sampleRate} Hz`);
