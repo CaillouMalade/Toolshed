@@ -3147,6 +3147,9 @@ main > .setup-done {
 .fix-menu .menu {
   inset-inline-start: 0;
   inset-inline-end: auto;
+  /* Its two items are sentences: wide enough for each to stay on one line, never wider than
+     the window (100vw counts the scrollbar: a third margin keeps it inside at 390 px). */
+  min-width: min(30rem, calc(100vw - 3 * var(--space-4)));
 }
 
 .menu {
