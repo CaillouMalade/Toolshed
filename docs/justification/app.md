@@ -3584,3 +3584,187 @@ no sideways scroll from 300 to 1000 px).
 - The shortcuts popover closing on blur and on Escape, and the Fix dialogs' focus return, in WebKit.
 - WebKit's drawing speed with the wider waveforms (DOM changes doubled while playing, 51.2).
 - `Toolshed.app` and the `.dmg` for 0.3.0 (built by the release workflow on a Mac runner, not here).
+
+## 52. Toolshed v0.3.2 (2026-12-08, branch `v0.3.2`)
+
+Arthur's list for this round has eleven items: small cuts and labels, Appearance, an activity log
+in place of the engine's raw output, the Fix menu down to two items, the time signature, and a
+drum sheet. After them: use the app as a demanding guitarist and drummer, and a quick interface
+review. The engine side (the meter, the drum sheet's method and accuracy) is in `engine.md`
+section 23. Everything below was checked in both schemes, light and night paper.
+
+### 52.1 The items
+
+1. **Metronome, Beta.** A Beta pill after "Metronome", the same as the Tab tab's (the style moved
+   from `playalong.css` to `styles.css`, shared).
+2. **Appearance.** Settings has Light, Dark and System (the default), saved in settings.json
+   (`appearance`, absent = System). The main window is no longer made from `tauri.conf.json`
+   (`"create": false`) but in `setup`, with the saved theme, so the title bar, the window's paper
+   and the page's `prefers-color-scheme` are set before the page loads (no flash was seen; the
+   first frame was not captured), and `night.css` and the drawings made in code need no change. A change applies at once (the
+   window's theme and paper). On Windows the theme reaches WebView2's preferred colour scheme; on
+   macOS it is the app's NSAppearance, which the title bar and the web view follow.
+3. **No library banner.** "Opened from your library, separated <date>. Separate it again" is gone
+   from above the mixer. Each library row says "Separated 7 Dec 2026 with HT Demucs 6" (with the
+   time when two rows share a title). Opening a library track puts the focus on the mixer's title;
+   the status region says "Opened from your library: 6 parts in the mixer." Separating again is in
+   the Fix menu.
+4. **A part not found is scribbled out.** A part with `present: false` (the engine's activity
+   threshold, unchanged) looked like a muted part. Now its name is scribbled over in pencil, in a
+   short row at the end of the list, "Not detected in this track", with nothing to set (no volume,
+   no waveform, not focusable); its chip in Parts heard is not a button, scribbled the same, with
+   ", not detected" for screen readers; it cannot be soloed or taken out, and the presets about it
+   are not offered. A muted part keeps its look (struck through once, dashed waveform).
+5. **No engine log on the progress screen; an activity log instead.** The shell keeps the engine's
+   stderr, the stage changes and how each run ended (separation, change of parts, play-along) in
+   `activity.log` next to the settings, rotated at 512 KB, plus app events from the page (audio
+   that would not load, a failed export). Settings, "Save the activity log…", writes a plain-text
+   copy where the user picks, with the home folder as `~` and the user name as `<user>`. Nothing
+   is sent anywhere. The engine's torch `sdp_kernel` FutureWarning (harmless, printed on every
+   run with the home path) is filtered; every other warning still reaches stderr.
+6. **The title bar follows Appearance** (2): on Windows checked in the desktop app, switched live
+   and in the release exe; the macOS path (NSAppearance) is written but only a Mac can confirm
+   it (52.6).
+7. **A drum sheet (Beta)** beside the guitar and bass tabs in Play along's Tab: kick, snare and
+   hi-hat in bars, on sixteenth notes, scrolling with the music at 140 px per second like the tab,
+   following speed, seeks and the A-B loop; a click plays from there. Crosses for the hi-hat, dots
+   for drums, smaller ones for ghost notes (velocity under 0.45). A draft notice says what it
+   leaves out ("Toms and other cymbals are left out; expect missed and extra hits"); the legend
+   counts the hits and says the meter ("In 4/4", or "In 4/4 (a guess)" when it was assumed).
+   "Copy the drum sheet as text" and "Show the drum sheet as text" give a drum tab (HH/SD/BD, x, o
+   and g). No model, nothing to download: signal processing on the separated drum part, a few
+   seconds (`engine.md` 23.2, `THIRD_PARTY_NOTICES.md`).
+8. **The shortcuts' ?** moves from the Practice card's corner to the window's top right, a small
+   round pill, shown while a track is in the mixer.
+9. **The Fix menu has two items.** "Sound not great? Separate again with the heavier model"
+   (BS-RoFormer SW on the whole track from the kept original, in a small dialog with its time;
+   when the parts already come from it, the item says so and cannot be picked) and "One part isn't
+   separated well…": pick the part, then at most one question ("What's wrong with the bass?":
+   other instruments in it / thin, watery or with gaps / on Other, a guitar or piano still mixed
+   in), each answer leading to its repair (less bleed, a redo with the other 6-part model, a
+   split). The changes made, with undo and back to the first separation, are at the bottom of that
+   dialog. Comparing with the original left the menu: it is the O key, and the mixer's note while
+   the original plays has "Back to the parts".
+10. **Time signature and "Instruments detected".** About this track has "Time 4/4" after the tempo
+    ("Time unclear" when the engine looked and could not tell; nothing for older runs). The part
+    pills get a small "Instruments detected" label, which also names the list.
+11. **No count-in.** The box, the preference, the audio scheduling and their tests are gone; play
+    starts the music at once.
+
+### 52.2 Found while using it (guitarist and drummer pass, review)
+
+- **The tab as text overflowed** at 900 px (the `<pre>` set the page's width) and its font's
+  ligatures merged runs of dashes, so the columns no longer lined up: the box now scrolls inside
+  itself (`width: 0; min-width: 100%`) and ligatures are off.
+- **The Fix menu wrapped** its two long items into four lines: it is now 30rem wide, capped at
+  the window less its margins (at 390 px the page is still 375 px wide, no sideways scroll).
+- **Bar lines in the drum sheet** had the playhead's colour and read as playheads: they are soft
+  ink now; beats stay fainter.
+- **"bars of 4"** in the drum legend became "In 4/4", with "(a guess)" when no meter was found.
+- **The focus after a Play along job** could fall to the page: it went back on the next animation
+  frame, which can come before the render that removes Stop. It now goes back in an effect after
+  that render (`refocusTarget`). Found by `playalong-check.mjs` on the desktop app (the focus on
+  the page after the chords, on the first run); older than v0.3.2.
+- **"Keep them"** (the confirmation before going back to the first separation) left the focus on
+  the page behind the dialog: it now goes back to "Back to the first separation…". Older than
+  v0.3.2; found by `fix-check.mjs`.
+- **Every dialog slid away when the page behind it scrolled.** `.sketch` gives each pencil box
+  `position: relative`, which on a modal dialog overrode the browser's `position: fixed` (in the
+  top layer it became absolute): the mouse wheel over the dimmed page, or a focus that brought
+  something into view, moved the dialog, and a Fix dialog was found with its title above the
+  window. `.dialog` is fixed again (the page scrolled 400 px, the dialog stayed at 128 px).
+  Older than v0.3.2.
+- **The model choice and the link's candidates** were the browser's own radio, which night paper
+  drew as a flat grey disc beside Appearance's pencil rings in the same dialog: pencil rings too.
+- **The activity log's Rust** used `Option::is_none_or` (Rust 1.82) under the crate's MSRV of
+  1.80 (clippy): `map_or` now.
+- **The Library dialog** had an empty band and a pencil rule above its heading (a style meant for
+  New track, where the library sits under the link field): gone. The track in the mixer said
+  "Open now", where the other rows have an Open button, and read like one: it says "In the mixer".
+- Checked and fine: HT Demucs 6 marked the generated band's bass "not detected"; its bass file
+  is really empty (-68.5 dBFS, no active second: the model put the sine bass elsewhere), so the
+  scribble was right.
+- Test scripts that no longer matched the interface: `e2e-cdp.mjs` expected a waveform for a part
+  not detected (item 4); `fix-check.mjs` expected the original's gain at exactly 0 before it is
+  ever loaded and while it fades (stale since v0.2's "original on demand"); `theme-shots.mjs`
+  compared a screen across a light/dark pair while the mock run moved on.
+
+### 52.3 Measured before and after
+
+Measured in the browser preview this time, not in the release desktop app as in 51.2: headless
+Edge 158 at scale 2, the development servers of v0.3.1 (`main` at the tag) and v0.3.2 side by
+side on the same mock track (six parts, 180 s), `scripts/perf-check.mjs`, runs alternating.
+Ranges are across runs.
+
+| browser preview, 1x | v0.3.1 | v0.3.2 |
+|---|---|---|
+| open a track | 1,492-1,542 ms | 1,407-1,472 ms |
+| playing, mixer in view: frames, longest gap | 102.7-103.0 fps, 11-12 ms | 102.6-103.3 fps, 11-12 ms |
+| main thread while playing: mixer / Chords / tab / tab as text | 149-153 / 144-149 / 164-165 / 164-176 ms/s | 143-147 / 155-157 / 155-160 / 166-169 ms/s |
+| main thread while playing, drum sheet in view | (none) | 121-123 ms/s, 103 fps, longest gap 18-20 ms |
+| DOM changes while playing | 1,037-1,045 /s | 913-917 /s |
+| click to painted frame, median (p90) | 39-43 (46-51) ms | 41-42 (47-59) ms |
+| play/pause to frame, median | 24-26 ms | 25-27 ms |
+
+An earlier round of the same comparison, before the last fixes, gave the same picture (mixer
+101-103 fps both; main thread 151-232 against 155-167 ms/s; clicks 46-50 against 43-45 ms). First
+paint over 20 reloads, alternating: median 132 ms for both, p90 588 against 164 ms (v0.3.1's
+p90 is its slowest loads; not traced). With the drum sheet in view the main thread was the lowest
+of all the views measured.
+
+**Bundle** (production build, `vite build`): JS 486.6 kB (151.5 kB gzip) to 496.6 kB (154.5 kB);
+CSS 67.9 kB (13.1 kB) to 69.7 kB (13.5 kB). The +10 kB of JS come with the drum sheet, Appearance,
+the activity log's page events and the Fix menu's part dialog (not measured one by one). The
+installer is 2.44 MiB (2.42 MiB for 0.3.0).
+
+**Engine:** the meter costs 0.70-0.76 s on a 3:00 mix; the drum sheet 0.6-0.9 s per 20 s of
+generated drums, 6.1-6.2 s for the whole `drums` job on a 60 s track in the desktop app
+(`engine.md` 23).
+
+### 52.4 Verification
+
+- Engine: `pytest` 291 passed (255 at v0.3.1). `scripts/e2e.py --seconds 180 --device cuda`
+  (BS-RoFormer SW): exit 0, no contract problem, 54.4 s to the result, the separation 41.7 s,
+  1.77 GB of GPU memory at the peak, Time 4/4 (confidence 0.98).
+- App: `npx vitest run` 625 passed, 1 skipped (619 earlier in this round; 594 at v0.3.1); `tsc`
+  clean; `cargo test --workspace` 103 + 8 passed; clippy clean; `npx tauri build` makes
+  `Toolshed_0.3.2_x64-setup.exe` (2.44 MiB). The release exe, started on an empty data folder
+  with Dark saved, was in Dark when looked at (dark title bar, night paper; the first frame itself
+  was not captured) on the engine setup screen.
+- Browser preview: `theme-shots.mjs` 71 checks on 16 screens, light and dark, all pass;
+  `a11y-check.mjs` 31 pass.
+- Desktop app (development build, the real engine on CUDA, a separate data folder, a generated
+  60 s band: drums, bass, guitar, piano, voice, 127 BPM):
+  - `e2e-cdp.mjs` 64 of 64 (29.3 s to the mixer; three parts scribbled, no waveform for them;
+    exports byte-identical to the stems);
+  - `playalong-check.mjs` 29 of 29 on two fresh tracks (the drum sheet in 6.1 s, in step with
+    the player at 1x, 0.5x, in the A-B loop and after a seek; the focus on the Chords heading);
+  - `fix-check.mjs` 43 of 43, starting from HT Demucs 6 so every path runs: the two-item menu
+    from the keyboard, the part dialog's question and each repair (less bleed 7.2 s, the bass redone
+    with BS-RoFormer SW 25.9 s against "about 25 s", the guitar found in Other 16.4 s against
+    "about 15 s"), undo, back to the first separation, "Keep them" giving the focus back, a
+    refused change, Stop (0.32 s), 400 px wide, and the heavier model on the whole track (27.8 s, "about 30 s" shown; the first separation stays in
+    the library);
+  - Appearance switched live from Settings: Dark, Light, System, each at once (title bar
+    32,32,32 in Dark and light in Light, measured on the window itself); System removes the
+    setting from settings.json.
+- Everything the runs made was deleted after, or lives in the scratch data folder; the real
+  data folders were not touched.
+
+### 52.5 Screenshots
+
+Not in git: `app/screenshots/v0.3.2/` (git-ignored). `preview/`: the browser preview, light and
+dark (`mixer-missing`, `about-practice`, `header`, `fix-menu` and `fix-menu-390`,
+`fix-part-1-which` to `fix-part-3-repair`, `settings-full`, `drum-sheet`, `drum-sheet-text`).
+`theme/`: the 16 theme-shots screens, light and dark. `desktop/`: the desktop app with the real
+engine (`e2e/`, `playalong-b/` with the drum sheet, `fix2/`, `library/` light and dark with
+dates, `settings-radios-*`, `appearance-*` with the title bar).
+
+### 52.6 What only a Mac can confirm
+
+- The title bar and the window's paper following Light and Dark chosen in Settings (NSAppearance
+  set on the app), and System following a live switch of the Mac's setting.
+- The first frame in the saved theme in WKWebView (no flash), and the scribble, the drum sheet and
+  the dialogs drawn in WebKit.
+- The drum sheet's sync in WKWebView at 1x, 0.5x and in a loop (checked in WebView2 and Edge).
+- `Toolshed.app` and the `.dmg` for 0.3.2 (built by the release workflow on a Mac runner).

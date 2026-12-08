@@ -1514,3 +1514,60 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
 - The first Release run (47881027814) failed only because no macOS runner picked up the test job; the gh token can't rerun workflows, so the same tag was deleted and re-pushed on the same commit. The second run (47885545204) passed all jobs.
 - Published Toolshed v0.3.1 as Latest with Toolshed_0.3.1_aarch64.dmg (22.1 MB) and Toolshed_0.3.1_x64-setup.exe (2.5 MB); the .dmg download link returns 200.
 - Still unchecked, Mac only: title bar and first-paint colour in dark mode, a live light/dark switch, and how the paper textures look in WebKit.
+
+## 2026-12-08: Toolshed v0.3.2 (branch `v0.3.2`, from main at v0.3.1)
+
+- **What.** Arthur's eleven items: a Beta pill on the Metronome; Appearance in Settings (Light,
+  Dark, System, saved, the window made in it at launch); no library banner, each
+  library row says when and with which model the track was separated; a part the engine did not
+  find is scribbled out in pencil; the engine log leaves the progress screen and Settings saves a
+  redacted activity log (torch's `sdp_kernel` FutureWarning filtered); the title bar follows
+  Appearance; a drum sheet (Beta) beside the guitar and bass tabs; the shortcuts' ? as a small
+  round pill at the window's top right; the Fix menu down to two items (the heavier model, or
+  "One part isn't separated well…" with one question); "Time 4/4" and "Instruments detected" in
+  About this track; the count-in removed. Details: `docs/justification/app.md` 52 and
+  `engine.md` 23.
+- **The drum sheet.** Kick, snare and hi-hat by signal processing (semi-adaptive NMF with fixed
+  drum templates, after Dittmar and Gärtner, DAFx 2014): no model, no weights, nothing to
+  download, a few seconds a track. Held-out generated grooves (seeds 0-69, 20 s, 50 ms
+  tolerance), F kick / snare / hi-hat: 1.000 / 1.000 / 0.981 clean; 0.974 / 0.924 / 0.969 with
+  light bass bleed; 0.969 / 0.729 / 0.956 with heavy bleed (snare precision 0.58: bass makes
+  snares). An open hi-hat over four-on-the-floor: hi-hat F 0.88. A snare and a hat both made of
+  white noise (the older `chord_song` drums) land on both rows: snare F 0.51, hi-hat F 0.80.
+  In the desktop app the whole job took 6.1 s on a 60 s track. Not tried on real recordings.
+- **The meter.** From the beats the engine already tracks (onset strength, low onsets, chord
+  changes, folded into bars of 3 and 4): right 18 of 18 on generated bands, bar position
+  included; clicks, noise and a 10 s clip give "unclear".
+- **Found while using it**: the tab as text overflowed and its dashes merged (ligatures); the Fix
+  menu wrapped; the drum sheet's bar lines looked like playheads; the focus could fall to the
+  page after a Play along job and after "Keep them" (both older than v0.3.2); the Library dialog
+  had a stray rule above its heading and "Open now" read like a button ("In the mixer" now); every
+  dialog slid away when the page behind scrolled (`.sketch`'s `position: relative` beat the modal's
+  `fixed`; older than v0.3.2); the model and link radios were the browser's grey disc at night;
+  `is_none_or` needed Rust 1.82 under an MSRV of 1.80. Three check scripts no longer matched the
+  interface and were brought up to date.
+- **Speed (browser preview, headless Edge at scale 2, v0.3.1 and v0.3.2 alternating).** The same:
+  102.6-104.5 fps everywhere; main thread while playing 143-169 against 144-176 ms/s; clicks
+  median 41-42 against 39-43 ms; a track opens in 1,407-1,472 against 1,492-1,542 ms; first
+  paint median 132 ms for both. The drum sheet in view: 121-123 ms/s, 103 fps. DOM changes while
+  playing 913-917 against 1,037-1,045 /s. JS +10.0 kB (+3.0 kB gzip), CSS +1.9 kB; installer
+  2.44 MiB. Engine: the meter 0.70-0.76 s on a 3:00 mix.
+- **Verified.** Engine `pytest` 291 passed; `scripts/e2e.py --seconds 180 --device cuda` exit 0,
+  no contract problem, 54.4 s, separation 41.7 s, 1.77 GB GPU peak, 4/4. App `vitest` 625 passed,
+  1 skipped; `tsc` clean; `cargo test` 103 + 8 passed; clippy clean; `npx tauri build` makes
+  `Toolshed_0.3.2_x64-setup.exe` (2.44 MiB), whose exe opened in the saved Dark. Preview:
+  `theme-shots` 71 of 71 (16 screens, both schemes), `a11y-check` 31 of 31. Desktop app with the
+  real engine on a generated 60 s band, separate data folder: `e2e-cdp` 64 of 64,
+  `playalong-check` 29 of 29 twice, `fix-check` 43 of 43 (from HT Demucs 6, so the heavier model
+  ran: 27.8 s against "about 30 s"), Appearance switched live (title bar measured on the
+  window). Runs deleted after or kept in the scratch data folder; the real data folders not
+  touched.
+- **Only a Mac can confirm:** the title bar and the paper following Light and Dark from Settings
+  (NSAppearance) and System following a live switch; no flash at the first frame in WKWebView;
+  the scribble, the drum sheet and the dialogs drawn in WebKit, and the drum sheet's sync there;
+  `Toolshed.app` and the `.dmg` for 0.3.2.
+- **Open:** the drum sheet on real recordings (no annotated drum recording used); snares from bass
+  left in the drum part; the open hi-hat over four-on-the-floor; toms and crashes not written
+  (crashes may show as hi-hats or as both rows); Arthur's ears on a Mac. README (on `readme-v3`):
+  the drum sheet, Appearance, the activity log, the two-item Fix menu, the time signature, the
+  scribbled missing parts, no count-in, the library dates, the ? button.
