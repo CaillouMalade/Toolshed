@@ -40,3 +40,23 @@ export function writeMetronomeDb(db: number): void {
     // Not kept: the setting lasts until the app is closed.
   }
 }
+
+const CHORD_MODEL = "musicEncoder.chordModel";
+
+/** The optional chord model (a download the first time, personal use only): off unless the user
+ *  turned it on. */
+export function readChordModel(): boolean {
+  try {
+    return window.localStorage.getItem(CHORD_MODEL) === "on";
+  } catch {
+    return false;
+  }
+}
+
+export function writeChordModel(on: boolean): void {
+  try {
+    window.localStorage.setItem(CHORD_MODEL, on ? "on" : "off");
+  } catch {
+    // Not kept: the setting lasts until the app is closed.
+  }
+}

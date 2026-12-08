@@ -210,11 +210,15 @@ export function installBrowserPreview(runFolder: string): void {
           const res = await fetch(`${base}/playalong/${name}`);
           return res.ok ? res.json().catch(() => null) : null;
         };
-        const [chords, tabGuitar, tabBass, drums, lyrics, sections] = await Promise.all(
-          ["chords.json", "tab-guitar.json", "tab-bass.json", "drums.json", "lyrics.json", "sections.json"].map(read),
+        const [chords, tabGuitar, tabBass, drums, lyrics, sections, chordSheet, chordEdits] = await Promise.all(
+          ["chords.json", "tab-guitar.json", "tab-bass.json", "drums.json", "lyrics.json", "sections.json", "chord-sheet.json", "chord-edits.json"].map(read),
         );
-        return { chords, tab_guitar: tabGuitar, tab_bass: tabBass, drums, lyrics, sections, artist: null, title: null };
+        return { chords, tab_guitar: tabGuitar, tab_bass: tabBass, drums, lyrics, sections, chord_sheet: chordSheet, chord_edits: chordEdits, artist: null, title: null };
       }
+      // A pasted sheet and the chords fixed by hand: kept for the page only (nothing is written).
+      case "chord_sheet_save":
+      case "chord_edits_save":
+        return null;
       case "playalong_cancel":
         return false;
       // Changing the parts runs the engine on real files: not in the preview. Said as a failure

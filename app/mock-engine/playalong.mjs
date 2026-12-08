@@ -34,7 +34,7 @@ function usage(msg) {
 }
 
 function parse(argv) {
-  const opts = { command: argv[0], run: null, part: null, artist: null, title: null, source: "auto", json: false };
+  const opts = { command: argv[0], run: null, part: null, artist: null, title: null, source: "auto", json: false, sheet: null, model: "none" };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--json") opts.json = true;
@@ -43,11 +43,14 @@ function parse(argv) {
     else if (a === "--title") opts.title = argv[++i];
     else if (a === "--source") opts.source = argv[++i];
     else if (a === "--device") i++;
+    else if (a === "--sheet" && argv[0] === "chords") opts.sheet = argv[++i];
+    else if (a === "--model" && argv[0] === "chords") opts.model = argv[++i];
     else if (a.startsWith("--")) usage(`unknown option ${a}`);
     else if (opts.run === null) opts.run = a;
     else usage(`unexpected argument ${a}`);
   }
   if (!opts.run) usage("missing <run-dir>");
+  if (!["none", "chordnet"].includes(opts.model)) usage("argument --model: invalid choice");
   if (opts.command === "tab" && !["guitar", "bass"].includes(opts.part)) usage("argument --part: invalid choice");
   if (!["auto", "lrclib", "transcribe"].includes(opts.source)) usage("argument --source: invalid choice");
   return opts;
@@ -83,6 +86,12 @@ export async function playAlongCommand(argv) {
   };
   const run = resolve(opts.run);
   emit("progress", "start", 0, "Starting");
+  const fail = (type, stage, message) => {
+    process.stderr.write(`error: ${message}
+`);
+    emit("error", stage, last, message, { error_type: type });
+    process.exit(1);
+  };
   if (process.env.MOCK_PLAYALONG_FAIL === "1") {
     const message = opts.command === "lyrics" ? "this track has no vocal part to transcribe (its parts: drums, other)"
       : opts.command === "drums" ? "this track has no drum part (its parts: bass, other)" : `this track has no ${opts.part ?? "harmonic"} part to transcribe`;
@@ -110,14 +119,39 @@ export async function playAlongCommand(argv) {
   const header = { schema_version: 1, engine: { name: "music-encoder-engine-mock", version: "0.0.0" } };
   let name;
   let payload;
-  if (opts.command === "chords") {
+  if (opts.command === "chords" && opts.sheet !== null) {
+    // `--sheet`: the sheet's chord names (C, Am, G7, F/A...), one per bar, in order and again.
+    let text;
+    try {
+      text = readFileSync(opts.sheet, "utf8");
+    } catch {
+      fail("input", "analyse", `cannot read the chord sheet ${opts.sheet}`);
+    }
+    const names = text.match(/(?<![\w#])[A-G][#b]?(?:m(?!aj)|maj7|m7|7|sus[24]|dim|aug)?(?:\/[A-G][#b]?)?(?![\w#])/g) ?? [];
+    if (names.length === 0) fail("input", "analyse", "no chord names in the sheet");
+    const pc = (n) => (NAMES.indexOf(n.replace(/b$/, "")) - (n.endsWith("b") ? 1 : 0) + 12) % 12;
+    const chords = [];
+    for (let t = 0, i = 0; t < duration; t += BAR, i++) {
+      const label = names[i % names.length];
+      const [, root, suffix] = label.match(/^([A-G][#b]?)([^/]*)/);
+      const quality = { "": "maj", m: "min", "7": "7", maj7: "maj7", m7: "min7", sus2: "sus2", sus4: "sus4", dim: "dim", aug: "aug" }[suffix] ?? "maj";
+      chords.push({ start: t, end: Math.min(duration, t + BAR), root: pc(root), quality, label });
+    }
+    name = "chord-sheet.json";
+    payload = { ...header, kind: "chord_sheet", method: "mock", capo: 0, shift: 0, fit: 0.8, sheet_chords: names.length,
+      placed: Math.min(names.length, chords.length), key: { tonic: "A", mode: "minor", label: "A minor" }, spelling: "sharps",
+      beats, duration_s: duration, chords, timings: { analyse_s: 0.1 } };
+  } else if (opts.command === "chords") {
     const chords = [];
     for (let t = 0, i = 0; t < duration; t += BAR, i++) {
       const [root, quality] = CHORDS[i % 4];
       chords.push({ start: t, end: Math.min(duration, t + BAR), root, quality, label: NAMES[root] + (quality === "min" ? "m" : "") });
     }
     name = "chords.json";
-    payload = { ...header, kind: "chords", method: "mock", vocabulary: "major-minor", stems: ["bass", "guitar", "piano", "other"],
+    // With the chord model the mock hears the fourth chord as a seventh (a visible difference).
+    if (opts.model === "chordnet") for (const c of chords) if (c.root === CHORDS[3][0]) Object.assign(c, { quality: "7", label: NAMES[c.root] + "7" });
+    payload = { ...header, kind: "chords", method: opts.model === "chordnet" ? "mock+chordnet" : "mock", vocabulary: "major-minor-seventh",
+      model: opts.model === "chordnet" ? { name: "chordnet-2e1d", licence: "mock" } : null, stems: ["bass", "guitar", "piano", "other"],
       bass_stem: "bass", key: { tonic: "A", mode: "minor", label: "A minor" }, spelling: "sharps", beats, tempo_bpm: BPM,
       duration_s: duration, chords, timings: { analyse_s: 0.1 } };
   } else if (opts.command === "tab") {
@@ -181,7 +215,7 @@ export async function playAlongCommand(argv) {
   renameSync(path + ".part", path);
   // Like the engine, the chords and the lyrics write the sections too: a fixed layout of 8-bar
   // parts (the real ones come from the lyrics' repeated lines, playalong/sections.py).
-  if (opts.command === "chords" || opts.command === "lyrics") {
+  if ((opts.command === "chords" && opts.sheet === null) || opts.command === "lyrics") {
     const plan = ["Intro", "Verse", "Chorus", "Verse", "Chorus", "Instrumental", "Chorus", "Outro"];
     const sections = [];
     for (let i = 0, t = 0; t < duration && i < plan.length; i++) {

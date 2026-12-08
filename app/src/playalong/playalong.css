@@ -601,7 +601,7 @@
   color: var(--color-ink-soft);
 }
 
-/* v0.4.1: the capo, at the end of the Chords card's head; its note under the head. */
+/* v0.4.1: the capo, at the end of the Chords card's head. */
 .pa-capo {
   display: inline-flex;
   align-items: center;
@@ -615,7 +615,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-
 /* v0.4.1, round 3: the key, the capo or the parts after a folded card's title, shown with its body. */
 .pa-head-more {
   display: contents;
@@ -623,4 +622,42 @@
 
 .pa-head-more[hidden] {
   display: none;
+}
+
+/* ---------- Chord tools (chords v2): paste a sheet, fix a chord, the chord model ---------- */
+.pa-chord-tools {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  max-width: var(--content-width);
+}
+
+/* A control and its (i), side by side. */
+.pa-tip-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.pa-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pa-paste,
+.pa-fix {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.pa-sheet-text {
+  resize: vertical;
+  min-height: 10rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  line-height: 1.5;
 }

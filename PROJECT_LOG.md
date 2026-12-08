@@ -1650,6 +1650,74 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
   until new runs outnumber them; chords made before a Fix are not made again (older than v0.4, but
   every run has chords now); the export's longest frame gap (up to 0.46 s, outside the vocoder);
   a cold CUDA init in `models`; Arthur's ears on a Mac.
+- **Released.** `v0.4-bold` rebased onto `main` and pushed (fast-forward, noreply emails only).
+  The first release run, 48016203182, failed in Tests (windows-latest): the Whisper CUDA-path test
+  ran on the processor build of PyTorch, which has no cuBLAS to find. 0ed8e6f skips it where
+  PyTorch ships no `cublas64_*.dll`; the tag v0.4.0 was moved onto 0ed8e6f and pushed again. Run
+  48017459781 passed every job (tests on Windows and macOS, both builds, the draft). Published
+  Toolshed v0.4.0 as Latest with `Toolshed_0.4.0_aarch64.dmg` and `Toolshed_0.4.0_x64-setup.exe`;
+  both download links return 200.
+
+## 2026-12-08: chords v2, measured (branch `chords-v2`, from main at v0.4.0)
+
+Arthur, who plays guitar, found the chords in Play along "never right". v0.4.0 had never been
+measured on real recordings. Now it is, and the causes were measured one by one before anything
+was changed (docs/justification/engine.md section 24).
+
+- **Benchmark.** `engine/eval/eval_chords.py`, mir_eval metrics (eval group only): 180 GuitarSet
+  comp takes (real acoustic guitar), 20 Tiny AAM songs from their true stems and from each
+  separator, and 36 generated songs (sevenths, sus, slash chords, a band 40 cents sharp, power
+  chords). Audio and annotations stay outside git; rebuild steps in section 24.1. Scores in
+  `engine/eval/results/chords-*.json`.
+- **Before and after (majmin, pooled).** GuitarSet .580 → .783 (→ .841 with the optional chord
+  model), AAM .699 → .897 (.911), AAM through HT Demucs .653 → .871 (.902), through BS-RoFormer
+  .681 → .879 (.913), generated rich .715 → .760 (.808), generated 40 cents sharp .535 → .717
+  (.738). GuitarSet sevenths .476 → .658 (.706), mirex .510 → .709 (.766). Rock .585 → .898,
+  singer-songwriter .727 → .908; jazz .477 → .629 (.775) and funk .438 → .602 (.674) stay weakest.
+- **Why they were wrong.** First, the power-chord rule (v0.3): it named played triads "E5",
+  and turning it off alone gave +17.8 points on GuitarSet and +15.1 on AAM. Second, no tuning
+  estimate: +15.3 on the detuned set. Then loud notes drowning the chord (log compression +1.6 /
+  +3.8), a key prior twice too strong (+1.5 / +0.4), the beat grid (up to +3.5 with perfect
+  beats; not changed), stem bleed (−4.6 with HT Demucs; the chord model halves it), and the
+  vocabulary (39 % of GuitarSet's played time is outside maj/min/7/maj7/m7). Not causes: the
+  change penalty, wrong labels or enharmonics (5,335 labels checked), the app's names and
+  transpose.
+- **Changed.** `chords.py` v2: tuning, compression, key bonus 0.03, no power-chord naming,
+  sevenths named when clearly there, `bass` and `tuning_cents` in `chords.json`. Optional
+  ChordNet (ChordMini, MIT code and weights, 27.5 MB, data not all cleared for commercial use):
+  off by default, downloaded only when the user ticks "Use the chord model", added to the
+  template scores (alone it only ties v2). BTC and allin1 stay out. **Paste chords**: the user
+  pastes a sheet; it is lined up with the beats (any transposition, repeated lines) into
+  `chord-sheet.json`. With a complete sheet GuitarSet scores .897 majmin and .890 sevenths;
+  with a half sheet or a lead sheet that differs from what is played, about as well as the
+  recogniser. **Fix this chord**: root and chord picked by hand, kept in `chord-edits.json`,
+  which the engine never writes, so the fixes survive running the chords again. No chord site
+  is scraped, and no chord API with suitable terms was found. Contract additive (schema 1):
+  `--model`, `--sheet`, new fields and files in CONTRACT.md. Chord diagrams for every quality.
+- **Verified.** Engine `pytest` 346 passed (39 new: sheet parsing and alignment, tuning,
+  sevenths, slash names, the chord model stubbed); app `vitest` 642 passed, 1 skipped; `tsc`
+  clean; `cargo test` 105 passed. The benchmark runs above through the real `chords` command,
+  the chord model's pinned download checked against its SHA-256. Browser preview on a generated
+  track (the real engine's chords and sheet on the mock engine's tone stems): the sheet line,
+  a chord fixed by hand and the paste panel, light-mode screenshots in
+  `app/screenshots/chords-v2/` (git-ignored).
+- **Quiet interface (rule 7, same day).** The four grey captions the chord tools added are gone:
+  the sheet's fit line under the radios, the time span and "kept" line in the Fix panel, the
+  "chords fixed by hand" count, and the paste hint. The paste hint and the chord model's
+  download and licence note now sit behind an (i) beside "Your chord sheet" and "Use the chord
+  model". Instead of the fit line, a sheet that hardly fits (fit below 0.5) is kept but not
+  played from; the user can still pick it. "Fix this chord" between two chords takes the
+  nearest one instead of showing a "no chord here" caption. The Lyrics captions are left to the
+  v0.4.1 branch. Verified: app `vitest` 644 passed, 1 skipped, `tsc` clean; engine `pytest`
+  346 passed; screenshots retaken under the same names.
+- **Only Arthur on a Mac can confirm:** that the chords now sound right on his songs; the
+  chord model's download and speed on Apple Silicon (it runs on the CPU here); the paste and
+  fix panels in WKWebView.
+- **Open:** jazz and funk voicings; slash, sus and 6 chords from audio; the sheet aligner does
+  not use the chord model; GuitarSet may be in the chord model's training data (its gain there
+  is the least certain number); with Keep pitch off and the speed changed, the names do not
+  follow the pitch. UI changes are kept to a new `ChordTools.tsx` and a few lines of
+  `PlayAlong.tsx`, so they rebase onto the v0.4.1 panel work.
 
 ## 2026-12-08: Toolshed v0.4.1 (branch `v0.4.1`, from main at v0.4.0)
 
@@ -1762,3 +1830,25 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
   WKWebView; `Toolshed.app` and the `.dmg` for 0.4.1.
 - **Open:** the README's screenshots still show v0.4.0 (scribbled Piano, one Play along card,
   the two-item Fix menu) until Arthur picks new ones; `Scribbled.tsx` is no longer used (left in place).
+
+## 2026-12-08: chords v2 merged into v0.4.1 (one release)
+
+- **What.** `chords-v2` (head a370684) merged into `v0.4.1` after round 3 (b5621a2), a merge
+  commit, no rebase. The version stays 0.4.1 everywhere.
+- **Conflicts.** `PlayAlong.tsx`: the chords v2 line (a pasted sheet or the chords heard, with
+  the chords fixed by hand), the chord sheet's progress and `ChordTools` (Paste chords, Fix this
+  chord, Use the chord model) now sit inside the folded Chords card, under the chord line; the
+  card still starts folded, the lyrics still work as in v0.4.0 with only "Wrong lyrics?", and
+  "Find the chords" keeps no description under it (rule 7). The capo's shapes follow the chords
+  v2 line. `prefs.ts` and `playalong.css`: both sides kept. This log: both entries kept, in date
+  order. `ChordTools.tsx` takes `InfoTip` from its own file, not through `PlayAlong.tsx`.
+- **Verified.** `tsc` clean; app `vitest` 680 passed, 1 skipped (2 workers); engine `pytest`
+  346 passed (one process, `-p no:cacheprovider`); `cargo test` 106 + 8 passed; each started
+  alone, with more than 12 GB of free commit. The first `pytest` run had 91 setup errors, all
+  "Access is denied" on the shared `pytest-of-<user>` temp folder; run again with its own
+  `--basetemp`, everything passed. Light-mode screenshots retaken in `app/screenshots/v0.4.1/`
+  (git-ignored, 17 shots), with the Chords card folded, then open on a track with the chord
+  tools and the lyrics; the chords there come from the mock engine, not chords v2.
+  `npx tauri build` makes `Toolshed_0.4.1_x64-setup.exe` (2.48 MiB).
+- **Only a Mac can confirm:** what the chords v2 entry lists (the chords on Arthur's songs, the
+  chord model on Apple Silicon, the paste and fix panels in WKWebView), and the v0.4.1 list above.

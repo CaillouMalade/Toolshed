@@ -33,6 +33,9 @@ import type { LoopState } from "../mixer/practice";
 import { ChordStrip, DrumView, LyricsList, TabView, useReducedMotion } from "../playalong/views";
 import { DRUM_ROWS, drumsAsText } from "../playalong/drumSheet";
 import { ChordShapes } from "../playalong/ChordDiagrams";
+import { chordLine } from "../playalong/chordEdits";
+import { readChordModel, writeChordModel } from "../prefs";
+import { ChordTools } from "./ChordTools";
 import "../playalong/playalong.css";
 import { capoWords, CAPO_MAX, readCapo, shapeShift, writeCapo } from "../playalong/capo";
 import type { Player } from "../usePlayer";
@@ -65,7 +68,7 @@ interface Props {
   initialCapo?: number;
 }
 
-const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", drums: "pa-tab-title", lyrics: "pa-lyrics-title" };
+const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", drums: "pa-tab-title", lyrics: "pa-lyrics-title", chord_sheet: "pa-chords-title" };
 
 /** Where the focus goes when a job ends, or null to leave it where it is (on something still there). */
 export function refocusTarget(card: Pick<ParentNode, "querySelector"> | null, active: Element | null, body: Element, job: Job): HTMLElement | null {
@@ -79,6 +82,7 @@ const READY_WORDS: Record<Job, string> = {
   tab_bass: "The bass tab is ready.",
   drums: "The drum sheet is ready.",
   lyrics: "The lyrics are ready.",
+  chord_sheet: "The chord sheet is lined up with the song.",
 };
 
 export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven, onChords, loop, onLoop, onSections, initialCapo }: Props) {
@@ -146,8 +150,11 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
   }, [refocusAfter]);
 
   /** `auto`: started by itself (the lyrics lookup), so the focus is left where it is. */
-  const start = async (job: Job, lyrics?: LyricsQuery, auto = false) => {
+  // The optional chord model, turned on by the user (a download the first time).
+  const [chordModel, setChordModel] = useState(readChordModel);
+  const start = async (job: Job, lyrics?: LyricsQuery, auto = false, model = chordModel) => {
     if (state.running) return;
+    if (job === "chords" && !lyrics) lyrics = { chord_model: model ? "chordnet" : null };
     const dir = runDir;
     dispatch({ type: "started", job, auto });
     setAnnounce("");
@@ -199,9 +206,11 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
 
   // The key the chords were found in, else the one the separation run detected.
   const detected = result.description.key;
+  // The line played from: the chords heard, or a pasted sheet's, with the chords fixed by hand.
+  const line = useMemo(() => chordLine(state.chords, state.chordSheet, state.chordEdits), [state.chords, state.chordSheet, state.chordEdits]);
   const key = useMemo(
-    () => state.chords?.key ?? (detected ? { tonic: detected.tonic, mode: detected.mode, label: detected.label } : null),
-    [state.chords, detected],
+    () => line?.key ?? state.chords?.key ?? (detected ? { tonic: detected.tonic, mode: detected.mode, label: detected.label } : null),
+    [line, state.chords, detected],
   );
   const name = useCallback((c: ChordSegment) => chordName(c, shift, key), [shift, key]);
   const jobArea = (job: Job) => (
@@ -257,8 +266,8 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
               where nothing else shows them. */}
           {!onSections && sections.length > 0 && <SectionsBar sections={sections} playhead={player.playhead} onSeek={player.seek} loop={loop} onLoop={onLoop} />}
           <div className="pa-section">
-            {state.chords && state.running?.job !== "chords" ? (
-              <ChordsView chords={state.chords.chords} playhead={player.playhead} transpose={shift} name={name} onSeek={player.seek} paged={reduced} />
+            {line && state.running?.job !== "chords" && state.running?.job !== "chord_sheet" ? (
+              <ChordsView chords={line.chords} playhead={player.playhead} transpose={shift} name={name} onSeek={player.seek} paged={reduced} />
             ) : (
               state.running?.job !== "chords" &&
               !state.errors.chords && (
@@ -271,6 +280,23 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
               )
             )}
             {jobArea("chords")}
+            {jobArea("chord_sheet")}
+            <ChordTools
+              runDir={runDir}
+              state={state}
+              line={line}
+              playhead={player.playhead}
+              transpose={transpose}
+              dispatch={dispatch}
+              onStart={(job) => void start(job)}
+              chordModel={chordModel}
+              onChordModel={(on) => {
+                setChordModel(on);
+                writeChordModel(on);
+                // Find the chords again with (or without) the model, when they were found before.
+                if (state.chords && !state.running) void start("chords", undefined, false, on);
+              }}
+            />
           </div>
 
           {/* ---------- Lyrics ---------- */}

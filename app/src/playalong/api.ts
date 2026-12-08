@@ -3,7 +3,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { RunMessage } from "../contract";
 import { toAppError } from "../contract";
-import type { Job, LyricsQuery, SavedPlayAlong } from "./types";
+import type { ChordEdits, Job, LyricsQuery, SavedPlayAlong } from "./types";
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -24,6 +24,19 @@ export function runPlayAlong(runDir: string, job: Job, onMessage: (m: RunMessage
   channel.onmessage = onMessage;
   return call("playalong_run", { runDir, job, lyrics: lyrics ?? null, onEvent: channel });
 }
+
+/** Keep a pasted chord sheet next to the track; then run the `chord_sheet` job to line it up. */
+export function saveChordSheet(runDir: string, text: string): Promise<void> {
+  return call("chord_sheet_save", { runDir, text });
+}
+
+/** Keep the chords fixed by hand (and which line is used); the engine never overwrites them. */
+export function saveChordEdits(runDir: string, edits: ChordEdits): Promise<void> {
+  return call("chord_edits_save", { runDir, edits });
+}
+
+/** The optional chord model's download, in MB (engine: chordmodel.WEIGHTS). */
+export const CHORD_MODEL_MB = 28;
 
 export function cancelPlayAlong(): Promise<boolean> {
   return call("playalong_cancel");

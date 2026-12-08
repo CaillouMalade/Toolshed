@@ -605,7 +605,7 @@ Added 2026-12-05 (branch `play-along`; additive: `process`, `result.json` and th
 commands are unchanged, schema stays 1).
 
 ```
-music-encoder-engine chords <run-dir> [--json]
+music-encoder-engine chords <run-dir> [--model none|chordnet] [--sheet <file>] [--json]
 music-encoder-engine tab <run-dir> --part guitar|bass [--json]
 music-encoder-engine drums <run-dir> [--json]
 music-encoder-engine lyrics <run-dir> [--artist <name>] [--title <title>] [--source auto|lrclib|transcribe] [--device auto|cuda|cpu] [--json]
@@ -632,7 +632,7 @@ with these stages:
 |---|---|---|
 | `start` | 0 | arguments accepted, run folder read |
 | `fetch` | 0 to 10 | `lyrics` only: the lrclib.net lookup |
-| `load_model` | 10 to 25 | `tab` and `lyrics`: the model loaded (downloaded on first use) |
+| `load_model` | 10 to 25 | `tab`, `lyrics` and `chords --model chordnet`: the model loaded (downloaded on first use) |
 | `analyse` | 25 to 95 | the work itself |
 | `write` | 95 to 99 | the result file written |
 | `done` | 100 | final event |
@@ -671,6 +671,61 @@ model (486 MB). All three run on the CPU without CUDA; Whisper uses int8 there.
   only when the chord line has no key of its own), `chords` (the key of the chord line itself,
   for a run whose key came from the whole mix or was not found), or `null`. `stems`: the stems that
   were listened to (every stem but drums and vocals). `beats`: beat times in seconds.
+
+**Chords v2** (branch `chords-v2`, after engine 0.4.0; additive, schema stays 1). What changed
+for a reader of `chords.json`, and the two new files:
+
+- `method` is `"chroma-templates-hmm/2"` (with `"+chordnet"` when the chord model was used),
+  `vocabulary` `"major-minor-seventh"`. `quality` can now be `7`, `maj7` or `min7` (labels
+  `"G7"`, `"Cmaj7"`, `"Am7"`), and no longer `5`: power chords are named as the triad on their
+  root (the test for a missing third took played triads for power chords on real recordings,
+  engine.md section 24). A chord may carry `bass` (pitch class) when its bass note is not the
+  root; its `label` then ends `/E`. An older app shows these through `label` untransposed and
+  drops the seventh (`"G"`) or the bass when it transposes; it never fails on them.
+  Every quality a reader may meet in `chords.json` or `chord-sheet.json`: `maj`, `min`, `5`
+  (older files), `7`, `maj7`, `min7`, `sus2`, `sus4`, `dim`, `aug`, `maj6`, `min6`, `dim7`,
+  `hdim7` (`m7b5`), `minmaj7` (`m(maj7)`); the last nine come from a pasted sheet only.
+- New fields: `tuning_cents` (number: how far the band is from A440; the chroma is taken on that
+  tuning) and `model` (`null`, or `{"name": "chordnet-2e1d", "licence": "...", "weight": 0.3}`).
+- `--model chordnet`: also listen with ChordNet (ChordMini, MIT code and weights; 27.5 MB,
+  downloaded on first use into the model cache, pinned by URL and SHA-256, never bundled). Part
+  of the data it was trained on is not licensed for commercial use: an app offers it as the
+  user's choice, with that notice (THIRD_PARTY_NOTICES.md). Its download or load failing is a
+  `model` error. `--model none` (the default) is the hand-made recogniser alone.
+- `--sheet <file>`: a chord sheet (plain text, at most 200,000 characters and 2,000 chords) is
+  lined up with the song instead, and the result written to `playalong/chord-sheet.json`;
+  `chords.json` and `sections.json` are left alone. Chord names are read from lines that are
+  only chords (section names like `[Chorus]`, `x2` and `%` repeats, `Capo 3`, inline ChordPro
+  `[C]` are understood; lyrics lines are skipped). A sheet with no chord names is an `input`
+  error.
+
+```json
+{"schema_version": 1, "kind": "chord_sheet", "engine": {...}, "method": "sheet-hmm/1",
+ "capo": 0, "shift": 0, "fit": 0.84, "sheet_chords": 24, "placed": 22,
+ "key": {"tonic": "A", "mode": "minor", "label": "A minor"}, "spelling": "sharps",
+ "beats": [0.5, 1.0], "duration_s": 24.0,
+ "chords": [{"start": 0.0, "end": 2.0, "root": 9, "quality": "min7", "label": "Am7", "sheet_index": 0}],
+ "timings": {"analyse_s": 2.5}}
+```
+
+`chords` has the shape of `chords.json`'s, with the sheet's own spelling in `label` (moved by
+`shift` semitones when the sheet is in another key than the recording, or written for a capo)
+and `sheet_index`, the chord's place in the sheet. `fit` (0 to 1) is how well the sheet's
+chords match the audio where they were placed: below about 0.5 the sheet is probably not this
+song's. `placed` of `sheet_chords` were used at least once.
+
+Two files the **app** keeps in `playalong/`, which the engine never writes or reads (so running
+`chords` again keeps them): `chord-sheet.txt`, the sheet the user pasted (the `--sheet` input),
+and `chord-edits.json`, the chords fixed by hand:
+
+```json
+{"schema_version": 1, "kind": "chord_edits", "use": "sheet",
+ "edits": [{"start": 0.0, "end": 2.0, "root": 9, "quality": "sus2", "label": "Asus2"}]}
+```
+
+`use` is the line the user plays from (`audio`: `chords.json`, `sheet`: `chord-sheet.json`);
+each edit replaces that line between `start` and `end`, later edits over earlier ones (`root`
+and `quality` `null` with `label` `"N"`: no chord there).
 
 ### `tab-<part>.json`
 
