@@ -4,14 +4,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Library, LibraryEntry } from "../contract";
 import { entryFacts, entryStorage, filterLibrary, formatBytes, formatCreated, repeatedTitles, trackCount } from "../library";
-import { isAndroidApp } from "../mobile/android";
+import { thisDevice } from "../mobile/android";
 import { Icon } from "./Icon";
 import { Thumb } from "./LinkPanel";
 import { Modal } from "./Modal";
 import { Notice } from "./Panels";
 
 /** Where the tracks are kept, in the library's words. */
-const device = () => (isAndroidApp() ? "phone" : "computer");
+const device = thisDevice;
 
 /** What the library shows: not read yet, read, or why it could not be read. */
 export type LibraryState = { status: "loading" } | { status: "ready"; library: Library } | { status: "error"; message: string };

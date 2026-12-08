@@ -14,6 +14,7 @@ import { Icon } from "./Icon";
 import { InfoTip } from "./InfoTip";
 import { downloadSize, Notice } from "./Panels";
 import { formatEstimate } from "../estimate";
+import { isAndroidApp } from "../mobile/android";
 
 export const TERMS_NOTE =
   "Downloading from YouTube and other sites may go against their terms of use. This is for personal use, with music you have the right to use.";
@@ -84,7 +85,7 @@ export function LinkField({ link, label = "Search for a song, or paste a link", 
       </div>
       {/* The field's description, for screen readers; the placeholder says it on screen. */}
       <p className="visually-hidden" id="link-hint">
-        An artist or a title, or a YouTube, SoundCloud, Bandcamp or Deezer link. Ctrl+V anywhere in the window pastes a link.
+        An artist or a title, or a YouTube, SoundCloud, Bandcamp or Deezer link.{isAndroidApp() ? "" : " Ctrl+V anywhere in the window pastes a link."}
       </p>
       {/* One region, always there, says what the search is doing and what it found: the cards
           come and go, and a region that appears with its text is often not read. */}

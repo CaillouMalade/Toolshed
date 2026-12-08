@@ -27,3 +27,15 @@ def test_yt_dlp_uses_the_ffmpeg_the_app_set(monkeypatch, tmp_path):
     assert ytdlp.YtDlp()._opts()["ffmpeg_location"] == str(fake)
     monkeypatch.setenv("MUSIC_ENCODER_FFMPEG", str(tmp_path / "missing.exe"))
     assert "ffmpeg_location" not in ytdlp.YtDlp()._opts()
+
+
+def test_yt_dlp_uses_the_quickjs_the_android_app_set(monkeypatch, tmp_path):
+    monkeypatch.delenv("MUSIC_ENCODER_QUICKJS", raising=False)
+    assert "quickjs" not in ytdlp.js_runtimes()
+    fake = tmp_path / "libqjs.so"
+    fake.write_bytes(b"")
+    monkeypatch.setenv("MUSIC_ENCODER_QUICKJS", str(fake))
+    assert ytdlp.js_runtimes()["quickjs"] == {"path": str(fake)}
+    assert "quickjs" in ytdlp.found_js_runtimes()
+    monkeypatch.setenv("MUSIC_ENCODER_QUICKJS", str(tmp_path / "missing"))
+    assert "quickjs" not in ytdlp.js_runtimes()

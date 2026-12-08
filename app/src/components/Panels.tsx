@@ -10,6 +10,7 @@ import { FileToPartsDoodle, Icon, type IconName } from "./Icon";
 import { InfoTip } from "./InfoTip";
 import { Modal } from "./Modal";
 import { ModelPicker, pickerModels } from "./ModelPicker";
+import { thisDevice } from "../mobile/android";
 
 type Tone = "warning" | "success" | "danger" | "info";
 const TONE_ICONS: Record<Tone, IconName> = { warning: "warning", success: "tick", danger: "danger", info: "info" };
@@ -42,6 +43,7 @@ export function DropZone({
   linkField,
   linkCard,
   returning = false,
+  dropWords = true,
 }: {
   onChoose: () => void;
   dragging: boolean;
@@ -55,11 +57,13 @@ export function DropZone({
   linkCard?: ReactNode;
   /** The library has tracks: the drawing makes way, so the library shows without scrolling. */
   returning?: boolean;
+  /** Files can be dropped on the window (not on a phone). */
+  dropWords?: boolean;
 }) {
   return (
     <section className={`sketch card dropzone${dragging ? " dragging" : ""}${returning ? " dropzone-returning" : ""}`} aria-labelledby="drop-title">
       {!returning && <FileToPartsDoodle />}
-      <h2 id="drop-title" tabIndex={-1}>Find a song, paste a link or drop a file</h2>
+      <h2 id="drop-title" tabIndex={-1}>{dropWords ? "Find a song, paste a link or drop a file" : "Find a song or paste a link"}</h2>
       <div className="sources">
         <div className="source-file">
           <button type="button" className="btn btn-primary btn-lg" onClick={onChoose}>
@@ -257,7 +261,7 @@ function ModelField({
         <>
           <p className="label">Separation model</p>
           <p className="hint">Listing the models…</p>
-        </>
+          </>
       )}
       {models.status === "error" && (
         <>
@@ -283,7 +287,7 @@ function ModelField({
             timing={timing}
             extra={(m) =>
               [
-                m.name === engineDefault ? "The default on this computer." : null,
+                m.name === engineDefault ? `The default on this ${thisDevice()}.` : null,
                 modelDownloadNote(m),
                 m.problem ? `The engine could not load its details: ${m.problem}` : null,
               ]
@@ -402,7 +406,7 @@ export function AppearanceField({ value, onChange }: { value: Appearance | null;
         ))}
       </div>
       <p className="visually-hidden" id="appearance-hint">
-        System follows your computer&apos;s light or dark setting.
+        System follows your {thisDevice()}&apos;s light or dark setting.
       </p>
     </fieldset>
   );
@@ -448,7 +452,7 @@ export function InterfaceSizeField({ value, onChange }: { value: number | null; 
         </button>
       </div>
       <p className="visually-hidden" id="interface-size-hint">
-        Changes the size of all text and controls. Shortcuts: {mod} and +, {mod} and -, and {mod} and 0 for 100%.
+        Changes the size of all text and controls.{thisDevice() === "phone" ? "" : ` Shortcuts: ${mod} and +, ${mod} and -, and ${mod} and 0 for 100%.`}
       </p>
     </div>
   );
@@ -525,6 +529,7 @@ export function SettingsPanel({
   onAppearance = null,
   zoom = null,
   onZoom = null,
+  phone = false,
 }: {
   status: EngineStatus | null;
   models: ModelsState;
@@ -548,6 +553,8 @@ export function SettingsPanel({
   zoom?: number | null;
   /** Change the interface size; null where it cannot be set (a browser tab). */
   onZoom?: ((zoom: number) => void) | null;
+  /** The Android app: no keyboard shortcuts, and its engine is built in (no command to set). */
+  phone?: boolean;
 }) {
   // The fields show what is saved, exactly as it was typed. Rebuilding them from the command
   // in use would drop the quotes around a path with spaces (saving again then broke it) and
@@ -587,17 +594,21 @@ export function SettingsPanel({
           <hr className="divider" />
         </>
       )}
-      <div className="field">
-        <label className="check">
-          <input type="checkbox" checked={letterShortcuts} aria-describedby="letter-keys-hint" onChange={(e) => onLetterShortcuts(e.target.checked)} />
-          Letter keys as mixer shortcuts
-        </label>
-        <p className="visually-hidden" id="letter-keys-hint">
-          M takes a part out, S plays it alone, [ and ] set a loop, L turns the loop on or off, and O switches to the original. Turn them off if you use
-          speech input or they get in the way. Space, the arrows and Enter keep working.
-        </p>
-      </div>
-      <hr className="divider" />
+      {!phone && (
+        <>
+          <div className="field">
+            <label className="check">
+              <input type="checkbox" checked={letterShortcuts} aria-describedby="letter-keys-hint" onChange={(e) => onLetterShortcuts(e.target.checked)} />
+              Letter keys as mixer shortcuts
+            </label>
+            <p className="visually-hidden" id="letter-keys-hint">
+              M takes a part out, S plays it alone, [ and ] set a loop, L turns the loop on or off, and O switches to the original. Turn them off if you use
+              speech input or they get in the way. Space, the arrows and Enter keep working.
+            </p>
+          </div>
+          <hr className="divider" />
+        </>
+      )}
       {onSaveActivityLog && (
         <>
           <ActivityLogField onSave={onSaveActivityLog} />
@@ -622,84 +633,86 @@ export function SettingsPanel({
       )}
       {/* The command and the paths are for whoever installs the engine by hand; a musician never
           needs them, so they stay folded unless something about them needs attention. */}
-      <details className="settings-advanced" open={advancedOpen}>
-        <summary>Advanced engine settings</summary>
-        <div className="field">
-          <span className="label-row">
-            <label className="label" htmlFor="engine-command">
-              Engine command
+      {!phone && (
+        <details className="settings-advanced" open={advancedOpen}>
+          <summary>Advanced engine settings</summary>
+          <div className="field">
+            <span className="label-row">
+              <label className="label" htmlFor="engine-command">
+                Engine command
+              </label>
+              <InfoTip label="How the app runs the engine">{ENGINE_COMMAND_NOTE}</InfoTip>
+            </span>
+            <input
+              id="engine-command"
+              className="input"
+              type="text"
+              value={value}
+              placeholder="music-encoder-engine"
+              spellCheck={false}
+              autoComplete="off"
+              aria-describedby="engine-command-hint"
+              onChange={(e) => setValue(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="engine-options">
+              Extra engine options
             </label>
-            <InfoTip label="How the app runs the engine">{ENGINE_COMMAND_NOTE}</InfoTip>
-          </span>
-          <input
-            id="engine-command"
-            className="input"
-            type="text"
-            value={value}
-            placeholder="music-encoder-engine"
-            spellCheck={false}
-            autoComplete="off"
-            aria-describedby="engine-command-hint"
-            onChange={(e) => setValue(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label className="label" htmlFor="engine-options">
-            Extra engine options
-          </label>
-          <input
-            id="engine-options"
-            className="input"
-            type="text"
-            value={extra}
-            placeholder="for example --device cpu"
-            spellCheck={false}
-            autoComplete="off"
-            aria-describedby="engine-command-hint"
-            onChange={(e) => setExtra(e.target.value)}
-          />
-        </div>
-        <p className="visually-hidden" id="engine-command-hint">
-          The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json [--model &lt;model&gt;] &lt;extra options&gt;</code>. Put quotes around a path
-          with spaces.
-          {import.meta.env.DEV && (
-            <>
-              {" "}
-              Example for the mock engine: <code>node "C:\path\to\app\mock-engine\mock-engine.mjs"</code>
-            </>
+            <input
+              id="engine-options"
+              className="input"
+              type="text"
+              value={extra}
+              placeholder="for example --device cpu"
+              spellCheck={false}
+              autoComplete="off"
+              aria-describedby="engine-command-hint"
+              onChange={(e) => setExtra(e.target.value)}
+            />
+          </div>
+          <p className="visually-hidden" id="engine-command-hint">
+            The app runs <code>&lt;command&gt; process &lt;file&gt; --out &lt;folder&gt; --json [--model &lt;model&gt;] &lt;extra options&gt;</code>. Put quotes around a path
+            with spaces.
+            {import.meta.env.DEV && (
+              <>
+                {" "}
+                Example for the mock engine: <code>node "C:\path\to\app\mock-engine\mock-engine.mjs"</code>
+              </>
+            )}
+          </p>
+          <EngineDocs />
+          {status && (
+            <dl className="status-list">
+              <dt>In use</dt>
+              <dd>
+                <code>{[...status.command, "...", ...status.extra_args].join(" ")}</code> (from{" "}
+                {SOURCE_LABELS[status.source]})
+              </dd>
+              <dt>Program</dt>
+              <dd>{!status.found ? <span className="status-missing">not found</span> : status.resolved_program ? <code>{status.resolved_program}</code> : "-"}</dd>
+              <dt>Runs folder</dt>
+              <dd>
+                <code>{status.runs_dir}</code>
+              </dd>
+            </dl>
           )}
-        </p>
-        <EngineDocs />
-        {status && (
-          <dl className="status-list">
-            <dt>In use</dt>
-            <dd>
-              <code>{[...status.command, "...", ...status.extra_args].join(" ")}</code> (from{" "}
-              {SOURCE_LABELS[status.source]})
-            </dd>
-            <dt>Program</dt>
-            <dd>{!status.found ? <span className="status-missing">not found</span> : status.resolved_program ? <code>{status.resolved_program}</code> : "-"}</dd>
-            <dt>Runs folder</dt>
-            <dd>
-              <code>{status.runs_dir}</code>
-            </dd>
-          </dl>
-        )}
-        {status?.source === "env" && <Notice tone="warning">MUSIC_ENCODER_ENGINE is set, so it overrides the command saved here.</Notice>}
-        {error && (
-          <Notice tone="danger" role="alert">
-            {error}
-          </Notice>
-        )}
-        <div className="settings-advanced-actions">
-          <button type="button" className="btn btn-sm btn-ghost" aria-disabled={saving || undefined} onClick={saving ? undefined : () => save(null, null).then(() => { setValue(""); setExtra(""); })}>
-            Use default
-          </button>
-          <button type="button" className="btn btn-sm" aria-disabled={saving || undefined} onClick={saving ? undefined : () => save(value.trim() || null, extra.trim() || null)}>
-            Save the command
-          </button>
-        </div>
-      </details>
+          {status?.source === "env" && <Notice tone="warning">MUSIC_ENCODER_ENGINE is set, so it overrides the command saved here.</Notice>}
+          {error && (
+            <Notice tone="danger" role="alert">
+              {error}
+            </Notice>
+          )}
+          <div className="settings-advanced-actions">
+            <button type="button" className="btn btn-sm btn-ghost" aria-disabled={saving || undefined} onClick={saving ? undefined : () => save(null, null).then(() => { setValue(""); setExtra(""); })}>
+              Use default
+            </button>
+            <button type="button" className="btn btn-sm" aria-disabled={saving || undefined} onClick={saving ? undefined : () => save(value.trim() || null, extra.trim() || null)}>
+              Save the command
+            </button>
+          </div>
+        </details>
+      )}
       <div className="dialog-actions">
         <button type="button" className="btn" onClick={onClose}>
           Close

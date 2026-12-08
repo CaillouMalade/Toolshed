@@ -1,5 +1,5 @@
-// The phone's own Rust commands (src-tauri/src/mobile/mod.rs). The library commands are the
-// desktop's names (src/api.ts) and are used from there.
+// The phone's own Rust commands (src-tauri/src/mobile/mod.rs): the native player, and carrying
+// on with a separation Android stopped. Everything else is the desktop's (src/api.ts).
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { toAppError, type RunMessage, type RunOutcome } from "../contract";
@@ -10,28 +10,6 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   } catch (err) {
     throw toAppError(err);
   }
-}
-
-export interface ModelStatus {
-  ready: boolean;
-  url: string;
-  download_path: string;
-  size: number;
-}
-
-export function modelStatus(): Promise<ModelStatus> {
-  return call("mobile_model_status");
-}
-
-/** Check the finished download and put it in place (rejects when it is damaged). */
-export function modelCheck(): Promise<boolean> {
-  return call("mobile_model_check");
-}
-
-export function startRun(path: string, title: string | null, onMessage: (m: RunMessage) => void): Promise<RunOutcome> {
-  const onEvent = new Channel<RunMessage>();
-  onEvent.onmessage = onMessage;
-  return call("mobile_start_run", { path, title, onEvent });
 }
 
 export interface Resumable {
@@ -64,7 +42,7 @@ export interface NativeStatus {
 }
 
 export const player = {
-  open: (runDir: string, buckets: number) => call<Opened>("player_open", { runDir, buckets }),
+  open: (runDir: string, buckets: number, title: string) => call<Opened>("player_open", { runDir, buckets, title }),
   close: () => call<void>("player_close"),
   play: () => call<void>("player_play"),
   pause: () => call<void>("player_pause"),

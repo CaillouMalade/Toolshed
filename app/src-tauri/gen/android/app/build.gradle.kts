@@ -5,6 +5,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("rust")
+    id("com.chaquo.python")
 }
 
 // The release key stays outside the repository: its properties file (storeFile, storePassword,
@@ -78,7 +79,53 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    // libqjs.so is a program (QuickJS-NG, for yt-dlp): Android runs programs only from the
+    // native library folder, so the native libraries are extracted on install.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 }
+
+// Python (Chaquopy) exists for the 64-bit ABIs only: the template's 32-bit flavors are not built.
+androidComponents {
+    beforeVariants { variant ->
+        if (variant.productFlavors.any { it.second == "arm" || it.second == "x86" }) variant.enable = false
+    }
+}
+
+// The desktop engine's links code, as is (search, links, the fetch with yt-dlp), and the small
+// module the plugin calls (src/main/python). The rest of the engine stays on the desktop.
+chaquopy {
+    defaultConfig {
+        version = "3.13"
+        pip {
+            // The engine's versions (engine/uv.lock).
+            install("yt-dlp==2026.11.23")
+            install("yt-dlp-ejs==0.8.0")
+            install("certifi==2026.11.20")
+        }
+    }
+    sourceSets {
+        getByName("main") {
+            srcDir("../../../../../engine/src")
+            include("toolshed_android.py", "music_encoder_engine/__init__.py", "music_encoder_engine/errors.py",
+                "music_encoder_engine/links/**")
+        }
+    }
+}
+
+// QuickJS-NG for yt-dlp, built with the NDK from a pinned, checked source (quickjs/).
+val quickJsAbis = ((findProperty("abiList") as? String)?.split(',') ?: listOf("arm64-v8a", "x86_64"))
+    .filter { it == "arm64-v8a" || it == "x86_64" }
+val buildQuickJs = tasks.register<Exec>("buildQuickJs") {
+    val ndk = System.getenv("NDK_HOME") ?: error("NDK_HOME is not set")
+    val python = if (System.getProperty("os.name").startsWith("Windows")) listOf("py", "-3") else listOf("python3")
+    commandLine(python + listOf(file("../quickjs/build_quickjs.py").path, "--ndk", ndk, "--out", file("src/main/jniLibs").path) +
+        quickJsAbis.flatMap { listOf("--abi", it) })
+}
+tasks.named("preBuild") { dependsOn(buildQuickJs) }
 
 kotlin {
     compilerOptions {

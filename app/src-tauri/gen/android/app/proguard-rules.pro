@@ -27,3 +27,7 @@
 -keep class dev.musicencoder.app.RustBridge {
     native <methods>;
 }
+# Python calls the fetch's progress object by name (toolshed_android.py).
+-keepclassmembers class dev.musicencoder.app.ToolshedPlugin$Fetch {
+    public void update(double, java.lang.String);
+}

@@ -25,22 +25,29 @@ object Incoming {
   fun receive(context: Context, uri: Uri): Received {
     val dir = File(context.cacheDir, "incoming").apply { mkdirs() }
     // Files of runs that never started (the app was closed in between) go after a day.
-    dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 3600 * 1000L }?.forEach { it.delete() }
+    dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 3600 * 1000L }?.forEach { it.deleteRecursively() }
     val name = displayName(context, uri)
-    val dest = File(dir, "${System.currentTimeMillis()}-${safe(name)}")
+    // A folder per file, so the file keeps its own name: it is the track's name, as on the desktop.
+    val dest = File(File(dir, System.currentTimeMillis().toString()).apply { mkdirs() }, safe(name))
     val input = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("The file could not be opened.")
     input.use { i -> dest.outputStream().use { o -> i.copyTo(o, 1 shl 16) } }
-    val title = name.substringBeforeLast('.', name)
-    val mime = audioMime(dest)
-    if (mime == null || mime in READ_BY_RUST) return Received(dest.path, title)
-    // Opus (Seal's usual download) and the rest: decoded by the phone into a WAV file.
-    val wav = File(dir, "${dest.name}.wav")
+    return Received(readable(dest).path, name.substringBeforeLast('.', name))
+  }
+
+  /**
+   * `file` itself when the Rust core reads it, else a WAV decoded by the phone next to it (Opus,
+   * Seal's usual download and YouTube's usual audio, and the rest); the original is deleted.
+   */
+  fun readable(file: File): File {
+    val mime = audioMime(file)
+    if (mime == null || mime in READ_BY_RUST) return file
+    val wav = File(file.parentFile, "${file.name}.wav")
     try {
-      toWav(dest, wav)
+      toWav(file, wav)
     } finally {
-      dest.delete()
+      file.delete()
     }
-    return Received(wav.path, title)
+    return wav
   }
 
   private fun displayName(context: Context, uri: Uri): String {

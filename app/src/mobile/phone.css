@@ -1,0 +1,42 @@
+/* The Android app: the desktop page (App.tsx, styles.css) laid out for a phone held upright.
+   Loaded only there (main.tsx), and everything is under html.android, so the desktop is untouched. */
+
+html.android {
+  /* Taps must not flash or leave a control looking hovered. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Big, easy targets for the thumb. */
+html.android .btn {
+  min-height: 44px;
+}
+
+html.android .btn-icon.btn-sm {
+  min-width: 44px;
+}
+
+/* A phone is short: the space that centres the start card in a desktop window goes. */
+html.android {
+  --space-single: var(--space-3);
+}
+
+html.android main {
+  padding-top: var(--space-4);
+}
+
+/* The top bar scrolls away with the page (the player bar stays at the bottom), and its buttons
+   sit on the name's row when they fit instead of always taking a row of their own. */
+html.android .topbar {
+  position: static;
+}
+
+html.android .topbar-actions {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+/* The search field takes the whole row, so "Artist and song, or a link" is not cut;
+   the Search button and the note about downloading go under it. */
+html.android .link-row .link-input {
+  flex-basis: 100%;
+}

@@ -5,6 +5,7 @@
 // "about".
 
 import type { LibraryEntry } from "./contract";
+import { thisDevice } from "./mobile/android";
 
 /**
  * Seconds of separation per second of music, measured on an RTX 4050 Laptop GPU and a Ryzen 9
@@ -107,7 +108,7 @@ export const PICKER_SONG_S = 180;
 export function ownTiming(model: string, device: Device, entries: LibraryEntry[]): string | null {
   if (pastRuns(entries, model, device).length === 0) return null;
   const s = estimateRun(model, device, PICKER_SONG_S, entries);
-  return s === null ? null : `${formatEstimate(s)} for a 3-minute song on this computer`;
+  return s === null ? null : `${formatEstimate(s)} for a 3-minute song on this ${thisDevice()}`;
 }
 
 /**

@@ -297,3 +297,26 @@ Only when the user gives a link (engine.md section 14):
   of a song belong to their authors. They are kept in the track's run folder for the user's own
   practice, never in this repository. Transcribed lyrics are made on the user's machine; no
   audio leaves it.
+
+## 9. The Android app (APK)
+
+The Android app (branch `android`, docs/mobile/ANDROID.md) is sideloaded from the project, not
+sold through a store. Listed from the release APK's contents on 2026-12-08. No model weights are
+in it: HT Demucs 6's weights download on the first separation, from the same pinned Hugging Face
+revision and with the same notice as on the desktop (section 2).
+
+| what | licence |
+|---|---|
+| The Rust core (crates `toolshed-sep`, `toolshed-player` and the app's own code) and every crate compiled into it | the list in `licenses/THIRD_PARTY_LICENSES.txt`, generated for the Android target and shipped in the APK (section 4). Reviewed for Android on 2026-12-08: the Symphonia crates (reading audio files) are **MPL-2.0**, used unmodified, source on crates.io and github.com/pdeljanov/Symphonia; `crc-catalog`, `dasp_sample`, `jni`, `jni-macros`, `jni-sys-macros`, `ndk`, `ndk-sys` and `ndk-context` (MIT or Apache-2.0) ship no licence text, so their repositories' texts are added from `app/scripts/licenses-extra/` |
+| **ONNX Runtime** for Android 1.32.0 (`com.microsoft.onnxruntime:onnxruntime-android`, runs the network) | MIT, Copyright (c) Microsoft Corporation. Its package includes Microsoft's 1DS telemetry client (`META-INF/LICENSE-1DS`, MIT); the app removes the package's telemetry start-up hook from its manifest and turns telemetry off in Rust, so nothing is sent |
+| **Chaquopy** 17.2.0 (runs Python inside the app: the Gradle plugin and its runtime) | MIT (as its Maven packages declare) |
+| **CPython 3.13** for Android (3.13.16, built by Chaquopy) | Python Software Foundation License 2.0. Built in: OpenSSL 3.5 (Apache-2.0), SQLite (public domain), libffi (MIT), bzip2 (BSD-style), XZ/liblzma (0BSD/public domain); zlib is Android's own |
+| **yt-dlp** 2026.11.23, **yt-dlp-ejs** 0.8.0, **certifi** 2026.11.20 (the engine's links code runs on the phone, at the `uv.lock` versions) | as in section 3: Unlicense; Unlicense AND MIT AND ISC; MPL-2.0 (installed unmodified) |
+| **QuickJS-NG** 0.18.0 (`libqjs.so`: the JavaScript runtime yt-dlp uses for YouTube on the phone, in place of Deno) | MIT (Copyright Fabrice Bellard, Charlie Gordon, Ben Noordhuis and Saúl Ibarra Corretgé). Compiled from the release's source archive (checked against its SHA-256) by `gen/android/quickjs/build_quickjs.py`, unmodified |
+| AndroidX libraries, the Kotlin standard library, Material Components (the Android shell) | Apache-2.0 |
+| Tauri for Android (the shell's Kotlin and the WebView bridge) | MIT or Apache-2.0 |
+
+No GPL code is in the APK: Python and yt-dlp run through Chaquopy (MIT) rather than a GPL
+packaging of yt-dlp for Android, and YouTube's scripts run in QuickJS-NG (MIT). The phone does
+not carry FFmpeg: audio is decoded by Symphonia (MPL-2.0) or by Android's own MediaCodec.
+Sections 7 and 8 apply on the phone as on the desktop.

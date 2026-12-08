@@ -373,6 +373,218 @@
           "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
         }
       ]
+    },
+    "crate:crc-catalog": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT OR Apache-2.0, permissive (Android build: used by crc, through flacenc, which writes the FLAC parts in toolshed-sep). The published package has no licence file; the texts below are the repository's.",
+      "texts": [
+        {
+          "file": "crc-catalog-LICENSE-MIT.txt",
+          "source": "https://github.com/akhilles/crc-catalog/blob/master/LICENSES/MIT.txt"
+        },
+        {
+          "file": "crc-catalog-LICENSE-APACHE.txt",
+          "source": "https://github.com/akhilles/crc-catalog/blob/master/LICENSES/Apache-2.0.txt"
+        }
+      ]
+    },
+    "crate:dasp_sample": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT OR Apache-2.0, permissive (Android build: used by cpal, the audio output of toolshed-player; dasp_sample comes from the RustAudio/dasp repository). The published package has no licence file; the texts below are the repository's.",
+      "texts": [
+        {
+          "file": "dasp-LICENSE-MIT.txt",
+          "source": "https://github.com/RustAudio/dasp/blob/HEAD/LICENSE-MIT"
+        },
+        {
+          "file": "dasp-LICENSE-APACHE.txt",
+          "source": "https://github.com/RustAudio/dasp/blob/HEAD/LICENSE-APACHE"
+        }
+      ]
+    },
+    "crate:jni": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT OR Apache-2.0, permissive (Android build: Java Native Interface bindings, used by cpal and the app's Android code). The published package has no licence file; the texts below are the repository's.",
+      "texts": [
+        {
+          "file": "jni-rs-LICENSE-MIT.txt",
+          "source": "https://github.com/jni-rs/jni-rs/blob/HEAD/LICENSE-MIT"
+        },
+        {
+          "file": "jni-rs-LICENSE-APACHE.txt",
+          "source": "https://github.com/jni-rs/jni-rs/blob/HEAD/LICENSE-APACHE"
+        }
+      ]
+    },
+    "crate:jni-macros": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT OR Apache-2.0, permissive (Android build: Java Native Interface bindings, used by cpal and the app's Android code). The published package has no licence file; the texts below are the repository's.",
+      "texts": [
+        {
+          "file": "jni-rs-LICENSE-MIT.txt",
+          "source": "https://github.com/jni-rs/jni-rs/blob/HEAD/LICENSE-MIT"
+        },
+        {
+          "file": "jni-rs-LICENSE-APACHE.txt",
+          "source": "https://github.com/jni-rs/jni-rs/blob/HEAD/LICENSE-APACHE"
+        }
+      ]
+    },
+    "crate:jni-sys-macros": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT OR Apache-2.0, permissive (Android build: used by jni-sys, the raw Java Native Interface bindings). The published package has no licence file; the texts below are the repository's.",
+      "texts": [
+        {
+          "file": "jni-sys-LICENSE-MIT.txt",
+          "source": "https://github.com/jni-rs/jni-sys/blob/HEAD/LICENSE-MIT"
+        },
+        {
+          "file": "jni-sys-LICENSE-APACHE.txt",
+          "source": "https://github.com/jni-rs/jni-sys/blob/HEAD/LICENSE-APACHE"
+        }
+      ]
+    },
+    "crate:ndk": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT OR Apache-2.0, permissive (Android build: Android NDK bindings, used by cpal for AAudio). The published package has no licence file; the texts below are the repository's.",
+      "texts": [
+        {
+          "file": "ndk-LICENSE-MIT.txt",
+          "source": "https://github.com/rust-mobile/ndk/blob/HEAD/LICENSE-MIT"
+        },
+        {
+          "file": "ndk-LICENSE-APACHE.txt",
+          "source": "https://github.com/rust-mobile/ndk/blob/HEAD/LICENSE-APACHE"
+        }
+      ]
+    },
+    "crate:ndk-sys": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT OR Apache-2.0, permissive (Android build: Android NDK bindings, used by cpal for AAudio). The published package has no licence file; the texts below are the repository's.",
+      "texts": [
+        {
+          "file": "ndk-LICENSE-MIT.txt",
+          "source": "https://github.com/rust-mobile/ndk/blob/HEAD/LICENSE-MIT"
+        },
+        {
+          "file": "ndk-LICENSE-APACHE.txt",
+          "source": "https://github.com/rust-mobile/ndk/blob/HEAD/LICENSE-APACHE"
+        }
+      ]
+    },
+    "crate:ndk-context": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT OR Apache-2.0, permissive (Android build: used by cpal to reach the Android context; its repository, android-ndk-rs, is archived). The published package has no licence file; the texts below are the repository's.",
+      "texts": [
+        {
+          "file": "android-ndk-rs-LICENSE-MIT.txt",
+          "source": "https://github.com/rust-windowing/android-ndk-rs/blob/HEAD/LICENSE-MIT"
+        },
+        {
+          "file": "android-ndk-rs-LICENSE-APACHE.txt",
+          "source": "https://github.com/rust-windowing/android-ndk-rs/blob/HEAD/LICENSE-APACHE"
+        }
+      ]
+    },
+    "crate:symphonia": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-bundle-flac": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-bundle-mp3": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-codec-aac": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-codec-alac": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-codec-pcm": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-codec-vorbis": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-common": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-core": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-format-isomp4": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-format-mkv": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-format-ogg": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-format-riff": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-metadata": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
     }
   }
 }

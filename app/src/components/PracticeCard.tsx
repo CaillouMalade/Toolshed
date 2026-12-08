@@ -8,6 +8,7 @@ import { formatDb } from "../mixer/gains";
 import { displaySemitones, MAX_SEMITONES, MIN_SEMITONES, semitoneWords } from "../mixer/practice";
 import { METRONOME_DB_RANGE, type Action, type MixerState } from "../state";
 import { Icon } from "./Icon";
+import { isAndroidApp } from "../mobile/android";
 
 interface Props {
   mixer: Pick<MixerState, "keepPitch" | "transpose" | "metronome" | "metronomeDb">;
@@ -110,7 +111,7 @@ export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchC
               </span>
             </label>
             <span id="metronome-why" className={hasBeats ? "visually-hidden" : "check-sub soft"}>
-              {hasBeats ? "clicks on the track's beats" : "no beat times for this track: separate it again, or find its chords"}
+              {hasBeats ? "clicks on the track's beats" : `no beat times for this track${isAndroidApp() ? " (the phone does not find beats yet)" : ": separate it again, or find its chords"}`}
             </span>
           </span>
           {hasBeats && (

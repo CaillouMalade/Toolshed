@@ -44,6 +44,9 @@ import { readLetterShortcuts, readMetronomeDb, writeLetterShortcuts, writeMetron
 import { isMac, stepZoom, zoomKey } from "./zoom";
 import { clampMetronomeDb, initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
+import { androidBridge, isAndroidApp, onAndroidEvent } from "./mobile/android";
+import { resumable as resumableRuns, resumeRun as resumeRunApi, type Resumable } from "./mobile/nativeApi";
+import { useNativePlayer } from "./mobile/useNativePlayer";
 import { TEST_HOOKS } from "./testHooks";
 import { DescriptionPanel } from "./components/DescriptionPanel";
 import { ExportPanel } from "./components/ExportPanel";
@@ -75,6 +78,15 @@ function focusVisible(el: Element): boolean {
     return true;
   }
 }
+
+/**
+ * The Android app (docs/mobile/ANDROID.md): this same page over the phone's Rust core. Only what a
+ * phone forces changes: the sound plays natively (on with the screen locked), files come from
+ * Android's picker and share sheet, and what needs the desktop engine (Play along, changing
+ * parts, other models, the export) or a keyboard is not shown.
+ */
+const ANDROID = isAndroidApp();
+const usePlatformPlayer = ANDROID ? useNativePlayer : usePlayer;
 
 /** How long after launch the start screen asks the engine for its models. */
 export const MODELS_AFTER_LAUNCH_MS = 5000;
@@ -182,7 +194,7 @@ export function App() {
     if (own && own.length > 1) return own;
     return chords && chords.beats.length > 1 ? chords.beats : null;
   }, [state.result, chords]);
-  const player = usePlayer(state, dispatch, beats);
+  const player = usePlatformPlayer(state, dispatch, beats);
   // A section of Play along looped from its button: the A-B loop of the player bar, from its start.
   const loopSection = useCallback(
     (start: number, end: number) => {
@@ -339,12 +351,14 @@ export function App() {
       model?: string | null;
       /** Separate this library track again from the original it kept (nothing is fetched). */
       fromRun?: string | null;
+      /** Android: carry on with a separation the system stopped half way (this run folder). */
+      resume?: string | null;
     } = {},
   ) => {
     if (busyRef.current) return;
     // A link's card has already offered the library's copy: starting it means separating again.
     // A model chosen in Settings since the track was separated is a reason to separate it again.
-    if (!opts.force && !opts.isLink && tauri) {
+    if (!opts.force && !opts.isLink && !opts.resume && tauri) {
       const hit = await libraryFind([input]).catch(() => null);
       const chosenModel = statusRef.current?.model ?? null;
       if (hit && (chosenModel === null || chosenModel === hit.model)) return openEntry(hit, input);
@@ -363,7 +377,9 @@ export function App() {
       // stderr lines go to the activity log (Settings), kept by the shell: not shown here.
     };
     try {
-      const outcome = opts.fromRun
+      const outcome = opts.resume
+        ? await resumeRunApi(opts.resume, onMessage)
+        : opts.fromRun
         ? await separateAgainApi(opts.fromRun, opts.model ?? null, onMessage)
         : await startRun(input, onMessage, opts.isLink ? opts.label : null, opts.isLink ? opts.meta : null, opts.model ?? null);
       dispatch({ type: "run_succeeded", outcome });
@@ -515,6 +531,8 @@ export function App() {
 
   const choose = useCallback(async () => {
     if (!tauri || busyRef.current) return;
+    // Android: its own picker; the file arrives as an event (below), copied into the app.
+    if (ANDROID) return androidBridge()?.pickFile();
     const picked = await open({
       multiple: false,
       directory: false,
@@ -534,7 +552,7 @@ export function App() {
 
   // OS drag and drop (Tauri gives real file paths; HTML5 drop events do not).
   useEffect(() => {
-    if (!tauri) return;
+    if (!tauri || ANDROID) return;
     let unlisten: Promise<() => void>;
     try {
       unlisten = getCurrentWebview().onDragDropEvent((event) => {
@@ -592,6 +610,33 @@ export function App() {
       window.removeEventListener("drop", onDrop);
     };
   }, [openLink, settingsOpen, exportOpen]);
+
+  // Android: a file picked or shared to the app (copied into it), or text shared to it: a link
+  // is looked up as if pasted, other words are searched for.
+  const androidHandlers = useRef({ processFile, openLink, search });
+  androidHandlers.current = { processFile, openLink, search };
+  useEffect(() => {
+    if (!ANDROID) return;
+    return onAndroidEvent((ev) => {
+      const h = androidHandlers.current;
+      if (ev.type === "file") void h.processFile(ev.path);
+      else if (ev.type === "file_failed") setLibraryProblem(`The file could not be read: ${ev.message}`);
+      else if (ev.type === "text") {
+        const url = linkFromText(ev.text);
+        if (url) h.openLink(url);
+        else {
+          linkDispatch({ type: "text", text: ev.text });
+          h.search(ev.text);
+        }
+      }
+    });
+  }, []);
+
+  // Android may stop the app during a long separation: those runs can carry on from where they were.
+  const [resumables, setResumables] = useState<Resumable[]>([]);
+  useEffect(() => {
+    if (ANDROID && state.phase === "idle") resumableRuns().then(setResumables, () => setResumables([]));
+  }, [state.phase]);
 
   // Mixer keyboard shortcuts (the rules are in mixer/shortcuts.ts). Off while a dialog is open.
   const dialogOpen = settingsOpen || exportOpen || linkDialogOpen || fixMode !== null;
@@ -730,7 +775,7 @@ export function App() {
   fixHandlers.current = { rework, cancelRework, loadModels, estimate: (kind, model) => estimateChange(kind, model, device, trackS, entries) };
   const fixContext: FixContext | null = useMemo(
     () =>
-      tauri && state.result && state.runDir
+      tauri && !ANDROID && state.result && state.runDir
         ? {
             result: state.result,
             models,
@@ -866,7 +911,7 @@ export function App() {
               Settings
             </button>
             {/* The mixer's keyboard shortcuts, last: the window's top right corner. */}
-            {state.phase === "ready" && <ShortcutsHelp />}
+            {state.phase === "ready" && !ANDROID && <ShortcutsHelp />}
           </div>
         </div>
         <hr className="divider" />
@@ -942,7 +987,17 @@ export function App() {
         )}
         {state.phase === "idle" && !setupScreen && (
           <>
+            {resumables.map((r) => (
+              <div key={r.id} className="sketch alert alert-warning resume-note" role="status">
+                <Icon name="warning" />
+                <p>“{r.title}” stopped half way.</p>
+                <button type="button" className="btn btn-sm" onClick={() => void processInput(r.title, { label: r.title, resume: r.id, force: true })}>
+                  Carry on
+                </button>
+              </div>
+            ))}
             <DropZone
+              dropWords={!ANDROID}
               onChoose={choose}
               dragging={dragging}
               status={status}
@@ -981,10 +1036,12 @@ export function App() {
                 pitchCorrectionAvailable={pitchCorrectionAvailable}
                 hasBeats={beats !== null}
               />
-              <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
+              {!ANDROID && (
+                <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
+              )}
             </div>
-            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} />
-            {state.runDir && (
+            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={ANDROID ? null : openExport} fix={fixContext} />
+            {state.runDir && !ANDROID && (
               <PlayAlong
                 runDir={state.runDir}
                 result={state.result}
@@ -1107,6 +1164,7 @@ export function App() {
           onAppearance={inTauri() ? chooseAppearance : null}
           zoom={zoom}
           onZoom={inTauri() ? chooseZoom : null}
+          phone={ANDROID}
           onClose={() => setSettingsOpen(false)}
           onSave={async (command, extraArgs) => {
             // A new engine command means a new model list: the effect above reloads it.

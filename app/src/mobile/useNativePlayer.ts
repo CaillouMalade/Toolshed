@@ -5,13 +5,13 @@
 
 import { Dispatch, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toAppError } from "../contract";
+import { baseName } from "../describe";
 import { effectiveGains } from "../mixer/gains";
 import { normalizeTogether } from "../mixer/peaks";
 import { loopRegion } from "../mixer/practice";
 import { PlayheadStore } from "../playhead";
 import type { Action, AppState } from "../state";
 import { keepsEngine, type Player } from "../usePlayer";
-import { androidBridge } from "./android";
 import { player as native, type NativeStatus } from "./nativeApi";
 
 const WAVEFORM_BUCKETS = 600;
@@ -35,7 +35,13 @@ export function predictPosition(
   return Math.min(Math.max(0, p), duration);
 }
 
-export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, title: string): Player {
+/**
+ * `usePlayer`'s place on Android (App.tsx picks one for the whole session). `beats` is for the
+ * desktop's metronome, which the native engine does not have.
+ */
+export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, _beats?: number[] | null): Player {
+  // The lock screen and the notification show the track by this name.
+  const title = state.inputLabel ?? (state.inputPath ? baseName(state.inputPath) : "Toolshed");
   const playheadRef = useRef<PlayheadStore | null>(null);
   playheadRef.current ??= new PlayheadStore();
   const playhead = playheadRef.current;
@@ -68,7 +74,7 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, tit
   useEffect(() => {
     if (!loading || !result || !runDir) return;
     let cancelled = false;
-    native.open(runDir, WAVEFORM_BUCKETS).then(
+    native.open(runDir, WAVEFORM_BUCKETS, title).then(
       (opened) => {
         if (cancelled) return;
         const raw: Record<string, Float32Array> = {};
@@ -79,7 +85,6 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, tit
         playhead.set(0);
         setPlaying(false);
         setOpen(true);
-        androidBridge()?.playerOpened(title);
         dispatch({ type: "audio_loaded" });
       },
       (err) => {
@@ -102,7 +107,6 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, tit
     setPeaks({});
     playhead.set(0);
     void native.close();
-    androidBridge()?.playerClosed();
   }, [hasMixer, loading, open, playhead]);
 
   // The mixer's state to the engine.

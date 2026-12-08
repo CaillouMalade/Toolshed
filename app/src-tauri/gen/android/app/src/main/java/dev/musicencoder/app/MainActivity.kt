@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,17 +14,19 @@ import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The app's one screen: the Tauri page, plus what only Android can do for it, offered to the
- * page as `window.ToolshedAndroid` (src/mobile/android.ts): pick a file, take a shared one,
- * download the model, and keep the process in the foreground while a separation runs or a
- * track plays. Answers go back through `window.__toolshedAndroid(event)`.
+ * The app's one screen: the Tauri page, plus what only Android can do for it. The page reaches
+ * it as `window.ToolshedAndroid` (src/mobile/android.ts) to pick a file; files and links shared
+ * to the app go to the page through `window.__toolshedAndroid(event)`. The Rust core reaches it
+ * through ToolshedPlugin (links, the model's download, the foreground services).
  */
 class MainActivity : TauriActivity() {
   private val main = Handler(Looper.getMainLooper())
@@ -31,9 +34,16 @@ class MainActivity : TauriActivity() {
   /** Events from before the page was listening (a file shared while the app was closed). */
   private val pending = ArrayList<String>()
   private var pageReady = false
-  private var download: ModelDownload? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // Settings, Appearance (saved by Rust in settings.json, as on the desktop), before the WebView
+    // exists: it reads the theme for the page's prefers-color-scheme when it is made.
+    val saved = try {
+      JSONObject(File(dataDir, "settings.json").readText()).optString("appearance")
+    } catch (_: Exception) {
+      ""
+    }
+    AppCompatDelegate.setDefaultNightMode(nightModeFor(saved))
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     // The page stays clear of the status bar, the navigation bar and the cover screen's camera.
@@ -46,6 +56,25 @@ class MainActivity : TauriActivity() {
     if (savedInstanceState == null) receive(intent)
   }
 
+  /**
+   * The night mode changed while the app runs (Settings, Appearance, or the system's): the
+   * activity keeps itself (uiMode is in configChanges), so the WebView is asked to read the theme
+   * again; if the page still has the other scheme, the activity is made again.
+   */
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    val view = webView ?: return
+    val dark = (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val zoom = view.settings.textZoom
+    view.settings.textZoom = zoom + 1
+    view.settings.textZoom = zoom
+    main.postDelayed({
+      view.evaluateJavascript("matchMedia('(prefers-color-scheme: dark)').matches") { matches ->
+        if ((matches == "true") != dark && !isFinishing) recreate()
+      }
+    }, 300)
+  }
+
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     receive(intent)
@@ -56,8 +85,12 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(Bridge(), "ToolshedAndroid")
   }
 
-  /** A file shared to the app (Seal, Files...) or opened with it. */
+  /** A file shared to the app (Seal, Files...) or opened with it, or a link shared as text. */
   private fun receive(intent: Intent?) {
+    if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+      intent.getStringExtra(Intent.EXTRA_TEXT)?.let { send(JSONObject().put("type", "text").put("text", it)) }
+      return
+    }
     val uri: Uri? = when (intent?.action) {
       Intent.ACTION_SEND ->
         if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
@@ -93,9 +126,16 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  private fun startService(cls: Class<*>, title: String) {
-    val intent = Intent(this, cls).putExtra("title", title)
-    ContextCompat.startForegroundService(this, intent)
+  /** A separation starts ("separation") or a track opens in the player ("playback"). */
+  fun startWork(kind: String, title: String) {
+    val cls = if (kind == "separation") SeparationService::class.java else PlaybackService::class.java
+    if (kind == "separation") askForNotifications()
+    ContextCompat.startForegroundService(this, Intent(this, cls).putExtra("title", title))
+  }
+
+  fun stopWork(kind: String) {
+    val cls = if (kind == "separation") SeparationService::class.java else PlaybackService::class.java
+    stopService(Intent(this, cls))
   }
 
   /** The page's way in. Called on a binder thread: everything that touches views is posted. */
@@ -124,38 +164,6 @@ class MainActivity : TauriActivity() {
         }
       }
     }
-
-    @JavascriptInterface
-    fun downloadModel(url: String, dest: String, size: Long) {
-      download?.cancel()
-      download = ModelDownload(url, java.io.File(dest), size) { send(it) }.also { it.start() }
-    }
-
-    @JavascriptInterface
-    fun cancelDownload() {
-      download?.cancel()
-      download = null
-    }
-
-    /** A separation starts: a notification with its progress keeps it going with the screen off. */
-    @JavascriptInterface
-    fun separationStarted(title: String) {
-      main.post {
-        askForNotifications()
-        startService(SeparationService::class.java, title)
-      }
-    }
-
-    /** A track is open in the player: lock-screen controls, and playback with the screen off. */
-    @JavascriptInterface
-    fun playerOpened(title: String) {
-      main.post { startService(PlaybackService::class.java, title) }
-    }
-
-    @JavascriptInterface
-    fun playerClosed() {
-      main.post { stopService(Intent(this@MainActivity, PlaybackService::class.java)) }
-    }
   }
 
   private fun askForNotifications() {
@@ -163,4 +171,11 @@ class MainActivity : TauriActivity() {
     if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) { }
   }
+}
+
+/** Settings, Appearance as Android's night mode: light, dark, or the system's. */
+fun nightModeFor(appearance: String?): Int = when (appearance) {
+  "light" -> AppCompatDelegate.MODE_NIGHT_NO
+  "dark" -> AppCompatDelegate.MODE_NIGHT_YES
+  else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
 }

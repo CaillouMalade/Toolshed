@@ -19,11 +19,14 @@ async function boot() {
   }
   // The pencil outlines, drawn once per size (no live filter), from the first frame on.
   installSketcher();
-  // The Android app (its shell offers window.ToolshedAndroid): the phone's screens, loaded only there.
-  const Root = isAndroidApp() ? (await import("./mobile/MobileApp")).MobileApp : App;
+  // The Android app (its shell offers window.ToolshedAndroid): the same page, laid out for a phone.
+  if (isAndroidApp()) {
+    document.documentElement.classList.add("android");
+    await import("./mobile/phone.css");
+  }
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <Root />
+      <App />
     </StrictMode>,
   );
   // After the first paint: the textures as bitmaps (the same pixels, drawn once). A timeout of 0

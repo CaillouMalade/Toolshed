@@ -56,14 +56,22 @@ def bundled_deno() -> str | None:
     return str(path) if path and Path(path).is_file() else None
 
 
+def bundled_quickjs() -> str | None:
+    """QuickJS-NG given by `MUSIC_ENCODER_QUICKJS` (the Android app, where Deno does not run)."""
+    path = os.environ.get("MUSIC_ENCODER_QUICKJS")
+    return path if path and Path(path).is_file() else None
+
+
 def js_runtimes() -> dict[str, dict]:
     """The JavaScript runtimes yt-dlp may use: Deno (the engine's own when installed, else
-    yt-dlp's own search) plus Node and Bun if present."""
+    yt-dlp's own search) plus Node and Bun if present, and QuickJS-NG when one is given."""
     deno_path = bundled_deno()
     runtimes: dict[str, dict] = {"deno": {"path": deno_path} if deno_path else {}}
     for name in ("node", "bun"):
         if shutil.which(name):
             runtimes[name] = {}
+    if quickjs := bundled_quickjs():
+        runtimes["quickjs"] = {"path": quickjs}
     return runtimes
 
 
@@ -71,6 +79,8 @@ def found_js_runtimes() -> list[str]:
     found = [name for name in ("deno", "node", "bun") if shutil.which(name)]
     if "deno" not in found and bundled_deno():
         found.insert(0, "deno")
+    if bundled_quickjs():
+        found.append("quickjs")
     return found
 
 

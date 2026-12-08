@@ -42,8 +42,8 @@ describe("the Android shell's events", () => {
     onAndroidEvent((ev) => seen.push(ev.type));
     await Promise.resolve();
     expect(seen).toEqual(["file"]);
-    (win.__toolshedAndroid as (e: unknown) => void)({ type: "download_done" });
-    expect(seen).toEqual(["file", "download_done"]);
+    (win.__toolshedAndroid as (e: unknown) => void)({ type: "text", text: "https://youtu.be/x" });
+    expect(seen).toEqual(["file", "text"]);
   });
 
   it("is not there on the desktop", async () => {
@@ -79,5 +79,40 @@ describe("the mixer on the phone", () => {
     const html = renderToStaticMarkup(<Mixer stems={state.result!.stems} mixer={state.mixer} player={player} dispatch={() => {}} fix={null} />);
     expect(html).not.toContain("open-export");
     expect(html).toContain("chip-");
+  });
+});
+
+describe("the words on the phone", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  async function render(androidShell: boolean) {
+    vi.stubGlobal("window", androidShell ? { ToolshedAndroid: { ready: () => "[]" } } : {});
+    const { AppearanceField, InterfaceSizeField } = await import("../components/Panels");
+    const { PracticeCard } = await import("../components/PracticeCard");
+    return renderToStaticMarkup(
+      <>
+        <AppearanceField value="system" onChange={() => {}} />
+        <InterfaceSizeField value={1} onChange={() => {}} />
+        <PracticeCard mixer={initialState.mixer} dispatch={() => {}} pitchCorrectionAvailable hasBeats={false} />
+      </>,
+    );
+  }
+
+  it("speak of the phone, without keyboard shortcuts or advice it cannot follow", async () => {
+    const html = await render(true);
+    expect(html).toContain("your phone&#x27;s light or dark setting");
+    expect(html).not.toContain("Shortcuts:");
+    expect(html).toContain("the phone does not find beats yet");
+    expect(html).not.toContain("separate it again");
+  });
+
+  it("stay the desktop's on the desktop", async () => {
+    const html = await render(false);
+    expect(html).toContain("your computer&#x27;s light or dark setting");
+    expect(html).toContain("Shortcuts:");
+    expect(html).toContain("no beat times for this track: separate it again, or find its chords");
   });
 });

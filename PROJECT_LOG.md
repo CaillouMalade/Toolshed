@@ -1857,3 +1857,58 @@ was changed (docs/justification/engine.md section 24).
   346 passed. Tag v0.4.1 on 4fa592d; release run 48050255753 passed every job (tests on Windows
   and macOS, both builds, the draft), with no retry needed. Published Toolshed v0.4.1 as Latest
   with `Toolshed_0.4.1_aarch64.dmg` and `Toolshed_0.4.1_x64-setup.exe`; the .dmg link returns 200.
+
+## 2026-12-08: Toolshed for Android (branch `android`)
+
+- **What.** The desktop app on Android, sideloaded (Arthur: "the desktop app but adapted to
+  android"; slab phones only). The page is the desktop's `App.tsx`; the Rust core answers the
+  desktop's commands and keeps the desktop's library format. Details, the tables of what changed
+  and why, and the build commands: `docs/mobile/ANDROID.md`.
+- **How.** Tauri 2 Android (arm64-v8a and x86_64 only: Chaquopy has no 32-bit Python). HT
+  Demucs 6 runs through ONNX Runtime 1.32.0 in Rust (`app/src-tauri/sep`), same settings as the
+  desktop (overlap 0.25, no shifts, 7.8 s windows, 32-bit float); its weights download on the
+  first run from the pinned revision, checked by SHA-256, never in the APK. Search and links run
+  the engine's own Python (`links/`, yt-dlp 2026.11.23) through Chaquopy 17.2.0 and Python
+  3.13; YouTube's JavaScript through QuickJS-NG 0.18.0 built with the NDK. Native playback
+  (`app/src-tauri/player`, AAudio, the phase vocoder ported to Rust) keeps playing with the
+  screen off. Parts are 16-bit FLAC scaled by `stem_gain` (80 MB for a 4-minute song, against
+  526 MB of float WAV).
+- **Licences.** No GPL code in the APK (Chaquopy and QuickJS-NG are MIT). ONNX Runtime's
+  telemetry is off (`with_telemetry(false)`) and its Android telemetry provider removed from the
+  manifest. New crates reviewed in `licenses-reviewed.json` (texts in `licenses-extra/`);
+  `THIRD_PARTY_NOTICES.md` gains section 9 for the APK, nothing else changed in it.
+- **Checked on the emulator** (Android 15 x86_64, 4 GB): a 4-minute commercial song searched by
+  name, matched on YouTube, fetched (4.2 MB Opus) and separated in 194 s (separating 146.7 s);
+  sum of the parts against the mix 22.0 dB; six parts in the mixer; play, seek, mute, solo, the
+  "No vocals" preset, speed 1.25x (measured 1.246x), A-B loop, playback with the screen off and
+  the notification's controls; Light, Dark and System; Interface size; the activity log through
+  the share sheet; a shared or picked file keeps its own name.
+- **Same separation as the laptop.** Same 44.1 kHz WAV, phone against the desktop engine on the
+  processor: SDR 82.2 (drums), 80.4 (bass), 70.3 (other), 78.4 (vocals), 68.9 (guitar), 64.9
+  (piano), 77.8 dB over all six; largest difference 2.8 to 12.4 steps of 16 bits; the
+  difference sits about 98 dB under full scale. Rounding the laptop's own parts to 16 bits gives
+  82.6 to 65.2 dB, so the difference is the 16-bit storage; the rest is ONNX Runtime and PyTorch
+  adding in a different order. The laptop's processor against its graphics card: 61.1 dB.
+  Laptop processor 77 s, graphics card 9 s, emulator 147 s for the separation.
+- **Not on the phone, and why.** Key, tempo, beats and the Metronome; Play along (chords, tab,
+  drums, lyrics, sections, Repeat); the Fix menu; other models: they need librosa (numba, scipy,
+  scikit-learn), onnxruntime for Python, ctranslate2 or PyTorch, and Chaquopy has none of them
+  for Python 3.11+ (yt-dlp needs 3.11). The card says "Key unclear" and "Tempo not found"
+  rather than hiding. Not built yet but possible: export (needs Android's save dialog) and the
+  A/B with the original. Touch adaptations: no shortcut help or letter keys, no engine command,
+  files through the picker and share sheet.
+- **Verified.** `tsc` clean; app `vitest` 688 passed, 1 skipped (2 workers); `cargo test -j 2`:
+  desktop crate 106 + 1, `toolshed-sep` 13, `toolshed-player` 34 (2 ignored); engine `pytest`
+  347 passed (one process, its own `--basetemp`); the licence check passes for both Android targets and the desktop. Each run
+  alone with more than 12 GB free. Signed release APK `app-universal-release.apk`, 65.6 MB
+  (65,621,824 bytes), certificate CN=Toolshed; the key stays outside the repository.
+- **Only a real phone can confirm:** arm64 speed and heat, peak memory, the lock screen and
+  notification on the phone's own Android, audio focus, headphones and Bluetooth, YouTube's
+  checks on a mobile network, sharing from other apps, the model's download on a slow
+  connection (listed in `ANDROID.md`).
+
+Build (from `app/`, with JDK 21, the Android SDK and NDK 29):
+
+```sh
+npx tauri android build --apk --target aarch64 --target x86_64
+```

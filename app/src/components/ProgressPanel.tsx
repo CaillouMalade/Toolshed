@@ -5,6 +5,7 @@ import type { ModelList } from "../contract";
 import { progressWords } from "../fixes";
 import type { Progress } from "../state";
 import { Icon, type IconName } from "./Icon";
+import { isAndroidApp } from "../mobile/android";
 
 interface Props {
   inputPath: string | null;
@@ -79,8 +80,8 @@ export function TimeLeft({
     fromPace !== null
       ? "From the separation's pace so far"
       : wording === "up to"
-        ? `No earlier runs on this Mac yet: ${formatEstimate(seconds, wording)} in all`
-        : `Estimated from this machine's earlier runs: ${formatEstimate(seconds)} in all`;
+        ? `No earlier runs on ${isAndroidApp() ? "this phone" : "this Mac"} yet: ${formatEstimate(seconds, wording)} in all`
+        : `Estimated from ${isAndroidApp() ? "this phone's" : "this machine's"} earlier runs: ${formatEstimate(seconds)} in all`;
   return (
     <p className="progress-time soft" data-testid="time-left" title={title}>
       {left ? `${left[0].toUpperCase()}${left.slice(1)}` : fromPace !== null ? "Nearly there" : "Nearly there, or taking longer than usual"}

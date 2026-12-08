@@ -1,23 +1,30 @@
-//! Toolshed on Android (docs/mobile/MOBILE-PLAN.md): the same library and result.json as the
-//! desktop, with the separation done in process by toolshed-sep (HT Demucs 6 through ONNX
-//! Runtime on the processor) and the playback by toolshed-player (six FLAC parts in one audio
-//! callback). The desktop's engine process, setup and exports are not part of the phone app.
+//! Toolshed on Android: the desktop app (App.tsx, the same commands and the same library),
+//! with what a phone cannot run replaced underneath (docs/mobile/ANDROID.md):
 //!
-//! The Kotlin side (gen/android) picks and receives files, downloads the model's weights, and
-//! keeps the process in the foreground while a separation runs or a track plays; it reaches
-//! the run and the player through the JNI functions in `jni.rs`.
+//! - the separation runs in process (toolshed-sep: HT Demucs 6 through ONNX Runtime on the
+//!   processor) instead of the Python engine; HT Demucs 6 is the phone's only model;
+//! - the desktop engine's links code (search, links, the fetch with yt-dlp) runs in Python
+//!   inside the app (Chaquopy), and the model's weights download on the first run as the
+//!   engine downloads them, both through the Kotlin side (`ToolshedPlugin`);
+//! - playback is native (toolshed-player), so it goes on with the screen locked.
+//!
+//! The commands keep the desktop's names, arguments and answers (src/api.ts). The Kotlin side
+//! reads the run and the player through the JNI functions in `jni.rs`.
 
 mod jni;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime};
 
-use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager};
+use tauri::plugin::PluginHandle;
+use tauri::{AppHandle, Manager, Wry};
 use toolshed_player::Player;
 use toolshed_sep::chunks::{can_resume, Hooks};
 use toolshed_sep::model::{ModelFiles, OnnxDemucs, WindowModel};
@@ -25,16 +32,19 @@ use toolshed_sep::pipeline::{process, ModelReport, RESULT_FILE, WORK_DIR};
 use toolshed_sep::weights::{verify_download, Manifest};
 use toolshed_sep::SepError;
 
-use crate::contract::{EngineEvent, EventKind};
+use crate::config::CommandSource;
+use crate::contract::{parse_resolve, EngineEvent, EventKind, ModelInfo, ModelList};
 use crate::error::{AppError, ErrorKind};
 use crate::runner::RunMessage;
-use crate::{config, library, RunOutcome};
+use crate::{activity, config, library, links, paper, setup, EngineStatus, RunOutcome};
 
 /// The network without its weights (sep/export/export_graph.py writes it to gen/model).
 const GRAPH: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/gen/model/htdemucs_6s.graph.onnx"));
 /// Where the weights come from and where each tensor goes (same script).
 const MANIFEST: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/gen/model/htdemucs_6s.manifest.json"));
 const GRAPH_FILE: &str = "htdemucs_6s.graph.onnx";
+/// The phone's one model, named as the engine names it.
+const MODEL: &str = "htdemucs_6s";
 /// ONNX Runtime from its Android package, loaded by name from the app's libraries.
 const RUNTIME: &str = "libonnxruntime.so";
 /// The input is moved into its run folder under this name (plus its extension), so a run the
@@ -42,10 +52,15 @@ const RUNTIME: &str = "libonnxruntime.so";
 const INPUT_STEM: &str = "input";
 /// ONNX Runtime's threads: the phone's big cores, leaving the rest to the system.
 const MAX_THREADS: usize = 4;
+/// What the progress bar gives each stage before the separation's own (engine progress.py).
+const FETCH_SPAN: (f64, f64) = (0.0, 4.0);
+const LOAD_SPAN: (f64, f64) = (5.0, 10.0);
+/// How often the Rust side asks Kotlin how a download is going.
+const POLL: Duration = Duration::from_millis(250);
 
 // ---------- state shared with the Kotlin side ----------
 
-/// The separation in progress: its cancel flag and its percent, for the notification.
+/// The separation in progress: its cancel flag and its folder.
 struct ActiveRun {
     cancel: Arc<AtomicBool>,
     dir: PathBuf,
@@ -68,11 +83,29 @@ struct OpenTrack {
 
 static PLAYER: Mutex<Option<OpenTrack>> = Mutex::new(None);
 
+/// ToolshedPlugin.kt, registered when the app starts.
+/// The app, for the activity log of a run.
+static APP: OnceLock<AppHandle> = OnceLock::new();
+static ANDROID: OnceLock<PluginHandle<Wry>> = OnceLock::new();
+
 fn lock<T>(m: &'static Mutex<T>) -> MutexGuard<'static, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-// ---------- folders ----------
+/// Ask the Kotlin side (blocks until it answers: never on the main thread).
+fn android<T: DeserializeOwned>(command: &str, payload: serde_json::Value) -> Result<T, AppError> {
+    let handle = ANDROID.get().ok_or_else(|| AppError::new(ErrorKind::Io, "The Android side is not ready yet."))?;
+    handle
+        .run_mobile_plugin(command, payload)
+        .map_err(|e| AppError::new(ErrorKind::Io, format!("Android ({command}): {e}")))
+}
+
+/// Start or stop a foreground service; the app works without one (no notification permission).
+fn service(start: bool, kind: &str, title: &str) {
+    let _ = android::<serde_json::Value>(if start { "serviceStart" } else { "serviceStop" }, json!({"kind": kind, "title": title}));
+}
+
+// ---------- folders and settings ----------
 
 fn app_dir(app: &AppHandle) -> Result<PathBuf, AppError> {
     app.path()
@@ -99,34 +132,307 @@ fn sep_error(e: SepError) -> AppError {
     AppError::new(ErrorKind::EngineFailed, e.message).with_engine_error_type(Some(e.kind.to_string()))
 }
 
-// ---------- the model ----------
+// ---------- the engine, as the desktop's Settings and start screen see it ----------
 
-#[derive(Serialize)]
-struct ModelStatus {
-    /// The weights are downloaded and checked.
-    ready: bool,
-    url: String,
-    /// Where the download goes; `mobile_model_check` checks it and moves it in place.
-    download_path: String,
-    size: u64,
+fn status(app: &AppHandle) -> Result<EngineStatus, AppError> {
+    Ok(EngineStatus {
+        command: vec!["toolshed-sep".into()],
+        extra_args: vec![],
+        model: Some(MODEL.into()),
+        source: CommandSource::Default,
+        saved_command: None,
+        saved_extra_args: None,
+        resolved_program: Some("toolshed-sep".into()),
+        found: true,
+        runs_dir: runs_root(app)?.to_string_lossy().into_owned(),
+        installed_engine: String::new(),
+    })
+}
+
+#[tauri::command]
+fn engine_status(app: AppHandle) -> Result<EngineStatus, AppError> {
+    status(&app)
+}
+
+/// The engine is part of the phone app: there is no command line to set.
+#[tauri::command]
+fn set_engine_command(app: AppHandle, command: Option<String>, extra_args: Option<String>) -> Result<EngineStatus, AppError> {
+    let _ = (command, extra_args);
+    status(&app)
+}
+
+#[tauri::command]
+fn set_engine_model(app: AppHandle, model: Option<String>) -> Result<EngineStatus, AppError> {
+    checked_model(model)?;
+    status(&app)
+}
+
+fn checked_model(model: Option<String>) -> Result<(), AppError> {
+    match model.as_deref().map(str::trim) {
+        None | Some("") | Some(MODEL) => Ok(()),
+        Some(other) => Err(AppError::new(ErrorKind::InvalidInput, format!("The phone separates with HT Demucs only, not {other}."))),
+    }
 }
 
 fn weights_path(app: &AppHandle, m: &Manifest) -> Result<PathBuf, AppError> {
     Ok(model_dir(app)?.join(&m.download.file))
 }
 
+fn weights_ready(app: &AppHandle, m: &Manifest) -> bool {
+    weights_path(app, m).is_ok_and(|p| std::fs::metadata(p).is_ok_and(|md| md.len() == m.download.size))
+}
+
+/// The engine's `models --json` for the phone: HT Demucs 6 alone, with the desktop's words.
 #[tauri::command]
-fn mobile_model_status(app: AppHandle) -> Result<ModelStatus, AppError> {
+fn engine_models(app: AppHandle) -> Result<ModelList, AppError> {
     let m = manifest();
-    let path = weights_path(&app, &m)?;
-    std::fs::create_dir_all(model_dir(&app)?).map_err(|e| AppError::io("creating the model folder", e))?;
-    let ready = std::fs::metadata(&path).is_ok_and(|md| md.len() == m.download.size);
-    Ok(ModelStatus {
-        ready,
-        url: m.download.url.clone(),
-        download_path: part_path(&path).to_string_lossy().into_owned(),
-        size: m.download.size,
+    Ok(ModelList {
+        default: Some(MODEL.into()),
+        default_cpu: Some(MODEL.into()),
+        note: None,
+        models: vec![ModelInfo {
+            name: MODEL.into(),
+            default: true,
+            sources: Some(m.sources.clone()),
+            uses_accelerator: Some(false),
+            development_only: false,
+            description: String::new(),
+            problem: None,
+            label: Some("HT Demucs (6 parts, fast)".into()),
+            download_mb: Some((m.download.size as f64 / 1e6).round()),
+            licence: Some(
+                "No clear licence on the weights: treat as non-commercial, personal use only. Code MIT; author: weights likely CC BY-NC."
+                    .into(),
+            ),
+            downloaded: Some(weights_ready(&app, &m)),
+        }],
     })
+}
+
+/// The desktop's engine setup installs Python and PyTorch: the phone has nothing to set up.
+#[tauri::command]
+fn setup_status(app: AppHandle) -> Result<setup::SetupStatus, AppError> {
+    Ok(setup::SetupStatus {
+        available: false,
+        unavailable_reason: Some("The phone app's engine is built in.".into()),
+        installed: None,
+        update_available: false,
+        gpu: None,
+        recommended: None,
+        recommendation_note: None,
+        choices: vec![],
+        install_dir: app_dir(&app)?.to_string_lossy().into_owned(),
+        free_bytes: None,
+        running: false,
+        platform: "android".into(),
+    })
+}
+
+// ---------- Settings: appearance and interface size, saved as on the desktop ----------
+// The same settings file and checks as the desktop (config.rs, paper.rs); Android applies them its
+// own way: the night mode of the app's DayNight theme (the page's `prefers-color-scheme` follows it)
+// and the WebView's text zoom (wry has no page zoom on Android). The page reads both once at start,
+// which is when the saved ones are applied.
+
+fn settings_file(app: &AppHandle) -> Result<PathBuf, AppError> {
+    Ok(app_dir(app)?.join("settings.json"))
+}
+
+fn apply_look(appearance: Option<&str>, zoom: Option<f64>) {
+    if let Err(e) = android::<serde_json::Value>("look", json!({"appearance": appearance, "zoom": zoom})) {
+        eprintln!("{}", e.message);
+    }
+}
+
+#[tauri::command]
+async fn get_appearance(app: AppHandle) -> Result<String, AppError> {
+    let saved = config::load_settings(&settings_file(&app)?).appearance;
+    let saved = paper::checked_appearance(saved.as_deref()).ok().flatten();
+    apply_look(Some(saved.as_deref().unwrap_or("system")), None);
+    Ok(saved.unwrap_or_else(|| "system".into()))
+}
+
+#[tauri::command]
+async fn set_appearance(app: AppHandle, appearance: String) -> Result<String, AppError> {
+    let saved = paper::checked_appearance(Some(&appearance)).map_err(|m| AppError::new(ErrorKind::InvalidInput, m))?;
+    let path = settings_file(&app)?;
+    let mut settings = config::load_settings(&path);
+    settings.appearance = saved.clone();
+    config::save_settings(&path, &settings)?;
+    apply_look(Some(saved.as_deref().unwrap_or("system")), None);
+    Ok(saved.unwrap_or_else(|| "system".into()))
+}
+
+#[tauri::command]
+async fn get_interface_zoom(app: AppHandle) -> Result<f64, AppError> {
+    let zoom = paper::zoom_for(config::load_settings(&settings_file(&app)?).interface_zoom);
+    apply_look(None, Some(zoom));
+    Ok(zoom)
+}
+
+#[tauri::command]
+async fn set_interface_zoom(app: AppHandle, zoom: f64) -> Result<f64, AppError> {
+    let saved = paper::checked_zoom(zoom).map_err(|m| AppError::new(ErrorKind::InvalidInput, m))?;
+    let path = settings_file(&app)?;
+    let mut settings = config::load_settings(&path);
+    settings.interface_zoom = saved;
+    config::save_settings(&path, &settings)?;
+    let applied = saved.unwrap_or(1.0);
+    apply_look(None, Some(applied));
+    Ok(applied)
+}
+
+// ---------- The activity log: the desktop's (activity.rs), in the app's folder ----------
+
+/// One line from the page, as on the desktop (lib.rs `activity_note`).
+#[tauri::command]
+fn activity_note(app: AppHandle, kind: String, message: String) {
+    crate::activity_note(app, kind, message);
+}
+
+/// The log, with the desktop's header and redaction, handed to Android's share sheet (save it to
+/// Files or Drive, mail it...), the phone's way of saving a file. Always `None`: the sheet
+/// answers nothing back.
+#[tauri::command]
+async fn activity_save(app: AppHandle) -> Result<Option<String>, AppError> {
+    let name = activity::suggested_name(SystemTime::now());
+    let log = crate::activity_log(&app).map(|l| l.read_all()).unwrap_or_default();
+    let header = vec![
+        format!("Saved {} by Toolshed {}", activity::iso_utc(SystemTime::now()), app.package_info().version),
+        format!("System: {} {}", std::env::consts::OS, std::env::consts::ARCH),
+    ];
+    let (home, user) = activity::home_and_user();
+    // The desktop's words, said of the phone.
+    let text = activity::report(&log, &header, home.as_deref(), user.as_deref()).replace("on your computer", "on your phone");
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| AppError::new(ErrorKind::Io, format!("no app cache folder: {e}")))?
+        .join("shared");
+    std::fs::create_dir_all(&dir).map_err(|e| AppError::io("saving the activity log", e))?;
+    let dest = dir.join(&name);
+    std::fs::write(&dest, text).map_err(|e| AppError::io("saving the activity log", e))?;
+    android::<serde_json::Value>("shareFile", json!({"path": dest.to_string_lossy(), "mime": "text/plain", "title": "Save the activity log"}))?;
+    // The share sheet does not say where the file went, or whether it went anywhere.
+    Ok(None)
+}
+
+#[tauri::command]
+fn link_from_shortcut(_path: String) -> Option<String> {
+    None
+}
+
+// ---------- links: the desktop engine's code, in Python on the phone ----------
+
+#[derive(Deserialize)]
+struct PyAnswer {
+    json: String,
+}
+
+/// What a link would fetch (`resolve --json`), read with the desktop's parser.
+#[tauri::command]
+async fn resolve_link(url: String) -> Result<serde_json::Value, AppError> {
+    let url = links::check_link(&url)?;
+    let answer = tauri::async_runtime::spawn_blocking(move || android::<PyAnswer>("links", json!({"op": "resolve", "text": url})))
+        .await
+        .map_err(|e| AppError::new(ErrorKind::Io, e.to_string()))??;
+    parse_resolve(&answer.json)
+}
+
+/// Songs by artist or title (`search --json`, Deezer), with the desktop's checks.
+#[tauri::command]
+async fn search_tracks(query: String) -> Result<serde_json::Value, AppError> {
+    let query = query.split_whitespace().collect::<Vec<_>>().join(" ");
+    if query.is_empty() {
+        return Err(AppError::new(ErrorKind::InvalidInput, "Type an artist or a song title to search."));
+    }
+    if query.chars().count() > 200 || query.chars().any(|c| c.is_control()) {
+        return Err(AppError::new(ErrorKind::InvalidInput, "That search is too long: use a few words of the artist or the title."));
+    }
+    let answer = tauri::async_runtime::spawn_blocking(move || android::<PyAnswer>("links", json!({"op": "search", "text": query, "limit": 10})))
+        .await
+        .map_err(|e| AppError::new(ErrorKind::Io, e.to_string()))??;
+    parse_resolve(&answer.json)
+}
+
+#[derive(Deserialize)]
+struct FetchStatus {
+    fraction: f64,
+    message: String,
+    result: Option<String>,
+}
+
+/// The engine's `fetch` stage: download the link's audio into `dir`, reporting as the engine
+/// does. Returns the file (decoded to WAV by the phone when the Rust core cannot read it).
+fn fetch(text: &str, dir: &Path, cancel: &AtomicBool, emit: &dyn Fn(&str, f64, String)) -> Result<PathBuf, AppError> {
+    let job = dir_id(dir);
+    let dest = dir.join("fetch");
+    std::fs::create_dir_all(&dest).map_err(|e| AppError::io("creating the fetch folder", e))?;
+    android::<serde_json::Value>("fetchStart", json!({"job": job, "text": text, "dest": dest.to_string_lossy()}))?;
+    let mut asked_to_stop = false;
+    loop {
+        std::thread::sleep(POLL);
+        if cancel.load(Ordering::SeqCst) && !asked_to_stop {
+            asked_to_stop = true;
+            let _ = android::<serde_json::Value>("fetchCancel", json!({"job": job}));
+        }
+        let s: FetchStatus = android("fetchStatus", json!({"job": job}))?;
+        if let Some(result) = s.result {
+            if cancel.load(Ordering::SeqCst) {
+                return Err(AppError::new(ErrorKind::Cancelled, "Stopped"));
+            }
+            let value = parse_resolve(&result).map_err(|e| {
+                let message = format!("{} (stage: fetch)", e.message);
+                AppError { message, ..e }
+            })?;
+            let file = value["file"].as_str().map(PathBuf::from).filter(|p| p.is_file());
+            return file.ok_or_else(|| AppError::new(ErrorKind::EngineFailed, "The download finished without an audio file (stage: fetch)."));
+        }
+        emit("fetch", FETCH_SPAN.0 + (FETCH_SPAN.1 - FETCH_SPAN.0) * s.fraction.clamp(0.0, 1.0), s.message);
+    }
+}
+
+// ---------- the model's weights, downloaded on the first run ----------
+
+#[derive(Deserialize)]
+struct DownloadStatus {
+    #[serde(default)]
+    received: u64,
+    finished: bool,
+    error: Option<String>,
+}
+
+/// Download and check the weights (the engine's "Loading the model" stage, 0 to 90 % of it).
+fn download_weights(m: &Manifest, weights: &Path, cancel: &AtomicBool, emit: &dyn Fn(&str, f64, String)) -> Result<(), SepError> {
+    let part = part_path(weights);
+    let mb = |b: u64| (b as f64 / 1e6).round();
+    android::<serde_json::Value>("modelDownloadStart", json!({"url": m.download.url, "dest": part.to_string_lossy(), "size": m.download.size}))
+        .map_err(|e| SepError::model(e.message))?;
+    loop {
+        std::thread::sleep(POLL);
+        if cancel.load(Ordering::SeqCst) {
+            let _ = android::<serde_json::Value>("modelDownloadCancel", json!({}));
+            return Err(SepError::cancelled());
+        }
+        let s: DownloadStatus = android("modelDownloadStatus", json!({})).map_err(|e| SepError::model(e.message))?;
+        if s.finished {
+            if let Some(e) = s.error {
+                return Err(SepError::model(format!("The model could not be downloaded: {e}")));
+            }
+            break;
+        }
+        let fraction = s.received as f64 / m.download.size.max(1) as f64;
+        emit(
+            "load_model",
+            LOAD_SPAN.0 + (LOAD_SPAN.1 - LOAD_SPAN.0) * 0.9 * fraction.clamp(0.0, 1.0),
+            format!("Downloading the model: {} of {} MB", mb(s.received), mb(m.download.size)),
+        );
+    }
+    if let Err(e) = verify_download(&part, m) {
+        let _ = std::fs::remove_file(&part);
+        return Err(SepError::model(format!("The model's download is damaged: {}", e.message)));
+    }
+    std::fs::rename(&part, weights).map_err(|e| SepError::io(format!("saving the model: {e}")))
 }
 
 fn part_path(path: &Path) -> PathBuf {
@@ -135,24 +441,11 @@ fn part_path(path: &Path) -> PathBuf {
     PathBuf::from(p)
 }
 
-/// Check the finished download against its pinned size and SHA-256, then put it in place. A
-/// file that does not match is deleted.
-#[tauri::command(async)]
-fn mobile_model_check(app: AppHandle) -> Result<bool, AppError> {
-    let m = manifest();
-    let path = weights_path(&app, &m)?;
-    let part = part_path(&path);
-    if let Err(e) = verify_download(&part, &m) {
-        let _ = std::fs::remove_file(&part);
-        return Err(AppError::new(ErrorKind::SetupFailed, format!("The download is damaged: {}", e.message)));
-    }
-    std::fs::rename(&part, &path).map_err(|e| AppError::io("saving the model", e))?;
-    Ok(true)
-}
-
 /// The graph on disk for ONNX Runtime, rewritten when the app brings a different one.
 fn graph_file(app: &AppHandle) -> Result<PathBuf, AppError> {
-    let path = model_dir(app)?.join(GRAPH_FILE);
+    let dir = model_dir(app)?;
+    std::fs::create_dir_all(&dir).map_err(|e| AppError::io("creating the model folder", e))?;
+    let path = dir.join(GRAPH_FILE);
     let same = std::fs::metadata(&path).is_ok_and(|md| md.len() == GRAPH.len() as u64)
         && std::fs::read(&path).is_ok_and(|b| b == GRAPH);
     if !same {
@@ -184,20 +477,46 @@ fn pace() {
     }
 }
 
+fn engine_event(event: EventKind, stage: &str, percent: f64, message: String) -> EngineEvent {
+    EngineEvent { event, stage: stage.into(), percent, message, result_path: None, error_type: None, reason: None, duration_s: None }
+}
+
 fn to_engine_event(e: &toolshed_sep::Event) -> EngineEvent {
     EngineEvent {
-        event: match e.event {
-            "done" => EventKind::Done,
-            "error" => EventKind::Error,
-            _ => EventKind::Progress,
-        },
-        stage: e.stage.to_string(),
-        percent: e.percent,
-        message: e.message.clone(),
         result_path: e.result_path.clone(),
-        error_type: None,
-        reason: None,
         duration_s: e.duration_s,
+        ..engine_event(
+            match e.event {
+                "done" => EventKind::Done,
+                "error" => EventKind::Error,
+                _ => EventKind::Progress,
+            },
+            e.stage,
+            e.percent,
+            e.message.clone(),
+        )
+    }
+}
+
+/// The run's events to the page, the percent never going back (the contract), and to the notification.
+struct Events<'a> {
+    channel: &'a Channel<RunMessage>,
+    last: Mutex<f64>,
+}
+
+impl Events<'_> {
+    fn send(&self, mut event: EngineEvent) {
+        {
+            let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+            event.percent = event.percent.max(*last);
+            *last = event.percent;
+        }
+        RUN_PERCENT.store(event.percent.round().clamp(0.0, 100.0) as i32, Ordering::Relaxed);
+        let _ = self.channel.send(RunMessage::Engine { event });
+    }
+
+    fn progress(&self, stage: &str, percent: f64, message: String) {
+        self.send(engine_event(EventKind::Progress, stage, percent, message));
     }
 }
 
@@ -208,7 +527,7 @@ fn kept_input(run_dir: &Path) -> Option<PathBuf> {
     })
 }
 
-/// Move (or copy) the received file into its run folder.
+/// Move (or copy) the file into its run folder.
 fn keep_input(file: &Path, run_dir: &Path) -> Result<PathBuf, AppError> {
     let ext = file.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
     let dest = run_dir.join(format!("{INPUT_STEM}{ext}"));
@@ -219,28 +538,43 @@ fn keep_input(file: &Path, run_dir: &Path) -> Result<PathBuf, AppError> {
     Ok(dest)
 }
 
-/// Run the separation into `run_dir` on this thread (a blocking one).
-fn separate(app: &AppHandle, input: &Path, display: &str, run_dir: &Path, cancel: &AtomicBool, on_event: &Channel<RunMessage>) -> Result<RunOutcome, AppError> {
+/// What a run separates: a file already in its folder, or a link to fetch first.
+enum Source {
+    File(PathBuf),
+    Link(String),
+}
+
+/// Fetch (a link), download the weights (the first run), separate into `run_dir`: on this
+/// thread, a blocking one.
+fn separate(app: &AppHandle, source: Source, display: &str, run_dir: &Path, cancel: &AtomicBool, events: &Events<'_>) -> Result<RunOutcome, AppError> {
+    let emit = |stage: &str, percent: f64, message: String| events.progress(stage, percent, message);
+    let input = match source {
+        Source::File(file) => file,
+        Source::Link(url) => {
+            emit("fetch", FETCH_SPAN.0, "Reading the page".into());
+            let fetched = fetch(&url, run_dir, cancel, &emit)?;
+            let kept = keep_input(&fetched, run_dir)?;
+            let _ = std::fs::remove_dir_all(run_dir.join("fetch"));
+            kept
+        }
+    };
     let m = manifest();
     let weights = weights_path(app, &m)?;
-    if !weights.is_file() {
-        return Err(AppError::new(ErrorKind::SetupFailed, "The separation model is not downloaded yet."));
-    }
     let graph = graph_file(app)?;
     let threads = threads();
     let mut load = || {
+        let first_download = !weights_ready(app, &m);
+        if first_download {
+            download_weights(&m, &weights, cancel, &emit)?;
+        }
         let files = ModelFiles { runtime: Path::new(RUNTIME), graph: &graph, manifest: &m, safetensors: &weights };
         let model: Box<dyn WindowModel> = Box::new(OnnxDemucs::load(&files, threads)?);
-        Ok((model, ModelReport { name: m.model.clone(), runtime: "onnxruntime".into(), threads, first_download: false }))
+        Ok((model, ModelReport { name: m.model.clone(), runtime: "onnxruntime".into(), threads, first_download }))
     };
     let progress = |_done: usize, _all: usize| {};
     let hooks = Hooks { progress: &progress, cancel, pace: &pace };
-    let emit = |e: toolshed_sep::Event| {
-        RUN_PERCENT.store(e.percent.round().clamp(0.0, 100.0) as i32, Ordering::Relaxed);
-        let _ = on_event.send(RunMessage::Engine { event: to_engine_event(&e) });
-    };
-    process(input, display, run_dir, &mut load, &hooks, &emit).map_err(sep_error)?;
-    let _ = std::fs::remove_file(input);
+    process(&input, display, run_dir, &mut load, &hooks, &|e: toolshed_sep::Event| events.send(to_engine_event(&e))).map_err(sep_error)?;
+    let _ = std::fs::remove_file(&input);
     let (dir, result) = library::open(&runs_root(app)?, &dir_id(run_dir))?;
     Ok(RunOutcome { run_dir: dir.to_string_lossy().into_owned(), result })
 }
@@ -249,51 +583,97 @@ fn dir_id(dir: &Path) -> String {
     dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-/// Claim the one run slot for `dir`, run `work` on a blocking thread, release the slot.
-async fn run_in(dir: PathBuf, work: impl FnOnce(&AtomicBool) -> Result<RunOutcome, AppError> + Send + 'static) -> Result<RunOutcome, AppError> {
+/// Claim the one run slot for `dir`, run `work` on a blocking thread with the separation's
+/// notification up, release the slot.
+async fn run_in(
+    dir: PathBuf,
+    title: String,
+    on_event: Channel<RunMessage>,
+    work: impl FnOnce(&AtomicBool, &Events<'_>) -> Result<RunOutcome, AppError> + Send + 'static,
+) -> Result<RunOutcome, AppError> {
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let mut run = lock(&RUN);
         if run.is_some() {
             return Err(AppError::new(ErrorKind::Busy, "A track is already being processed."));
         }
-        *run = Some(ActiveRun { cancel: cancel.clone(), dir });
+        *run = Some(ActiveRun { cancel: cancel.clone(), dir: dir.clone() });
     }
     RUN_PERCENT.store(0, Ordering::Relaxed);
-    let outcome = tauri::async_runtime::spawn_blocking(move || work(&cancel)).await;
+    let log = APP.get().and_then(crate::activity_log);
+    let run_log = activity::RunLog::new(log.as_deref(), format!("separation of {title}"));
+    let _ = on_event.send(RunMessage::Started { run_dir: dir.to_string_lossy().into_owned(), command: "toolshed-sep".into() });
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        service(true, "separation", &title);
+        let events = Events { channel: &on_event, last: Mutex::new(0.0) };
+        work(&cancel, &events)
+    })
+    .await;
     let outcome = outcome.unwrap_or_else(|e| Err(AppError::new(ErrorKind::EngineFailed, format!("The separation stopped unexpectedly: {e}"))));
+    run_log.end(&outcome);
     LAST_OUTCOME.store(if outcome.is_ok() { 1 } else { 2 }, Ordering::Relaxed);
     *lock(&RUN) = None;
     RUN_PERCENT.store(-1, Ordering::Relaxed);
     outcome
 }
 
-/// Separate a file the Kotlin side copied into the app (picker or share sheet). `title`: the
-/// file's name as the user knows it.
+/// As on the desktop: `input` is a file path (picked or shared, copied into the app by the
+/// Kotlin side) or an http(s) link; `title` names a link's run folder; `meta` is what the app
+/// knows about a link, kept in `track.json`.
 #[tauri::command]
-async fn mobile_start_run(app: AppHandle, path: String, title: Option<String>, on_event: Channel<RunMessage>) -> Result<RunOutcome, AppError> {
-    let file = PathBuf::from(&path);
-    if !file.is_file() {
+async fn start_run(
+    app: AppHandle,
+    input: String,
+    title: Option<String>,
+    meta: Option<library::RunMeta>,
+    model: Option<String>,
+    on_event: Channel<RunMessage>,
+) -> Result<RunOutcome, AppError> {
+    checked_model(model)?;
+    let is_link = links::is_link(&input);
+    let input = if is_link { links::check_link(&input)? } else { input };
+    let file = PathBuf::from(&input);
+    if !is_link && !file.is_file() {
         return Err(AppError::new(ErrorKind::InvalidInput, "The file did not arrive. Try sharing it again."));
     }
-    let name = title.clone().unwrap_or_else(|| file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+    let name = if is_link {
+        title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "link".into())
+    } else {
+        file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "track".into())
+    };
     let root = runs_root(&app)?;
     std::fs::create_dir_all(&root).map_err(|e| AppError::io("creating the runs folder", e))?;
     let run_dir = config::new_run_dir_named(&root, &name, SystemTime::now());
     std::fs::create_dir_all(&run_dir).map_err(|e| AppError::io("creating the run folder", e))?;
-    let info = library::TrackInfo { input: name.clone(), is_link: false, title: Some(name.clone()), ..Default::default() };
+    let info = if is_link {
+        library::track_info_for(&input, true, meta)
+    } else {
+        // The file is moved into the run: it is known by its name, as the user saw it.
+        library::TrackInfo { input: name.clone(), title: Some(name.clone()), ..library::track_info_for(&input, false, None) }
+    };
     let _ = library::write_track_info(&run_dir, &info);
-    let input = keep_input(&file, &run_dir)?;
-    let _ = on_event.send(RunMessage::Started { run_dir: run_dir.to_string_lossy().into_owned(), command: "toolshed-sep".into() });
+    let source = if is_link { Source::Link(input) } else { Source::File(keep_input(&file, &run_dir)?) };
     let dir = run_dir.clone();
-    let outcome = run_in(run_dir.clone(), move |cancel| separate(&app, &input, &name, &dir, cancel, &on_event)).await;
+    let display = name.clone();
+    let outcome = run_in(run_dir.clone(), name, on_event, move |cancel, events| separate(&app, source, &display, &dir, cancel, events)).await;
     if outcome.as_ref().is_err_and(|e| e.kind == ErrorKind::Cancelled) {
         let _ = std::fs::remove_dir_all(&run_dir);
     }
     outcome
 }
 
-/// The runs the system stopped half way that can carry on (their input and checkpoint are there).
+/// Separating again with another model, and changing parts (`rework`), need the desktop engine.
+#[tauri::command]
+fn separate_again() -> Result<RunOutcome, AppError> {
+    Err(AppError::new(ErrorKind::InvalidInput, "The phone separates with HT Demucs only."))
+}
+
+#[tauri::command]
+fn rework_track() -> Result<RunOutcome, AppError> {
+    Err(AppError::new(ErrorKind::InvalidInput, "Changing parts needs the desktop app."))
+}
+
+/// The runs Android stopped half way that can carry on (their input and checkpoint are there).
 #[derive(Serialize)]
 struct Resumable {
     id: String,
@@ -325,9 +705,9 @@ async fn mobile_resume_run(app: AppHandle, id: String, on_event: Channel<RunMess
     let run_dir = library::run_dir_of(&runs_root(&app)?, &id)?;
     let input = kept_input(&run_dir).ok_or_else(|| AppError::new(ErrorKind::InvalidInput, "This track's file is gone; share it again."))?;
     let name = library::read_track_info(&run_dir).and_then(|i| i.title).unwrap_or_else(|| id.clone());
-    let _ = on_event.send(RunMessage::Started { run_dir: run_dir.to_string_lossy().into_owned(), command: "toolshed-sep".into() });
     let dir = run_dir.clone();
-    run_in(run_dir, move |cancel| separate(&app, &input, &name, &dir, cancel, &on_event)).await
+    let display = name.clone();
+    run_in(run_dir, name, on_event, move |cancel, events| separate(&app, Source::File(input), &display, &dir, cancel, events)).await
 }
 
 #[tauri::command]
@@ -347,6 +727,11 @@ fn cancel_run() -> bool {
 fn library_list(app: AppHandle) -> Result<library::Library, AppError> {
     let active = lock(&RUN).as_ref().map(|r| r.dir.clone());
     Ok(library::scan(&runs_root(&app)?, active.as_deref()))
+}
+
+#[tauri::command(async)]
+fn library_find(app: AppHandle, inputs: Vec<String>) -> Result<Option<library::LibraryEntry>, AppError> {
+    Ok(library::find(&runs_root(&app)?, &inputs))
 }
 
 #[tauri::command(async)]
@@ -371,10 +756,6 @@ fn library_delete(app: AppHandle, id: String) -> Result<library::Library, AppErr
     Ok(library::scan(&root, active.as_deref()))
 }
 
-/// The desktop writes these to its activity log; the phone has none yet.
-#[tauri::command]
-fn activity_note(_kind: String, _message: String) {}
-
 // ---------- the player ----------
 
 #[derive(Serialize)]
@@ -394,9 +775,10 @@ struct PlayerStatus {
     failed: bool,
 }
 
-/// Open a finished run's parts in the player (the one before is closed), with their peaks.
+/// Open a finished run's parts in the player (the one before is closed), with their peaks;
+/// the playback notification (lock screen controls) comes up with it.
 #[tauri::command(async)]
-fn player_open(app: AppHandle, run_dir: String, buckets: Option<usize>) -> Result<Opened, AppError> {
+fn player_open(app: AppHandle, run_dir: String, title: Option<String>, buckets: Option<usize>) -> Result<Opened, AppError> {
     *lock(&PLAYER) = None;
     let root = runs_root(&app)?;
     let dir = library::run_dir_of(&root, &dir_id(Path::new(&run_dir)))?;
@@ -415,6 +797,7 @@ fn player_open(app: AppHandle, run_dir: String, buckets: Option<usize>) -> Resul
     let player = Player::open(&paths, stem_gain).map_err(|e| AppError::new(ErrorKind::Io, format!("The audio output did not start: {e}")))?;
     let duration_s = player.status().duration_s;
     *lock(&PLAYER) = Some(OpenTrack { player, names, run_dir: dir });
+    service(true, "playback", title.as_deref().unwrap_or("Toolshed"));
     Ok(Opened { duration_s, peaks })
 }
 
@@ -422,9 +805,10 @@ fn with_player<R>(f: impl FnOnce(&mut OpenTrack) -> R) -> Option<R> {
     lock(&PLAYER).as_mut().map(f)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn player_close() {
     *lock(&PLAYER) = None;
+    service(false, "playback", "");
 }
 
 #[tauri::command]
@@ -484,19 +868,54 @@ fn player_status() -> Option<PlayerStatus> {
 
 // ---------- the app ----------
 
+fn android_plugin() -> tauri::plugin::TauriPlugin<Wry> {
+    tauri::plugin::Builder::new("toolshed")
+        .setup(|_app, api| {
+            let handle = api.register_android_plugin("dev.musicencoder.app", "ToolshedPlugin")?;
+            let _ = ANDROID.set(handle);
+            Ok(())
+        })
+        .build()
+}
+
 pub fn run() {
     tauri::Builder::default()
+        .plugin(android_plugin())
+        .setup(|app| {
+            let _ = APP.set(app.handle().clone());
+            // The activity log, next to the settings file as on the desktop.
+            if let Ok(dir) = app_dir(app.handle()) {
+                let log = activity::ActivityLog::new(dir);
+                log.note("app", &format!("Toolshed {} started ({} {})", app.package_info().version, std::env::consts::OS, std::env::consts::ARCH));
+                app.manage(log);
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
-            mobile_model_status,
-            mobile_model_check,
-            mobile_start_run,
+            engine_status,
+            set_engine_command,
+            set_engine_model,
+            engine_models,
+            setup_status,
+            get_appearance,
+            set_appearance,
+            get_interface_zoom,
+            set_interface_zoom,
+            activity_note,
+            activity_save,
+            link_from_shortcut,
+            resolve_link,
+            search_tracks,
+            start_run,
+            separate_again,
+            rework_track,
             mobile_resumable,
             mobile_resume_run,
             cancel_run,
             library_list,
+            library_find,
             library_open,
             library_delete,
-            activity_note,
             player_open,
             player_close,
             player_play,

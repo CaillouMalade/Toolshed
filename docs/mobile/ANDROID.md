@@ -1,58 +1,99 @@
 # Toolshed for Android
 
-The phone app from [MOBILE-PLAN.md](MOBILE-PLAN.md): phase 0 and the MVP, Android only. It is
-sideloaded from GitHub (no app store). This page covers how it is built, how it works, and what
-only a real phone (Arthur's Galaxy Z Fold 7) can confirm.
+The desktop app on a phone, Android only, sideloaded from GitHub (no app store). Arthur's rule
+(2026-12-08): the Android app is the desktop app adapted to Android, the same features and the
+same flow; only what a phone cannot run, and the layout, change. This page covers what changed
+and why, how it is built, what was checked on the emulator, and what only a real phone can
+confirm. Slab phones only for now (no foldable layouts). The plan it started from is
+[MOBILE-PLAN.md](MOBILE-PLAN.md).
 
-## What it does
+## The same app
 
-- **Files in.** "Choose a song" opens Android's file picker (audio and video). Any app can share a
-  file to Toolshed through the share sheet; with Seal, download the song in Seal, then share it to
-  Toolshed. Toolshed does not download from YouTube itself. A shared file is copied into the app.
-  Opus files (Seal's usual format), and anything else the Rust decoder does not read, are first
-  decoded to WAV by Android's MediaCodec.
-- **The model, on first use.** HT Demucs 6 (`htdemucs_6s`). The app downloads its weights (about
-  55 MB) once, when the user taps Download, from the same pinned Hugging Face revision as the
-  desktop, and checks them against a SHA-256 fixed in the app. The weights are never part of the
-  APK or the repository. BS-RoFormer stays desktop-only.
-- **Separation, on the processor.** ONNX Runtime 1.32 (CPU, memory pool off) runs the network
-  between the STFT and the inverse STFT, which are done in Rust (`app/src-tauri/sep`). The track
-  goes through in 7.8 s windows with 25 % overlap, as on the desktop. Each window's output is
-  streamed to disk with a checkpoint, so a run that Android stopped can carry on ("Carry on" on
-  the start screen). The parts are kept as 16-bit FLAC (about 5 MB per 30 s for all six parts).
-  A foreground service with a progress notification keeps the run going with the screen off; when
-  the phone gets hot (thermal headroom from Android) the run rests between windows.
-- **The library.** The same run folders and `result.json` as the desktop (`engine/CONTRACT.md`),
-  read by the desktop's own `library.rs` and `contract.rs`.
-- **Playback, native.** `app/src-tauri/player`: the six FLAC parts are streamed and mixed in one
-  audio callback (AAudio through cpal), so they stay sample-locked. Mute, solo (double-tap a
-  part's chip) and volume per part; speed from 0.25x to 2x with the pitch kept (the desktop's phase
-  vocoder, ported to Rust) or following the speed; an A-B loop. The sound keeps playing with the
-  screen locked, with play, pause and seek on the lock screen and in the notification, a pause when
-  headphones are unplugged and when another app takes the sound.
-- **Two screens.** The page follows the window's width, not the device: one column below 700 CSS
-  px (the cover screen), the library beside the track above it (the inner screen). Folding or
-  unfolding does not restart the app (`configChanges`), so the music goes on.
+The page is the desktop's `App.tsx`, with its components, reducer and words. The Rust core
+answers the desktop's commands under the same names, with the same arguments and answers
+(`src/api.ts`), and keeps the same library: run folders, `result.json` and `track.json`, read by
+the desktop's own `library.rs` and `contract.rs`. A run folder made on the phone opens on the
+desktop (`app/src-tauri/tests/phone_result.rs`).
+
+- **Find a song, paste a link.** The same field and cards as the desktop: type an artist or a
+  title (Deezer search), pick a song, check the YouTube upload it was matched with, start. A
+  YouTube, YouTube Music, Deezer, SoundCloud or Bandcamp link works too, pasted or shared to
+  Toolshed from another app (the share sheet's text). This runs the desktop engine's own links
+  code (`engine/src/music_encoder_engine/links`) and yt-dlp, inside the app.
+- **Or a file.** "Choose a file…" opens Android's picker; any app can share an audio or video
+  file to Toolshed.
+- **The model on the first run.** As on the desktop, the start screen says HT Demucs 6 downloads
+  about 55 MB first; the first separation downloads it in its "Loading the model" stage, from the
+  same pinned Hugging Face revision, checked against the SHA-256 fixed in the app. The weights
+  are never in the APK or the repository.
+- **The mixer and the player bar,** the same components: mute, solo, volume per part, speed with
+  the pitch kept, the A-B loop, the backing-track presets, the waveforms.
+
+## What a phone forces
+
+| | desktop | Android | why |
+| --- | --- | --- | --- |
+| separation | the Python engine (PyTorch), any of its models | HT Demucs 6 through ONNX Runtime in Rust (`app/src-tauri/sep`), on the processor, in 7.8 s windows streamed to disk | no PyTorch on Android; HT Demucs is the one model light enough for a phone (Arthur: no BS-RoFormer on the phone) |
+| links and search | the engine's `resolve`, `search` and fetch, in its Python | the same Python files, run by Chaquopy inside the app | Python cannot be installed beside an Android app |
+| YouTube's JavaScript | Deno (a Python package) | QuickJS-NG 0.18.0, built from source with the NDK (`gen/android/quickjs`) | Deno has no Android build; yt-dlp-ejs supports QuickJS-NG |
+| decoding | FFmpeg | Rust (symphonia) for AAC, MP3, FLAC, Vorbis, WAV, ALAC; Android's MediaCodec for the rest (Opus, YouTube's usual audio) | no FFmpeg in the APK |
+| the parts on disk | 32-bit float WAV | 16-bit FLAC, scaled by `separator.stem_gain` in `result.json` so the loudest part fits, which the native player undoes | for a 4-minute song the six float WAVs take 526 MB, the six FLACs 80 MB |
+| playback | Web Audio in the page | native (`app/src-tauri/player`, AAudio), with the desktop's phase vocoder ported to Rust | the page's sound stops when the screen locks; the native player goes on, with lock-screen and notification controls |
+| a run Android stops | - | carries on from its last window ("Carry on" on the start screen) | Android may stop an app in the background |
+| the model's download | in the engine | Kotlin (`ModelDownload.kt`), asked by the Rust run | the Rust core has no HTTP client of its own |
+| files in | drop, or a file dialog | Android's picker and the share sheet, copied into the app | no file paths on Android |
+
+### What the phone does not do, and why
+
+Arthur's rule: what can be like the desktop is like the desktop. These cannot run on the phone
+as the desktop runs them, checked on 2026-12-08 against the packages Chaquopy publishes for
+Android (chaquo.com/pypi-13.1). The app needs Python 3.11 or later, because yt-dlp 2026.11.23
+requires it, and for 3.11 and later Chaquopy has numpy 1.26.2, soxr and cffi but **no scipy,
+no scikit-learn and no numba** (its newest scipy and scikit-learn are for Python 3.10, its only
+numba for 3.8), and no soundfile, onnxruntime, ctranslate2 or torch.
+
+| desktop feature | why not on the phone |
+| --- | --- |
+| Key, tempo, time signature and the beats (About this track; the Metronome clicks on them) | the engine's `describe.py` runs librosa 1.0.1, which needs numba, scipy and scikit-learn. The phone's run writes `key` and `tempo_bpm` as null, so the card says "Key unclear" and "Tempo not found" and the Metronome is greyed out. Porting the analysis to Rust, as was done for Demucs and the phase vocoder, would bring them back |
+| Play along (chords, tab, drums, lyrics, sections, Repeat) | librosa, onnxruntime for Python (Basic Pitch, the chord and drum models) and faster-whisper with ctranslate2: none has an Android wheel |
+| The Fix menu: redo a part, look inside a part, less bleed | redo and look inside need the other models (BS-RoFormer and the specialists, PyTorch; Arthur: HT Demucs only on the phone); less bleed is the engine's `rework.py`, which imports librosa (through `describe.py`) and reads and writes the parts with soundfile |
+| Other separation models | PyTorch; HT Demucs 6 is the one model on the phone, through ONNX Runtime |
+
+These could run on the phone but are not built yet:
+
+| desktop feature | what it needs on Android |
+| --- | --- |
+| Export a mix or the parts | Android's save dialog (the storage access framework) instead of a file path; for the mix, the page renders the parts it decoded with Web Audio, which the phone's page does not do (the native player has them), so the mix would be rendered in Rust or the page would decode the FLAC parts (about 0.5 GB of samples for a 4-minute song) |
+| The A/B with the original | the native player plays only the parts; it would open the original (a chosen file is kept in its run folder, as on the desktop) as one more source |
+
+Adapted for a touch screen: files arrive through Android's picker and share sheet instead of
+being dropped on the window; the keyboard shortcuts (their help and the letter keys in Settings)
+are not shown; the engine's command and arguments (Advanced engine settings) have nothing to
+point at. Appearance and Interface size are saved in the desktop's settings file with the
+desktop's checks, and applied through Android's night mode and the WebView's text zoom. The
+activity log is the desktop's (`activity.rs`, next to the settings file, with each run's start
+and end); "Save the activity log…" hands the redacted log to Android's share sheet (Files,
+Drive, mail), the phone's way of saving a file. Where the desktop says "this computer" or names a keyboard shortcut,
+the phone says "this phone" and leaves the shortcut out; the Metronome's note says the phone does
+not find beats yet instead of advising a new separation.
 
 ## How it is built
 
 | Part | Where |
 | --- | --- |
 | Separation core (decode, STFT, ONNX Runtime, overlap-add, FLAC, result.json) | `app/src-tauri/sep` (crate `toolshed-sep`) |
-| The network without its weights, and where each weight goes | made by `app/src-tauri/sep/export/export_graph.py` into `app/src-tauri/gen/model/` (git-ignored, embedded in the Android build) |
+| The network without its weights | made by `app/src-tauri/sep/export/export_graph.py` into `app/src-tauri/gen/model/` (git-ignored, embedded in the Android build) |
 | Native player (streaming, mixing, phase vocoder, loop) | `app/src-tauri/player` (crate `toolshed-player`) |
-| The phone's Tauri commands and the JNI functions | `app/src-tauri/src/mobile/` (Android only; the desktop's `run()` is unchanged) |
-| Android shell: file picker, share sheet, model download, services | `app/src-tauri/gen/android/app/src/main/java/dev/musicencoder/app/` |
-| Phone screens | `app/src/mobile/` (chosen in `main.tsx` when the Android shell is there; the desktop's `App.tsx` is unchanged) |
-
-The page reaches Android through `window.ToolshedAndroid` (a `JavascriptInterface`); the
-services read the run's progress and the player's state straight from Rust through four small JNI
-functions, so they work while the page is asleep.
+| The desktop's commands on the phone, and the JNI functions the services read | `app/src-tauri/src/mobile/` (Android only; the desktop's `run()` is unchanged) |
+| What Rust asks of Android: Python, the model's download, the services | `ToolshedPlugin.kt` (a Tauri plugin) and `toolshed_android.py` |
+| The picker, the share sheet, the services | `app/src-tauri/gen/android/app/src/main/java/dev/musicencoder/app/` |
+| The page | `app/src/App.tsx`; `app/src/mobile/` holds the native player hook and `phone.css` (loaded only on Android, everything under `html.android`) |
 
 ### Build commands
 
 Needs the Android SDK (platform 36), NDK 29, JDK 21, Rust with the `aarch64-linux-android` and
-`x86_64-linux-android` targets, and Node. On this laptop:
+`x86_64-linux-android` targets, Node, and Python 3.13 (Chaquopy compiles the Python files with
+it, and it builds QuickJS-NG). On this laptop:
 
 ```sh
 # Once: the network graph (needs the engine's Python with torch and demucs, and the onnx package)
@@ -63,6 +104,11 @@ export JAVA_HOME=<jdk21> ANDROID_HOME=<sdk> NDK_HOME=<sdk>/ndk/29.0.14206865 CAR
 npx tauri android build --apk --target aarch64 --target x86_64
 # -> app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
 ```
+
+The Gradle build also downloads, at pinned versions: Python 3.13 for Android and Chaquopy 17.2.0
+(Maven Central), yt-dlp 2026.11.23, yt-dlp-ejs 0.8.0 and certifi 2026.11.20 (the engine's
+`uv.lock` versions, from PyPI), and the QuickJS-NG 0.18.0 source (GitHub, checked against its
+SHA-256 before it is compiled).
 
 Signing: the release build is signed when a properties file with `storeFile`, `storePassword`,
 `keyAlias` and `keyPassword` exists at `$TOOLSHED_ANDROID_SIGNING`, else at
@@ -79,4 +125,72 @@ cargo test -j 2 -p toolshed-sep          # STFT, chunking, FLAC, activity, the p
 cargo test -j 2 -p toolshed-player       # sync, mute/solo, seek, loop, speed, pitch, peaks
 cargo test -j 2 --test phone_result      # the desktop reads a phone run folder
 cd .. && npx vitest run --maxWorkers=2   # includes src/mobile/mobile.test.tsx
+cd ../engine && uv run pytest tests/test_bundled_tools.py   # yt-dlp finds QuickJS when the app gives it
 ```
+
+## Checked on the emulator (2026-12-08)
+
+An Android 15 x86_64 emulator with 4 GB of memory, on this laptop's processor, the signed
+release APK. The test song: a 4-minute commercial song (248.4 s), searched by name in the app.
+
+- **Search and fetch.** The Deezer search answered from inside the app; the YouTube match came
+  through yt-dlp and QuickJS-NG; 4.2 MB of Opus, decoded by MediaCodec.
+- **Separation.** 43 windows of 7.8 s. Decode 1.0 s, loading the model 2.7 s, separating 146.7 s,
+  writing the FLACs 43.7 s: 194 s for the whole song. The sum of the six parts against the mix:
+  22.0 dB, as on the desktop. All six parts opened in the mixer with their waveforms.
+- **About this track.** No key, tempo or beats on the phone (the table above): the card says
+  "Key unclear" and "Tempo not found", and the Metronome is greyed out. The desktop found
+  116.1 BPM and B minor on the same song.
+- **Playback.** Play, pause and seeking; mute, solo and the "No vocals" preset; speed 1.25x
+  measured at 1.246x (13.73 s of song in 11.02 s); the A-B loop; playback goes on with the
+  screen off and in the background, with the notification's controls.
+- **Settings.** Light and Dark apply at once, System follows the phone; Interface size 125%
+  enlarges the page; "Save the activity log…" opens the share sheet with the redacted log.
+
+### The same separation as the laptop
+
+The same song as a 44.1 kHz WAV, separated by the desktop engine (`process --model htdemucs_6s`,
+the desktop's settings: overlap 0.25, no shifts, 7.8 s segments, 32-bit float) and by the phone
+from the same file (same settings, through ONNX Runtime). Both give 10,955,028 samples per part.
+Phone against the laptop's processor, after undoing `stem_gain`:
+
+| part | SDR (dB) | largest difference (16-bit steps) |
+| --- | --- | --- |
+| drums | 82.2 | 5.3 |
+| bass | 80.4 | 3.9 |
+| other | 70.3 | 12.4 |
+| vocals | 78.4 | 5.6 |
+| guitar | 68.9 | 4.1 |
+| piano | 64.9 | 2.8 |
+| all six | 77.8 | |
+
+The difference sits about 98 dB under full scale for every part. Rounding the laptop's parts to
+16 bits the way the phone stores them gives 82.6, 80.7, 71.4, 78.8, 69.2 and 65.2 dB on its
+own: the difference is the 16-bit storage. Rounded the same way, about 95% of samples are
+identical, and the rest differ by a few steps (ONNX Runtime and PyTorch add in a different
+order). For scale, the laptop's own processor and graphics card differ by 61.1 dB; the phone
+against the graphics card gives 61.0 dB.
+
+Two things are not identical by design: the parts are 16-bit FLAC (above), and a link's audio
+is decoded by MediaCodec at 48 kHz and resampled in Rust where the desktop uses FFmpeg. Speed:
+the laptop's processor separates the song in 77 s, its graphics card in 9 s, the emulator in
+147 s.
+
+## What only a real phone can confirm
+
+The emulator runs x86_64 code on the laptop's processor, with the laptop's memory and no
+battery, so these wait for a phone:
+
+- **Speed on arm64:** the separation time of a 4-minute song, and whether it slows down as the
+  phone warms up.
+- **Peak memory** during a separation (the model, the window and the parts written as they go);
+  whether Android stops the app in the background on a phone with less memory, and "Carry on".
+- **The lock screen and the notification:** play, pause and seek from them, on the phone's own
+  Android skin; the sound staying in time after a long time locked.
+- **Audio focus and outputs:** a call or another app's sound pausing Toolshed, unplugging
+  headphones or a Bluetooth device pausing it, the delay of Bluetooth.
+- **YouTube on a mobile network:** whether YouTube asks a phone's address to sign in or check
+  it is not a bot more often than a home connection.
+- **Sharing from other apps:** a link from the YouTube app or a file from the phone's own file
+  manager.
+- **The model's download** on a slow or interrupted mobile connection.

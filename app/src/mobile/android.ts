@@ -1,16 +1,11 @@
 // What the Android shell offers the page (src-tauri/gen/android: MainActivity.kt): picking a
-// file, the files shared to the app, the model's download, and the foreground services that keep
-// a separation or the player going with the screen off. Its answers arrive as events.
+// file, and what other apps share to Toolshed (a file, or a link as text). Its answers arrive as
+// events. The Rust core reaches the rest of Android itself (ToolshedPlugin.kt).
 
 export interface AndroidBridge {
   /** The page listens from now on; returns the events that came before (a JSON array). */
   ready(): string;
   pickFile(): void;
-  downloadModel(url: string, dest: string, size: number): void;
-  cancelDownload(): void;
-  separationStarted(title: string): void;
-  playerOpened(title: string): void;
-  playerClosed(): void;
 }
 
 export type AndroidEvent =
@@ -18,9 +13,8 @@ export type AndroidEvent =
   | { type: "file"; path: string; name: string }
   | { type: "file_failed"; message: string }
   | { type: "pick_cancelled" }
-  | { type: "download"; done: number; total: number }
-  | { type: "download_done" }
-  | { type: "download_failed"; message: string };
+  /** Text shared to the app: a link (YouTube, Deezer...) or words to search for. */
+  | { type: "text"; text: string };
 
 type Listener = (ev: AndroidEvent) => void;
 
@@ -38,6 +32,11 @@ export function androidBridge(): AndroidBridge | null {
 
 export function isAndroidApp(): boolean {
   return androidBridge() !== null;
+}
+
+/** What the app runs on, in "on this computer" and the like. */
+export function thisDevice(): "phone" | "computer" {
+  return isAndroidApp() ? "phone" : "computer";
 }
 
 const listeners = new Set<Listener>();

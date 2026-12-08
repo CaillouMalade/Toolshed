@@ -39,6 +39,8 @@ fn environment(library: &Path) -> Result<&'static Environment, SepError> {
             ort::init_from(library)
                 .map_err(|e| format!("loading ONNX Runtime from {}: {e}", library.display()))?
                 .with_name("toolshed")
+                // ort turns ONNX Runtime's telemetry on by default; nothing leaves the phone.
+                .with_telemetry(false)
                 .build()
                 .map_err(|e| format!("starting ONNX Runtime: {e}"))
         })
