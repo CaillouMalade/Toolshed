@@ -35,9 +35,10 @@ desktop (`app/src-tauri/tests/phone_result.rs`).
 | --- | --- | --- | --- |
 | separation | the Python engine (PyTorch), any of its models | HT Demucs 6 through ONNX Runtime in Rust (`app/src-tauri/sep`), on the processor, in 7.8 s windows streamed to disk | no PyTorch on Android; HT Demucs is the one model light enough for a phone (Arthur: no BS-RoFormer on the phone) |
 | links and search | the engine's `resolve`, `search` and fetch, in its Python | the same Python files, run by Chaquopy inside the app | Python cannot be installed beside an Android app |
+| the track's analysis (tempo, beats, meter, key, loudness, each part's activity) | the engine's `describe.py` on librosa, SciPy and pyloudnorm | the same `describe.py`, run by Chaquopy on NumPy 1.26.2 and soxr, with `engine/android/phone_compat` in place of librosa, SciPy, pyloudnorm and soundfile, on the separation's unrounded parts and mix | Chaquopy has no SciPy, numba or scikit-learn for Python 3.11 and later, so librosa cannot be installed; the stand-ins are its algorithms in NumPy, checked against it (`engine/tests/test_phone_compat.py`) |
 | YouTube's JavaScript | Deno (a Python package) | QuickJS-NG 0.18.0, built from source with the NDK (`gen/android/quickjs`) | Deno has no Android build; yt-dlp-ejs supports QuickJS-NG |
 | decoding | FFmpeg | Rust (symphonia) for AAC, MP3, FLAC, Vorbis, WAV, ALAC; Android's MediaCodec for the rest (Opus, YouTube's usual audio) | no FFmpeg in the APK |
-| the parts on disk | 32-bit float WAV | 16-bit FLAC, scaled by `separator.stem_gain` in `result.json` so the loudest part fits, which the native player undoes | for a 4-minute song the six float WAVs take 526 MB, the six FLACs 80 MB |
+| the parts on disk | 32-bit float WAV, and the original as `mix.wav` | 16-bit FLAC, and the original as `mix.flac`, all scaled by `separator.stem_gain` in `result.json` so the loudest part or the original fits, which the native player undoes | for a 4-minute song the six float WAVs take 526 MB, the six FLACs 80 MB |
 | playback | Web Audio in the page | native (`app/src-tauri/player`, AAudio), with the desktop's phase vocoder ported to Rust | the page's sound stops when the screen locks; the native player goes on, with lock-screen and notification controls |
 | a run Android stops | - | carries on from its last window ("Carry on" on the start screen) | Android may stop an app in the background |
 | the model's download | in the engine | Kotlin (`ModelDownload.kt`), asked by the Rust run | the Rust core has no HTTP client of its own |
@@ -54,7 +55,6 @@ numba for 3.8), and no soundfile, onnxruntime, ctranslate2 or torch.
 
 | desktop feature | why not on the phone |
 | --- | --- |
-| Key, tempo, time signature and the beats (About this track; the Metronome clicks on them) | the engine's `describe.py` runs librosa 1.0.1, which needs numba, scipy and scikit-learn. The phone's run writes `key` and `tempo_bpm` as null, so the card says "Key unclear" and "Tempo not found" and the Metronome is greyed out. Porting the analysis to Rust, as was done for Demucs and the phase vocoder, would bring them back |
 | Play along (chords, tab, drums, lyrics, sections, Repeat) | librosa, onnxruntime for Python (Basic Pitch, the chord and drum models) and faster-whisper with ctranslate2: none has an Android wheel |
 | The Fix menu: redo a part, look inside a part, less bleed | redo and look inside need the other models (BS-RoFormer and the specialists, PyTorch; Arthur: HT Demucs only on the phone); less bleed is the engine's `rework.py`, which imports librosa (through `describe.py`) and reads and writes the parts with soundfile |
 | Other separation models | PyTorch; HT Demucs 6 is the one model on the phone, through ONNX Runtime |
@@ -74,8 +74,8 @@ desktop's checks, and applied through Android's night mode and the WebView's tex
 activity log is the desktop's (`activity.rs`, next to the settings file, with each run's start
 and end); "Save the activity log…" hands the redacted log to Android's share sheet (Files,
 Drive, mail), the phone's way of saving a file. Where the desktop says "this computer" or names a keyboard shortcut,
-the phone says "this phone" and leaves the shortcut out; the Metronome's note says the phone does
-not find beats yet instead of advising a new separation.
+the phone says "this phone" and leaves the shortcut out; a track without beats advises a new
+separation only, as finding its chords is not on the phone yet.
 
 ## How it is built
 
@@ -83,7 +83,8 @@ not find beats yet instead of advising a new separation.
 | --- | --- |
 | Separation core (decode, STFT, ONNX Runtime, overlap-add, FLAC, result.json) | `app/src-tauri/sep` (crate `toolshed-sep`) |
 | The network without its weights | made by `app/src-tauri/sep/export/export_graph.py` into `app/src-tauri/gen/model/` (git-ignored, embedded in the Android build) |
-| Native player (streaming, mixing, phase vocoder, loop) | `app/src-tauri/player` (crate `toolshed-player`) |
+| The desktop's analysis on the phone | `engine/src/music_encoder_engine/describe.py` as is, over `engine/android/phone_compat` (NumPy ports of the librosa 1.0.1, SciPy, pyloudnorm and soundfile functions it calls); `toolshed_android.analysis` runs it on the run's raw parts before they are deleted |
+| Native player (streaming, mixing, phase vocoder, loop, metronome) | `app/src-tauri/player` (crate `toolshed-player`) |
 | The desktop's commands on the phone, and the JNI functions the services read | `app/src-tauri/src/mobile/` (Android only; the desktop's `run()` is unchanged) |
 | What Rust asks of Android: Python, the model's download, the services | `ToolshedPlugin.kt` (a Tauri plugin) and `toolshed_android.py` |
 | The picker, the share sheet, the services | `app/src-tauri/gen/android/app/src/main/java/dev/musicencoder/app/` |
@@ -122,10 +123,11 @@ Install on a phone: allow installs from the file manager, open the APK. Or `adb 
 ```sh
 cd app/src-tauri
 cargo test -j 2 -p toolshed-sep          # STFT, chunking, FLAC, activity, the pipeline
-cargo test -j 2 -p toolshed-player       # sync, mute/solo, seek, loop, speed, pitch, peaks
+cargo test -j 2 -p toolshed-player       # sync, mute/solo, seek, loop, speed, pitch, peaks, metronome
 cargo test -j 2 --test phone_result      # the desktop reads a phone run folder
 cd .. && npx vitest run --maxWorkers=2   # includes src/mobile/mobile.test.tsx
 cd ../engine && uv run pytest tests/test_bundled_tools.py   # yt-dlp finds QuickJS when the app gives it
+uv run pytest tests/test_phone_compat.py   # each stand-in against librosa, SciPy, pyloudnorm, soundfile; describe() identical
 ```
 
 ## Checked on the emulator (2026-12-08)
@@ -138,14 +140,27 @@ release APK. The test song: a 4-minute commercial song (248.4 s), searched by na
 - **Separation.** 43 windows of 7.8 s. Decode 1.0 s, loading the model 2.7 s, separating 146.7 s,
   writing the FLACs 43.7 s: 194 s for the whole song. The sum of the six parts against the mix:
   22.0 dB, as on the desktop. All six parts opened in the mixer with their waveforms.
-- **About this track.** No key, tempo or beats on the phone (the table above): the card says
-  "Key unclear" and "Tempo not found", and the Metronome is greyed out. The desktop found
-  116.1 BPM and B minor on the same song.
+- **About this track.** Key B minor, 116 BPM, 4/4, as on the desktop (below). The Metronome
+  turns on and the track plays with it; the clicks themselves (their times, pitch, level, the loop
+  and the speed) are checked by the player's tests, not by ear on the emulator.
 - **Playback.** Play, pause and seeking; mute, solo and the "No vocals" preset; speed 1.25x
   measured at 1.246x (13.73 s of song in 11.02 s); the A-B loop; playback goes on with the
   screen off and in the background, with the notification's controls.
 - **Settings.** Light and Dark apply at once, System follows the phone; Interface size 125%
   enlarges the page; "Save the activity log…" opens the share sheet with the redacted log.
+
+### The same description as the laptop
+
+The same WAV again, on the 4 GB emulator with the `android-parity` APK (NumPy 1.26.2 and soxr
+0.4.0 from Chaquopy): the phone's `result.json` against the desktop engine's (0.4.1, laptop
+processor) holds the same `description` and the same activity for each part, field for field:
+116.1 BPM, 472 beats with every time identical, 4/4 (confidence 0.82, first downbeat 1.741 s),
+B minor (correlation 0.642, runner-up F# minor), from the pitched parts, -10.5 LUFS, the same
+summary. Describing took 10.5 s on the emulator after a 166 s separation; 4.3 s on the laptop
+through `phone_compat`, 5.3 s through librosa. The 16-bit storage does not enter: the phone
+describes the unrounded parts and mix from its work folder before deleting them, as the desktop
+describes its float parts. On a 2.5 GB emulator Android stopped the app during the separation
+itself (low memory), before any of this runs.
 
 ### The same separation as the laptop
 

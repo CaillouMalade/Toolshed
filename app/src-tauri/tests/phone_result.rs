@@ -54,13 +54,31 @@ fn the_desktop_reads_a_phone_run() {
     };
     let cancel = AtomicBool::new(false);
     let hooks = Hooks { progress: &|_, _| {}, cancel: &cancel, pace: &|| {} };
-    process(&input, "generated", &run, &mut load, &hooks, &|_| {}).unwrap();
+    // The phone's Python answers as the engine's describe() does (its fields, its types).
+    let describe = |_: &std::path::Path, names: &[String]| {
+        let stems: Vec<serde_json::Value> = names
+            .iter()
+            .map(|p| serde_json::json!({"name": p, "present": true, "energy_share": 0.17, "rms_dbfs": -21.3,
+                                        "active_seconds": 5.0, "active_ranges": [[0.0, 5.0]]}))
+            .collect();
+        Some(serde_json::json!({
+            "description": {"duration_s": 5.0, "sample_rate": 44100, "tempo_bpm": 120.2, "beat_count": 9,
+                            "beats": [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5],
+                            "meter": {"beats_per_bar": 4, "label": "4/4", "confidence": 0.8, "first_downbeat_s": 0.5},
+                            "key": {"tonic": "B", "mode": "minor", "label": "B minor", "correlation": 0.64, "confidence": 0.05,
+                                    "runner_up": {"label": "F# minor", "correlation": 0.59}},
+                            "key_source": "pitched_parts", "loudness_lufs": -10.5, "peak_dbfs": -6.0, "summary": "s"},
+            "stems": stems}))
+    };
+    process(&input, "generated", &run, &mut load, &hooks, Some(&describe), &|_| {}).unwrap();
     std::fs::remove_file(&input).unwrap();
 
     let text = std::fs::read_to_string(run.join("result.json")).unwrap();
     let result = contract::load_result(&text, &run).unwrap();
     assert_eq!(result.stems.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), names);
     assert!(result.stems.iter().all(|s| std::path::Path::new(&s.path).is_file()));
+    assert_eq!(result.description.tempo_bpm, Some(120.2));
+    assert!(run.join("mix.flac").is_file());
 
     let lib = library::scan(root.path(), None);
     assert_eq!(lib.entries.len(), 1, "listed as a finished track");

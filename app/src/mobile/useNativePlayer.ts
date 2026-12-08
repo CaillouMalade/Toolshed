@@ -36,10 +36,10 @@ export function predictPosition(
 }
 
 /**
- * `usePlayer`'s place on Android (App.tsx picks one for the whole session). `beats` is for the
- * desktop's metronome, which the native engine does not have.
+ * `usePlayer`'s place on Android (App.tsx picks one for the whole session). `beats`: the track's
+ * beat times for the metronome, which the native engine clicks on as the desktop's does.
  */
-export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, _beats?: number[] | null): Player {
+export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, beats: readonly number[] | null = null): Player {
   // The lock screen and the notification show the track by this name.
   const title = state.inputLabel ?? (state.inputPath ? baseName(state.inputPath) : "Toolshed");
   const playheadRef = useRef<PlayheadStore | null>(null);
@@ -50,7 +50,7 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, _be
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({});
   const [open, setOpen] = useState(false);
   const last = useRef({ position: 0, at: 0, playing: false });
-  const { channels, speed, keepPitch, transpose, loop } = state.mixer;
+  const { channels, speed, keepPitch, transpose, loop, metronome, metronomeDb } = state.mixer;
   const region = loopRegion(loop);
   const loopStart = region?.start ?? null;
   const loopEnd = region?.end ?? null;
@@ -119,6 +119,9 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, _be
   useEffect(() => {
     if (open) void native.setSemitones(transpose);
   }, [transpose, open]);
+  useEffect(() => {
+    if (open) void native.setMetronome(beats ?? [], metronome, metronomeDb);
+  }, [beats, metronome, metronomeDb, open]);
   useEffect(() => {
     if (!open) return;
     void native.setLoop(loopStart, loopEnd).then(() => native.status().then(take));

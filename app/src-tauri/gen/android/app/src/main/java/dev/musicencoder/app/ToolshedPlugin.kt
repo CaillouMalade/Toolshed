@@ -33,6 +33,13 @@ class FetchArgs {
 }
 
 @InvokeArg
+class AnalysisArgs {
+  var job: String = ""
+  var op: String = ""
+  var args: String = "{}"
+}
+
+@InvokeArg
 class JobArgs {
   var job: String = ""
 }
@@ -158,6 +165,25 @@ class ToolshedPlugin(private val activity: Activity) : Plugin(activity) {
     }
     invoke.resolve(out)
   }
+
+  /** One of the desktop engine's analyses (toolshed_android.analysis), polled as a fetch is. */
+  @Command
+  fun analysisStart(invoke: Invoke) {
+    val args = invoke.parseArgs(AnalysisArgs::class.java)
+    val job = Fetch()
+    fetches[args.job] = job
+    Thread {
+      job.result = try {
+        python().callAttr("analysis", args.op, args.args, job).toString()
+      } catch (e: Throwable) {
+        org.json.JSONObject().put("ok", false).put("message", e.message ?: e.toString()).toString()
+      }
+    }.start()
+    invoke.resolve()
+  }
+
+  @Command
+  fun analysisStatus(invoke: Invoke) = fetchStatus(invoke)
 
   @Command
   fun fetchCancel(invoke: Invoke) {

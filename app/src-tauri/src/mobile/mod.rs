@@ -6,7 +6,10 @@
 //! - the desktop engine's links code (search, links, the fetch with yt-dlp) runs in Python
 //!   inside the app (Chaquopy), and the model's weights download on the first run as the
 //!   engine downloads them, both through the Kotlin side (`ToolshedPlugin`);
-//! - playback is native (toolshed-player), so it goes on with the screen locked.
+//! - playback is native (toolshed-player), so it goes on with the screen locked;
+//! - the desktop engine's analyses (describe: tempo, beats, meter, key, loudness) run in that
+//!   same Python, on NumPy with engine/android/phone_compat standing in for librosa, SciPy,
+//!   pyloudnorm and soundfile (`analysis`).
 //!
 //! The commands keep the desktop's names, arguments and answers (src/api.ts). The Kotlin side
 //! reads the run and the player through the JNI functions in `jni.rs`.
@@ -29,6 +32,7 @@ use toolshed_player::Player;
 use toolshed_sep::chunks::{can_resume, Hooks};
 use toolshed_sep::model::{ModelFiles, OnnxDemucs, WindowModel};
 use toolshed_sep::pipeline::{process, ModelReport, RESULT_FILE, WORK_DIR};
+use toolshed_sep::decode::RATE;
 use toolshed_sep::weights::{verify_download, Manifest};
 use toolshed_sep::SepError;
 
@@ -392,6 +396,44 @@ fn fetch(text: &str, dir: &Path, cancel: &AtomicBool, emit: &dyn Fn(&str, f64, S
     }
 }
 
+// ---------- the desktop engine's analyses, in Python ----------
+
+/// Run one of the engine's analyses (toolshed_android.analysis: "describe") in the app's Python
+/// and wait for its JSON answer. `cancel` stops the waiting; Python finishes on its own and its
+/// answer is dropped.
+fn analysis(op: &str, args: serde_json::Value, cancel: &AtomicBool) -> Result<serde_json::Value, AppError> {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let job = format!("{op}-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    android::<serde_json::Value>("analysisStart", json!({"job": job, "op": op, "args": args.to_string()}))?;
+    loop {
+        std::thread::sleep(POLL);
+        if cancel.load(Ordering::SeqCst) {
+            return Err(AppError::new(ErrorKind::Cancelled, "Stopped"));
+        }
+        let s: FetchStatus = android("analysisStatus", json!({"job": job}))?;
+        if let Some(result) = s.result {
+            return serde_json::from_str(&result).map_err(|e| AppError::new(ErrorKind::EngineFailed, format!("{op}: {e}")));
+        }
+    }
+}
+
+/// The desktop's description of a separated track (pipeline::Describe), or None with the reason
+/// in the activity log: the run is kept without tempo and key.
+fn describe_run(app: &AppHandle, work: &Path, names: &[String], cancel: &AtomicBool) -> Option<serde_json::Value> {
+    let t = std::time::Instant::now();
+    let answer = analysis("describe", json!({"work": work.to_string_lossy(), "names": names, "sr": RATE}), cancel);
+    let why = match answer {
+        Ok(v) if v["ok"] == true => {
+            crate::activity_note(app.clone(), "engine".into(), format!("Described the track in {:.1} s", t.elapsed().as_secs_f64()));
+            return Some(v);
+        }
+        Ok(v) => v["message"].as_str().unwrap_or("no answer").to_string(),
+        Err(e) => e.message,
+    };
+    crate::activity_note(app.clone(), "engine".into(), format!("The track's tempo and key could not be measured: {why}"));
+    None
+}
+
 // ---------- the model's weights, downloaded on the first run ----------
 
 #[derive(Deserialize)]
@@ -573,7 +615,9 @@ fn separate(app: &AppHandle, source: Source, display: &str, run_dir: &Path, canc
     };
     let progress = |_done: usize, _all: usize| {};
     let hooks = Hooks { progress: &progress, cancel, pace: &pace };
-    process(&input, display, run_dir, &mut load, &hooks, &|e: toolshed_sep::Event| events.send(to_engine_event(&e))).map_err(sep_error)?;
+    let describe = |work: &Path, names: &[String]| describe_run(app, work, names, cancel);
+    process(&input, display, run_dir, &mut load, &hooks, Some(&describe), &|e: toolshed_sep::Event| events.send(to_engine_event(&e)))
+        .map_err(sep_error)?;
     let _ = std::fs::remove_file(&input);
     let (dir, result) = library::open(&runs_root(app)?, &dir_id(run_dir))?;
     Ok(RunOutcome { run_dir: dir.to_string_lossy().into_owned(), result })
@@ -858,6 +902,13 @@ fn player_set_loop(start: Option<f64>, end: Option<f64>) {
     });
 }
 
+/// The metronome (the desktop's `setBeats`, `setMetronome` and `setMetronomeVolume` at once):
+/// the track's beats in seconds, whether it clicks, and the volume slider in dB.
+#[tauri::command]
+fn player_set_metronome(beats: Vec<f64>, on: bool, db: f64) {
+    with_player(|t| t.player.set_metronome(&beats, on, db));
+}
+
 #[tauri::command]
 fn player_status() -> Option<PlayerStatus> {
     with_player(|t| {
@@ -925,6 +976,7 @@ pub fn run() {
             player_set_speed,
             player_set_semitones,
             player_set_loop,
+            player_set_metronome,
             player_status
         ])
         .run(tauri::generate_context!())

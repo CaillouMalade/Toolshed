@@ -95,8 +95,9 @@ androidComponents {
     }
 }
 
-// The desktop engine's links code, as is (search, links, the fetch with yt-dlp), and the small
-// module the plugin calls (src/main/python). The rest of the engine stays on the desktop.
+// The desktop engine's links code, as is (search, links, the fetch with yt-dlp), its analyses
+// (describe.py) with engine/android/phone_compat in place of librosa, SciPy, pyloudnorm and
+// soundfile, and the small module the plugin calls (src/main/python).
 chaquopy {
     defaultConfig {
         version = "3.13"
@@ -105,13 +106,17 @@ chaquopy {
             install("yt-dlp==2026.11.23")
             install("yt-dlp-ejs==0.8.0")
             install("certifi==2026.11.20")
+            // The analyses: NumPy and the resampler librosa uses (Chaquopy's builds for Android).
+            install("numpy==1.26.2")
+            install("soxr==0.4.0")
         }
     }
     sourceSets {
         getByName("main") {
             srcDir("../../../../../engine/src")
+            srcDir("../../../../../engine/android")
             include("toolshed_android.py", "music_encoder_engine/__init__.py", "music_encoder_engine/errors.py",
-                "music_encoder_engine/links/**")
+                "music_encoder_engine/links/**", "music_encoder_engine/describe.py", "phone_compat/**")
         }
     }
 }

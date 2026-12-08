@@ -22,8 +22,9 @@ for Python. Chaquopy has none of those for the phone's Python 3.13, only numpy 1
 So that the phone gives the desktop's answers, the phone runs **the engine's own files**, and a
 small package, `engine/android/phone_compat`, stands in for the libraries underneath: a numpy
 port of the librosa 1.0.1 functions the engine calls (same algorithms, same defaults, same
-dtypes), the three SciPy filters it calls, pyloudnorm's meter, a soundfile that reads the
-phone's FLAC parts through the Rust decoder, and ONNX Runtime through its Android Java API. Each
+dtypes), the SciPy filters it calls, pyloudnorm's meter and soundfile's WAV reading (today);
+reading the phone's FLAC parts through the Rust decoder and ONNX Runtime through its Android
+Java API come with the loops that need them. Each
 stand-in is checked against the real library on the desktop (`engine/tests/test_phone_compat.py`)
 and the whole analysis against the desktop engine on real songs (numbers in ANDROID.md).
 
@@ -49,9 +50,9 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 | feature (desktop) | Android | why |
 | --- | --- | --- |
 | Length, parts detected and where, the model | done | Rust port of the engine's `stem_activity` |
-| Tempo (BPM), beats, time signature | missing (loop 1) | the engine's `describe.py`, librosa's beat tracker |
-| Key (from the pitched parts, else the mix), with the chords' key as fallback | missing (loop 1) | `describe.py`: CQT, HPSS, Krumhansl-Schmuckler |
-| Loudness (LUFS) and peak | peak done, loudness missing (loop 1) | pyloudnorm |
+| Tempo (BPM), beats, time signature | done | the engine's `describe.py` over `phone_compat`; the same 472 beats as the desktop on the test song |
+| Key (from the pitched parts, else the mix) | done | the same; the chords' key as fallback comes with the chords (loop 3) |
+| Loudness (LUFS) and peak | done | the same |
 
 ### Practice and the player
 
@@ -60,8 +61,8 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 | Play, pause, seek, skip | done | native player |
 | Speed with the pitch kept, presets | done | phase vocoder ported to Rust |
 | A-B loop | done | |
-| Transpose by semitones | done | the key's name follows once the key is found (loop 1) |
-| Metronome on the track's beats, with its volume | missing (loop 1) | needs the beats, and clicks in the native player |
+| Transpose by semitones | done | the transposed key's name is shown in Play along, as on the desktop (loop 3) |
+| Metronome on the track's beats, with its volume | done | the desktop's click (880 Hz, 35 ms, its levels) in the native player, after the pitch shifter, following the speed and the loop |
 | Play a part on repeat (sections) | missing (loop 3) | sections come with the chords |
 | Keyboard shortcuts and their help | adapted | no keyboard |
 
@@ -116,8 +117,9 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 
 ## The queue
 
-1. Key, tempo, time signature, beats, loudness (About this track); the Metronome in the native
-   player; the key's name with Transpose.
+1. ~~Key, tempo, time signature, beats, loudness (About this track); the Metronome in the native
+   player.~~ Done: on the test song the phone's run gives the desktop's description field for field
+   (ANDROID.md).
 2. Export a mix or the parts through Android's save dialog; the A/B with the original.
 3. Play along, chords: the chord finder, the chord model, Paste chords, Fix this chord,
    sections, Repeat.

@@ -231,3 +231,76 @@ fn the_peaks_follow_the_loudest_sample_of_each_slice() {
         assert!((p - want).abs() < 1e-6, "slice {b}: {p} vs {want}");
     }
 }
+
+/// Where each click starts: a non-zero frame after at least 20 ms of silence (from 2000 frames
+/// on, once the parts' gains have gone to 0 from the 1 they open at).
+fn click_starts(x: &[f32]) -> Vec<usize> {
+    let mut starts = Vec::new();
+    let mut quiet = usize::MAX;
+    for (i, v) in x.iter().enumerate() {
+        if v.abs() > 1e-6 {
+            if quiet > 882 && i >= 2000 {
+                starts.push(i);
+            }
+            quiet = 0;
+        } else {
+            quiet = quiet.saturating_add(1);
+        }
+    }
+    starts
+}
+
+#[test]
+fn the_metronome_clicks_on_each_beat_as_the_desktop_does() {
+    let t = track(2.0, &[110.0]);
+    let (mut player, mut r) = Player::offline(&t.paths, 1.0, RATE, 512).unwrap();
+    player.set_gains(&[0.0]); // only the clicks are heard
+    player.set_metronome(&[0.25, 0.75, 1.25], true, 0.0);
+    player.play();
+    let (l, rr) = render(&mut r, RATE as usize * 3 / 2, 480);
+    let starts = click_starts(&l);
+    assert_eq!(starts.len(), 3, "{starts:?}");
+    for (s, beat) in starts.iter().zip([0.25, 0.75, 1.25]) {
+        let at = beat * RATE as f64;
+        assert!((*s as f64 - at).abs() <= 2.0, "click at {s}, beat at {at}");
+        // 880 Hz, peaking near 0.22 (0 dB) and over within 45 ms.
+        let click = &l[*s..*s + 1985];
+        let peak = click.iter().fold(0f32, |m, v| m.max(v.abs()));
+        assert!((0.17..=0.221).contains(&peak), "peak {peak}");
+        let after: Vec<(usize, f32)> = l[*s + 1990..*s + 2200].iter().copied().enumerate().filter(|(_, v)| v.abs() > 1e-9).take(5).collect();
+        assert!(after.is_empty(), "{after:?}");
+        assert!((frequency(&click[..1500], RATE as f64) - 880.0).abs() < 40.0);
+        assert!(l[*s..*s + 1985].iter().zip(&rr[*s..*s + 1985]).all(|(a, b)| (a - b).abs() < 1e-9), "the same click on both sides");
+    }
+    // The slider's bottom turns it off; +6 dB doubles it.
+    player.set_metronome(&[1.75], true, -30.0);
+    let (l2, _) = render(&mut r, RATE as usize / 2, 480);
+    assert!(l2.iter().all(|v| v.abs() < 1e-9));
+    assert!((engine_level(6.0) / engine_level(0.0) - 1.995).abs() < 0.01);
+}
+
+fn engine_level(db: f64) -> f32 {
+    toolshed_player::engine::metronome_level(true, db)
+}
+
+#[test]
+fn the_metronome_follows_the_loop_and_the_speed() {
+    let t = track(2.0, &[110.0]);
+    let (mut player, mut r) = Player::offline(&t.paths, 1.0, RATE, 512).unwrap();
+    player.set_gains(&[0.0]);
+    player.set_metronome(&[0.25, 0.5, 1.5], true, 0.0);
+    player.set_loop(Some((0.2, 0.7)));
+    player.play();
+    // Three passes of the loop: two beats in each, none from outside it.
+    let (l, _) = render(&mut r, (RATE as f64 * 1.45) as usize, 256);
+    assert_eq!(click_starts(&l).len(), 6);
+    // At half speed the beats come twice as far apart.
+    player.set_loop(None);
+    player.seek(0.0);
+    player.set_speed(0.5);
+    let (l, _) = render(&mut r, RATE as usize * 3 / 2, 256);
+    let starts = click_starts(&l);
+    assert_eq!(starts.len(), 2, "{starts:?}");
+    let gap = (starts[1] - starts[0]) as f64 / RATE as f64;
+    assert!((gap - 0.5).abs() < 0.02, "gap {gap}");
+}

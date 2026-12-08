@@ -42,7 +42,7 @@ fn main() {
         last.set(Instant::now());
     };
     let hooks = Hooks { progress: &progress, cancel: &cancel, pace: &|| {} };
-    match process(&input, &input.to_string_lossy(), &run, &mut load, &hooks, &|e| {
+    match process(&input, &input.to_string_lossy(), &run, &mut load, &hooks, None, &|e| {
         if e.stage != "separate" {
             eprintln!("{} {:.0}% {}", e.stage, e.percent, e.message)
         }

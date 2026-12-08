@@ -51,5 +51,6 @@ export const player = {
   setSpeed: (speed: number, keepPitch: boolean) => call<void>("player_set_speed", { speed, keepPitch }),
   setSemitones: (semitones: number) => call<void>("player_set_semitones", { semitones }),
   setLoop: (start: number | null, end: number | null) => call<void>("player_set_loop", { start, end }),
+  setMetronome: (beats: readonly number[], on: boolean, db: number) => call<void>("player_set_metronome", { beats, on, db }),
   status: () => call<NativeStatus | null>("player_status"),
 };

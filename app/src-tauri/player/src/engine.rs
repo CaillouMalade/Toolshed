@@ -33,6 +33,41 @@ pub const MIN_SPEED: f64 = 0.25;
 pub const MAX_SPEED: f64 = 2.0;
 const RING: usize = 1 << 15;
 const NO_LOOP: u64 = u64::MAX;
+/// The metronome's click, as the desktop's (audioEngine.ts `ping`): a short 880 Hz tick with a
+/// 2 ms attack and an exponential fall to 0.0005 at 35 ms, stopped 10 ms later.
+pub const METRONOME_HZ: f64 = 880.0;
+pub const METRONOME_SECONDS: f64 = 0.035;
+const METRONOME_ATTACK_S: f64 = 0.002;
+const METRONOME_FLOOR: f64 = 0.0005;
+const METRONOME_TAIL_S: f64 = 0.01;
+/// The click's level at 0 dB on the volume slider, and the slider's ends (audioEngine.ts).
+pub const METRONOME_LEVEL: f64 = 0.22;
+pub const METRONOME_MIN_DB: f64 = -30.0;
+pub const METRONOME_MAX_DB: f64 = 12.0;
+
+/// The click's peak level for the slider's `db`: none at the bottom (the desktop's rule).
+pub fn metronome_level(on: bool, db: f64) -> f32 {
+    if !on || !db.is_finite() || db <= METRONOME_MIN_DB {
+        return 0.0;
+    }
+    (METRONOME_LEVEL * 10f64.powf(db.min(METRONOME_MAX_DB) / 20.0)) as f32
+}
+
+/// The click's envelope times its sine, `t` seconds after it starts (0 once it is over).
+pub fn click_sample(t: f64, level: f64) -> f64 {
+    let env = if t < 0.0 {
+        0.0
+    } else if t < METRONOME_ATTACK_S {
+        level * t / METRONOME_ATTACK_S
+    } else if t < METRONOME_SECONDS {
+        level * (METRONOME_FLOOR / level).powf((t - METRONOME_ATTACK_S) / (METRONOME_SECONDS - METRONOME_ATTACK_S))
+    } else if t < METRONOME_SECONDS + METRONOME_TAIL_S {
+        METRONOME_FLOOR
+    } else {
+        0.0
+    };
+    env * (2.0 * std::f64::consts::PI * METRONOME_HZ * t).sin()
+}
 
 fn f64_bits(v: f64) -> u64 {
     v.to_bits()
@@ -58,6 +93,11 @@ pub struct Shared {
     stop: AtomicBool,
     /// Set when the feeder hit an error reading the parts.
     pub fault: std::sync::Mutex<Option<String>>,
+    /// The metronome: the click's level (f32 bits, 0 = off) and the beats' frames, which the
+    /// renderer copies when their version changes (rarely: once per track).
+    metronome_level: AtomicU32,
+    beats: std::sync::Mutex<Vec<u64>>,
+    beats_version: AtomicU64,
 }
 
 impl Shared {
@@ -78,7 +118,23 @@ impl Shared {
             rate,
             stop: AtomicBool::new(false),
             fault: std::sync::Mutex::new(None),
+            metronome_level: AtomicU32::new(0),
+            beats: std::sync::Mutex::new(Vec::new()),
+            beats_version: AtomicU64::new(0),
         }
+    }
+
+    /// The track's beats, as frames (sorted here).
+    pub fn set_beats(&self, mut frames: Vec<u64>) {
+        frames.sort_unstable();
+        frames.dedup();
+        *self.beats.lock().unwrap_or_else(|e| e.into_inner()) = frames;
+        self.beats_version.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// The click's peak level; 0 turns the metronome off.
+    pub fn set_metronome_level(&self, level: f32) {
+        self.metronome_level.store(level.max(0.0).to_bits(), Ordering::Relaxed);
     }
 
     pub fn set_gain(&self, part: usize, gain: f32) {
@@ -253,6 +309,14 @@ pub struct Renderer {
     level: f32,
     fade_step: f32,
     pending: Option<(u64, usize, Vec<Vec<f32>>, usize)>,
+    /// The tape's read position for each output frame of the block (NaN where it stood still).
+    tape_at: Vec<f64>,
+    beats: Vec<u64>,
+    beats_version: u64,
+    /// The source frame heard at the last output frame, for the metronome's crossings.
+    last_heard: Option<u64>,
+    /// Output frames since the current click started, if one sounds.
+    click_t: Option<u64>,
 }
 
 impl Renderer {
@@ -279,6 +343,11 @@ impl Renderer {
             level: 0.0,
             fade_step: (1.0 / (FADE_S * out_rate as f64)) as f32,
             pending: None,
+            tape_at: vec![f64::NAN; max_block],
+            beats: Vec::new(),
+            beats_version: 0,
+            last_heard: None,
+            click_t: None,
             shared: {
                 debug_assert_eq!(parts, shared.gains.len());
                 shared
@@ -308,6 +377,7 @@ impl Renderer {
         self.ring_r.fill(0.0);
         self.ring_frame.fill(start);
         self.vocoder.reset();
+        self.last_heard = None;
     }
 
     /// Mix decoded blocks into the rings until `need` frames are written (or nothing is ready).
@@ -446,12 +516,14 @@ impl Renderer {
             };
             self.tape_l[i] = l * self.level;
             self.tape_r[i] = r * self.level;
+            self.tape_at[i] = if ready && playing { self.read } else { f64::NAN };
             if ready {
                 self.read += step;
             }
             if self.level <= 0.0 && !playing {
                 self.tape_l[i + 1..n].fill(0.0);
                 self.tape_r[i + 1..n].fill(0.0);
+                self.tape_at[i + 1..n].fill(f64::NAN);
                 break;
             }
         }
@@ -462,6 +534,7 @@ impl Renderer {
         }
         // The heard frame: the tape's position, less the vocoder's delay at the tape's speed.
         let delay = self.vocoder.latency_frames(ratio) as f64 * step;
+        self.metronome(n, delay);
         let heard = (self.read - delay).max(0.0);
         let frame = if self.written == 0 { s.seek_to.load(Ordering::Relaxed) } else { self.ring_frame[(heard as usize) & (RING - 1)] };
         if s.generation.load(Ordering::Acquire) == self.generation {
@@ -476,5 +549,50 @@ impl Renderer {
             }
         }
     }
-}
 
+    /// Clicks on the beats the heard sound crosses in this block, added after the vocoder (a
+    /// click is never pitch-shifted, as on the desktop), so they follow the speed and the loop.
+    fn metronome(&mut self, n: usize, delay: f64) {
+        let v = self.shared.beats_version.load(Ordering::Acquire);
+        if v != self.beats_version {
+            if let Ok(b) = self.shared.beats.try_lock() {
+                self.beats.clone_from(&b);
+                self.beats_version = v;
+            }
+        }
+        let level = f32::from_bits(self.shared.metronome_level.load(Ordering::Relaxed)) as f64;
+        let rate = self.out_rate as f64;
+        for i in 0..n {
+            let at = self.tape_at[i];
+            if level > 0.0 && !self.beats.is_empty() && at.is_finite() {
+                let heard = at - delay;
+                if heard >= 0.0 && (heard as u64) < self.written {
+                    let frame = self.ring_frame[(heard as usize) & (RING - 1)];
+                    if let Some(prev) = self.last_heard {
+                        // Forward: a beat in (prev, frame]. Back (the loop went round to A): a
+                        // beat at the frame just reached.
+                        let (lo, hi) = if frame > prev { (prev + 1, frame) } else if frame < prev { (frame, frame) } else { (1, 0) };
+                        if lo <= hi {
+                            let k = self.beats.partition_point(|&b| b < lo);
+                            if k < self.beats.len() && self.beats[k] <= hi {
+                                self.click_t = Some(0);
+                            }
+                        }
+                    }
+                    self.last_heard = Some(frame);
+                }
+            }
+            if let Some(t) = self.click_t {
+                let secs = t as f64 / rate;
+                if secs >= METRONOME_SECONDS + METRONOME_TAIL_S || level <= 0.0 {
+                    self.click_t = None;
+                } else {
+                    let v = click_sample(secs, level) as f32;
+                    self.out_l[i] += v;
+                    self.out_r[i] += v;
+                    self.click_t = Some(t + 1);
+                }
+            }
+        }
+    }
+}

@@ -111,7 +111,7 @@ export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchC
               </span>
             </label>
             <span id="metronome-why" className={hasBeats ? "visually-hidden" : "check-sub soft"}>
-              {hasBeats ? "clicks on the track's beats" : `no beat times for this track${isAndroidApp() ? " (the phone does not find beats yet)" : ": separate it again, or find its chords"}`}
+              {hasBeats ? "clicks on the track's beats" : `no beat times for this track: separate it again${isAndroidApp() ? "" : ", or find its chords"}`}
             </span>
           </span>
           {hasBeats && (

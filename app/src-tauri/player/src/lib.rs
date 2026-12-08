@@ -117,6 +117,14 @@ impl Player {
         self.shared.set_semitones(semitones);
     }
 
+    /// The metronome: the track's beat times in seconds, whether it clicks and the volume
+    /// slider's dB (the desktop's `setBeats`, `setMetronome`, `setMetronomeVolume`).
+    pub fn set_metronome(&self, beats: &[f64], on: bool, db: f64) {
+        let frames = beats.iter().filter(|b| b.is_finite() && **b >= 0.0).map(|&b| self.frame_at(b)).collect();
+        self.shared.set_beats(frames);
+        self.shared.set_metronome_level(engine::metronome_level(on, db));
+    }
+
     /// The A-B loop in seconds, or none.
     pub fn set_loop(&self, region: Option<(f64, f64)>) {
         self.shared.set_loop(region.map(|(a, b)| (self.frame_at(a), self.frame_at(b))));

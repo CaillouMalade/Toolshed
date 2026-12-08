@@ -3,7 +3,11 @@
 //! contract code read it unchanged.
 //!
 //! Stages and their share of the progress bar follow the contract: decode 0 to 5, load_model
-//! 5 to 10, separate 10 to 85, write 85 to 99, done at 100.
+//! 5 to 10, separate 10 to 85, write 85 to 90, describe 90 to 99, done at 100.
+//!
+//! The track's description (tempo, beats, meter, key, loudness, each part's activity) is the
+//! desktop engine's own `describe`, which the phone runs in Python (`Describe`); without it the
+//! run keeps the levels measured here and says nothing of tempo or key.
 
 use std::fs;
 use std::io::Read;
@@ -22,8 +26,19 @@ use crate::{Event, SepError};
 pub const ENGINE_NAME: &str = "toolshed-sep";
 pub const RESULT_FILE: &str = "result.json";
 pub const WORK_DIR: &str = "work";
+/// The decoded original, next to the parts (the desktop's `mix.wav`): A/B, and what the
+/// analyses that need the whole track read.
+pub const MIX_FILE: &str = "mix.flac";
+/// The raw mix in the work folder, beside the raw parts, for `Describe`.
+pub const RAW_MIX: &str = "mix";
 /// Peak the 16-bit parts are scaled to when a part would clip; the result says by how much.
 const HEADROOM: f32 = 0.999;
+
+/// The desktop's `describe(mix, sr, stems)` on the work folder's raw files (interleaved
+/// little-endian f32 stereo at 44.1 kHz: `RAW_MIX` and each part), answering
+/// `{"description": {...}, "stems": [...]}` as the engine's result.json holds them, or None
+/// when it could not run (the caller says why in the activity log).
+pub type Describe<'a> = &'a dyn Fn(&Path, &[String]) -> Option<Value>;
 
 /// What the run reports about the model that ran (`separator` in result.json).
 pub struct ModelReport {
@@ -83,6 +98,7 @@ pub fn process(
     run_dir: &Path,
     load: &mut dyn FnMut() -> Result<(Box<dyn WindowModel>, ModelReport), SepError>,
     hooks: &Hooks<'_>,
+    describe: Option<Describe<'_>>,
     emit: &dyn Fn(Event),
 ) -> Result<PathBuf, SepError> {
     let t0 = Instant::now();
@@ -136,6 +152,9 @@ pub fn process(
             }
         }
     }
+    // The mix shares the parts' gain, so A/B between them stays level.
+    let peak_mix = decoded.left.iter().chain(&decoded.right).fold(0.0f32, |m, v| m.max(v.abs()));
+    let peak = peak.max(peak_mix);
     let gain = if peak > HEADROOM { HEADROOM / peak } else { 1.0 };
     let stems_dir = run_dir.join("stems");
     fs::create_dir_all(&stems_dir).map_err(|e| io("creating the parts folder", e))?;
@@ -160,8 +179,16 @@ pub fn process(
         e.push(&pl, &pr);
         energies.push(e);
         write_flac(&stems_dir.join(format!("{name}.flac")), &ints, RATE)?;
-        emit(Event::progress("write", 85.0 + 14.0 * (k + 1) as f64 / names.len() as f64, &format!("Wrote {name}")));
+        emit(Event::progress("write", 85.0 + 5.0 * (k + 1) as f64 / (names.len() + 1) as f64, &format!("Wrote {name}")));
     }
+    ints.clear();
+    for (l, r) in decoded.left.iter().zip(&decoded.right) {
+        ints.push(to_i16(l * gain));
+        ints.push(to_i16(r * gain));
+    }
+    write_flac(&run_dir.join(MIX_FILE), &ints, RATE)?;
+    drop(ints);
+    emit(Event::progress("write", 90.0, &format!("Wrote {MIX_FILE}")));
     let (mut sig, mut noise) = (0.0f64, 0.0f64);
     for i in 0..length {
         for (c, m) in [decoded.left[i], decoded.right[i]].into_iter().enumerate() {
@@ -174,34 +201,70 @@ pub fn process(
     let mut mix_energy = HopEnergy::new(RATE);
     mix_energy.push(&decoded.left, &decoded.right);
     let acts = stem_activity(&mix_energy, &energies, 2 * length, duration);
-    let peak_mix = decoded.left.iter().chain(&decoded.right).fold(0.0f32, |m, v| m.max(v.abs()));
     let write_s = t3.elapsed().as_secs_f64();
+
+    // Describe: the desktop's analysis on the unquantised parts and mix, as the desktop has them.
+    let t4 = Instant::now();
+    let described = match describe {
+        Some(describe) => {
+            emit(Event::progress("describe", 90.0, "Measuring tempo, key, loudness and parts"));
+            let mut raw = Vec::with_capacity(8 * length);
+            for (l, r) in decoded.left.iter().zip(&decoded.right) {
+                raw.extend_from_slice(&l.to_le_bytes());
+                raw.extend_from_slice(&r.to_le_bytes());
+            }
+            fs::write(chunks::raw_path(&work, RAW_MIX), raw).map_err(|e| io("writing the mix for the description", e))?;
+            describe(&work, &names).filter(|v| v["description"].is_object() && v["stems"].as_array().is_some_and(|s| s.len() == names.len()))
+        }
+        None => None,
+    };
+    let describe_s = t4.elapsed().as_secs_f64();
     let total_s = t0.elapsed().as_secs_f64();
 
-    let stems: Vec<Value> = names
-        .iter()
-        .zip(&acts)
-        .map(|(n, a)| {
-            json!({"name": n, "path": format!("stems/{n}.flac"), "present": a.present, "energy_share": a.energy_share,
-                   "rms_dbfs": a.rms_dbfs, "active_seconds": a.active_seconds, "active_ranges": a.active_ranges})
-        })
-        .collect();
     let r2 = |v: f64| (v * 100.0).round() / 100.0;
+    let (stems, description): (Vec<Value>, Value) = match &described {
+        Some(v) => {
+            let stems = v["stems"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| {
+                    let n = s["name"].as_str().unwrap_or_default();
+                    json!({"name": n, "path": format!("stems/{n}.flac"), "present": s["present"], "energy_share": s["energy_share"],
+                           "rms_dbfs": s["rms_dbfs"], "active_seconds": s["active_seconds"], "active_ranges": s["active_ranges"]})
+                })
+                .collect();
+            (stems, v["description"].clone())
+        }
+        None => {
+            let stems = names
+                .iter()
+                .zip(&acts)
+                .map(|(n, a)| {
+                    json!({"name": n, "path": format!("stems/{n}.flac"), "present": a.present, "energy_share": a.energy_share,
+                           "rms_dbfs": a.rms_dbfs, "active_seconds": a.active_seconds, "active_ranges": a.active_ranges})
+                })
+                .collect();
+            let description = json!({"duration_s": r2(duration), "sample_rate": RATE, "tempo_bpm": null, "beat_count": 0, "key": null,
+                                     "loudness_lufs": null, "peak_dbfs": (20.0 * (peak_mix.max(1e-6) as f64).log10() * 10.0).round() / 10.0,
+                                     "summary": summary(duration, &names, &acts)});
+            (stems, description)
+        }
+    };
     let result = json!({
         "schema_version": 1,
         "engine": {"name": ENGINE_NAME, "version": env!("CARGO_PKG_VERSION")},
         "input": {"path": display_input, "container": decoded.container, "audio_codec": decoded.codec,
                   "original_sample_rate": decoded.original_rate, "original_channels": decoded.original_channels},
         "audio": {"sample_rate": RATE, "channels": 2, "sample_format": "int16", "duration_s": r2(duration), "num_samples": length},
+        "mix": {"path": MIX_FILE},
         "separator": {"name": report.name, "device": "cpu", "sources": names, "segment_s": 7.8, "overlap": chunks::OVERLAP,
                       "batch_size": 1, "shifts": 0, "precision": "fp32", "runtime": report.runtime, "threads": report.threads,
                       "first_download": report.first_download, "stem_gain": gain, "format": "flac"},
         "stems": stems,
-        "description": {"duration_s": r2(duration), "sample_rate": RATE, "tempo_bpm": null, "beat_count": 0, "key": null,
-                        "loudness_lufs": null, "peak_dbfs": (20.0 * (peak_mix.max(1e-6) as f64).log10() * 10.0).round() / 10.0,
-                        "summary": summary(duration, &names, &acts)},
+        "description": description,
         "timings": {"decode_s": r2(decode_s), "load_model_s": r2(load_s), "separate_s": r2(separate_s),
-                    "write_s": r2(write_s), "total_s": r2(total_s)},
+                    "write_s": r2(write_s), "describe_s": r2(describe_s), "total_s": r2(total_s)},
         "resources": {"peak_vram_mb": null},
         "checks": {"sum_vs_mix_db": (sum_vs_mix_db * 10.0).round() / 10.0},
     });
@@ -210,6 +273,9 @@ pub fn process(
     fs::write(&tmp, serde_json::to_string_pretty(&result).unwrap()).map_err(|e| io("writing result.json", e))?;
     fs::rename(&tmp, &result_path).map_err(|e| io("writing result.json", e))?;
     let _ = fs::remove_dir_all(&work);
+    if described.is_some() {
+        emit(Event::progress("describe", 99.0, "Description ready"));
+    }
     let mut done = Event::progress("done", 100.0, &format!("Finished in {:.1} s", total_s));
     done.event = "done";
     done.result_path = Some(result_path.to_string_lossy().into_owned());
@@ -242,10 +308,28 @@ mod tests {
             let model: Box<dyn WindowModel> = Box::new(Shares { names: names.clone(), segment: 44_100 * 2, calls: 0 });
             Ok((model, ModelReport { name: "test".into(), runtime: "none".into(), threads: 1, first_download: false }))
         };
-        let path = process(&input, "in.wav", &run, &mut load, &hooks, &|e| events.lock().unwrap().push(e)).unwrap();
+        let seen = Mutex::new(Vec::new());
+        let describe = |work: &Path, names: &[String]| {
+            // What the phone's Python is handed: the raw mix and parts, still there.
+            let mix = fs::read(chunks::raw_path(work, RAW_MIX)).unwrap();
+            assert_eq!(mix.len(), 8 * n);
+            assert!(names.iter().all(|p| chunks::raw_path(work, p).is_file()));
+            seen.lock().unwrap().push(f32::from_le_bytes([mix[4], mix[5], mix[6], mix[7]]));
+            let stems: Vec<Value> = names.iter().map(|p| json!({"name": p, "present": true, "energy_share": 0.3, "rms_dbfs": -20.0,
+                                                                "active_seconds": 6.0, "active_ranges": [[0.0, 6.0]]})).collect();
+            Some(json!({"description": {"duration_s": 6.0, "sample_rate": 44100, "tempo_bpm": 120.0, "beat_count": 12,
+                                        "beats": [0.5, 1.0], "key": {"tonic": "A", "mode": "minor"}, "summary": "s"},
+                        "stems": stems}))
+        };
+        let path = process(&input, "in.wav", &run, &mut load, &hooks, Some(&describe), &|e| events.lock().unwrap().push(e)).unwrap();
         let v: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(v["stems"].as_array().unwrap().len(), 3);
         assert!(run.join("stems/drums.flac").is_file());
+        assert!(run.join(MIX_FILE).is_file());
+        assert_eq!(v["mix"]["path"], MIX_FILE);
+        assert_eq!(seen.lock().unwrap()[0], r[0]);
+        assert_eq!(v["description"]["tempo_bpm"], 120.0);
+        assert_eq!(v["stems"][1]["path"], "stems/bass.flac");
         assert!(!run.join(WORK_DIR).exists());
         // 16-bit parts of a 0.6-peak mix: the sum is within quantisation noise of the mix.
         let db = v["checks"]["sum_vs_mix_db"].as_f64().unwrap();

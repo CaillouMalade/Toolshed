@@ -3,6 +3,9 @@ Android app through Chaquopy (ToolshedPlugin.kt). Each function returns the one 
 engine's command line prints (`resolve --json`, `search --json`), so the Rust core reads it with
 the desktop's own parser (runner::parse_resolve).
 
+`analysis` runs the engine's analyses themselves (describe.py) on NumPy, with
+engine/android/phone_compat standing in for librosa, SciPy, pyloudnorm and soundfile.
+
 YouTube needs a JavaScript runtime: QuickJS-NG, built for Android and shipped as libqjs.so in
 the app's native library folder (gen/android/quickjs). `setup` points yt-dlp at it.
 """
@@ -102,3 +105,38 @@ def fetch(job: str, text: str, dest_dir: str, progress) -> str:
 def cancel(job: str) -> None:
     with _lock:
         _cancelled.add(job)
+
+
+def _raw(path: Path):
+    """A work folder's raw part (interleaved little-endian float32 stereo) as the engine's
+    (2, n) array, mapped rather than read: a long track's six parts and mix stay on disk."""
+    import numpy as np
+
+    return np.memmap(path, dtype="<f4", mode="c").reshape(-1, 2).T
+
+
+def _describe(args: dict) -> dict:
+    """describe.describe on the separation's raw mix and parts, as the desktop pipeline calls it."""
+    from music_encoder_engine.describe import describe
+
+    work = Path(args["work"])
+    mix = _raw(work / "mix.f32")
+    stems = {name: _raw(work / f"{name}.f32") for name in args["names"]}
+    description, activity = describe(mix, int(args["sr"]), stems)
+    return {"ok": True, "description": description, "stems": activity}
+
+
+_ANALYSES = {"describe": _describe}
+
+
+def analysis(op: str, args_json: str, progress=None) -> str:
+    """Run one of the engine's analyses; one JSON object back, {"ok": false, "message"} when it fails."""
+    import phone_compat
+
+    phone_compat.install()
+    try:
+        out = _ANALYSES[op](json.loads(args_json))
+    except Exception as exc:
+        log.exception("%s failed", op)
+        out = {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
+    return json.dumps(out, ensure_ascii=True, allow_nan=False)
