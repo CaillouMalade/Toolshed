@@ -183,3 +183,28 @@ def test_cuda_requested_without_cuda_is_a_device_error(monkeypatch):
         pipeline.resolve_device("cuda")
     assert err.value.error_type == "device"
     assert pipeline.resolve_device("auto") == "cpu"
+
+
+@needs_ffmpeg
+def test_the_chords_are_ready_when_the_run_finishes(monkeypatch, tmp_path):
+    """v0.4: `process` ends with the play-along chords (and the beats tab and drums reuse)."""
+    result_path, evs = run_process(monkeypatch, tmp_path, OomOnCuda(), device="cpu")
+    assert check_events([json.dumps(e) for e in evs] + [DONE]) == [] and check_result(result_path) == []
+    chords = json.loads((tmp_path / "out" / "playalong" / "chords.json").read_text(encoding="utf-8"))
+    assert chords["kind"] == "chords" and chords["chords"]
+    assert (tmp_path / "out" / "playalong" / "beats.json").is_file()
+    said = [e["message"] for e in evs if e["stage"] == "describe"]
+    assert "Finding the chords" in said and said[-1] == "Description ready"
+
+
+@needs_ffmpeg
+def test_a_failure_finding_the_chords_never_fails_the_run(monkeypatch, tmp_path):
+    from music_encoder_engine.playalong import chords
+
+    def broken(*a, **k):
+        raise RuntimeError("simulated")
+
+    monkeypatch.setattr(chords, "run_chords", broken)
+    result_path, evs = run_process(monkeypatch, tmp_path, OomOnCuda(), device="cpu")
+    assert check_result(result_path) == []
+    assert not (tmp_path / "out" / "playalong" / "chords.json").exists()

@@ -1,4 +1,4 @@
-"""[fetch ->] decode -> separate -> write stems and mix.wav -> describe -> result.json.
+"""[fetch ->] decode -> separate -> write stems and mix.wav -> describe -> result.json -> chords.
 
 `fetch` only runs when the input is a link (links/fetch.py): the audio is downloaded into a
 temporary folder, decoded, and deleted as soon as it has been decoded, whatever happens next."""
@@ -251,7 +251,7 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
     warm.join()
     description, activity = describe(mix, sr, {name: stems[name] for name in separator.sources})
     timings["describe_s"] = time.perf_counter() - t
-    reporter.update("describe", 1.0, "Description ready")
+    reporter.update("describe", 0.7, "Description ready")
 
     timings["total_s"] = time.perf_counter() - t_start
     for stem in activity:
@@ -285,4 +285,27 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
                                encoding="utf-8")
     except (OSError, ValueError) as exc:
         raise EngineError(f"could not write result.json: {exc}", "io", "describe") from exc
+
+    # 6. the chords, so they are there when the track opens (v0.4); never fails the run
+    reporter.update("describe", 0.75, "Finding the chords")
+    precompute_chords(out_dir)
+    reporter.update("describe", 1.0, "Description ready")
     return result_path
+
+
+def precompute_chords(run_dir: Path) -> float | None:
+    """`chords` on the finished run, the way the app would ask for it later, so the play-along
+    chords (and the beats tab and drums use) are ready when the track opens. Any failure is
+    logged and ignored: the user can still ask for them. Returns the seconds it took, or None."""
+    import io
+
+    t = time.perf_counter()
+    try:
+        from .playalong.chords import run_chords
+        from .playalong.common import make_reporter
+
+        run_chords(run_dir, make_reporter(io.StringIO(), True))
+    except Exception as exc:  # noqa: BLE001 - a bonus, never a reason for the run to fail
+        log.warning("chords not found ahead of time: %s", exc)
+        return None
+    return time.perf_counter() - t

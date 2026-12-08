@@ -18,7 +18,8 @@ music-encoder-engine process <input> --out <dir> [--device auto|cuda|mps|cpu] [-
   any page yt-dlp can read, or a Deezer track. The audio is fetched first (stage `fetch`); see
   [Links](#links).
 - `--out <dir>`: output directory. Created if missing. Existing `stems/*.wav` and
-  `result.json` in it are overwritten; nothing else in it is touched.
+  `result.json` in it are overwritten, and (engine 0.4.0 on) `playalong/chords.json`,
+  `sections.json` and `beats.json`; nothing else in it is touched.
 - `--device`: `auto` (default) uses CUDA when available, else the Apple GPU (`mps`, on a Mac
   with Apple Silicon), else CPU. In `auto` mode a CUDA out-of-memory error, or any error of
   the Apple GPU (an operation it lacks, its memory running out), while loading the model or
@@ -246,6 +247,12 @@ If the process dies without either line (killed, crash), treat it as an error.
   fetched twice. Named by `mix.path` in `result.json`; runs made before that date have neither.
 - After a [`rework`](#rework), changed parts live in new files `stems/<name>.e<N>.wav` and
   `result.json` points at them; the first separation's `stems/<name>.wav` stay as they were.
+- `playalong/chords.json` (engine 0.4.0 on): once `result.json` is written, `process` runs
+  [`chords`](#play-along) on the run, still inside the `describe` stage ("Finding the chords"),
+  so the chords are there when the track opens. It writes the same files as the `chords`
+  command (with `sections.json` and `beats.json`). A failure there is logged and never fails
+  the run: the file is then simply missing, as for older runs. Its time is not in
+  `timings.total_s`; `chords.json` has its own `timings`.
 
 ## `result.json`
 
