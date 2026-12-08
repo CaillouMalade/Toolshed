@@ -13,6 +13,7 @@ import { normalizeTogether } from "./mixer/peaks";
 import { loopRegion } from "./mixer/practice";
 import { PlayheadStore, type Playhead } from "./playhead";
 import type { Action, AppState } from "./state";
+import type { StemInfo } from "./contract";
 import { TEST_HOOKS } from "./testHooks";
 
 const WAVEFORM_BUCKETS = 600;
@@ -58,6 +59,20 @@ async function readPart(path: string, rate: number | null, buckets = WAVEFORM_BU
 }
 
 /**
+ * Below this share of the track's energy, a part the engine did not find (`present: false`) is
+ * not read for playback: it holds less than 0.1 % of the energy (-30 dB), as much as the
+ * separator itself leaves out of the parts (their sum is 29.9 dB from the mix for BS-RoFormer
+ * SW, v0.3.1 audit). Its row is scribbled out and has nothing to set either way; the export reads
+ * the files themselves.
+ */
+export const SILENT_PART_SHARE = 0.001;
+
+/** A part that is not worth reading for playback (see SILENT_PART_SHARE). */
+export function silentPart(stem: Pick<StemInfo, "present" | "energy_share">): boolean {
+  return stem.present === false && typeof stem.energy_share === "number" && stem.energy_share < SILENT_PART_SHARE;
+}
+
+/**
  * `beats`: the track's beat times for the metronome (the description's, else the chords'), or
  * null when none are known.
  */
@@ -99,18 +114,33 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
         if (cancelled) return;
         const rate = engine.sampleRate;
         let count = 0;
-        // Read and convert in parallel (in the Rust core), add to the mix in the result's order.
+        // Read and convert in parallel (in the Rust core). Each part becomes an AudioBuffer as
+        // soon as it arrives, so its block is freed before the next ones come (they are tens of
+        // megabytes each); they are added to the mix in the result's order. Silent parts the
+        // engine did not find are not read at all.
+        // (A track where every part is silent still loads them all: the mixer needs one.)
+        const skip = result.stems.every(silentPart) ? () => false : silentPart;
         const parts = await inParallel(result.stems, PARALLEL_READS, async (stem) => {
+          if (skip(stem)) {
+            if (!cancelled) setLoaded(++count);
+            return null;
+          }
           const pcm = await readPart(stem.path, rate);
+          const part = { buffer: engine!.bufferFrom(pcm), peaks: pcm.peaks, sourceRate: pcm.sourceRate };
           if (!cancelled) setLoaded(++count);
-          return pcm;
+          return part;
         });
         if (cancelled) return;
         const newPeaks: Record<string, Float32Array> = {};
         result.stems.forEach((stem, i) => {
-          engine!.addStem(stem.name, parts[i]);
-          newPeaks[stem.name] = parts[i].peaks;
-          sourceRate.current = parts[i].sourceRate;
+          const part = parts[i];
+          if (!part) {
+            newPeaks[stem.name] = new Float32Array(WAVEFORM_BUCKETS);
+            return;
+          }
+          engine!.addStem(stem.name, part.buffer);
+          newPeaks[stem.name] = part.peaks;
+          sourceRate.current = part.sourceRate;
         });
         loadedPaths.current = Object.fromEntries(result.stems.map((s) => [s.name, s.path]));
         originalAsked.current = false;

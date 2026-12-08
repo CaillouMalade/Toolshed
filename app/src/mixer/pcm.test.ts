@@ -47,3 +47,16 @@ describe("stem blocks (read_stem_pcm)", () => {
     expect(() => parsePcm(cut)).toThrow(/cut short/);
   });
 });
+
+describe("parsePcm keeps no view on the block for the peaks", () => {
+  it("copies the peaks out, so the block can be freed once the samples are in an AudioBuffer", () => {
+    const left = Float32Array.from({ length: 1000 }, (_, i) => Math.sin(i / 10));
+    const block = encodePcm([left, left], 48000, 44100, Float32Array.from([0.25, 0.5, 1]));
+    const pcm = parsePcm(block);
+    expect(Array.from(pcm.peaks)).toEqual([0.25, 0.5, 1]);
+    expect(pcm.peaks.buffer).not.toBe(block);
+    expect(pcm.peaks.buffer.byteLength).toBe(12);
+    // The samples are still read in place.
+    expect(pcm.channels[0].buffer).toBe(block);
+  });
+});

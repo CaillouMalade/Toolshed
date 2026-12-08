@@ -51,6 +51,12 @@ const METRONOME_SECONDS = 0.035;
 const METRONOME_LEVEL = 0.22;
 /** How often the metronome's scheduler looks ahead (the clicks themselves are on the audio clock). */
 const METRONOME_PUMP_MS = 50;
+/**
+ * Paused for this long, the audio context is suspended: a running context keeps the audio thread
+ * and the device busy rendering silence (7.7-11.9 % of a core measured in WebView2, v0.3.1
+ * audit). A pause shorter than this resumes at once; after it, play() wakes the context first.
+ */
+export const IDLE_SUSPEND_MS = 1500;
 
 /** Decoded samples of one file, at `sampleRate`. */
 export interface PcmAudio {
@@ -103,6 +109,8 @@ export class AudioEngine {
   private disposed = false;
   /** Counts play/pause/seek requests, so a play() that was waiting knows it is out of date. */
   private transport = 0;
+  /** Suspends the context once it has been paused for IDLE_SUSPEND_MS. */
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
   duration = 0;
 
   private constructor(ctx: BaseAudioContext) {
@@ -159,6 +167,7 @@ export class AudioEngine {
       console.warn("Pitch corrector unavailable, speed will change pitch:", err);
       engine.corrector = null;
     }
+    engine.idleSoon();
     return engine;
   }
 
@@ -179,7 +188,11 @@ export class AudioEngine {
     return this.ctx.sampleRate;
   }
 
-  private bufferFrom(pcm: PcmAudio): AudioBuffer {
+  /**
+   * The samples of `pcm` as an AudioBuffer of this context (one copy). Done as soon as a part
+   * is read, so the block it came in can be freed before the next part arrives.
+   */
+  bufferFrom(pcm: PcmAudio): AudioBuffer {
     const frames = pcm.channels[0]?.length ?? 0;
     const buffer = this.ctx.createBuffer(Math.max(1, pcm.channels.length), Math.max(1, frames), pcm.sampleRate);
     pcm.channels.forEach((data, ch) => buffer.copyToChannel(data as Float32Array<ArrayBuffer>, ch));
@@ -193,9 +206,9 @@ export class AudioEngine {
     return { buffer, loopBuffer: null, gain: node, source: null, scheduled: null };
   }
 
-  /** Add one part to the mix. Returns its buffer. */
-  addStem(name: string, pcm: PcmAudio): AudioBuffer {
-    const buffer = this.bufferFrom(pcm);
+  /** Add one part to the mix (its samples, or a buffer made by `bufferFrom`). Returns its buffer. */
+  addStem(name: string, pcm: PcmAudio | AudioBuffer): AudioBuffer {
+    const buffer = isAudioBuffer(pcm) ? pcm : this.bufferFrom(pcm);
     this.tracks.set(name, this.newTrack(buffer, this.listenOriginal ? 0 : (this.stemGains[name] ?? 1)));
     this.duration = Math.max(this.duration, buffer.duration);
     return buffer;
@@ -324,6 +337,7 @@ export class AudioEngine {
   /** Start playing from where the playhead is. */
   async play(): Promise<void> {
     if (this.anchor.playing || this.disposed || this.tracks.size === 0) return;
+    this.cancelIdle();
     const request = ++this.transport;
     if (this.ctx.state !== "running" && !isOffline(this.ctx)) {
       await (this.ctx as AudioContext).resume();
@@ -475,6 +489,31 @@ export class AudioEngine {
     this.stopSources();
     this.anchor = stoppedAt(pos, this.anchor.rate);
     this.restartMetronome();
+    this.idleSoon();
+  }
+
+  /** Suspend the context after IDLE_SUSPEND_MS unless playing starts again (a real context only). */
+  private idleSoon(): void {
+    this.cancelIdle();
+    const ctx = this.ctx as AudioContext;
+    if (this.disposed || isOffline(this.ctx) || typeof ctx.suspend !== "function") return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.anchor.playing || this.disposed || ctx.state !== "running") return;
+      // play() resumes it; a play() already waiting on resume() has bumped `transport` and
+      // checks it again, so a late suspend cannot leave it silent.
+      void ctx.suspend().catch(() => undefined);
+    }, IDLE_SUSPEND_MS);
+  }
+
+  private cancelIdle(): void {
+    if (this.idleTimer !== null) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  /** The context is suspended to save the processor (paused for a while). For checks. */
+  get idle(): boolean {
+    return this.ctx.state === "suspended";
   }
 
   /** The loop's copy of one track: one memory copy, then the seam written over its end. */
@@ -613,6 +652,7 @@ export class AudioEngine {
       this.stopSources();
       this.anchor = stoppedAt(this.duration, this.anchor.rate);
       this.restartMetronome();
+      this.idleSoon();
       return true;
     }
     return false;
@@ -668,6 +708,7 @@ export class AudioEngine {
 
   async dispose(): Promise<void> {
     this.disposed = true;
+    this.cancelIdle();
     this.stopSources();
     this.restartMetronome();
     if (this.unplugTimer) clearTimeout(this.unplugTimer);
@@ -688,6 +729,12 @@ export class AudioEngine {
     const fade = (node: GainNode, to: number) => {
       const g = node.gain;
       g.cancelScheduledValues(now);
+      if (!this.anchor.playing) {
+        // Nothing is heard while paused, and a suspended context's clock is stopped: a ramp
+        // would only run over the first notes after play.
+        g.setValueAtTime(to, now);
+        return;
+      }
       g.setValueAtTime(g.value, now);
       g.linearRampToValueAtTime(to, now + CORRECTOR_FADE_S);
     };
@@ -743,6 +790,10 @@ export class AudioEngine {
     if (at === undefined) source.disconnect();
     else source.onended = () => source.disconnect();
   }
+}
+
+function isAudioBuffer(x: PcmAudio | AudioBuffer): x is AudioBuffer {
+  return typeof (x as AudioBuffer).getChannelData === "function";
 }
 
 function isOffline(ctx: BaseAudioContext): boolean {

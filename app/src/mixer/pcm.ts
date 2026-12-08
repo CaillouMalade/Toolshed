@@ -4,8 +4,10 @@
 //   "TSPC", u32 version (1), u32 channels, u32 frames, u32 sample rate of the samples,
 //   u32 sample rate of the file, u32 peak buckets, u32 reserved,
 //   f32 peaks[buckets], then f32 samples, one channel after the other.
-// The samples are read in place (views on the block, no copy). `preparePcm` is the same work in
-// TypeScript, for the browser preview and the tests.
+// The samples are read in place (views on the block, no copy); the peaks are copied out, because
+// they are kept for as long as the track is open and a view would keep the whole block (tens of
+// megabytes per part) alive with them. `preparePcm` is the same work in TypeScript, for the
+// browser preview and the tests.
 
 import { computePeaks } from "./peaks";
 import { designResampler, resampleChannel } from "./resample";
@@ -33,7 +35,8 @@ export function parsePcm(buffer: ArrayBuffer): StemPcm {
   if (version !== 1) throw new Error(`The stem could not be read: unknown block version ${version}.`);
   const need = PCM_HEADER_BYTES + 4 * (buckets + nch * frames);
   if (buffer.byteLength < need) throw new Error("The stem could not be read: the answer is cut short.");
-  const peaks = new Float32Array(buffer, PCM_HEADER_BYTES, buckets);
+  // A copy (a few kilobytes): a view would keep the whole block alive as long as the peaks.
+  const peaks = new Float32Array(buffer, PCM_HEADER_BYTES, buckets).slice();
   const start = PCM_HEADER_BYTES + 4 * buckets;
   const channels = Array.from({ length: nch }, (_, ch) => new Float32Array(buffer, start + 4 * ch * frames, frames));
   return { sampleRate, sourceRate, channels, peaks };

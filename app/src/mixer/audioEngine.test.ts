@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The worklet is a Vite worker URL import; the fake context below refuses to load it anyway.
 vi.mock("./pitchCorrector.worklet.ts?worker&url", () => ({ default: "pitch-corrector.js" }));
 
-import { AudioEngine, START_DELAY_S } from "./audioEngine";
+import { AudioEngine, IDLE_SUSPEND_MS, START_DELAY_S } from "./audioEngine";
 import { buildLoopChannels } from "./practice";
 
 interface FakeSource {
@@ -551,5 +551,79 @@ describe("AudioEngine: changes while playing hand over without a gap", () => {
     const played = ctx.sources[0].buffer as unknown as { getChannelData: (ch: number) => Float32Array };
     const ref = buildLoopChannels([ramp().channels[0]], 44100, { start: 1.5, end: 2.25 })[0];
     expect(Array.from(played.getChannelData(0))).toEqual(Array.from(ref));
+  });
+});
+
+describe("AudioEngine rests the audio device while paused", () => {
+  class SuspendingContext extends FakeContext {
+    suspends = 0;
+    suspend() {
+      this.suspends++;
+      this.state = "suspended";
+      return Promise.resolve();
+    }
+  }
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("AudioContext", SuspendingContext);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("suspends the context once paused for a while, and play wakes it again", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    const c = ctx as unknown as SuspendingContext;
+    c.state = "running";
+    await engine.play();
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 3);
+    expect(c.suspends).toBe(0); // never while playing
+    engine.pause();
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS - 100);
+    expect(c.suspends).toBe(0); // a short pause keeps it awake
+    vi.advanceTimersByTime(200);
+    expect(c.suspends).toBe(1);
+    expect(engine.idle).toBe(true);
+    const playing = engine.play();
+    c.wake();
+    await playing;
+    expect(engine.playing).toBe(true);
+    expect(c.started).toBe(4);
+  });
+
+  it("a play pressed within the delay cancels the suspend", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    const c = ctx as unknown as SuspendingContext;
+    c.state = "running";
+    await engine.play();
+    engine.pause();
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS / 2);
+    await engine.play();
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 2);
+    expect(c.suspends).toBe(0);
+    expect(engine.playing).toBe(true);
+  });
+
+  it("an engine that never played rests too, and a disposed one is left alone", async () => {
+    const { engine, ctx } = await engineWithTwoStems();
+    const c = ctx as unknown as SuspendingContext;
+    c.state = "running";
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS + 1);
+    expect(c.suspends).toBe(1);
+    c.state = "running";
+    engine.pause();
+    await engine.dispose();
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 2);
+    expect(c.suspends).toBe(1);
+  });
+
+  it("adds a part from a buffer made beforehand, without copying it again", async () => {
+    const engine = await AudioEngine.create();
+    const buffer = engine.bufferFrom(ramp());
+    expect(engine.addStem("drums", buffer)).toBe(buffer);
+    expect(engine.duration).toBeCloseTo(10, 9);
   });
 });
