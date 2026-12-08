@@ -7,6 +7,7 @@ import type { ChordsResult, DrumsResult, LyricsResult, SectionsResult, TabResult
 import { sampleResult } from "../test/fixtures";
 import { DownloadQuestion, PlayAlong, refocusTarget } from "./PlayAlong";
 import { RepeatCard } from "./RepeatCard";
+import type { LoopState } from "../mixer/practice";
 import { namedSections } from "../playalong/timeline";
 
 const stem = (name: string, present = true): StemInfo => ({
@@ -269,6 +270,35 @@ describe("Play along v0.3", () => {
   });
 });
 
+describe("the capo (v0.4.1)", () => {
+  const withCapo = (capo: number, transpose = 0) =>
+    renderToStaticMarkup(<PlayAlong runDir="d" result={bandResult()} player={player} transpose={transpose} initial={state({ chords: CHORDS })} speechReady={false} initialCapo={capo} />);
+
+  it("says Capo: none, with - and +, and no note without a capo", () => {
+    const html = withCapo(0);
+    expect(html).toMatch(/<span id="pa-capo-label" class="label">Capo<\/span>/);
+    expect(html).toContain(">none</output>");
+    expect(html).toMatch(/aria-label="Capo down a fret"[^>]*aria-disabled="true"/);
+    expect(html).not.toContain('data-testid="capo-note"');
+  });
+
+  it("moves every chord name down by the capo and says the shapes are for it", () => {
+    const plain = withCapo(0);
+    const capo = withCapo(2);
+    expect(capo).toContain(">2nd fret</output>");
+    expect(capo).toMatch(/data-testid="capo-note">Shapes for capo 2/);
+    const now = (html: string) => html.match(/data-testid="chord-now">([^<]+)</)?.[1];
+    const names = (html: string) => [...html.matchAll(/class="chord-name[^"]*">([^<]+)</g)].map((m) => m[1]);
+    expect(now(plain)).toBeTruthy();
+    expect(now(capo)).not.toBe(now(plain));
+    // The key heard stays as it is; only the shapes move.
+    expect(capo.match(/Key: ([^<]+)</)?.[1]).toBe(plain.match(/Key: ([^<]+)</)?.[1]);
+    // Transposing up 2 with a capo on 2: the shapes of the original.
+    expect(now(withCapo(2, 2))).toBe(now(plain));
+    expect(names(withCapo(2, 2))).toEqual(names(plain));
+  });
+});
+
 describe("sections in Play along", () => {
   const SECTIONS: SectionsResult = {
     schema_version: 1, kind: "sections", basis: "lyrics", confident: true,
@@ -306,7 +336,7 @@ describe("sections in Play along", () => {
 
   it("Play a part on repeat: one folded button, the same pills when open, nothing without sections", () => {
     const named = namedSections(SECTIONS);
-    const card = (open: boolean, loop = { a: null, b: null, on: false }) =>
+    const card = (open: boolean, loop: LoopState = { a: null, b: null, on: false }) =>
       renderToStaticMarkup(<RepeatCard sections={named} playhead={fixedPlayhead(5)} onSeek={() => {}} loop={loop} onLoop={() => {}} open={open} onOpen={() => {}} />);
     const closed = card(false);
     expect(closed).toMatch(/<button type="button" class="repeat-toggle" aria-expanded="false" aria-controls="[^"]+" data-testid="repeat-toggle">/);

@@ -34,6 +34,7 @@ import { ChordStrip, DrumView, LyricsList, TabView, useReducedMotion } from "../
 import { DRUM_ROWS, drumsAsText } from "../playalong/drumSheet";
 import { ChordShapes } from "../playalong/ChordDiagrams";
 import "../playalong/playalong.css";
+import { capoWords, CAPO_MAX, readCapo, shapeShift, writeCapo } from "../playalong/capo";
 import type { Player } from "../usePlayer";
 import { usePlayheadValue, type Playhead } from "../playhead";
 import { Icon } from "./Icon";
@@ -59,6 +60,8 @@ interface Props {
   onLoop?: (start: number, end: number) => void;
   /** The song's named sections as they are read or made: "Play a part on repeat" shows them (v0.4.1). */
   onSections?: (sections: (Section & { name: string })[]) => void;
+  /** Tests start with a capo instead of reading the saved one. */
+  initialCapo?: number;
 }
 
 const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", drums: "pa-tab-title", lyrics: "pa-lyrics-title" };
@@ -77,7 +80,7 @@ const READY_WORDS: Record<Job, string> = {
   lyrics: "The lyrics are ready.",
 };
 
-export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven, onChords, loop, onLoop, onSections }: Props) {
+export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven, onChords, loop, onLoop, onSections, initialCapo }: Props) {
   const stems = result.stems;
   const [state, dispatch] = useReducer(playAlongReducer, initial ?? { ...initialPlayAlong, runDir, part: defaultPart(stems) });
   useEffect(() => {
@@ -95,6 +98,18 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
   useEffect(refreshSpeech, [refreshSpeech]);
   // The download question, open: before transcribing, or after a lookup found nothing.
   const [askDownload, setAskDownload] = useState<null | "transcribe" | "not_found">(null);
+
+  // The capo: what the chords are shown as, never what is heard. Saved per track.
+  const [capo, setCapoState] = useState(() => initialCapo ?? readCapo(runDir));
+  const setCapo = (fret: number) => {
+    setCapoState(fret);
+    writeCapo(runDir, fret);
+  };
+  useEffect(() => {
+    if (initialCapo === undefined) setCapoState(readCapo(runDir));
+  }, [runDir, initialCapo]);
+  /** Chord names and shapes: the transpose moves them with the sound, the capo takes its frets off. */
+  const shift = shapeShift(transpose, capo);
 
   // Read what was made before for this track; stop a job of the previous track.
   const dirRef = useRef(runDir);
@@ -185,7 +200,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
     () => state.chords?.key ?? (detected ? { tonic: detected.tonic, mode: detected.mode, label: detected.label } : null),
     [state.chords, detected],
   );
-  const name = useCallback((c: ChordSegment) => chordName(c, transpose, key), [transpose, key]);
+  const name = useCallback((c: ChordSegment) => chordName(c, shift, key), [shift, key]);
   const jobArea = (job: Job) => (
     <JobArea job={job} state={state} onStop={stop} onRetry={() => (job === "lyrics" ? getLyrics("auto") : start(job))} />
   );
@@ -223,7 +238,15 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
             </span>
           )}
           {state.chords && <InfoTip label="About the shapes">{SHAPES_NOTE}</InfoTip>}
+          <CapoControl capo={capo} onCapo={setCapo} />
         </div>
+        {capo > 0 && (
+          <p className="pa-capo-note" data-testid="capo-note">
+            Shapes for capo {capo}
+            {keyName(key, shift) ? `: played as in ${keyName(key, shift)}` : ""}. The names and diagrams below are what your fingers play; the sound does
+            not change.
+          </p>
+        )}
         <p className="visually-hidden" role="status">
           {state.running ? runningWords(state.running.job, state.running.message) : announce}
         </p>
@@ -233,7 +256,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
         {!onSections && sections.length > 0 && <SectionsBar sections={sections} playhead={player.playhead} onSeek={player.seek} loop={loop} onLoop={onLoop} />}
         <div className="pa-section">
           {state.chords && state.running?.job !== "chords" ? (
-            <ChordsView chords={state.chords.chords} playhead={player.playhead} transpose={transpose} name={name} onSeek={player.seek} paged={reduced} />
+            <ChordsView chords={state.chords.chords} playhead={player.playhead} transpose={shift} name={name} onSeek={player.seek} paged={reduced} />
           ) : (
             state.running?.job !== "chords" &&
             !state.errors.chords && (
@@ -277,6 +300,40 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
       {/* ---------- Tab (its own card) ---------- */}
       <TabSection state={state} stems={stems} playhead={player.playhead} transpose={transpose} reduced={reduced} onSeek={player.seek} onStart={start} busyWith={busyWith} jobArea={jobArea} dispatch={dispatch} />
     </>
+  );
+}
+
+/** "Capo: none" with - and +: the fret the capo is on, 0 to CAPO_MAX. */
+function CapoControl({ capo, onCapo }: { capo: number; onCapo: (fret: number) => void }) {
+  return (
+    <span className="pa-capo" role="group" aria-labelledby="pa-capo-label" data-testid="capo">
+      <span id="pa-capo-label" className="label">
+        Capo
+      </span>
+      <button
+        type="button"
+        className="btn btn-icon btn-sm btn-step"
+        aria-label="Capo down a fret"
+        title="Capo down a fret"
+        aria-disabled={capo <= 0 || undefined}
+        onClick={capo <= 0 ? undefined : () => onCapo(capo - 1)}
+      >
+        <Icon name="minus" size={18} />
+      </button>
+      <output className="pa-capo-value" aria-live="polite" onDoubleClick={() => onCapo(0)} title="Double-click: no capo">
+        {capoWords(capo)}
+      </output>
+      <button
+        type="button"
+        className="btn btn-icon btn-sm btn-step"
+        aria-label="Capo up a fret"
+        title="Capo up a fret"
+        aria-disabled={capo >= CAPO_MAX || undefined}
+        onClick={capo >= CAPO_MAX ? undefined : () => onCapo(capo + 1)}
+      >
+        <Icon name="plus" size={18} />
+      </button>
+    </span>
   );
 }
 

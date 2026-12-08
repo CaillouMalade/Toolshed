@@ -624,3 +624,27 @@
   letter-spacing: 0.02em;
   color: var(--color-ink-soft);
 }
+
+/* v0.4.1: the capo, at the end of the Chords card's head; its note under the head. */
+.pa-capo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+.pa-capo-value {
+  min-width: 4.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pa-capo-note {
+  width: fit-content;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-wash);
+  background: var(--color-butter);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+}
