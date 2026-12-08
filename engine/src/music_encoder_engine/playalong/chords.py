@@ -1,14 +1,22 @@
 """`chords`: the chords of a finished run, one per beat at most, with chroma templates and an HMM.
 
 1. The harmonic parts (every stem but drums and vocals) are summed: drums smear the pitch
-   picture and a sung melody adds notes that are not in the chord.
+   picture and a sung melody adds notes that are not in the chord. Since chords v3 the chord
+   is heard WITHOUT the bass when the run has a bass stem and another harmonic part: a bass
+   that walks, runs or spells out the chord put a new note in the picture on every beat, and
+   the chords followed it (engine.md section 25). The bass is then used for the root only, as
+   much as it can be trusted (3.).
 2. The tuning is measured (a band tuned 40 cents sharp put every note between two pitch
    classes) and the constant-Q transform is taken on that tuning; its magnitudes are
    log-compressed (a loud bass note or a held melody note no longer drowns the rest of the
-   chord), folded into 12 pitch classes and averaged over each beat (beats from the whole
-   mix). The bass stem gives a second chroma, for the root.
+   chord), folded into 12 pitch classes and averaged over each beat. The beats come from the
+   whole mix, carried on at the same tempo to the start and end of the track when the beat
+   tracker left out a quiet intro or ending (v3).
 3. Each beat is scored against 24 templates (12 major, 12 minor triads, with the overtones a
-   real note adds) by cosine similarity, plus a bonus when the bass plays the root. Chords of
+   real note adds) by cosine similarity, plus a bonus when the bass plays the root (and a
+   smaller one when it plays the third or fifth). How far the bass is trusted depends on how
+   much it moves: a bass that holds the root under each chord gets the full weight, one that
+   changes note on nearly every beat (a walking line) a fifth of it (`bass_trust`). Chords of
    the key get a small bonus too; the key is the run's when it was read from the pitched parts,
    else the chord line's own (chosen once without a key, then again with it).
 4. A hidden Markov model (Viterbi) picks the sequence: changing chord costs a fixed penalty,
@@ -16,7 +24,10 @@
 5. Beats where the harmonic parts are near silent are "N" (no chord).
    With `--model chordnet` (optional, downloaded when the user asks: playalong/chordmodel.py),
    a learned model's probability for each chord, from the whole mix, is added to these scores.
-6. Each chord found is then named as a seventh (C7, Cmaj7, Am7) when the seventh's template
+6. A major chord heard above a bass that starts it on the note a minor third below, and
+   stays there, is that note's minor seventh (C over A is Am7): pianists and guitarists often
+   leave the root to the bass (v3, `relative_minor_sevenths`).
+7. Each chord found is then named as a seventh (C7, Cmaj7, Am7) when the seventh's template
    fits its whole stretch clearly better than the triad's (SEVENTH_MARGIN).
 
 v0.3's power chords ("E5", decided from a quiet third) are no longer named: on real recordings
@@ -37,7 +48,7 @@ from ..describe import PITCH_CLASSES
 from ..errors import EngineError
 from . import common, sections
 
-METHOD = "chroma-templates-hmm/2"
+METHOD = "chroma-templates-hmm/3"
 VOCABULARY = "major-minor-seventh"
 HOP = 512
 BINS_PER_OCTAVE = 36
@@ -46,7 +57,16 @@ BASS_OCTAVES = 3
 HARMONIC_DECAY = 0.6  # weight of the k-th harmonic is HARMONIC_DECAY ** (k - 1)
 N_HARMONICS = 4
 COMPRESSION = 30.0  # chroma from log(1 + COMPRESSION * |CQT| / its maximum)
-BASS_WEIGHT = 0.25  # bonus per unit of normalised bass chroma on the chord's root
+BASS_WEIGHT = 0.25  # bonus per unit of normalised bass chroma on the chord's root (v2, and the sheet)
+# v3, when the chord is heard without the bass (engine.md section 25):
+HARMONY_BASS_WEIGHT = 0.4  # bonus per unit of normalised bass chroma, times the trust below
+BASS_TONES = (1.0, 0.2, 0.3)  # share of that bonus for a chord whose root, third, fifth the bass plays
+BASS_F0_OCTAVES = 4  # C1 to B4 of the bass stem, to read the note it plays
+BASS_F0_BINS = 2 * BINS_PER_OCTAVE + 24  # fundamentals looked for from C1 to B3
+MOBILITY_LOW, MOBILITY_HIGH = 0.25, 0.8  # share of beats whose bass note changes: holding .. walking
+MIN_TRUST = 0.2  # the bass bonus of a walking bass, as a share of the full one
+RELATIVE_SHARE = 0.3  # share of a chord's bass on the note below for C to become Am7
+HEAR_WITHOUT_BASS = True  # v3; False gives v2's picture (the benchmark's A/B, the tests)
 KEY_BONUS = 0.03  # added to the score of a chord diatonic to the key (0.06 in v0.3)
 CHANGE_PENALTY = 0.12  # cost of changing chord between two beats, in score units
 SEVENTH_MARGIN = 0.08  # a seventh's template must beat the triad's by this much over the chord
@@ -126,9 +146,11 @@ def diatonic(key: dict | None) -> set[tuple[int, str]]:
 
 
 def scores(chroma: np.ndarray, bass: np.ndarray | None, key: dict | None,
-           extra: np.ndarray | None = None) -> tuple[np.ndarray, list[tuple[int, str]]]:
+           extra: np.ndarray | None = None, bass_weight: float = BASS_WEIGHT,
+           bass_tones: tuple[float, float, float] = (1.0, 0.0, 0.0)) -> tuple[np.ndarray, list[tuple[int, str]]]:
     """Score of every template on every frame: chroma is (12, frames). `extra` (24, frames),
-    in the order of `templates()`, is added as it is (the chord model's scores)."""
+    in the order of `templates()`, is added as it is (the chord model's scores). The bass adds
+    `bass_weight` times its share on the chord's root, third and fifth, weighted by `bass_tones`."""
     t, labels = templates()
     norm = chroma / np.maximum(np.linalg.norm(chroma, axis=0, keepdims=True), 1e-9)
     s = t @ norm  # (24, frames)
@@ -136,8 +158,10 @@ def scores(chroma: np.ndarray, bass: np.ndarray | None, key: dict | None,
         s = s + extra
     if bass is not None:
         b = bass / np.maximum(bass.max(axis=0, keepdims=True), 1e-9)
-        for i, (root, _) in enumerate(labels):
-            s[i] += BASS_WEIGHT * b[root]
+        w_root, w_third, w_fifth = bass_tones
+        for i, (root, quality) in enumerate(labels):
+            third = (root + (3 if quality == "min" else 4)) % 12
+            s[i] += bass_weight * (w_root * b[root] + w_third * b[third] + w_fifth * b[(root + 7) % 12])
     favoured = diatonic(key)
     for i, lab in enumerate(labels):
         if lab in favoured:
@@ -191,6 +215,9 @@ class Features:
     tuning: float  # semitones away from A440 (applied)
     beats: list[float] = field(default_factory=list)
     duration: float = 0.0
+    harmony: np.ndarray | None = None  # (12, n) of the harmonic parts without the bass (v3), or None
+    bass_notes: np.ndarray | None = None  # (12, n) the note the bass plays, weighted by its strength
+    bass_level: np.ndarray | None = None  # (n,) RMS of the bass stem
 
     def per_frame(self, edges: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
         """(chroma, level, bass) averaged over each frame between `edges` (seconds)."""
@@ -199,13 +226,67 @@ class Features:
         return average(self.chroma, edges), level, bass
 
 
-def average(x: np.ndarray, edges: np.ndarray) -> np.ndarray:
-    """(rows, len(edges) - 1): x's frames averaged between the edges."""
+def average(x: np.ndarray, edges: np.ndarray, part: tuple[float, float] = (0.0, 1.0)) -> np.ndarray:
+    """(rows, len(edges) - 1): x's frames averaged between the edges; `part` keeps that share
+    of each frame ((0, 0.5): its first half)."""
     times = np.arange(x.shape[1]) * HOP / common.ANALYSIS_SR
     n = len(edges) - 1
     idx = np.clip(np.searchsorted(edges, times, side="right") - 1, 0, n - 1)
-    counts = np.maximum(np.bincount(idx, minlength=n), 1)
-    return np.stack([np.bincount(idx, weights=row, minlength=n) for row in x]) / counts
+    weights = np.ones(len(times))
+    if part != (0.0, 1.0):
+        pos = (times - edges[idx]) / np.maximum(edges[idx + 1] - edges[idx], 1e-6)
+        weights = ((pos >= part[0]) & (pos < part[1])).astype(float)
+    counts = np.maximum(np.bincount(idx, weights=weights, minlength=n), 1e-9)
+    return np.stack([np.bincount(idx, weights=row * weights, minlength=n) for row in x]) / counts
+
+
+def extended_beats(beats: list[float], duration: float) -> list[float]:
+    """The beats carried on to both ends of the track at the tempo of the eight nearest: the
+    beat tracker leaves out the beats of a quiet intro or ending, and the chords then had one
+    frame for that whole stretch (v3)."""
+    b = np.array([x for x in beats if 0 < x < duration], dtype=float)
+    if len(b) < 4:
+        return list(beats)
+    first, last = float(np.median(np.diff(b[:9]))), float(np.median(np.diff(b[-9:])))
+    before = b[0] - first * np.arange(int(b[0] / first), 0, -1)
+    after = b[-1] + last * np.arange(1, int((duration - b[-1]) / last) + 1)
+    out = np.concatenate([before, b, after])
+    return [float(x) for x in out[(out > 0.25 * first) & (out < duration - 0.25 * last)]]
+
+
+def bass_note_picture(C: np.ndarray) -> np.ndarray:
+    """(12, frames) from the bass stem's CQT (BASS_F0_OCTAVES from C1): per frame, the pitch
+    class of the strongest fundamental (each bin counted with its second and third
+    harmonics), weighted by its strength. A chroma of the bass also lights the fifth (the
+    third harmonic); this reads the note played."""
+    n = C.shape[0]
+    sal = C.copy()
+    for k, w in ((2, 0.6), (3, 0.4)):
+        shift = int(round(BINS_PER_OCTAVE * np.log2(k)))
+        sal[: n - shift] += w * C[shift:]
+    sal = sal[:BASS_F0_BINS]
+    top = sal.argmax(axis=0)
+    out = np.zeros((12, C.shape[1]), np.float32)
+    out[((top + 1) // (BINS_PER_OCTAVE // 12)) % 12, np.arange(C.shape[1])] = sal.max(axis=0)
+    return out
+
+
+def bass_mobility(notes: np.ndarray, level: np.ndarray) -> float:
+    """Share of the beats with a bass note whose main note differs from the beat before:
+    about 0.25 for a bass on the root of chords that last four beats, 0.8 to 1 for a walking
+    line. `notes` (12, beats) and `level` (beats,) are averaged per beat."""
+    if not np.any(level > 0):
+        return 0.0
+    on = level > 0.1 * max(float(np.median(level[level > 0])), 1e-9)
+    main = notes.argmax(axis=0)
+    pairs = on[1:] & on[:-1]
+    return float(np.mean(main[1:][pairs] != main[:-1][pairs])) if pairs.sum() >= 8 else 0.0
+
+
+def bass_trust(mobility: float) -> float:
+    """1 for a bass that holds its notes, down to MIN_TRUST for one that walks."""
+    span = (mobility - MOBILITY_LOW) / (MOBILITY_HIGH - MOBILITY_LOW)
+    return float(np.clip(1 - span * (1 - MIN_TRUST), MIN_TRUST, 1.0))
 
 
 def estimate_tuning(y: np.ndarray, sr: int) -> float:
@@ -218,22 +299,36 @@ def estimate_tuning(y: np.ndarray, sr: int) -> float:
     return t if abs(t) >= TUNING_MIN else 0.0
 
 
-def chroma_of(y: np.ndarray, sr: int, tuning: float, octaves: int = N_OCTAVES) -> np.ndarray:
-    """(12, frames) log-compressed constant-Q chroma from C1, on the given tuning."""
+def cqt_of(y: np.ndarray, sr: int, tuning: float, octaves: int) -> np.ndarray:
+    """|CQT| from C1, BINS_PER_OCTAVE, on the given tuning (zeros for a silent signal)."""
     import librosa
 
-    n_bins = octaves * BINS_PER_OCTAVE
     if len(y) < HOP * 2 or not np.any(np.abs(y) > 1e-7):
-        return np.zeros((12, max(1, 1 + len(y) // HOP)))
-    cqt = np.abs(librosa.cqt(y, sr=sr, hop_length=HOP, fmin=librosa.note_to_hz("C1"), n_bins=n_bins,
-                             bins_per_octave=BINS_PER_OCTAVE, tuning=tuning * BINS_PER_OCTAVE / 12))
+        return np.zeros((octaves * BINS_PER_OCTAVE, max(1, 1 + len(y) // HOP)))
+    return np.abs(librosa.cqt(y, sr=sr, hop_length=HOP, fmin=librosa.note_to_hz("C1"),
+                              n_bins=octaves * BINS_PER_OCTAVE, bins_per_octave=BINS_PER_OCTAVE,
+                              tuning=tuning * BINS_PER_OCTAVE / 12))
+
+
+def fold_chroma(cqt: np.ndarray) -> np.ndarray:
+    """(12, frames): a |CQT| from C1 log-compressed against its maximum, folded into pitch classes."""
+    import librosa
+
     cqt = np.log1p(COMPRESSION * cqt / max(float(cqt.max()), 1e-9))
-    fold = librosa.filters.cq_to_chroma(n_input=n_bins, bins_per_octave=BINS_PER_OCTAVE, n_chroma=12,
+    fold = librosa.filters.cq_to_chroma(n_input=cqt.shape[0], bins_per_octave=BINS_PER_OCTAVE, n_chroma=12,
                                         fmin=librosa.note_to_hz("C1"))
     return fold @ cqt
 
 
-def extract(run: common.Run, stems: list[str], beats: list[float], duration: float) -> Features:
+def chroma_of(y: np.ndarray, sr: int, tuning: float, octaves: int = N_OCTAVES) -> np.ndarray:
+    """(12, frames) log-compressed constant-Q chroma from C1, on the given tuning."""
+    return fold_chroma(cqt_of(y, sr, tuning, octaves))
+
+
+def extract(run: common.Run, stems: list[str], beats: list[float], duration: float,
+            without_bass: bool = False) -> Features:
+    """The pictures of `stems` summed. `without_bass` (v3) also reads the harmony without the
+    bass stem and the note the bass plays, when the bass is one of `stems` with another."""
     import librosa
 
     y = common.load_mono(run, stems)
@@ -242,12 +337,23 @@ def extract(run: common.Run, stems: list[str], beats: list[float], duration: flo
     chroma = chroma_of(y, sr, tuning)
     level = librosa.feature.rms(y=y, frame_length=2048, hop_length=HOP)[0] if len(y) else np.zeros(1)
     n = min(chroma.shape[1], len(level))
-    bass = None
+    bass = harmony = notes = bass_level = None
     if "bass" in run.stem_names and run.stem_present("bass"):
-        bass = chroma_of(common.load_mono(run, ["bass"]), sr, tuning, BASS_OCTAVES)
+        yb = common.load_mono(run, ["bass"])
+        others = [s for s in stems if s != "bass"]
+        if without_bass and others and "bass" in stems:
+            Cb = cqt_of(yb, sr, tuning, BASS_F0_OCTAVES)
+            bass = fold_chroma(Cb[: BASS_OCTAVES * BINS_PER_OCTAVE])
+            notes = bass_note_picture(Cb)
+            bass_level = librosa.feature.rms(y=yb, frame_length=2048, hop_length=HOP)[0]
+            harmony = chroma_of(common.load_mono(run, others), sr, tuning)
+            n = min(n, harmony.shape[1], notes.shape[1], len(bass_level))
+            harmony, notes, bass_level = harmony[:, :n], notes[:, :n], bass_level[:n]
+        else:
+            bass = chroma_of(yb, sr, tuning, BASS_OCTAVES)
         n = min(n, bass.shape[1])
         bass = bass[:, :n]
-    return Features(chroma[:, :n], level[:n], bass, tuning, beats, duration)
+    return Features(chroma[:, :n], level[:n], bass, tuning, beats, duration, harmony, notes, bass_level)
 
 
 # --- recognition ------------------------------------------------------------------------------
@@ -274,12 +380,34 @@ def name_sevenths(segments: list[dict], chroma: np.ndarray, frames: list[list[in
                 best, seg["quality"] = v, q
 
 
+def relative_minor_sevenths(segments: list[dict], frames: list[list[int]], starts: np.ndarray,
+                            notes: np.ndarray) -> None:
+    """A major chord whose bass starts on the note a minor third below its root and plays it
+    more than the root, for at least RELATIVE_SHARE of the chord, is that note's minor seventh:
+    C (C E G) over A is Am7 (A C E G), voiced without its root. `starts` and `notes` are the bass
+    note pictures per frame, of the first half of each frame and of all of it."""
+    for seg, idx in zip(segments, frames):
+        if seg["root"] is None or seg["quality"] != "maj":
+            continue
+        first = starts[:, idx[0]]
+        if first.max() <= 0:
+            continue
+        b = notes[:, idx].sum(axis=1)
+        r = (seg["root"] + 9) % 12
+        if int(first.argmax()) == r and b[r] / max(float(b.sum()), 1e-9) >= RELATIVE_SHARE and b[r] > b[seg["root"]]:
+            seg["root"], seg["quality"], seg["relative"] = r, "min7", True
+
+
 def recognise(chroma: np.ndarray, level: np.ndarray, edges: np.ndarray, bass: np.ndarray | None,
-              key: dict | None, sevenths: bool = True, extra: np.ndarray | None = None) -> list[dict]:
-    """Chord segments [{start, end, root, quality, label}] from per-frame features."""
+              key: dict | None, sevenths: bool = True, extra: np.ndarray | None = None,
+              bass_weight: float = BASS_WEIGHT, bass_tones: tuple[float, float, float] = (1.0, 0.0, 0.0),
+              bass_notes: tuple[np.ndarray, np.ndarray] | None = None) -> list[dict]:
+    """Chord segments [{start, end, root, quality, label}] from per-frame features.
+    `bass_notes` (v3): the bass note pictures per frame (first half, whole), for
+    `relative_minor_sevenths`."""
     if chroma.shape[1] == 0:
         return []
-    s, labels = scores(chroma, bass, key, extra)
+    s, labels = scores(chroma, bass, key, extra, bass_weight, bass_tones)
     path = viterbi(s, silent_frames(level))
     flats = uses_flats(key)
     segments: list[dict] = []
@@ -293,8 +421,13 @@ def recognise(chroma: np.ndarray, level: np.ndarray, edges: np.ndarray, bass: np
         else:
             segments.append({"start": start, "end": end, "root": root, "quality": quality})
             frames.append([f])
+    if bass_notes is not None:
+        relative_minor_sevenths(segments, frames, *bass_notes)
     if sevenths:
-        name_sevenths(segments, chroma, frames)
+        plain = [(seg, idx) for seg, idx in zip(segments, frames) if not seg.pop("relative", False)]
+        name_sevenths([seg for seg, _ in plain], chroma, [idx for _, idx in plain])
+    for seg in segments:
+        seg.pop("relative", None)
     return finish(segments, flats)
 
 
@@ -388,9 +521,17 @@ def run_chords(run_dir: Path, reporter: common.PlayAlongReporter, model: str = "
     if not np.isfinite(duration) or duration <= 0:
         raise EngineError("the track has no length", "input", "analyse")
     reporter.update("analyse", 0.25, f"Listening to the harmony ({', '.join(stems)})")
-    feats = extract(run, stems, beats, duration)
-    edges = frame_edges(beats, duration)
+    feats = extract(run, stems, beats, duration, without_bass=HEAR_WITHOUT_BASS)
+    edges = frame_edges(extended_beats(beats, duration) if HEAR_WITHOUT_BASS else beats, duration)
     chroma, level, bass = feats.per_frame(edges)
+    bass_weight, bass_tones, notes, trust = BASS_WEIGHT, (1.0, 0.0, 0.0), None, None
+    if feats.harmony is not None:
+        # v3: the chord from the parts without the bass; the bass for the root, trusted as far as
+        # it holds its notes (engine.md section 25).
+        chroma = average(feats.harmony, edges)
+        notes = (average(feats.bass_notes, edges, (0.0, 0.5)), average(feats.bass_notes, edges))
+        trust = bass_trust(bass_mobility(notes[1], average(feats.bass_level[None, :], edges)[0]))
+        bass_weight, bass_tones = HARMONY_BASS_WEIGHT * trust, BASS_TONES
     extra, model_info = None, None
     if loaded is not None:
         from . import chordmodel
@@ -399,13 +540,17 @@ def run_chords(run_dir: Path, reporter: common.PlayAlongReporter, model: str = "
         extra = chordmodel.model_scores(run, edges, templates()[1], loaded)
         model_info = {"name": chordmodel.NAME, "licence": chordmodel.LICENCE, "weight": chordmodel.WEIGHT}
     reporter.update("analyse", 0.9, "Choosing the chords")
-    segments, key, key_source = choose_key(run, lambda k: recognise(chroma, level, edges, bass, k, extra=extra))
+    segments, key, key_source = choose_key(run, lambda k: recognise(chroma, level, edges, bass, k, extra=extra,
+                                                                    bass_weight=bass_weight, bass_tones=bass_tones,
+                                                                    bass_notes=notes))
     payload = common.header("chords") | {
         "method": METHOD + ("+chordnet" if model_info else ""),
         "model": model_info,
         "vocabulary": VOCABULARY,
         "stems": stems,
         "bass_stem": "bass" if bass is not None else None,
+        "harmony_without_bass": feats.harmony is not None,
+        "bass_trust": None if trust is None else round(trust, 2),
         "tuning_cents": round(100 * feats.tuning, 1),
         "key": {k: key[k] for k in ("tonic", "mode", "label")} if key else None,
         "key_source": key_source,
