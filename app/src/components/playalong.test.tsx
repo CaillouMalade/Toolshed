@@ -3,7 +3,7 @@ import { fixedPlayhead } from "../playhead";
 import { describe, expect, it } from "vitest";
 import type { EngineResult, StemInfo } from "../contract";
 import { initialPlayAlong, type PlayAlongState } from "../playalong/state";
-import type { ChordsResult, LyricsResult, SectionsResult, TabResult } from "../playalong/types";
+import type { ChordsResult, DrumsResult, LyricsResult, SectionsResult, TabResult } from "../playalong/types";
 import { sampleResult } from "../test/fixtures";
 import { DownloadQuestion, PlayAlong } from "./PlayAlong";
 
@@ -290,5 +290,52 @@ describe("sections in Play along", () => {
     const html = render(state({ chords: CHORDS, lyrics: LYRICS, sections: SECTIONS }), { position: 5 });
     expect(html).toContain('<span class="lyric-section" aria-hidden="true">Chorus</span>');
     expect(html).toMatch(/aria-label="Chorus: 0:04, da da da/);
+  });
+});
+
+const DRUMS: DrumsResult = {
+  schema_version: 1, kind: "drums", stem: "drums", draft: true, method: "test", drums: ["kick", "snare", "hihat"],
+  hits: [
+    { t: 4, drum: "kick", velocity: 0.9, step: 8 },
+    { t: 4, drum: "hihat", velocity: 0.7, step: 8 },
+    { t: 4.52, drum: "snare", velocity: 1, step: 9 },
+    { t: 4.76, drum: "snare", velocity: 0.3, step: 10 },
+  ],
+  grid: [3, 4, 5, 6, 7], subdivision: 2, beats_per_bar: 4, downbeat: 0, bars_from: "assumed", tempo_bpm: 60, duration_s: 8,
+  stats: { kick: 1, snare: 2, hihat: 1 },
+};
+
+describe("play along: the drum sheet (v0.3.2)", () => {
+  it("offers Drums beside Guitar and Bass, marked Beta", () => {
+    const html = render(state());
+    expect(html).toMatch(/<input type="radio" name="pa-part" value="drums"\/>Drums<span class="badge-beta">Beta<\/span>/);
+  });
+
+  it("builds the sheet on request, says there is nothing to download, and says when the track has no drums", () => {
+    let html = render(state({ part: "drums" }));
+    expect(buttonTag(html, "Build the drum sheet")).not.toContain("disabled");
+    expect(html).toContain("The kick, the snare and the hi-hat of the drum part as a drum tab");
+    expect(html).toContain("Nothing to download");
+    html = render(state({ part: "drums" }), { result: { ...sampleResult(), stems: [stem("bass"), stem("other")] } });
+    expect(html).toContain("This track has no drum part, so there is no drum sheet.");
+    expect(html).not.toContain(">Build the drum sheet</button>");
+  });
+
+  it("shows the sheet as a draft that follows the player, with its counts, a legend and the text", () => {
+    const html = render(state({ part: "drums", drums: DRUMS }));
+    expect(html).toContain('data-testid="drums-draft"');
+    expect(html).toContain("Toms and other cymbals are left out");
+    expect(html).toContain('data-testid="drum-strip"');
+    expect(html).toMatch(/<ol class="tab-names" aria-hidden="true"><li>HH<\/li><li>SD<\/li><li>BD<\/li><\/ol>/);
+    expect(html).toContain("1 kick, 2 snare, 1 hi-hat. A cross is a hi-hat, a dot a drum, a small one a ghost note; bars of 4 (a guess), in sixteenth notes.");
+    expect(html).toContain(">Copy the drum sheet as text</button>");
+    expect(html).toContain("<summary>Show the drum sheet as text</summary>");
+  });
+
+  it("shows its progress in the Tab section while it is built", () => {
+    const html = render(state({ part: "drums", running: { job: "drums", percent: 30, message: "Listening for the kick, the snare and the hi-hat", cancelling: false } }));
+    expect(html).toContain('data-testid="progress-drums"');
+    expect(html).toContain("Building the drum sheet: Listening for the kick, the snare and the hi-hat");
+    expect(html).not.toContain(">Build the drum sheet</button>");
   });
 });

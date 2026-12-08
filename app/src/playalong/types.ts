@@ -105,6 +105,8 @@ export interface SavedPlayAlong {
   chords: ChordsResult | null;
   tab_guitar: TabResult | null;
   tab_bass: TabResult | null;
+  /** Absent from an app before 0.3.2's Rust side, null when none was made. */
+  drums?: DrumsResult | null;
   lyrics: LyricsResult | null;
   /** Absent from an app before 0.3.0's Rust side, null when none were made. */
   sections?: SectionsResult | null;
@@ -112,7 +114,43 @@ export interface SavedPlayAlong {
   title: string | null;
 }
 
-export type Job = "chords" | "tab_guitar" | "tab_bass" | "lyrics";
+export type Job = "chords" | "tab_guitar" | "tab_bass" | "drums" | "lyrics";
+
+/** What the Tab view shows: a guitar or bass tab, or the drum sheet. */
+export type TabPart = "guitar" | "bass" | "drums";
+
+export type Drum = "kick" | "snare" | "hihat";
+
+export interface DrumHit {
+  /** When it was struck, in seconds. */
+  t: number;
+  drum: Drum;
+  /** Against this drum's strong hits in the track, 0..1 (a ghost note is about 0.3). */
+  velocity: number;
+  /** Its nearest sixteenth on `grid`, or null when no beat was found. */
+  step: number | null;
+}
+
+/** `<run>/playalong/drums.json` (CONTRACT.md, engine 0.3.2 on). */
+export interface DrumsResult {
+  schema_version: 1;
+  kind: "drums";
+  stem: string;
+  draft: true;
+  method: string;
+  drums: Drum[];
+  hits: DrumHit[];
+  /** Beat times, covering the whole track. */
+  grid: number[];
+  subdivision: number;
+  beats_per_bar: number;
+  /** A bar starts at every grid index i with i % beats_per_bar === downbeat. */
+  downbeat: number;
+  bars_from: "description" | "mix" | "assumed";
+  tempo_bpm: number | null;
+  duration_s: number;
+  stats: Record<Drum, number>;
+}
 
 export interface LyricsQuery {
   artist?: string | null;

@@ -35,6 +35,8 @@ pub enum Job {
     Chords,
     TabGuitar,
     TabBass,
+    /// The drum sheet (engine 0.3.2 on).
+    Drums,
     Lyrics,
 }
 
@@ -44,6 +46,7 @@ impl Job {
             Job::Chords => "chords.json",
             Job::TabGuitar => "tab-guitar.json",
             Job::TabBass => "tab-bass.json",
+            Job::Drums => "drums.json",
             Job::Lyrics => "lyrics.json",
         }
     }
@@ -52,11 +55,12 @@ impl Job {
         match self {
             Job::Chords => "chords",
             Job::TabGuitar | Job::TabBass => "tab",
+            Job::Drums => "drums",
             Job::Lyrics => "lyrics",
         }
     }
 
-    pub const ALL: [Job; 4] = [Job::Chords, Job::TabGuitar, Job::TabBass, Job::Lyrics];
+    pub const ALL: [Job; 5] = [Job::Chords, Job::TabGuitar, Job::TabBass, Job::Drums, Job::Lyrics];
 }
 
 /// How to look the lyrics up (`lyrics` only).
@@ -77,6 +81,7 @@ pub struct Saved {
     pub chords: Option<serde_json::Value>,
     pub tab_guitar: Option<serde_json::Value>,
     pub tab_bass: Option<serde_json::Value>,
+    pub drums: Option<serde_json::Value>,
     pub lyrics: Option<serde_json::Value>,
     /// Verse, chorus... (engine 0.3.0 on): written by the chords and the lyrics commands, never
     /// run on its own.
@@ -156,6 +161,7 @@ fn valid(v: &serde_json::Value, job: Job) -> bool {
     let list = match job {
         Job::Chords => "chords",
         Job::TabGuitar | Job::TabBass => "notes",
+        Job::Drums => "hits",
         Job::Lyrics => "lines",
     };
     v.get("schema_version").and_then(|x| x.as_u64()) == Some(1)
@@ -200,6 +206,7 @@ pub fn load(run_dir: &Path) -> Saved {
         chords: get(Job::Chords),
         tab_guitar: get(Job::TabGuitar),
         tab_bass: get(Job::TabBass),
+        drums: get(Job::Drums),
         lyrics: get(Job::Lyrics),
         sections: read_sections(&dir.join(SECTIONS_FILE)),
         artist,
@@ -215,6 +222,7 @@ pub fn job_args(job: Job, run_dir: &Path, lyrics: &LyricsQuery) -> Vec<String> {
         Job::Chords => vec!["chords".into(), dir],
         Job::TabGuitar => vec!["tab".into(), dir, "--part".into(), "guitar".into()],
         Job::TabBass => vec!["tab".into(), dir, "--part".into(), "bass".into()],
+        Job::Drums => vec!["drums".into(), dir],
         Job::Lyrics => vec!["lyrics".into(), dir],
     };
     if job == Job::Lyrics {
@@ -516,6 +524,7 @@ mod tests {
         assert_eq!(job_args(Job::TabBass, dir, &none), ["tab", "runs/x", "--part", "bass", "--json"]);
         let q = LyricsQuery { artist: Some(" Band ".into()), title: Some("".into()), source: Some("rm -rf".into()) };
         assert_eq!(job_args(Job::Lyrics, dir, &q), ["lyrics", "runs/x", "--artist", "Band", "--json"]);
+        assert_eq!(job_args(Job::Drums, dir, &q), ["drums", "runs/x", "--json"], "the lyrics query is for lyrics only");
         let q = LyricsQuery { artist: None, title: Some("Song".into()), source: Some("transcribe".into()) };
         assert_eq!(job_args(Job::Lyrics, dir, &q), ["lyrics", "runs/x", "--title", "Song", "--source", "transcribe", "--json"]);
     }
@@ -584,6 +593,7 @@ mod tests {
         }
         let saved = load(&run_dir);
         assert!(saved.chords.is_some() && saved.tab_guitar.is_some() && saved.tab_bass.is_some() && saved.lyrics.is_some());
+        assert!(saved.drums.is_some());
     }
 
     #[tokio::test]

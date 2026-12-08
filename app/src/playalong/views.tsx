@@ -12,8 +12,9 @@ import { stemStyle } from "../describe";
 import { useScheme } from "../design/scheme";
 import { usePlayheadFrame, usePlayheadValue, type Playhead } from "../playhead";
 import { drawTab, TAB_PX_PER_S, TAB_ROW_PX, type TabColours } from "./tabCanvas";
+import { DRUM_PX_PER_S, DRUM_ROW_PX, DRUM_ROWS, DRUM_SHORT, drawDrums, placeHits } from "./drumSheet";
 import { TEST_HOOKS } from "../testHooks";
-import type { ChordSegment, LyricLine, TabResult } from "./types";
+import type { ChordSegment, DrumsResult, LyricLine, TabResult } from "./types";
 import { chordKeyTarget, clock, indexAt, stripView, timeAtX, type WordWithChord } from "./timeline";
 
 const isBrowser = typeof window !== "undefined";
@@ -231,6 +232,73 @@ export const TabView = memo(function TabView({ tab, playhead, onSeek, paged }: {
           onSeek(timeAtX(e.clientX - rect.left, { shift: shift.current }, TAB_PX_PER_S));
         }}
         data-testid="tab-strip"
+      >
+        <canvas ref={canvasRef} className="tab-canvas" style={{ width: "100%", height }} />
+      </div>
+    </div>
+  );
+});
+
+/**
+ * The drum sheet: one row per drum (hi-hat, snare, kick), a cross or a dot on each hit's
+ * sixteenth, bar lines in pencil; drawn on a canvas (drumSheet.ts) on every frame while playing.
+ */
+export const DrumView = memo(function DrumView({ result, playhead, onSeek, paged }: { result: DrumsResult; playhead: Playhead; onSeek: (t: number) => void; paged: boolean }) {
+  const [ref, width] = useWidth<HTMLDivElement>(720);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const height = DRUM_ROWS.length * DRUM_ROW_PX;
+  const lead = Math.min(140, width * 0.2);
+  const style = useRef<{ colours: TabColours; font: string } | null>(null);
+  const shift = useRef(0);
+  const hits = useMemo(() => placeHits(result), [result]);
+
+  const draw = useCallback(
+    (t: number) => {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (!canvas || !ctx || width <= 0) return;
+      style.current ??= tabColours(canvas);
+      const view = stripView(t, DRUM_PX_PER_S, width, lead, paged);
+      shift.current = view.shift;
+      drawDrums(ctx, result, hits, t, view, width, style.current.colours);
+      if (TEST_HOOKS) {
+        canvas.dataset.shift = String(view.shift);
+        canvas.dataset.playheadX = String(view.playheadX);
+      }
+    },
+    [result, hits, width, lead, paged],
+  );
+
+  const scheme = useScheme();
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(width * dpr));
+    canvas.height = Math.max(1, Math.round(height * dpr));
+    canvas.getContext("2d")?.setTransform(dpr, 0, 0, dpr, 0, 0);
+    style.current = null;
+    draw(playhead.get());
+  }, [width, height, draw, playhead, scheme]);
+  usePlayheadFrame(playhead, draw);
+
+  return (
+    <div className="tab-view drum-view" style={{ ...stemStyle(result.stem), "--tab-rows": DRUM_ROWS.length, "--tab-row": `${DRUM_ROW_PX}px` } as CSSProperties}>
+      <ol className="tab-names" aria-hidden="true">
+        {DRUM_ROWS.map((d) => (
+          <li key={d}>{DRUM_SHORT[d]}</li>
+        ))}
+      </ol>
+      <div
+        ref={ref}
+        className="pa-strip tab-strip"
+        aria-hidden="true"
+        title="Click to play from here"
+        onClick={(e: MouseEvent<HTMLElement>) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          onSeek(timeAtX(e.clientX - rect.left, { shift: shift.current }, DRUM_PX_PER_S));
+        }}
+        data-testid="drum-strip"
       >
         <canvas ref={canvasRef} className="tab-canvas" style={{ width: "100%", height }} />
       </div>

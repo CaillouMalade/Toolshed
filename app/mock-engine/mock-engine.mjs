@@ -19,7 +19,7 @@
 // `edits` with the stem list before each change, undo and reset, the parts' sum kept) with plain
 // arithmetic instead of models: a redo keeps 80 % of the part, a split moves 40 % of the part to
 // the specialist's target, a bleed setting moves up to 30 % between the part and the others.
-//        node mock-engine.mjs chords|tab|lyrics <run-dir> [...] [--json]   (play along: playalong.mjs)
+//        node mock-engine.mjs chords|tab|drums|lyrics <run-dir> [...] [--json]   (play along: playalong.mjs)
 //
 // Links (engine/CONTRACT.md, "Links"): nothing is fetched and no network is used. `resolve`
 // answers from invented metadata: a Deezer track link gets a "Matched on YouTube" answer with
@@ -243,7 +243,7 @@ function parseArgs(argv) {
   if (argv[0] === "resolve") return { resolve: argv.slice(1) };
   if (argv[0] === "search") return { search: argv.slice(1) };
   if (argv[0] === "rework") return parseRework(argv.slice(1));
-  if (["chords", "tab", "lyrics"].includes(argv[0])) return { playAlong: argv };
+  if (["chords", "tab", "drums", "lyrics"].includes(argv[0])) return { playAlong: argv };
   if (argv[0] !== "process") usage("expected the 'process' or 'models' command");
   const opts = { input: null, out: null, device: "auto", model: null, json: false };
   for (let i = 1; i < argv.length; i++) {

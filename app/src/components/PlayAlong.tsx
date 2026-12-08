@@ -6,6 +6,7 @@
 //
 // v0.3: two tabs, Chords (the shapes, the chord line and the lyrics under them) first, and Tab,
 // marked Beta. The lyrics are looked up by themselves when the track has an artist and a title.
+// v0.3.2: Tab also offers the drum sheet (kick, snare, hi-hat), Beta too.
 
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from "react";
 import type { AppError, EngineResult } from "../contract";
@@ -26,9 +27,10 @@ import {
   type PlayAlongState,
 } from "../playalong/state";
 import { chordName, chordsOverLine, clock, keyName, lineEnds, namedSections, nowAndNext, sectionAt, sectionOpenedBy, tabAsText } from "../playalong/timeline";
-import type { ChordSegment, ChordsResult, Job, LyricLine, LyricsQuery, LyricsResult, Section } from "../playalong/types";
+import type { ChordSegment, ChordsResult, DrumsResult, Job, LyricLine, LyricsQuery, LyricsResult, Section, TabPart } from "../playalong/types";
 import type { LoopState } from "../mixer/practice";
-import { ChordStrip, LyricsList, TabView, useReducedMotion } from "../playalong/views";
+import { ChordStrip, DrumView, LyricsList, TabView, useReducedMotion } from "../playalong/views";
+import { DRUM_ROWS, drumsAsText } from "../playalong/drumSheet";
 import { ChordShapes } from "../playalong/ChordDiagrams";
 import "../playalong/playalong.css";
 import type { Player } from "../usePlayer";
@@ -56,12 +58,13 @@ interface Props {
   onLoop?: (start: number, end: number) => void;
 }
 
-const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", lyrics: "pa-lyrics-title" };
+const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", drums: "pa-tab-title", lyrics: "pa-lyrics-title" };
 
 const READY_WORDS: Record<Job, string> = {
   chords: "The chords are ready.",
   tab_guitar: "The guitar tab is ready.",
   tab_bass: "The bass tab is ready.",
+  drums: "The drum sheet is ready.",
   lyrics: "The lyrics are ready.",
 };
 
@@ -553,12 +556,40 @@ function TabSection({
 }) {
   const part = state.part;
   const job = jobForPart(part);
-  const tab = state.tabs[part];
+  const tab = part === "drums" ? null : state.tabs[part];
   const stem = tabStem(stems, part);
-  const advice = transposeAdvice(part, transpose);
+  const advice = part === "drums" ? null : transposeAdvice(part, transpose);
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
   const [textOpen, setTextOpen] = useState(false);
   useEffect(() => setCopied("idle"), [tab]);
+
+  const parts = (
+    <fieldset className="pa-parts">
+      <legend className="visually-hidden">Instrument</legend>
+      {(["guitar", "bass", "drums"] as const satisfies readonly TabPart[]).map((p) => (
+        <label key={p} className="check">
+          <input type="radio" name="pa-part" value={p} checked={part === p} onChange={() => dispatch({ type: "set_part", part: p })} />
+          {p === "guitar" ? "Guitar" : p === "bass" ? "Bass" : "Drums"}
+          {p === "drums" && <span className="badge-beta">Beta</span>}
+        </label>
+      ))}
+    </fieldset>
+  );
+
+  if (part === "drums") {
+    return (
+      <section className="pa-section" aria-labelledby="pa-tab-title">
+        <div className="pa-section-head">
+          <h3 id="pa-tab-title" tabIndex={-1}>
+            Tab
+          </h3>
+          {parts}
+        </div>
+        <DrumSheet state={state} stem={stem} playhead={playhead} reduced={reduced} onSeek={onSeek} onStart={() => onStart(job)} busyWith={busyWith(job)} />
+        {jobArea(job)}
+      </section>
+    );
+  }
 
   const copy = async () => {
     if (!tab) return;
@@ -578,15 +609,7 @@ function TabSection({
         <h3 id="pa-tab-title" tabIndex={-1}>
           Tab
         </h3>
-        <fieldset className="pa-parts">
-          <legend className="visually-hidden">Instrument</legend>
-          {(["guitar", "bass"] as const).map((p) => (
-            <label key={p} className="check">
-              <input type="radio" name="pa-part" value={p} checked={part === p} onChange={() => dispatch({ type: "set_part", part: p })} />
-              {p === "guitar" ? "Guitar" : "Bass"}
-            </label>
-          ))}
-        </fieldset>
+        {parts}
       </div>
 
       {tab && state.running?.job !== job ? (
@@ -881,4 +904,94 @@ export function lyricLineName(time: string, words: readonly { text: string; chor
   const text = words.map((w) => w.text).join(" ");
   const chords = withChords ? words.map((w) => w.chord).filter((c): c is string => !!c && c.trim() !== "") : [];
   return `${time}, ${text}${chords.length > 0 ? `; chords ${chords.join(", ")}` : ""}`;
+}
+
+/** How many hits of each drum: "212 kick, 198 snare, 760 hi-hat". */
+function hitCounts(result: DrumsResult): string {
+  return [...DRUM_ROWS].reverse().map((d) => `${result.stats[d] ?? 0} ${d === "hihat" ? "hi-hat" : d}`).join(", ");
+}
+
+/** The drum sheet (Beta): its view, its text, or the button that builds it. */
+function DrumSheet({
+  state,
+  stem,
+  playhead,
+  reduced,
+  onSeek,
+  onStart,
+  busyWith,
+}: {
+  state: PlayAlongState;
+  stem: EngineResult["stems"][number] | null;
+  playhead: Playhead;
+  reduced: boolean;
+  onSeek: (t: number) => void;
+  onStart: () => void;
+  busyWith: Job | null;
+}) {
+  const result = state.drums;
+  const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
+  const [textOpen, setTextOpen] = useState(false);
+  useEffect(() => setCopied("idle"), [result]);
+  const text = useMemo(() => (result && textOpen ? drumsAsText(result) : ""), [result, textOpen]);
+
+  if (result && state.running?.job !== "drums") {
+    const copy = async () => {
+      if (await copyText(drumsAsText(result))) {
+        setCopied("idle");
+        setTimeout(() => setCopied("done"), 100);
+      } else {
+        setCopied("failed");
+        setTextOpen(true);
+      }
+    };
+    const hasGrid = result.hits.some((h) => h.step !== null);
+    return (
+      <>
+        <Notice tone="warning" testId="drums-draft">
+          A draft to check by ear: a program picked out the kick, the snare and the hi-hat from the separated drum part. Toms and other cymbals are left out;
+          expect missed and extra hits.
+        </Notice>
+        {result.hits.length === 0 ? (
+          <p className="soft">No hits were found in the drum part.</p>
+        ) : (
+          <DrumView result={result} playhead={playhead} onSeek={onSeek} paged={reduced} />
+        )}
+        <p className="hint" data-testid="drums-legend">
+          {hitCounts(result)}. A cross is a hi-hat, a dot a drum, a small one a ghost note; {hasGrid ? `bars of ${result.beats_per_bar}${result.bars_from === "assumed" ? " (a guess)" : ""}, in sixteenth notes.` : "no beat was found, so hits are where they were heard."}
+          {result.hits.length > 0 ? " Click the sheet to play from there." : ""}
+        </p>
+        {hasGrid && result.hits.length > 0 && (
+          <>
+            <div className="pa-actions">
+              <button type="button" className="btn btn-sm" onClick={copy}>
+                Copy the drum sheet as text
+              </button>
+              <span role="status" className="hint">
+                {copied === "done" ? "Copied." : copied === "failed" ? "Could not copy: select the text below instead." : ""}
+              </span>
+            </div>
+            <details className="pa-more" open={textOpen} onToggle={(e) => setTextOpen(e.currentTarget.open)}>
+              <summary>Show the drum sheet as text</summary>
+              {textOpen && <pre className="tab-text">{text}</pre>}
+            </details>
+          </>
+        )}
+      </>
+    );
+  }
+  if (!stem) return <p className="soft">This track has no drum part, so there is no drum sheet.</p>;
+  if (state.running?.job === "drums" || state.errors.drums) return null;
+  return (
+    <>
+      {!stem.present && <p className="soft">No drums were heard in this track, so the sheet may come out nearly empty.</p>}
+      <StartJob
+        text="The kick, the snare and the hi-hat of the drum part as a drum tab, in bars, scrolling with the music. Nothing to download: it takes a few seconds."
+        action="Build the drum sheet"
+        onStart={onStart}
+        busyWith={busyWith}
+        loaded={state.loaded}
+      />
+    </>
+  );
 }

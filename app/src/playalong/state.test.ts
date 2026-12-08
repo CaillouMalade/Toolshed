@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StemInfo } from "../contract";
-import { asSentence, defaultPart, initialPlayAlong, playAlongError, playAlongReducer, runningWords, shouldFetchLyrics, tabStem, transposeAdvice, type PlayAlongAction, type PlayAlongState } from "./state";
+import { asSentence, defaultPart, initialPlayAlong, jobForPart, jobWords, playAlongError, playAlongReducer, runningWords, shouldFetchLyrics, tabStem, transposeAdvice, type PlayAlongAction, type PlayAlongState } from "./state";
 import type { SavedPlayAlong } from "./types";
 
 const stem = (name: string, present = true) => ({ name, present }) as StemInfo;
@@ -15,6 +15,23 @@ describe("play-along state", () => {
     expect(s.loaded).toBe(false); // the answer for "a" arrived after "b" opened
     s = run([{ type: "loaded", runDir: "b", saved }], s);
     expect(s).toMatchObject({ loaded: true, artist: "Some Artist", title: "Some Song" });
+  });
+
+  it("keeps the drum sheet beside the tabs: its job, its words, its saved file", () => {
+    expect(jobForPart("drums")).toBe("drums");
+    expect(jobWords("drums")).toBe("Building the drum sheet");
+    expect(playAlongError("drums", { kind: "engine_failed", message: "this track has no drum part", engine_error_type: "input" })).toMatchObject({
+      title: "The drum sheet could not be built", canRetry: false,
+    });
+    let s = run([{ type: "open", runDir: "a", part: "drums" }, { type: "loaded", runDir: "a", saved }]);
+    expect(s.drums).toBeNull(); // an older app's answer has no drums at all
+    const sheet = { kind: "drums", hits: [] } as unknown as NonNullable<SavedPlayAlong["drums"]>;
+    s = run([{ type: "loaded", runDir: "a", saved: { ...saved, drums: sheet } }], s);
+    expect(s.drums).toBe(sheet);
+    s = run([{ type: "started", job: "drums" }, { type: "finished", job: "drums", value: { kind: "drums", hits: [{ t: 1 }] } }], s);
+    expect(s.drums).toMatchObject({ hits: [{ t: 1 }] });
+    expect(tabStem([stem("drums"), stem("other")], "drums")?.name).toBe("drums");
+    expect(tabStem([stem("other")], "drums")).toBeNull();
   });
 
   it("runs one job: progress never goes back, a finished job stores its result", () => {

@@ -1,5 +1,5 @@
 // Mock of the engine's play-along commands (engine/CONTRACT.md, "Play along"), for the app's
-// tests and the end-to-end scripts: `chords <run>`, `tab <run> --part guitar|bass`,
+// tests and the end-to-end scripts: `chords <run>`, `tab <run> --part guitar|bass`, `drums <run>`,
 // `lyrics <run> [--artist A] [--title T] [--source ...]`. Same event stream, same files in
 // `<run>/playalong/`. The content follows the mock track (Am F C G at 120 BPM, one bar each);
 // the "lyrics" are invented placeholder words, never a real song's.
@@ -84,7 +84,8 @@ export async function playAlongCommand(argv) {
   const run = resolve(opts.run);
   emit("progress", "start", 0, "Starting");
   if (process.env.MOCK_PLAYALONG_FAIL === "1") {
-    const message = opts.command === "lyrics" ? "this track has no vocal part to transcribe (its parts: drums, other)" : `this track has no ${opts.part ?? "harmonic"} part to transcribe`;
+    const message = opts.command === "lyrics" ? "this track has no vocal part to transcribe (its parts: drums, other)"
+      : opts.command === "drums" ? "this track has no drum part (its parts: bass, other)" : `this track has no ${opts.part ?? "harmonic"} part to transcribe`;
     process.stderr.write(`error: ${message}\n`);
     emit("error", "start", 0, message, { error_type: "input" });
     process.exit(1);
@@ -95,7 +96,7 @@ export async function playAlongCommand(argv) {
     await sleep(stepMs);
     emit("progress", "fetch", 10, "No lyrics found on lrclib.net");
   }
-  if (opts.command !== "chords") {
+  if (opts.command !== "chords" && opts.command !== "drums") {
     emit("progress", "load_model", 10, "Loading the model");
     await sleep(stepMs);
     emit("progress", "load_model", 25, "Model ready");
@@ -135,6 +136,27 @@ export async function playAlongCommand(argv) {
       transcriber: { name: "mock", version: "0", licence: "none" }, notes, beats, tempo_bpm: BPM, duration_s: duration,
       stats: { notes: notes.length, dropped: 0, hand_travel_frets: 0, highest_fret: Math.max(0, ...notes.map((n) => n.fret)), raw_notes: notes.length },
       timings: { load_model_s: 0, analyse_s: 0.1 } };
+  } else if (opts.command === "drums") {
+    // A rock beat: kick on 1 and 3 (and the "and" of 3 every other bar), snare on 2 and 4, hi-hat
+    // on eighth notes, a snare fill on the last beat of every fourth bar.
+    const grid = [...beats, Math.round((beats.length * BEAT) * 1000) / 1000];
+    const hits = [];
+    const steps = Math.floor(duration / (BEAT / 4));
+    for (let step = 0; step < steps; step++) {
+      const t = Math.round(step * (BEAT / 4) * 1000) / 1000;
+      const inBar = step % 16;
+      const bar = Math.floor(step / 16);
+      const fill = bar % 4 === 3 && inBar >= 12;
+      if (inBar === 0 || inBar === 8 || (bar % 2 === 1 && inBar === 10)) hits.push({ t, drum: "kick", velocity: 0.9, step });
+      if (inBar === 4 || inBar === 12 || fill) hits.push({ t, drum: "snare", velocity: fill && inBar !== 12 ? 0.6 : 0.95, step });
+      if (inBar % 2 === 0 && !fill) hits.push({ t, drum: "hihat", velocity: inBar % 4 === 0 ? 0.8 : 0.5, step });
+    }
+    const stats = { kick: 0, snare: 0, hihat: 0 };
+    for (const h of hits) stats[h.drum]++;
+    name = "drums.json";
+    payload = { ...header, kind: "drums", stem: "drums", draft: true, method: "mock", drums: ["kick", "snare", "hihat"], hits,
+      grid, subdivision: 4, beats_per_bar: 4, downbeat: 0, bars_from: "description", tempo_bpm: BPM, duration_s: duration,
+      stats, timings: { load_s: 0, analyse_s: 0.1 } };
   } else if (opts.command === "lyrics") {
     const lines = [];
     for (let t = BAR, i = 0; t < duration - BAR / 2; t += BAR, i++) {

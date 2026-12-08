@@ -2,7 +2,7 @@
 // running, errors per result, the tab's part and the names used to look the lyrics up.
 
 import type { AppError, EngineEvent, StemInfo } from "../contract";
-import type { ChordsResult, Job, LyricsResult, SavedPlayAlong, SectionsResult, TabResult } from "./types";
+import type { ChordsResult, DrumsResult, Job, LyricsResult, SavedPlayAlong, SectionsResult, TabPart, TabResult } from "./types";
 
 export interface JobProgress {
   job: Job;
@@ -19,13 +19,14 @@ export interface PlayAlongState {
   loaded: boolean;
   chords: ChordsResult | null;
   tabs: { guitar: TabResult | null; bass: TabResult | null };
+  drums: DrumsResult | null;
   lyrics: LyricsResult | null;
   /** Verse, chorus...: written by the engine with the chords and the lyrics. */
   sections: SectionsResult | null;
   /** The job running for this track, if any (one at a time). */
   running: JobProgress | null;
   errors: Partial<Record<Job, AppError>>;
-  part: "guitar" | "bass";
+  part: TabPart;
   artist: string;
   title: string;
   /** The track came with an artist and a title (a link's, or a file's tags): the lyrics are
@@ -34,7 +35,7 @@ export interface PlayAlongState {
 }
 
 export type PlayAlongAction =
-  | { type: "open"; runDir: string | null; part: "guitar" | "bass" }
+  | { type: "open"; runDir: string | null; part: TabPart }
   | { type: "loaded"; runDir: string; saved: SavedPlayAlong }
   | { type: "load_failed"; runDir: string }
   | { type: "sections"; runDir: string; sections: SectionsResult | null }
@@ -43,7 +44,7 @@ export type PlayAlongAction =
   | { type: "cancelling" }
   | { type: "finished"; job: Job; value: unknown }
   | { type: "failed"; job: Job; error: AppError }
-  | { type: "set_part"; part: "guitar" | "bass" }
+  | { type: "set_part"; part: TabPart }
   | { type: "set_artist"; artist: string }
   | { type: "set_title"; title: string };
 
@@ -52,6 +53,7 @@ export const initialPlayAlong: PlayAlongState = {
   loaded: false,
   chords: null,
   tabs: { guitar: null, bass: null },
+  drums: null,
   lyrics: null,
   sections: null,
   running: null,
@@ -73,6 +75,7 @@ export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction)
         loaded: true,
         chords: action.saved.chords,
         tabs: { guitar: action.saved.tab_guitar, bass: action.saved.tab_bass },
+        drums: action.saved.drums ?? null,
         lyrics: action.saved.lyrics,
         sections: action.saved.sections ?? null,
         artist: action.saved.artist ?? "",
@@ -102,6 +105,8 @@ export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction)
           return { ...next, tabs: { ...state.tabs, guitar: action.value as TabResult } };
         case "tab_bass":
           return { ...next, tabs: { ...state.tabs, bass: action.value as TabResult } };
+        case "drums":
+          return { ...next, drums: action.value as DrumsResult };
         case "lyrics":
           return { ...next, lyrics: action.value as LyricsResult };
       }
@@ -120,8 +125,8 @@ export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction)
   }
 }
 
-/** The stem a tab of `part` would be made from, or null when the track has none. */
-export function tabStem(stems: readonly StemInfo[], part: "guitar" | "bass"): StemInfo | null {
+/** The stem a tab of `part` (or the drum sheet) would be made from, or null when the track has none. */
+export function tabStem(stems: readonly StemInfo[], part: TabPart): StemInfo | null {
   const own = stems.find((s) => s.name === part);
   if (own) return own;
   return part === "guitar" ? stems.find((s) => s.name === "other") ?? null : null;
@@ -136,7 +141,7 @@ export function defaultPart(stems: readonly StemInfo[]): "guitar" | "bass" {
   return guitar || !bass ? "guitar" : "bass";
 }
 
-export const jobForPart = (part: "guitar" | "bass"): Job => (part === "guitar" ? "tab_guitar" : "tab_bass");
+export const jobForPart = (part: TabPart): Job => (part === "guitar" ? "tab_guitar" : part === "bass" ? "tab_bass" : "drums");
 
 /**
  * The progress line: the job, then what the engine says it is doing, unless the engine's words
@@ -157,6 +162,8 @@ export function jobWords(job: Job): string {
       return "Building the guitar tab";
     case "tab_bass":
       return "Building the bass tab";
+    case "drums":
+      return "Building the drum sheet";
     case "lyrics":
       return "Getting the lyrics";
   }
@@ -192,6 +199,7 @@ const FAILED_TITLES: Record<Job, string> = {
   chords: "The chords could not be found",
   tab_guitar: "The guitar tab could not be built",
   tab_bass: "The bass tab could not be built",
+  drums: "The drum sheet could not be built",
   lyrics: "The lyrics could not be made",
 };
 

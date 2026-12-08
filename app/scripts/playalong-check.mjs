@@ -21,6 +21,8 @@
 // - the focus: on Stop while a job runs, on the section's heading when it is done;
 // - the keyboard: arrows move between lyric lines without moving the mixer's highlighted row,
 //   Enter plays from the line; the transpose renames the chords and the tab says what to do;
+// - the drum sheet (v0.3.2, Beta), when the track has a drum part: made on request, marked a
+//   draft, and its strip follows the player at 1x, at 0.5x, inside an A-B loop and after a seek;
 // - reduced motion: the tab turns pages instead of scrolling;
 // - the track opened again from the library shows everything at once, with no job run;
 // - 400 px wide: no sideways scrolling.
@@ -399,6 +401,59 @@ try {
   check(outside === 0, "inside the A-B loop the time stays in the loop", `${outside} of 20 samples outside`);
   await syncCheck("A-B loop", chords, tab, lyrics, 10);
   await dispatch({ type: "loop_off" });
+
+  // ---------- the drum sheet (v0.3.2) ----------
+  if (stems.some((s) => s.name === "drums")) {
+    await showView("tab");
+    await clickAt('input[name="pa-part"][value="drums"]');
+    await sleep(200);
+    check(await evaluate(`/Beta/.test(document.querySelector('input[name="pa-part"][value="drums"]').closest('label').textContent)`), "Drums sits beside Guitar and Bass, marked Beta");
+    if (!(await evaluate(`!!document.querySelector('[data-testid="drum-strip"]')`)) && (await buttonState("Build the drum sheet"))) {
+      const d0 = performance.now();
+      await clickButton("Build the drum sheet");
+      await waitFor(`!!document.querySelector('[data-testid="drum-strip"]') || !!document.querySelector('[data-testid="error-drums"]') || /No hits were found/.test(document.querySelector('${PA}').textContent)`, jobTimeout, "the drum sheet");
+      timings.drums = (performance.now() - d0) / 1000;
+    }
+    const drums = await readResult(runDir, "drums.json");
+    check(await evaluate(`!!document.querySelector('[data-testid="drum-strip"]')`), "the drum sheet is shown", `${timings.drums?.toFixed(1) ?? "saved"} s, ${drums?.hits.length ?? "?"} hits: ${JSON.stringify(drums?.stats ?? {})}`);
+    check(await evaluate(`/A draft to check by ear/.test(document.querySelector('[data-testid="drums-draft"]')?.textContent ?? '')`), "the drum sheet says it is a draft");
+    const drumFrame = () =>
+      evaluate(`(() => { const p = ${T}.player(); const strip = document.querySelector('[data-testid="drum-strip"]'); const c = strip?.querySelector('canvas');
+        return { t: p.position, width: strip?.clientWidth ?? 0, shift: c?.dataset.shift !== undefined ? Number(c.dataset.shift) : null }; })()`);
+    const drumSync = async (label, n = 8) => {
+      const bad = [];
+      for (let i = 0; i < n; i++) {
+        const f = await drumFrame();
+        const want = f.t * TAB_PX - Math.min(140, f.width * 0.2);
+        if (f.shift === null || Math.abs(f.shift - want) > 1.5) bad.push(`t=${f.t.toFixed(2)} shift ${f.shift} != ${want.toFixed(1)}`);
+        await sleep(150);
+      }
+      check(bad.length === 0, `${label}: the drum sheet matches the player's time in ${n} frames`, bad.slice(0, 3).join("; "));
+    };
+    if (drums?.hits.length) {
+      await evaluate(`${T}.player().seek(${Math.min(10, dur / 2)})`);
+      if (!(await player()).playing) await clickPlayer("Play");
+      await sleep(500);
+      await drumSync("drums at 1x");
+      await shot("04b-drum-sheet.png", '[data-testid="drum-strip"]');
+      await dispatch({ type: "set_speed", speed: 0.5 });
+      await sleep(400);
+      await drumSync("drums at 0.5x");
+      await dispatch({ type: "set_speed", speed: 1 });
+      await dispatch({ type: "set_loop_point", which: "a", time: loopA, duration: dur });
+      await dispatch({ type: "set_loop_point", which: "b", time: loopA + 4, duration: dur });
+      if (!(await state()).mixer.loop.on) await dispatch({ type: "toggle_loop" });
+      await evaluate(`${T}.player().seek(${loopA})`);
+      await sleep(4500);
+      await drumSync("drums in the A-B loop");
+      await dispatch({ type: "loop_off" });
+      await evaluate(`${T}.player().seek(${Math.max(0, dur - 15)})`);
+      await sleep(300);
+      await drumSync("drums after a seek", 5);
+    }
+    await clickAt(`input[name="pa-part"][value="${part}"]`);
+    await sleep(200);
+  }
 
   // ---------- keyboard on the lyrics ----------
   if (lyrics?.lines?.length > 2) {
