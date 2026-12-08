@@ -2,26 +2,33 @@
 
 1. The harmonic parts (every stem but drums and vocals) are summed: drums smear the pitch
    picture and a sung melody adds notes that are not in the chord.
-2. Constant-Q chroma (12 pitch classes) per frame, averaged over each beat (beats from the
-   whole mix); the bass stem gives a second chroma, for the root.
+2. The tuning is measured (a band tuned 40 cents sharp put every note between two pitch
+   classes) and the constant-Q transform is taken on that tuning; its magnitudes are
+   log-compressed (a loud bass note or a held melody note no longer drowns the rest of the
+   chord), folded into 12 pitch classes and averaged over each beat (beats from the whole
+   mix). The bass stem gives a second chroma, for the root.
 3. Each beat is scored against 24 templates (12 major, 12 minor triads, with the overtones a
    real note adds) by cosine similarity, plus a bonus when the bass plays the root. Chords of
-   the key get a bonus too; the key is the run's when it was read from the pitched parts, else
-   the chord line's own (chosen once without a key, then again with it).
+   the key get a small bonus too; the key is the run's when it was read from the pitched parts,
+   else the chord line's own (chosen once without a key, then again with it).
 4. A hidden Markov model (Viterbi) picks the sequence: changing chord costs a fixed penalty,
    so a chord is kept unless the evidence for another is clearly better.
 5. Beats where the harmonic parts are near silent are "N" (no chord).
-6. Two beats or more of a chord whose third is missing become its power chord (with_power_chords).
+   With `--model chordnet` (optional, downloaded when the user asks: playalong/chordmodel.py),
+   a learned model's probability for each chord, from the whole mix, is added to these scores.
+6. Each chord found is then named as a seventh (C7, Cmaj7, Am7) when the seventh's template
+   fits its whole stretch clearly better than the triad's (SEVENTH_MARGIN).
 
-Vocabulary: major and minor triads, and power chords ("E5": root and fifth, no third, as rock
-guitar plays them). A seventh or a suspended chord comes out as its nearest triad (C7 as C, Am7
-as Am or C). Every weight is a named constant explained in docs/justification/engine.md,
-sections 17 and 22.
+v0.3's power chords ("E5", decided from a quiet third) are no longer named: on real recordings
+the test took played triads for power chords and cost 15 points of major/minor accuracy
+(engine.md section 24). A power chord comes out as the triad on its root. Every weight is a
+named constant measured on the chord benchmark (eval/eval_chords.py, engine.md section 24).
 """
 
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -30,28 +37,38 @@ from ..describe import PITCH_CLASSES
 from ..errors import EngineError
 from . import common, sections
 
+METHOD = "chroma-templates-hmm/2"
+VOCABULARY = "major-minor-seventh"
 HOP = 512
 BINS_PER_OCTAVE = 36
 N_OCTAVES = 7
+BASS_OCTAVES = 3
 HARMONIC_DECAY = 0.6  # weight of the k-th harmonic is HARMONIC_DECAY ** (k - 1)
 N_HARMONICS = 4
+COMPRESSION = 30.0  # chroma from log(1 + COMPRESSION * |CQT| / its maximum)
 BASS_WEIGHT = 0.25  # bonus per unit of normalised bass chroma on the chord's root
-KEY_BONUS = 0.06  # added to the score of a chord diatonic to the key (0.04 in v0.2)
-# Power chords are decided once the chord line is chosen with the triads: a stretch of
-# MIN_POWER_BEATS beats or more of one chord whose third is under THIRD_ABSENT of its root's or
-# fifth's level (above each beat's floor, third_strength) is a power chord ("5"). The measures
-# overlap (on generated songs, per chord: a distorted power chord's third 0.05 to 0.17, 5th to
-# 95th percentile, a played triad's 0.13 to 0.55, its 1st percentile 0.11), so the threshold is
-# low on purpose: about a quarter of power chords are named so, and almost no triad
-# (engine.md section 22). A power chord named as its triad is still on the right root.
-THIRD_ABSENT = 0.10
-MIN_POWER_BEATS = 2
+KEY_BONUS = 0.03  # added to the score of a chord diatonic to the key (0.06 in v0.3)
 CHANGE_PENALTY = 0.12  # cost of changing chord between two beats, in score units
+SEVENTH_MARGIN = 0.08  # a seventh's template must beat the triad's by this much over the chord
 SILENT_REL_DB = -30.0  # a beat this far below the track's median harmonic level has no chord
 FALLBACK_FRAME_S = 0.5  # frame length when no beat was found
+TUNING_MIN = 0.05  # semitones: a smaller measured offset is taken as A440 (noise)
 
-QUALITIES = ("maj", "min")  # the chord line is chosen with these; "5" is decided per chord after
-INTERVALS = {"maj": (0, 4, 7), "min": (0, 3, 7), "5": (0, 7)}
+QUALITIES = ("maj", "min")  # the chord line is chosen with these; sevenths are named after
+# Every quality a chord can have in chords.json (from the recogniser, the chord model or a
+# pasted sheet), its notes above the root, and how it is written.
+INTERVALS = {"maj": (0, 4, 7), "min": (0, 3, 7), "5": (0, 7), "7": (0, 4, 7, 10), "maj7": (0, 4, 7, 11),
+             "min7": (0, 3, 7, 10), "sus2": (0, 2, 7), "sus4": (0, 5, 7), "dim": (0, 3, 6), "aug": (0, 4, 8),
+             "maj6": (0, 4, 7, 9), "min6": (0, 3, 7, 9), "dim7": (0, 3, 6, 9), "hdim7": (0, 3, 6, 10),
+             "minmaj7": (0, 3, 7, 11)}
+SUFFIX = {"maj": "", "min": "m", "5": "5", "7": "7", "maj7": "maj7", "min7": "m7", "sus2": "sus2",
+          "sus4": "sus4", "dim": "dim", "aug": "aug", "maj6": "6", "min6": "m6", "dim7": "dim7",
+          "hdim7": "m7b5", "minmaj7": "m(maj7)"}
+# The major or minor triad a chord counts as (MIREX "majmin"), for the key and the chord shapes.
+TRIAD = {"maj": "maj", "min": "min", "5": "5", "7": "maj", "maj7": "maj", "min7": "min", "sus2": "maj",
+         "sus4": "maj", "dim": "min", "aug": "maj", "maj6": "maj", "min6": "min", "dim7": "min", "hdim7": "min",
+         "minmaj7": "min"}
+SEVENTHS = {"maj": ("7", "maj7"), "min": ("min7",)}
 FLAT_NAMES = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
 # Keys written with flats (the rest, C major / A minor included, use sharps).
 FLAT_KEYS = {("F", "major"), ("A#", "major"), ("D#", "major"), ("G#", "major"), ("C#", "major"),
@@ -66,23 +83,31 @@ def uses_flats(key: dict | None) -> bool:
     return bool(key) and (key.get("tonic"), key.get("mode")) in FLAT_KEYS
 
 
-def chord_label(root: int, quality: str, flats: bool) -> str:
-    name = (FLAT_NAMES if flats else PITCH_CLASSES)[root % 12]
-    return name + {"min": "m", "5": "5"}.get(quality, "")
+def chord_label(root: int, quality: str, flats: bool, bass: int | None = None) -> str:
+    """"Bb", "F#m7", "C/E": the root spelled for the key, the quality's suffix, a bass note
+    other than the root after a slash."""
+    names = FLAT_NAMES if flats else PITCH_CLASSES
+    label = names[root % 12] + SUFFIX[quality]
+    if bass is not None and bass % 12 != root % 12:
+        label += "/" + names[bass % 12]
+    return label
 
 
-def templates() -> tuple[np.ndarray, list[tuple[int, str]]]:
-    """24 unit-length chroma templates (rows) and their (root, quality): the triads."""
+def template(root: int, intervals: tuple[int, ...]) -> np.ndarray:
+    t = np.zeros(12)
+    for iv in intervals:
+        for k in range(1, N_HARMONICS + 1):
+            # k-th harmonic of a note: k times its frequency, 12*log2(k) semitones up.
+            t[(root + iv + int(round(12 * np.log2(k)))) % 12] += HARMONIC_DECAY ** (k - 1)
+    return t / np.linalg.norm(t)
+
+
+def templates(qualities: tuple[str, ...] = QUALITIES) -> tuple[np.ndarray, list[tuple[int, str]]]:
+    """Unit-length chroma templates (rows) and their (root, quality): 24 triads by default."""
     rows, labels = [], []
-    for quality in QUALITIES:
-        intervals = INTERVALS[quality]
+    for quality in qualities:
         for root in range(12):
-            t = np.zeros(12)
-            for iv in intervals:
-                for k in range(1, N_HARMONICS + 1):
-                    # k-th harmonic of a note: k times its frequency, 12*log2(k) semitones up.
-                    t[(root + iv + int(round(12 * np.log2(k)))) % 12] += HARMONIC_DECAY ** (k - 1)
-            rows.append(t / np.linalg.norm(t))
+            rows.append(template(root, INTERVALS[quality]))
             labels.append((root, quality))
     return np.array(rows), labels
 
@@ -100,11 +125,15 @@ def diatonic(key: dict | None) -> set[tuple[int, str]]:
     return {((tonic + iv) % 12, q) for iv, q in table} | power
 
 
-def scores(chroma: np.ndarray, bass: np.ndarray | None, key: dict | None) -> tuple[np.ndarray, list[tuple[int, str]]]:
-    """Score of every template on every frame: chroma is (12, frames)."""
+def scores(chroma: np.ndarray, bass: np.ndarray | None, key: dict | None,
+           extra: np.ndarray | None = None) -> tuple[np.ndarray, list[tuple[int, str]]]:
+    """Score of every template on every frame: chroma is (12, frames). `extra` (24, frames),
+    in the order of `templates()`, is added as it is (the chord model's scores)."""
     t, labels = templates()
     norm = chroma / np.maximum(np.linalg.norm(chroma, axis=0, keepdims=True), 1e-9)
     s = t @ norm  # (24, frames)
+    if extra is not None:
+        s = s + extra
     if bass is not None:
         b = bass / np.maximum(bass.max(axis=0, keepdims=True), 1e-9)
         for i, (root, _) in enumerate(labels):
@@ -116,49 +145,11 @@ def scores(chroma: np.ndarray, bass: np.ndarray | None, key: dict | None) -> tup
     return s, labels
 
 
-def with_power_chords(path: list[int], labels: list[tuple[int, str]], chroma: np.ndarray) -> list[int]:
-    """The path with each stretch of a triad whose third is missing, for MIN_POWER_BEATS beats in
-    a row or more, turned into its power chord (state len(labels) + 1 + root, after N). The chord
-    line itself, its changes, stays as chosen. One quiet-third beat alone is not enough: a beat
-    that straddles a fast change can lose its third too (engine.md section 22)."""
-    third = third_strength(chroma)
-    n_states = len(labels)
-    out = list(path)
-    f = 0
-    while f < len(path):
-        state = path[f]
-        if state >= n_states:
-            f += 1
-            continue
-        root = labels[state][0]
-        g = f
-        while g < len(path) and path[g] == state and third[root, g] < THIRD_ABSENT:
-            g += 1
-        if g - f >= MIN_POWER_BEATS:
-            out[f:g] = [n_states + 1 + root] * (g - f)
-        f = max(g, f + 1)
-    return out
-
-
-def third_strength(chroma: np.ndarray) -> np.ndarray:
-    """(12, frames): for each root, how strong its louder third (minor or major) is, above the
-    beat's floor (its median pitch class: bleed, noise, a smeared spectrum), as a share of the
-    root's or the fifth's level above the floor. A played third measures 0.4 or more; the third
-    a distortion adds to a power chord, 0.1 to 0.2 (engine.md section 22)."""
-    floor = np.median(chroma, axis=0, keepdims=True)
-    above = np.maximum(chroma - floor, 0)
-    out = np.zeros_like(chroma)
-    for root in range(12):
-        third = np.maximum(above[(root + 3) % 12], above[(root + 4) % 12])
-        body = np.maximum(above[root], above[(root + 7) % 12])
-        out[root] = third / np.maximum(body, 1e-9)
-    return out
-
-
-def viterbi(s: np.ndarray, silent: np.ndarray) -> list[int]:
-    """Best state per frame; the last state (24) is N (no chord), forced on silent frames and
-    impossible elsewhere."""
+def viterbi(s: np.ndarray, silent: np.ndarray, penalty: np.ndarray | float = None) -> list[int]:
+    """Best state per frame; the last state (len(s)) is N (no chord), forced on silent frames
+    and impossible elsewhere. `penalty` is the cost of a change into each frame (CHANGE_PENALTY)."""
     n_states, n = s.shape[0] + 1, s.shape[1]
+    pen = np.broadcast_to(np.asarray(CHANGE_PENALTY if penalty is None else penalty, dtype=float), (n,))
     big = 1e6
     emit = np.vstack([s, np.zeros((1, n))])
     emit[:-1, silent] = -big
@@ -169,7 +160,7 @@ def viterbi(s: np.ndarray, silent: np.ndarray) -> list[int]:
     for f in range(1, n):
         # Stay: best[j]; change: max over all states minus the penalty.
         k = int(np.argmax(best))
-        change = best[k] - CHANGE_PENALTY
+        change = best[k] - pen[f]
         stay_better = best >= change
         back[:, f] = np.where(stay_better, np.arange(n_states), k)
         best = np.where(stay_better, best, change) + emit[:, f]
@@ -188,30 +179,78 @@ def frame_edges(beats: list[float], duration: float) -> np.ndarray:
     return np.append(np.arange(0.0, duration, FALLBACK_FRAME_S), duration)
 
 
-def beat_chroma(y: np.ndarray, sr: int, edges: np.ndarray, fmin_note: str = "C1",
-                octaves: int = N_OCTAVES) -> tuple[np.ndarray, np.ndarray]:
-    """(chroma (12, frames) averaged per frame, RMS level per frame)."""
+# --- features ---------------------------------------------------------------------------------
+
+@dataclass
+class Features:
+    """Frame-level pitch-class pictures of a run (frames of HOP samples at ANALYSIS_SR)."""
+
+    chroma: np.ndarray  # (12, n) log-compressed, of the harmonic parts
+    level: np.ndarray  # (n,) RMS of the harmonic parts
+    bass: np.ndarray | None  # (12, n) of the bass stem, or None
+    tuning: float  # semitones away from A440 (applied)
+    beats: list[float] = field(default_factory=list)
+    duration: float = 0.0
+
+    def per_frame(self, edges: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+        """(chroma, level, bass) averaged over each frame between `edges` (seconds)."""
+        level = np.sqrt(average(self.level[None, :] ** 2, edges)[0])
+        bass = average(self.bass, edges) if self.bass is not None else None
+        return average(self.chroma, edges), level, bass
+
+
+def average(x: np.ndarray, edges: np.ndarray) -> np.ndarray:
+    """(rows, len(edges) - 1): x's frames averaged between the edges."""
+    times = np.arange(x.shape[1]) * HOP / common.ANALYSIS_SR
+    n = len(edges) - 1
+    idx = np.clip(np.searchsorted(edges, times, side="right") - 1, 0, n - 1)
+    counts = np.maximum(np.bincount(idx, minlength=n), 1)
+    return np.stack([np.bincount(idx, weights=row, minlength=n) for row in x]) / counts
+
+
+def estimate_tuning(y: np.ndarray, sr: int) -> float:
+    """The band's offset from A440 in semitones (-0.5 to 0.5); 0 when under TUNING_MIN."""
     import librosa
 
-    n_frames = len(edges) - 1
-    if len(y) < HOP * 2 or not np.any(np.abs(y) > 1e-7):
-        return np.zeros((12, n_frames)), np.zeros(n_frames)
-    cqt = np.abs(librosa.cqt(y, sr=sr, hop_length=HOP, fmin=librosa.note_to_hz(fmin_note),
-                             n_bins=octaves * BINS_PER_OCTAVE, bins_per_octave=BINS_PER_OCTAVE))
-    chroma = librosa.feature.chroma_cqt(C=cqt, sr=sr, hop_length=HOP, bins_per_octave=BINS_PER_OCTAVE, norm=None)
-    rms = librosa.feature.rms(y=y, frame_length=2048, hop_length=HOP)[0]
-    times = librosa.frames_to_time(np.arange(chroma.shape[1]), sr=sr, hop_length=HOP)
-    idx = np.clip(np.searchsorted(edges, times, side="right") - 1, 0, n_frames - 1)
-    out = np.zeros((12, n_frames))
-    counts = np.bincount(idx, minlength=n_frames).astype(float)
-    for pc in range(12):
-        out[pc] = np.bincount(idx, weights=chroma[pc], minlength=n_frames)
-    m = min(len(rms), len(idx))
-    level = np.bincount(idx[:m], weights=rms[:m] ** 2, minlength=n_frames)
-    out /= np.maximum(counts, 1)
-    level = np.sqrt(level / np.maximum(np.bincount(idx[:m], minlength=n_frames), 1))
-    return out, level
+    if len(y) < HOP * 4 or not np.any(np.abs(y) > 1e-6):
+        return 0.0
+    t = float(librosa.estimate_tuning(y=y, sr=sr, bins_per_octave=12))
+    return t if abs(t) >= TUNING_MIN else 0.0
 
+
+def chroma_of(y: np.ndarray, sr: int, tuning: float, octaves: int = N_OCTAVES) -> np.ndarray:
+    """(12, frames) log-compressed constant-Q chroma from C1, on the given tuning."""
+    import librosa
+
+    n_bins = octaves * BINS_PER_OCTAVE
+    if len(y) < HOP * 2 or not np.any(np.abs(y) > 1e-7):
+        return np.zeros((12, max(1, 1 + len(y) // HOP)))
+    cqt = np.abs(librosa.cqt(y, sr=sr, hop_length=HOP, fmin=librosa.note_to_hz("C1"), n_bins=n_bins,
+                             bins_per_octave=BINS_PER_OCTAVE, tuning=tuning * BINS_PER_OCTAVE / 12))
+    cqt = np.log1p(COMPRESSION * cqt / max(float(cqt.max()), 1e-9))
+    fold = librosa.filters.cq_to_chroma(n_input=n_bins, bins_per_octave=BINS_PER_OCTAVE, n_chroma=12,
+                                        fmin=librosa.note_to_hz("C1"))
+    return fold @ cqt
+
+
+def extract(run: common.Run, stems: list[str], beats: list[float], duration: float) -> Features:
+    import librosa
+
+    y = common.load_mono(run, stems)
+    sr = common.ANALYSIS_SR
+    tuning = estimate_tuning(y, sr)
+    chroma = chroma_of(y, sr, tuning)
+    level = librosa.feature.rms(y=y, frame_length=2048, hop_length=HOP)[0] if len(y) else np.zeros(1)
+    n = min(chroma.shape[1], len(level))
+    bass = None
+    if "bass" in run.stem_names and run.stem_present("bass"):
+        bass = chroma_of(common.load_mono(run, ["bass"]), sr, tuning, BASS_OCTAVES)
+        n = min(n, bass.shape[1])
+        bass = bass[:, :n]
+    return Features(chroma[:, :n], level[:n], bass, tuning, beats, duration)
+
+
+# --- recognition ------------------------------------------------------------------------------
 
 def silent_frames(level: np.ndarray) -> np.ndarray:
     if not np.any(level > 0):
@@ -220,32 +259,60 @@ def silent_frames(level: np.ndarray) -> np.ndarray:
     return 20 * np.log10(np.maximum(level, 1e-12) / ref) < SILENT_REL_DB
 
 
+def name_sevenths(segments: list[dict], chroma: np.ndarray, frames: list[list[int]]) -> None:
+    """A triad becomes its seventh (C7, Cmaj7, Am7) when that template fits the chord's mean
+    chroma better than the triad's by SEVENTH_MARGIN (engine.md section 24)."""
+    for seg, idx in zip(segments, frames):
+        if seg["root"] is None or seg["quality"] not in SEVENTHS:
+            continue
+        c = chroma[:, idx].mean(axis=1)
+        c = c / max(float(np.linalg.norm(c)), 1e-9)
+        best = float(template(seg["root"], INTERVALS[seg["quality"]]) @ c)
+        for q in SEVENTHS[seg["quality"]]:
+            v = float(template(seg["root"], INTERVALS[q]) @ c) - SEVENTH_MARGIN
+            if v > best:
+                best, seg["quality"] = v, q
+
+
 def recognise(chroma: np.ndarray, level: np.ndarray, edges: np.ndarray, bass: np.ndarray | None,
-              key: dict | None) -> list[dict]:
+              key: dict | None, sevenths: bool = True, extra: np.ndarray | None = None) -> list[dict]:
     """Chord segments [{start, end, root, quality, label}] from per-frame features."""
     if chroma.shape[1] == 0:
         return []
-    s, labels = scores(chroma, bass, key)
-    silent = silent_frames(level)
-    path = viterbi(s, silent)
-    path = with_power_chords(path, labels, chroma)
-    # State numbers: the triads, then N, then the 12 power chords (with_power_chords).
-    states = [*labels, None, *((root, "5") for root in range(12))]
+    s, labels = scores(chroma, bass, key, extra)
+    path = viterbi(s, silent_frames(level))
     flats = uses_flats(key)
     segments: list[dict] = []
+    frames: list[list[int]] = []
     for f, state in enumerate(path):
         start, end = float(edges[f]), float(edges[f + 1])
-        if states[state] is None:
-            root, quality, label = None, None, "N"
+        root, quality = labels[state] if state < len(labels) else (None, None)
+        if segments and segments[-1]["root"] == root and segments[-1]["quality"] == quality:
+            segments[-1]["end"] = end
+            frames[-1].append(f)
         else:
-            root, quality = states[state]
-            label = chord_label(root, quality, flats)
-        if segments and segments[-1]["label"] == label:
-            segments[-1]["end"] = round(end, 3)
-        else:
-            segments.append({"start": round(start, 3), "end": round(end, 3), "root": root,
-                             "quality": quality, "label": label})
-    return segments
+            segments.append({"start": start, "end": end, "root": root, "quality": quality})
+            frames.append([f])
+    if sevenths:
+        name_sevenths(segments, chroma, frames)
+    return finish(segments, flats)
+
+
+def finish(segments: list[dict], flats: bool) -> list[dict]:
+    """Rounded times, labels spelled for the key, neighbours with the same chord merged."""
+    out: list[dict] = []
+    for seg in segments:
+        root, quality, bass = seg["root"], seg["quality"], seg.get("bass")
+        label = "N" if root is None else chord_label(root, quality, flats, bass)
+        if out and out[-1]["label"] == label:
+            out[-1]["end"] = round(seg["end"], 3)
+            continue
+        item = {"start": round(seg["start"], 3), "end": round(seg["end"], 3), "root": root, "quality": quality,
+                "label": label}
+        if bass is not None and root is not None and bass % 12 != root % 12:
+            item["bass"] = bass % 12
+        out.append(item)
+    return out
 
 
 def chord_line_key(segments: list[dict]) -> dict | None:
@@ -255,7 +322,7 @@ def chord_line_key(segments: list[dict]) -> dict | None:
     time_of: dict[tuple[int, str], float] = {}
     for seg in segments:
         if seg["root"] is not None:
-            k = (seg["root"], seg["quality"])
+            k = (seg["root"], TRIAD.get(seg["quality"], seg["quality"]))
             time_of[k] = time_of.get(k, 0.0) + seg["end"] - seg["start"]
     total = sum(time_of.values())
     if total <= 0:
@@ -281,49 +348,65 @@ def harmonic_stems(run: common.Run) -> list[str]:
     return chosen or [n for n in names if n != "drums"] or names
 
 
-def run_chords(run_dir: Path, reporter: common.PlayAlongReporter) -> Path:
+def choose_key(run: common.Run, recognise_with) -> tuple[list[dict], dict | None, str | None]:
+    """(segments, key, key_source). The key that favours its chords: the run's when it was read
+    from the pitched parts (engine 0.3.0 on); else the key of the chord line itself, found
+    without a key and then used to choose again (an older run's key came from the whole mix,
+    wrong or missing on dense songs); else the run's (engine.md section 22)."""
+    if run.key and run.key_source == "pitched_parts":
+        return recognise_with(run.key), run.key, "track"
+    segments = recognise_with(None)
+    key, source = chord_line_key(segments), "chords"
+    if key is None and run.key:
+        key, source = run.key, "track"
+    if key is None:
+        return segments, None, None
+    return recognise_with(key), key, source
+
+
+MODELS = ("none", "chordnet")
+
+
+def run_chords(run_dir: Path, reporter: common.PlayAlongReporter, model: str = "none") -> Path:
+    """chords.json for a finished run. `model` "chordnet" adds the optional learned model
+    (downloaded on first use; chordmodel.py)."""
     t0 = time.perf_counter()
     reporter.update("start", 0, "Finding the chords")
+    if model not in MODELS:
+        raise EngineError(f"unknown chord model {model!r}", "input", "start")
     run = common.load_run(run_dir)
+    loaded = None
+    if model == "chordnet":
+        from . import chordmodel
+
+        reporter.update("load_model", 0, "Loading the chord model")
+        loaded = chordmodel.load(lambda f, msg: reporter.update("load_model", f, msg))
     stems = harmonic_stems(run)
     reporter.update("analyse", 0, "Finding the beat")
     beats = common.run_beats(run)
     duration = run.duration_s or len(common.load_mono(run, run.stem_names)) / common.ANALYSIS_SR
-    edges = frame_edges(beats, duration)
-    reporter.update("analyse", 0.25, f"Listening to the harmony ({', '.join(stems)})")
-    y = common.load_mono(run, stems)
-    chroma, level = beat_chroma(y, common.ANALYSIS_SR, edges)
-    bass = None
-    if "bass" in run.stem_names and run.stem_present("bass"):
-        reporter.update("analyse", 0.7, "Listening to the bass")
-        yb = common.load_mono(run, ["bass"])
-        bass, _ = beat_chroma(yb, common.ANALYSIS_SR, edges, fmin_note="C1", octaves=3)
-    # The key that favours its chords: the run's when it was read from the pitched parts (engine
-    # 0.3.0 on); else the key of the chord line itself, found without a key and then used to
-    # choose again (an older run's key came from the whole mix, wrong or missing on dense songs);
-    # else the run's. On generated songs with no key given, the chord line's key is right 9 times
-    # in 10 (the tenth its relative) and gains a point over no key; a key read from the harmonic
-    # parts' profile lost three (engine.md section 22).
-    reporter.update("analyse", 0.9, "Choosing the chords")
-    if run.key and run.key_source == "pitched_parts":
-        key, key_source = run.key, "track"
-        segments = recognise(chroma, level, edges, bass, key)
-    else:
-        segments = recognise(chroma, level, edges, bass, None)
-        key, key_source = chord_line_key(segments), "chords"
-        if key is None and run.key:
-            key, key_source = run.key, "track"
-        if key is not None:
-            segments = recognise(chroma, level, edges, bass, key)
-    if key is None:
-        key_source = None
     if not np.isfinite(duration) or duration <= 0:
         raise EngineError("the track has no length", "input", "analyse")
+    reporter.update("analyse", 0.25, f"Listening to the harmony ({', '.join(stems)})")
+    feats = extract(run, stems, beats, duration)
+    edges = frame_edges(beats, duration)
+    chroma, level, bass = feats.per_frame(edges)
+    extra, model_info = None, None
+    if loaded is not None:
+        from . import chordmodel
+
+        reporter.update("analyse", 0.92, "Listening with the chord model")
+        extra = chordmodel.model_scores(run, edges, templates()[1], loaded)
+        model_info = {"name": chordmodel.NAME, "licence": chordmodel.LICENCE, "weight": chordmodel.WEIGHT}
+    reporter.update("analyse", 0.9, "Choosing the chords")
+    segments, key, key_source = choose_key(run, lambda k: recognise(chroma, level, edges, bass, k, extra=extra))
     payload = common.header("chords") | {
-        "method": "chroma-templates-hmm",
-        "vocabulary": "major-minor-power",
+        "method": METHOD + ("+chordnet" if model_info else ""),
+        "model": model_info,
+        "vocabulary": VOCABULARY,
         "stems": stems,
         "bass_stem": "bass" if bass is not None else None,
+        "tuning_cents": round(100 * feats.tuning, 1),
         "key": {k: key[k] for k in ("tonic", "mode", "label")} if key else None,
         "key_source": key_source,
         "spelling": "flats" if uses_flats(key) else "sharps",

@@ -70,6 +70,11 @@ def _times(items: list, what: str, keys=("start", "end")) -> list[str]:
     return problems
 
 
+# Every quality chords.json may hold (chords.INTERVALS; maj, min and 5 before chords v2).
+CHORD_QUALITIES = ("maj", "min", "5", "7", "maj7", "min7", "sus2", "sus4", "dim", "aug", "maj6", "min6", "dim7",
+                   "hdim7", "minmaj7")
+
+
 def check_chords(obj: dict) -> list[str]:
     problems = _header(obj, "chords")
     chords = obj.get("chords")
@@ -80,8 +85,10 @@ def check_chords(obj: dict) -> list[str]:
         if c.get("label") == "N":
             if c.get("root") is not None or c.get("quality") is not None:
                 problems.append(f"chords[{i}]: N has a root or quality")
-        elif not (isinstance(c.get("root"), int) and 0 <= c["root"] < 12 and c.get("quality") in ("maj", "min", "5")):
-            problems.append(f"chords[{i}]: root 0-11 and quality maj/min/5 needed")
+        elif not (isinstance(c.get("root"), int) and 0 <= c["root"] < 12 and c.get("quality") in CHORD_QUALITIES):
+            problems.append(f"chords[{i}]: root 0-11 and a known quality needed")
+        elif "bass" in c and not (isinstance(c["bass"], int) and 0 <= c["bass"] < 12 and c["bass"] != c["root"]):
+            problems.append(f"chords[{i}]: bass must be a pitch class other than the root")
     if obj.get("spelling") not in ("sharps", "flats"):
         problems.append("spelling must be sharps or flats")
     if not isinstance(obj.get("beats"), list):

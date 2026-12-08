@@ -664,13 +664,87 @@ def _ideal(root, intervals):
     return v
 
 
-def test_a_chord_with_no_third_is_a_power_chord_and_a_triad_stays_a_triad():
-    # E5 (E, B) for two beats, then E major (E, G#, B), then E minor with a quiet third.
+def test_a_chord_with_no_third_is_the_triad_on_its_root():
+    # E5 (E, B) for two beats, then E major (E, G#, B), then E minor with a quiet third. Since
+    # chords v2 no power chord is named (it took played triads for power chords on real
+    # recordings, engine.md section 24): the bare fifth joins a triad on the same root.
     cols = [_ideal(4, (0, 7))] * 2 + [_ideal(4, (0, 4, 7))] * 2 + [_ideal(4, (0, 7)) + 0.6 * _ideal(7, (0,))] * 2
     chroma = np.stack(cols, axis=1)
     segs = ch.recognise(chroma, np.full(6, 0.1), np.arange(7.0), None, None)
-    assert [s["label"] for s in segs] == ["E5", "E", "Em"]
-    assert segs[0]["quality"] == "5"
+    assert all(s["root"] == 4 and s["quality"] in ("maj", "min") for s in segs)
+    assert segs[-1]["label"] == "Em" and any(s["label"] == "E" for s in segs)
+
+
+def test_a_seventh_is_named_only_when_it_is_clearly_there():
+    c7 = _ideal(0, (0, 4, 7, 10))
+    cmaj7 = _ideal(0, (0, 4, 7, 11))
+    am7 = _ideal(9, (0, 3, 7, 10))
+    c_faint_b = _ideal(0, (0, 4, 7)) + 0.15 * _ideal(11, (0,))  # a passing melody note, not a maj7
+    labels = []
+    for col in (c7, cmaj7, am7, c_faint_b):
+        segs = ch.recognise(np.stack([col] * 2, axis=1), np.full(2, 0.1), np.arange(3.0), None, None)
+        labels.append(segs[0]["label"])
+    assert labels == ["C7", "Cmaj7", "Am7", "C"]
+    assert ch.recognise(np.stack([c7] * 2, axis=1), np.full(2, 0.1), np.arange(3.0), None, None,
+                        sevenths=False)[0]["label"] == "C"
+
+
+def test_slash_bass_and_names_of_every_quality():
+    assert ch.chord_label(0, "maj", flats=False, bass=4) == "C/E"
+    assert ch.chord_label(9, "min7", flats=False) == "Am7"
+    assert ch.chord_label(10, "7", flats=True) == "Bb7"
+    assert ch.finish([{"start": 0, "end": 1, "root": 0, "quality": "maj", "bass": 4}], False)[0]["bass"] == 4
+    assert "bass" not in ch.finish([{"start": 0, "end": 1, "root": 0, "quality": "maj", "bass": 0}], False)[0]
+    for q in ch.INTERVALS:
+        assert q in checks.CHORD_QUALITIES and q in ch.SUFFIX and q in ch.TRIAD
+
+
+def test_a_band_tuned_sharp_is_measured_and_its_chords_still_found(tmp_path):
+    song = ts.rich_song(3, duration=24.0, detune_cents=40.0, voice=False)
+    run = ts.write_run(song, tmp_path / "run")
+    out = json.loads(ch.run_chords(run, reporter()).read_text(encoding="utf-8"))
+    assert checks.check_chords(out) == []
+    assert 25 <= out["tuning_cents"] <= 55
+    roots = {"C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "F": 5, "F#": 6, "Gb": 6, "G": 7,
+             "G#": 8, "Ab": 8, "A": 9, "A#": 10, "Bb": 10, "B": 11}
+    grid = np.arange(0.5, song.duration - 0.5, 0.05)
+    hits = 0
+    for t in grid:
+        ref = next((c for c in song.harte if c[0] <= t < c[1]), None)
+        est = next((c for c in out["chords"] if c["start"] <= t < c["end"]), None)
+        hits += bool(ref and est and est["root"] == roots[ref[2].split(":")[0]])
+    assert hits / len(grid) > 0.7  # roots, 40 cents sharp (v0.4 put many between two pitch classes)
+
+
+def test_the_chord_model_is_added_to_the_template_scores(tmp_path, monkeypatch):
+    from music_encoder_engine.playalong import chordmodel as cm
+    from music_encoder_engine.playalong.vendor import chordnet as cn
+
+    # Folding: all of the model's belief on C7 and Am7 goes to C major and A minor.
+    p = np.zeros((4, cn.N_INDEX + 1))
+    p[:2, 0 * len(cn.QUALITIES) + cn.QUALITIES.index("7")] = 1
+    p[2:, 9 * len(cn.QUALITIES) + cn.QUALITIES.index("min7")] = 1
+    labels = ch.templates()[1]
+    folded = cm.triad_probabilities(p, 0.5, np.array([0.0, 1.0, 2.0]), labels)
+    assert folded.shape == (24, 2)
+    assert folded[labels.index((0, "maj")), 0] == 1 and folded[labels.index((9, "min")), 1] == 1
+    assert np.isclose(folded.sum(axis=0), 1).all()
+
+    # The command, with the model stubbed (no download): the payload says it was used.
+    song = ts.chord_song(7, duration=16.0)
+    run = ts.write_run(song, tmp_path / "run")
+    monkeypatch.setattr(cm, "load", lambda progress=None: (None, 0.0, 1.0))
+    monkeypatch.setattr(cm, "frame_probabilities",
+                        lambda y, model, mean, std: (np.full((int(len(y) / 2048) + 1, cn.N_INDEX + 1), 1 / 170), 2048 / 22050))
+    out = json.loads(ch.run_chords(run, reporter(), model="chordnet").read_text(encoding="utf-8"))
+    assert checks.check_chords(out) == []
+    assert out["method"].endswith("+chordnet") and out["model"]["name"] == cm.NAME
+    assert out["key"]["label"] == f"{song.key[0]} {song.key[1]}"  # a flat model changes nothing
+    plain = json.loads(ch.run_chords(run, reporter()).read_text(encoding="utf-8"))
+    assert plain["model"] is None and [c["label"] for c in plain["chords"]] == [c["label"] for c in out["chords"]]
+    with pytest.raises(EngineError) as e:
+        ch.run_chords(run, reporter(), model="btc")
+    assert e.value.error_type == "input"
 
 
 def test_the_chords_find_a_key_when_the_run_has_none(tmp_path):
@@ -702,14 +776,16 @@ def test_played_triads_are_not_named_power_chords(tmp_path):
     assert power / total < 0.05
 
 
-def test_power_chords_of_a_distorted_band(tmp_path):
+def test_the_roots_of_a_distorted_band_playing_power_chords(tmp_path):
     song = ts.power_song(2, duration=24.0)
     run = ts.write_run(song, tmp_path / "run")
     out = json.loads(ch.run_chords(run, common.make_reporter(io.StringIO(), True)).read_text(encoding="utf-8"))
     assert checks.check_chords(out) == []
-    timed = [(s["end"] - s["start"], s["quality"]) for s in out["chords"] if s["root"] is not None]
-    power = sum(d for d, q in timed if q == "5") / sum(d for d, _ in timed)
-    # Conservative on purpose (THIRD_ABSENT): about a quarter of a distorted band's chords are
-    # named as power chords, the rest as the triad on the same root; a triad is almost never
-    # named a power chord (engine.md section 22).
-    assert power > 0.2
+    assert all(s["quality"] != "5" for s in out["chords"])  # named as the triad on the root
+    grid = np.arange(0, song.duration, 0.05)
+    hits = 0
+    for t in grid:
+        ref = next((c for c in song.chords if c[0] <= t < c[1]), None)
+        est = next((c for c in out["chords"] if c["start"] <= t < c["end"]), None)
+        hits += bool(ref and est and est["root"] == ref[2])
+    assert hits / len(grid) > 0.85
