@@ -265,7 +265,12 @@ check(["Key", "Tempo", "Length", "Model"].every((l) => dom.pills.includes(l)), "
 check(dom.parts === present && dom.rows === stems.length && dom.canvases === present && dom.scribbled === stems.length - present, "parts heard, rows and waveforms rendered", JSON.stringify(dom));
 
 let e = await engine();
-check(Object.keys(e.tracks).length === stems.length, "every stem decoded into an AudioBuffer", `ctx ${e.sampleRate} Hz`);
+// Since v0.4 a part the engine did not find and that is silent (usePlayer.ts silentPart: present
+// false, energy share under 0.001) is not decoded: it has no track in the audio graph, so its
+// gain reads as silence below.
+const silentParts = s.result.stems.filter((x) => x.present === false && x.energy_share < 0.001).map((x) => x.name);
+const decoded = silentParts.length === stems.length ? stems : stems.filter((n) => !silentParts.includes(n));
+check(Object.keys(e.tracks).length === decoded.length && decoded.every((n) => n in e.tracks), "every heard stem decoded into an AudioBuffer, silent parts skipped", `ctx ${e.sampleRate} Hz; skipped: ${silentParts.join(", ") || "none"}`);
 const lengths = Object.values(e.tracks).map((t) => t.length);
 check(new Set(lengths).size === 1, "all stems have the same length in samples", `${lengths[0]}`);
 check(e.correctorRatio !== null, "pitch-corrector worklet loaded");
@@ -325,7 +330,7 @@ await evaluate(`(() => { const d = window.__musicEncoderTest.dispatch;
   d({type: 'set_volume', name: ${JSON.stringify(c)}, db: -6}); })()`);
 await sleep(250); // gain smoothing time constant is 15 ms
 e = await engine();
-const g = Object.fromEntries(Object.entries(e.tracks).map(([k, t]) => [k, t.gain]));
+const g = Object.fromEntries(stems.map((k) => [k, e.tracks[k]?.gain ?? 0]));
 check(Math.abs(g[a] - 1) < 0.01, `solo ${a} -> gain 1`, g[a].toFixed(3));
 check(g[b] < 0.01, `mute ${b} -> silent`, g[b].toFixed(3));
 check(Math.abs(g[c] - 0.501) < 0.01, `solo ${c} at -6 dB -> gain 0.501`, g[c].toFixed(3));
@@ -403,7 +408,8 @@ check((await engine()).playing === true, "Space starts playback");
 await pressKey("s");
 check((await state()).mixer.channels[1].solo === true, `S solos the highlighted row (${stems[1]})`);
 await sleep(250); // gains are smoothed on the audio clock, which only runs during playback
-const soloGains = Object.fromEntries(Object.entries((await engine()).tracks).map(([k, t]) => [k, t.gain]));
+const soloTracks = (await engine()).tracks;
+const soloGains = Object.fromEntries(stems.map((k) => [k, soloTracks[k]?.gain ?? 0]));
 check(soloGains[stems[1]] > 0.99 && stems.filter((n) => n !== stems[1]).every((n) => soloGains[n] < 0.01), "the solo is audible in the audio graph");
 await pressKey("s");
 check((await state()).mixer.channels[1].solo === false, "S again clears the solo");
