@@ -57,6 +57,8 @@ const drawn = () =>
       return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
     };
     return {
+      // The screen (a run in progress becomes the mixer while it is photographed).
+      phase: window.__musicEncoderTest?.state().phase ?? null,
       paper: getComputedStyle(document.body).backgroundColor,
       btn: btn ? btn.style.getPropertyValue("--sk-img").length + ":" + btn.style.getPropertyValue("--sk-img").slice(-80) : null,
       sketch: sketch ? sketch.style.getPropertyValue("--sk-img").slice(-80) : null,
@@ -103,8 +105,15 @@ async function pair(name, { expectCanvas = false } = {}) {
     if (light.tab !== null || dark.tab !== null) check(light.tab !== dark.tab, `${name}: tab redrawn (${light.tab} -> ${dark.tab})`);
   }
   const back = await switchTo("light");
-  // (Outlines are not compared: the page itself may change between the shots, as a run progresses.)
-  check(back.paper === light.paper && back.waveform === light.waveform && back.tab === light.tab, `${name}: back to light, the same paper, waveform and tab as before (${JSON.stringify([light.paper, light.waveform, light.tab])} / ${JSON.stringify([back.paper, back.waveform, back.tab])})`);
+  // (Outlines are not compared: the page itself may change between the shots, as a run progresses.
+  // In the preview a separation ends about 3 s after 40 %: when the screen became the mixer in
+  // the meantime, a waveform and a tab appeared that were not there before, and only the paper
+  // can be compared.)
+  if (back.phase !== light.phase) {
+    check(back.paper === light.paper, `${name}: back to light, the same paper as before (the screen went from ${light.phase} to ${back.phase} meanwhile)`);
+  } else {
+    check(back.paper === light.paper && back.waveform === light.waveform && back.tab === light.tab, `${name}: back to light, the same paper, waveform and tab as before (${JSON.stringify([light.paper, light.waveform, light.tab])} / ${JSON.stringify([back.paper, back.waveform, back.tab])})`);
+  }
   return dark;
 }
 
