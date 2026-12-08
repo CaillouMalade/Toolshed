@@ -216,7 +216,7 @@ fn replace_path_prefix(text: &str, prefix: &str, with: &str, ignore_case: bool) 
         let start = i + at;
         let end = start + needle.len();
         let next = text[end..].chars().next();
-        let boundary = next.is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '-' || c == '.'));
+        let boundary = next.map_or(true, |c| !(c.is_alphanumeric() || c == '_' || c == '-' || c == '.'));
         out.push_str(&text[i..start]);
         out.push_str(if boundary { with } else { &text[start..end] });
         i = end;
@@ -233,7 +233,7 @@ fn replace_after(text: &str, needle: &str, with: &str) -> String {
         let start = i + at;
         let end = start + needle.len();
         let next = text[end..].chars().next();
-        let boundary = next.is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '-' || c == '.'));
+        let boundary = next.map_or(true, |c| !(c.is_alphanumeric() || c == '_' || c == '-' || c == '.'));
         out.push_str(&text[i..start]);
         out.push_str(if boundary { with } else { needle });
         i = end;
