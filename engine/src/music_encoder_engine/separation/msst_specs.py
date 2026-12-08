@@ -31,6 +31,9 @@ class MsstSpec:
     chunk_size: int  # samples per window = the length the checkpoint was trained on
     overlap: float = 0.5
     residual: str | None = None  # single-target models: name of (mix - target)
+    # On CUDA, run in native fp16 with the band layers batched (fast_roformer.py). Only for the
+    # checkpoints measured with it (SDR on 50 MUSDB clips, docs/justification/engine.md v0.4).
+    fast_fp16: bool = False
     extra: dict = field(default_factory=dict)
 
 
@@ -52,7 +55,8 @@ SPECS: dict[str, MsstSpec] = {
                           stft_hop_length=512, stft_win_length=2048, stft_normalized=False,
                           mask_estimator_depth=2, mlp_expansion_factor=4, **_MULTI_STFT),
         outputs=("bass", "drums", "other", "vocals", "guitar", "piano"),
-        chunk_size=588800),
+        chunk_size=588800,
+        fast_fp16=True),
     # 4 stems. Config: config.yaml in SYH99999/bs_roformer_4stems_ft.
     "bs_roformer_4stems_ft": MsstSpec(
         name="bs_roformer_4stems_ft",

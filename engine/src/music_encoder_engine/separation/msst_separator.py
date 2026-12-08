@@ -54,8 +54,9 @@ def _state_dict(checkpoint) -> dict:
 class MsstSeparator(Separator):
     """One band-split network, windowed with the shared overlap-add chunker.
 
-    `half_precision`: on CUDA the network runs under fp16 autocast, as the checkpoints'
-    configs prescribe (`use_amp: true`). The CPU always runs fp32.
+    `half_precision`: on CUDA the network runs in half precision, as the checkpoints' configs
+    prescribe (`use_amp: true`): in native fp16 with batched band layers for the specs marked
+    `fast_fp16` (fast_roformer.py), else under fp16 autocast. The CPU and the Apple GPU run fp32.
     """
 
     def __init__(self, spec: MsstSpec | str, overlap: float | None = None, batch_size: int = 1,
@@ -66,6 +67,7 @@ class MsstSeparator(Separator):
         self.batch_size = batch_size
         self.half_precision = half_precision
         self.model: torch.nn.Module | None = None
+        self.fast = False  # self.model is a FastBSRoformer (fp16, CUDA only)
         self.device = "cpu"
         self._peak_mb: float | None = None
         names = list(self.spec.outputs) + ([self.spec.residual] if self.spec.residual else [])
@@ -82,7 +84,16 @@ class MsstSeparator(Separator):
     def sample_rate(self) -> int:
         return SAMPLE_RATE
 
+    def _wants_fast(self, device: str) -> bool:
+        return self.spec.fast_fp16 and self.half_precision and device.startswith("cuda")
+
     def load(self, device: str) -> None:
+        if self.model is not None and self.fast and not self._wants_fast(device):
+            # The fast model holds fp16 weights for CUDA; anywhere else (the CPU retry after an
+            # out-of-memory error) the network is built again from the checkpoint, in fp32.
+            self.model, self.fast = None, False
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
         if self.model is None:
             for attempt in (1, 2):
                 path = fetch(self.spec.weight, self.on_download)
@@ -100,7 +111,14 @@ class MsstSeparator(Separator):
                         log.warning("cached %s was damaged; downloading it again", self.spec.weight.filename)
                         continue
                     raise EngineError(f"could not load model {self.name}: {exc}", "model", "load_model") from exc
-            self.model = model.eval()
+            model = model.eval()
+            if self._wants_fast(device):
+                from .fast_roformer import FastBSRoformer, supports
+
+                if supports(model):
+                    # Built on the CPU, so only the fp16 copy ever reaches the GPU.
+                    model, self.fast = FastBSRoformer(model), True
+            self.model = model
         self.model.to(device)
         self.device = device
 
@@ -125,11 +143,11 @@ class MsstSeparator(Separator):
             raise RuntimeError("call load() first")
         wav = torch.from_numpy(np.ascontiguousarray(mix, dtype=np.float32))
         segment = self.spec.chunk_size
-        amp = self._amp()
+        amp = self._amp() and not self.fast
 
         def process(batch: torch.Tensor) -> torch.Tensor:
             # Half precision only ever runs on CUDA; elsewhere this is a no-op on the CPU type, so a
-            # Mac without CUDA gets no "CUDA is not available" warning.
+            # Mac without CUDA gets no "CUDA is not available" warning. The fast model is fp16 itself.
             with torch.autocast(device_type="cuda" if amp else "cpu", dtype=torch.float16, enabled=amp):
                 out = self.model(batch)
             if out.ndim == 3:  # single-target models return (batch, channels, time)
