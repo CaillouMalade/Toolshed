@@ -11,7 +11,8 @@ import { normalizeTogether } from "../mixer/peaks";
 import { loopRegion } from "../mixer/practice";
 import { PlayheadStore } from "../playhead";
 import type { Action, AppState } from "../state";
-import { keepsEngine, type Player } from "../usePlayer";
+import type { MixExportOutcome } from "../exportFlow";
+import { keepsEngine, type NativeMixRequest, type Player } from "../usePlayer";
 import { player as native, type NativeStatus } from "./nativeApi";
 
 const WAVEFORM_BUCKETS = 600;
@@ -49,8 +50,9 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, bea
   const [duration, setDuration] = useState(0);
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({});
   const [open, setOpen] = useState(false);
+  const [hasOriginal, setHasOriginal] = useState(false);
   const last = useRef({ position: 0, at: 0, playing: false });
-  const { channels, speed, keepPitch, transpose, loop, metronome, metronomeDb } = state.mixer;
+  const { channels, speed, keepPitch, transpose, loop, metronome, metronomeDb, listen } = state.mixer;
   const region = loopRegion(loop);
   const loopStart = region?.start ?? null;
   const loopEnd = region?.end ?? null;
@@ -81,6 +83,7 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, bea
         for (const stem of result.stems) raw[stem.name] = Float32Array.from(opened.peaks[stem.name] ?? new Array(WAVEFORM_BUCKETS).fill(0));
         setPeaks(normalizeTogether(raw));
         setDuration(opened.duration_s);
+        setHasOriginal(opened.original);
         last.current = { position: 0, at: performance.now(), playing: false };
         playhead.set(0);
         setPlaying(false);
@@ -122,6 +125,10 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, bea
   useEffect(() => {
     if (open) void native.setMetronome(beats ?? [], metronome, metronomeDb);
   }, [beats, metronome, metronomeDb, open]);
+  // The A/B: the original, or the parts at full volume for a run that kept none.
+  useEffect(() => {
+    if (open) void native.setListen(listen === "original");
+  }, [listen, open]);
   useEffect(() => {
     if (!open) return;
     void native.setLoop(loopStart, loopEnd).then(() => native.status().then(take));
@@ -207,13 +214,26 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, bea
 
   const audioForExport = useCallback(async () => null, []);
 
+  // The export renders in the native player (the page has no decoded parts) and saves through
+  // Android's save dialog: the dialog first, as on the desktop, so closing it costs nothing.
+  const saveMix = useCallback(async (req: NativeMixRequest): Promise<MixExportOutcome> => {
+    const { gains, speed: s, keepPitch: kp, semitones } = req.settings;
+    req.onStep("choosing", 0);
+    const saved = await native.exportMix(
+      { gains, speed: s, keepPitch: kp, semitones: semitones ?? 0, format: req.format, suggestedName: req.suggestedName },
+      (p) => req.onStep(p.step, p.fraction),
+    );
+    return saved ? { status: "saved", ...saved } : { status: "dismissed" };
+  }, []);
+  const cancelSaveMix = useCallback(() => void native.cancelExport(), []);
+
   return useMemo(
     () => ({
       playing,
       duration,
       peaks,
       pitchCorrectionAvailable: true,
-      hasOriginal: false,
+      hasOriginal,
       loaded: open ? (result?.stems.length ?? 0) : 0,
       playhead,
       cue: playhead,
@@ -222,7 +242,9 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, bea
       skip,
       stop,
       audioForExport,
+      saveMix,
+      cancelSaveMix,
     }),
-    [playing, duration, peaks, open, result, playhead, toggle, seek, skip, stop, audioForExport],
+    [playing, duration, peaks, hasOriginal, open, result, playhead, toggle, seek, skip, stop, audioForExport, saveMix, cancelSaveMix],
   );
 }

@@ -3,6 +3,9 @@ package dev.musicencoder.app
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatDelegate
@@ -30,6 +33,14 @@ class FetchArgs {
   var job: String = ""
   var text: String = ""
   var dest: String = ""
+}
+
+@InvokeArg
+class SaveArgs {
+  var name: String = ""
+  var mime: String = "application/octet-stream"
+  var tree: String = ""
+  var uri: String = ""
 }
 
 @InvokeArg
@@ -263,6 +274,96 @@ class ToolshedPlugin(private val activity: Activity) : Plugin(activity) {
         webView?.settings?.textZoom = Math.round(z * baseTextZoom).toInt()
       }
       invoke.resolve(JSObject())
+    }
+  }
+
+  // ---------- the Export dialog: Android's save dialogs (the storage access framework) ----------
+
+  /** A document opened for writing: its descriptor, detached for Rust to write and close. */
+  private fun opened(uri: Uri): JSObject {
+    val pfd = activity.contentResolver.openFileDescriptor(uri, "wt") ?: throw IllegalStateException("The file could not be opened.")
+    return JSObject().apply {
+      put("uri", uri.toString())
+      put("name", displayName(uri))
+      put("fd", pfd.detachFd())
+    }
+  }
+
+  private fun displayName(uri: Uri): String =
+    activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+      if (c.moveToFirst()) c.getString(0) else null
+    } ?: (uri.lastPathSegment ?: "")
+
+  private fun cancelled(): JSObject = JSObject().apply { put("cancelled", true) }
+
+  /** "Save as": the system's dialog for one new file, suggested `name`. */
+  @Command
+  fun saveCreate(invoke: Invoke) {
+    val args = invoke.parseArgs(SaveArgs::class.java)
+    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+      .addCategory(Intent.CATEGORY_OPENABLE)
+      .setType(args.mime)
+      .putExtra(Intent.EXTRA_TITLE, args.name)
+    activity.runOnUiThread {
+      (activity as MainActivity).launchActivityForResult(intent) { result ->
+        val uri = result?.data?.data
+        if (result?.resultCode != Activity.RESULT_OK || uri == null) invoke.resolve(cancelled())
+        else Thread {
+          try {
+            invoke.resolve(opened(uri))
+          } catch (e: Throwable) {
+            invoke.reject(e.message ?: e.toString())
+          }
+        }.start()
+      }
+    }
+  }
+
+  /** "Choose a folder": the system's folder picker; the folder's name for the dialog's message. */
+  @Command
+  fun saveFolder(invoke: Invoke) {
+    activity.runOnUiThread {
+      (activity as MainActivity).launchActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)) { result ->
+        val tree = result?.data?.data
+        if (result?.resultCode != Activity.RESULT_OK || tree == null) invoke.resolve(cancelled())
+        else Thread {
+          try {
+            val doc = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            invoke.resolve(JSObject().apply {
+              put("tree", tree.toString())
+              put("folder", displayName(doc))
+            })
+          } catch (e: Throwable) {
+            invoke.reject(e.message ?: e.toString())
+          }
+        }.start()
+      }
+    }
+  }
+
+  /** A new file in the folder `saveFolder` gave (Android adds " (1)" if the name is taken). */
+  @Command
+  fun saveCreateIn(invoke: Invoke) {
+    val args = invoke.parseArgs(SaveArgs::class.java)
+    background(invoke) {
+      val tree = Uri.parse(args.tree)
+      val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+      val uri = DocumentsContract.createDocument(activity.contentResolver, parent, args.mime, args.name)
+        ?: throw IllegalStateException("The file could not be made in that folder.")
+      opened(uri)
+    }
+  }
+
+  /** Remove a file an export did not finish. */
+  @Command
+  fun saveDelete(invoke: Invoke) {
+    val args = invoke.parseArgs(SaveArgs::class.java)
+    background(invoke) {
+      try {
+        DocumentsContract.deleteDocument(activity.contentResolver, Uri.parse(args.uri))
+      } catch (_: Exception) {
+      }
+      JSObject()
     }
   }
 

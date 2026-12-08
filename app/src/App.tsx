@@ -1040,7 +1040,7 @@ export function App() {
                 <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
               )}
             </div>
-            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={ANDROID ? null : openExport} fix={fixContext} />
+            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} originalButton={ANDROID} fix={fixContext} />
             {state.runDir && !ANDROID && (
               <PlayAlong
                 runDir={state.runDir}

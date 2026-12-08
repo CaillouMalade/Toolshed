@@ -14,6 +14,7 @@
 //! The commands keep the desktop's names, arguments and answers (src/api.ts). The Kotlin side
 //! reads the run and the player through the JNI functions in `jni.rs`.
 
+mod export;
 mod jni;
 
 use std::collections::HashMap;
@@ -83,6 +84,32 @@ struct OpenTrack {
     player: Player,
     names: Vec<String>,
     run_dir: PathBuf,
+    /// The parts' files and `separator.stem_gain`, for the export.
+    paths: Vec<PathBuf>,
+    stem_gain: f32,
+    /// The original (`mix.flac`) plays as one more source after the parts, silent unless it is
+    /// listened to (the desktop's A/B). Runs from before the phone kept it have none.
+    original: bool,
+    listen_original: bool,
+    /// The mixer's gains by part name, as last set.
+    gains: HashMap<String, f32>,
+}
+
+impl OpenTrack {
+    /// The gains to the player: the parts as mixed, or the original alone; without a kept
+    /// original, "the original" is every part at full volume (audioEngine.ts `applyGains`).
+    fn apply_gains(&mut self) {
+        let listen = self.listen_original;
+        let mut g: Vec<f32> = self
+            .names
+            .iter()
+            .map(|n| if listen { if self.original { 0.0 } else { 1.0 } } else { self.gains.get(n).copied().unwrap_or(0.0) })
+            .collect();
+        if self.original {
+            g.push(if listen { 1.0 } else { 0.0 });
+        }
+        self.player.set_gains(&g);
+    }
 }
 
 static PLAYER: Mutex<Option<OpenTrack>> = Mutex::new(None);
@@ -807,6 +834,8 @@ struct Opened {
     duration_s: f64,
     /// Each part's peaks over `buckets` slices of the track, in the result's order.
     peaks: HashMap<String, Vec<f32>>,
+    /// The run kept its original, for the A/B.
+    original: bool,
 }
 
 #[derive(Serialize)]
@@ -832,17 +861,23 @@ fn player_open(app: AppHandle, run_dir: String, title: Option<String>, buckets: 
     let stem_gain = raw["separator"]["stem_gain"].as_f64().unwrap_or(1.0) as f32;
     let names: Vec<String> = result.stems.iter().map(|s| s.name.clone()).collect();
     let paths: Vec<PathBuf> = result.stems.iter().map(|s| PathBuf::from(&s.path)).collect();
+    let original = result.mix.as_ref().map(|m| PathBuf::from(&m.path)).filter(|p| p.is_file());
     let buckets = buckets.unwrap_or(600).clamp(16, 4000);
     let mut peaks = HashMap::new();
     for (name, path) in names.iter().zip(&paths) {
         let p = toolshed_player::source::peaks(path, buckets).map_err(|e| AppError::new(ErrorKind::Io, format!("reading the {name} part: {e}")))?;
         peaks.insert(name.clone(), p);
     }
-    let player = Player::open(&paths, stem_gain).map_err(|e| AppError::new(ErrorKind::Io, format!("The audio output did not start: {e}")))?;
+    let mut sources = paths.clone();
+    sources.extend(original.clone());
+    let player = Player::open(&sources, stem_gain).map_err(|e| AppError::new(ErrorKind::Io, format!("The audio output did not start: {e}")))?;
     let duration_s = player.status().duration_s;
-    *lock(&PLAYER) = Some(OpenTrack { player, names, run_dir: dir });
+    let gains = names.iter().map(|n| (n.clone(), 1.0)).collect();
+    let mut track = OpenTrack { player, names, run_dir: dir, paths, stem_gain, original: original.is_some(), listen_original: false, gains };
+    track.apply_gains();
+    *lock(&PLAYER) = Some(track);
     service(true, "playback", title.as_deref().unwrap_or("Toolshed"));
-    Ok(Opened { duration_s, peaks })
+    Ok(Opened { duration_s, peaks, original: original.is_some() })
 }
 
 fn with_player<R>(f: impl FnOnce(&mut OpenTrack) -> R) -> Option<R> {
@@ -874,9 +909,21 @@ fn player_seek(seconds: f64) {
 #[tauri::command]
 fn player_set_gains(gains: HashMap<String, f32>) {
     with_player(|t| {
-        let g: Vec<f32> = t.names.iter().map(|n| gains.get(n).copied().unwrap_or(0.0)).collect();
-        t.player.set_gains(&g);
+        t.gains = gains;
+        t.apply_gains();
     });
+}
+
+/// Hear the original instead of the parts, and back (the desktop's A/B, `setListenOriginal`).
+/// Answers whether the run kept its original (else the parts at full volume stand in).
+#[tauri::command]
+fn player_set_listen(original: bool) -> bool {
+    with_player(|t| {
+        t.listen_original = original;
+        t.apply_gains();
+        t.original
+    })
+    .unwrap_or(false)
 }
 
 #[tauri::command]
@@ -977,7 +1024,11 @@ pub fn run() {
             player_set_semitones,
             player_set_loop,
             player_set_metronome,
-            player_status
+            player_set_listen,
+            player_status,
+            export::export_mix_native,
+            export::export_mix_cancel,
+            export::export_stems
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Toolshed app");

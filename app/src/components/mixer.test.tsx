@@ -59,6 +59,17 @@ describe("mixer: backing track", () => {
     expect(html).not.toContain(">No guitar</button>");
   });
 
+  it("has an Original button for the A/B only where asked (the phone; the desktop has the O key)", () => {
+    const s = ready();
+    const withButton = (st: AppState) =>
+      renderToStaticMarkup(<Mixer stems={st.result!.stems} mixer={st.mixer} player={player()} dispatch={() => {}} onExport={() => {}} originalButton fix={null} />);
+    expect(render(s)).not.toContain("Original</button>");
+    expect(buttonTag(withButton(s), "Original")).toContain('aria-pressed="false"');
+    const on = ready([{ type: "set_listen", listen: "original" }]);
+    expect(buttonTag(withButton(on), "Original")).toContain('aria-pressed="true"');
+    expect(withButton(on)).toContain("You hear the original track.");
+  });
+
   it("shows the preset in force as pressed", () => {
     const html = render(ready([{ type: "apply_preset", id: "no_bass" }]));
     expect(buttonTag(html, "No bass")).toContain('aria-pressed="true"');

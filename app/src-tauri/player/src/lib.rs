@@ -8,9 +8,11 @@
 //! - `source`: the FLAC parts, read in step from any frame;
 //! - `engine`: the feeder thread and the renderer (mixing, tape speed, the vocoder);
 //! - `vocoder`: the phase vocoder, ported from app/src/mixer/phaseVocoder.ts;
+//! - `export`: the desktop's export (the mix as one WAV file, the parts as WAV files);
 //! - `Player` (here): the controls the app calls, and the device output.
 
 pub mod engine;
+pub mod export;
 pub mod source;
 pub mod vocoder;
 

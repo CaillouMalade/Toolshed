@@ -15,8 +15,13 @@ interface Props {
   /** What the mixer needs of the player: not `playing`, so play and pause do not re-render it. */
   player: Pick<Player, "peaks" | "playhead" | "duration" | "seek" | "hasOriginal">;
   dispatch: Dispatch<Action>;
-  /** Opens the export dialog; the phone app has none (no button then). */
+  /** Opens the export dialog (no button when null). */
   onExport?: (() => void) | null;
+  /**
+   * A button for the A/B with the original: the phone's, where the desktop has the O key
+   * (mixer/shortcuts.ts `toggle_original`).
+   */
+  originalButton?: boolean;
   /** Changes to the parts (`rework`), for their progress and outcome; null where they cannot run. */
   fix: FixContext | null;
 }
@@ -39,7 +44,7 @@ function loopFractions(mixer: MixerState, duration: number): { a: number; b: num
  * greyed. Mute and solo buttons and the per-row Fix are gone (v0.3): the chips do what they did,
  * and the Fix menu in the top bar holds the repairs.
  */
-export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExport, fix }: Props) {
+export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExport, originalButton, fix }: Props) {
   const anySolo = mixer.channels.some((c) => c.solo);
   const loop = loopFractions(mixer, player.duration);
   // Parts the engine did not find: no chip and no row, only one quiet line under the rows
@@ -83,6 +88,17 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
     >
       <div className="mixer-head">
         <h2 id="mixer-title" tabIndex={-1}>Mixer</h2>
+        {originalButton && (
+          <button
+            type="button"
+            className={`btn btn-sm btn-toggle-text mixer-original${mixer.listen === "original" ? " on" : ""}`}
+            aria-pressed={mixer.listen === "original"}
+            data-testid="listen-original"
+            onClick={() => dispatch({ type: "set_listen", listen: mixer.listen === "original" ? "parts" : "original" })}
+          >
+            Original
+          </button>
+        )}
         {onExport && (
           <button type="button" className="btn btn-sm btn-secondary mixer-export" data-testid="open-export" onClick={onExport}>
             <Icon name="export" size={18} />

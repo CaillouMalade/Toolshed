@@ -6,7 +6,9 @@ import { Dispatch, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { activityNote, readStemPcm } from "./api";
 import { toAppError } from "./contract";
 import { AudioEngine } from "./mixer/audioEngine";
-import type { StemAudio } from "./mixer/exportMix";
+import type { ExportStep, MixExportOutcome } from "./exportFlow";
+import type { MixSettings, StemAudio } from "./mixer/exportMix";
+import type { WavFormat } from "./mixer/wav";
 import { effectiveGains } from "./mixer/gains";
 import { parsePcm, type StemPcm } from "./mixer/pcm";
 import { normalizeTogether } from "./mixer/peaks";
@@ -40,6 +42,20 @@ export interface Player {
   stop: () => void;
   /** The parts' samples at the files' own rate and that rate, for the offline export; null until the mixer is ready. */
   audioForExport: () => Promise<{ stems: StemAudio[]; sampleRate: number } | null>;
+  /**
+   * The phone's export of the mix (its page has no decoded parts): the same render, run by the
+   * native player, saved through Android's save dialog. Absent on the desktop.
+   */
+  saveMix?: (req: NativeMixRequest) => Promise<MixExportOutcome>;
+  cancelSaveMix?: () => void;
+}
+
+/** What the export dialog asks the phone's `saveMix` for (exportFlow.ts `MixExportRequest`). */
+export interface NativeMixRequest {
+  settings: MixSettings;
+  format: WavFormat;
+  suggestedName: string;
+  onStep: (step: ExportStep, fraction: number) => void;
 }
 
 /** Run `work` on each item, `limit` at a time; results in the items' order. */

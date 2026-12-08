@@ -71,9 +71,9 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 | feature (desktop) | Android | why |
 | --- | --- | --- |
 | Mute, solo, volume per part, the backing presets, waveforms | done | |
-| A/B with the original ("Original" in the mixer) | missing (loop 2) | the phone kept no mix; the native player has to open it |
-| Export the mix you hear, as one file | missing (loop 2) | Android's save dialog (storage access framework); the mix rendered in Rust |
-| Export separate parts, one file each | missing (loop 2) | same; the phone's parts are FLAC |
+| A/B with the original | adapted | the O key on the desktop; an Original button in the mixer's heading on the phone. The run keeps the original as `mix.flac`; runs from before it hear the parts at full volume, as the desktop does without `mix.wav` |
+| Export the mix you hear, as one file | done | the desktop's render (exportMix.ts, pitchCorrect.ts, wav.ts) ported to Rust: identical samples and WAV bytes on generated parts; on the emulator, a real song's mix saved through Android's save dialog is byte for byte the desktop's render of the same six parts (16-bit, turned down 1.1 dB by the same rule) |
+| Export separate parts, one file each | done | 32-bit float WAV, as the desktop's, written from the FLAC parts at the track's level, into a folder chosen in Android's folder picker; checked on the emulator: each file is its FLAC part times 1/`stem_gain`, exactly |
 
 ### Fix menu
 
@@ -120,7 +120,7 @@ and the whole analysis against the desktop engine on real songs (numbers in ANDR
 1. ~~Key, tempo, time signature, beats, loudness (About this track); the Metronome in the native
    player.~~ Done: on the test song the phone's run gives the desktop's description field for field
    (ANDROID.md).
-2. Export a mix or the parts through Android's save dialog; the A/B with the original.
+2. ~~Export a mix or the parts through Android's save dialog; the A/B with the original.~~ Done.
 3. Play along, chords: the chord finder, the chord model, Paste chords, Fix this chord,
    sections, Repeat.
 4. Guitar and bass tabs (Basic Pitch) and the drum sheet.

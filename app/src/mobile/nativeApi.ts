@@ -31,6 +31,22 @@ export function resumeRun(id: string, onMessage: (m: RunMessage) => void): Promi
 export interface Opened {
   duration_s: number;
   peaks: Record<string, number[]>;
+  /** The run kept its original (mix.flac), for the A/B. */
+  original: boolean;
+}
+
+/** The mix saved through Android's save dialog (mobile/export.rs `MixSaved`). */
+export interface MixSaved {
+  path: string;
+  bytes: number;
+  seconds: number;
+  peak: number;
+  gain: number;
+}
+
+export interface ExportProgress {
+  step: "rendering" | "writing";
+  fraction: number;
 }
 
 export interface NativeStatus {
@@ -52,5 +68,15 @@ export const player = {
   setSemitones: (semitones: number) => call<void>("player_set_semitones", { semitones }),
   setLoop: (start: number | null, end: number | null) => call<void>("player_set_loop", { start, end }),
   setMetronome: (beats: readonly number[], on: boolean, db: number) => call<void>("player_set_metronome", { beats, on, db }),
+  setListen: (original: boolean) => call<boolean>("player_set_listen", { original }),
+  exportMix: (
+    req: { gains: Record<string, number>; speed: number; keepPitch: boolean; semitones: number; format: string; suggestedName: string },
+    onProgress: (p: ExportProgress) => void,
+  ) => {
+    const channel = new Channel<ExportProgress>();
+    channel.onmessage = onProgress;
+    return call<MixSaved | null>("export_mix_native", { ...req, onProgress: channel });
+  },
+  cancelExport: () => call<void>("export_mix_cancel"),
   status: () => call<NativeStatus | null>("player_status"),
 };

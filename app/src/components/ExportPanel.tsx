@@ -12,12 +12,13 @@ import {
   type ExportStep,
 } from "../exportFlow";
 import { formatTime } from "../mixer/clock";
-import { isUnitySpeed } from "../mixer/exportMix";
+import { isUnitySpeed, mixFileName } from "../mixer/exportMix";
 import { semitoneWords } from "../mixer/practice";
 import { effectiveGains, formatDb, isAudible } from "../mixer/gains";
 import { WAV_FORMATS, type WavFormat } from "../mixer/wav";
 import type { MixerState } from "../state";
 import type { Player } from "../usePlayer";
+import { isAndroidApp } from "../mobile/android";
 import { Icon } from "./Icon";
 import { InfoTip } from "./InfoTip";
 import { Modal } from "./Modal";
@@ -81,9 +82,29 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
     else starterRef.current?.focus();
   }, [status.kind, status.kind === "working" ? status.what : null]);
 
+  /** The phone: the native player renders and saves it (usePlayer.ts `saveMix`). */
+  const saveMixNative = async (save: NonNullable<Player["saveMix"]>) => {
+    const onStep = (step: ExportStep, fraction: number) =>
+      setStatus({ kind: "working", what: "mix", label: STEP_LABELS[step], fraction: step === "rendering" || step === "writing" ? fraction : null });
+    try {
+      const outcome = await save({
+        settings: { gains, speed: mixer.speed, keepPitch, semitones },
+        format,
+        suggestedName: mixFileName(inputPath, mixer.speed, semitones),
+        onStep,
+      });
+      if (outcome.status === "saved") setStatus({ kind: "done", lines: savedLines(outcome) });
+      else setStatus({ kind: "idle" });
+    } catch (err) {
+      setStatus({ kind: "error", message: `The mix could not be saved: ${errorMessage(err)}` });
+      activityNote("export", `The mix could not be saved: ${errorMessage(err)}`);
+    }
+  };
+
   const saveMix = async () => {
     starterRef.current = mixButtonRef.current;
     cancelRef.current = false;
+    if (player.saveMix) return saveMixNative(player.saveMix);
     // When the audio device runs at another rate than the files, the parts are read again first
     // (a second or two): said at once, so the press is answered and cannot be made twice.
     setStatus({ kind: "working", what: "mix", label: READING_LABEL, fraction: null });
@@ -117,10 +138,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
         { begin: exportBegin, write: writeExport, abort: exportAbort },
       );
       if (outcome.status === "saved") {
-        const lines = [`Saved ${outcome.path}`, `${formatTime(outcome.seconds)} long, ${formatBytes(outcome.bytes)}.`];
-        const down = attenuationDb(outcome.gain);
-        if (down) lines.push(`The mix peaked above full scale, so the 16-bit file was turned down by ${down} to avoid clipping.`);
-        setStatus({ kind: "done", lines });
+        setStatus({ kind: "done", lines: savedLines(outcome) });
       } else {
         setStatus({ kind: "idle" });
       }
@@ -200,7 +218,11 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
 
       <div className="export-head">
         <h3>Separate parts, one file each</h3>
-        <InfoTip label="About the separate parts">Copies of the separated files as the engine wrote them (32-bit float WAV), without the mixer's volume or speed.</InfoTip>
+        <InfoTip label="About the separate parts">
+          {isAndroidApp()
+            ? "The separated parts as 32-bit float WAV files, without the mixer's volume or speed."
+            : "Copies of the separated files as the engine wrote them (32-bit float WAV), without the mixer's volume or speed."}
+        </InfoTip>
       </div>
       <ul className="export-stems">
         {result.stems.map((s) => (
@@ -259,7 +281,15 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
 
       <div className="dialog-actions">
         {working && status.what === "mix" && (
-          <button ref={cancelButtonRef} type="button" className="btn" onClick={() => (cancelRef.current = true)}>
+          <button
+            ref={cancelButtonRef}
+            type="button"
+            className="btn"
+            onClick={() => {
+              cancelRef.current = true;
+              player.cancelSaveMix?.();
+            }}
+          >
             Cancel export
           </button>
         )}
@@ -269,6 +299,14 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
       </div>
     </Modal>
   );
+}
+
+/** What the dialog says once the mix is saved. */
+function savedLines(outcome: { path: string; seconds: number; bytes: number; gain: number }): string[] {
+  const lines = [`Saved ${outcome.path}`, `${formatTime(outcome.seconds)} long, ${formatBytes(outcome.bytes)}.`];
+  const down = attenuationDb(outcome.gain);
+  if (down) lines.push(`The mix peaked above full scale, so the 16-bit file was turned down by ${down} to avoid clipping.`);
+  return lines;
 }
 
 function fileName(path: string): string {

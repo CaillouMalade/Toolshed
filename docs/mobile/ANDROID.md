@@ -43,6 +43,8 @@ desktop (`app/src-tauri/tests/phone_result.rs`).
 | a run Android stops | - | carries on from its last window ("Carry on" on the start screen) | Android may stop an app in the background |
 | the model's download | in the engine | Kotlin (`ModelDownload.kt`), asked by the Rust run | the Rust core has no HTTP client of its own |
 | files in | drop, or a file dialog | Android's picker and the share sheet, copied into the app | no file paths on Android |
+| Export | the page renders the mix from the parts it decoded (exportMix.ts, wav.ts) and saves it through a save dialog; the parts are copied | the same render in Rust (`player/src/export.rs`, identical to the TypeScript sample for sample), written into the file chosen in Android's save dialog; the parts are written as 32-bit float WAV from the FLAC parts | the phone's page holds no decoded parts (the native player streams them); Android has no file paths |
+| the A/B with the original | the O key | an Original button in the mixer's heading; the original plays as one more source of the native player, silent unless heard | no keyboard |
 
 ### What the phone does not do, and why
 
@@ -59,13 +61,6 @@ numba for 3.8), and no soundfile, onnxruntime, ctranslate2 or torch.
 | The Fix menu: redo a part, look inside a part, less bleed | redo and look inside need the other models (BS-RoFormer and the specialists, PyTorch; Arthur: HT Demucs only on the phone); less bleed is the engine's `rework.py`, which imports librosa (through `describe.py`) and reads and writes the parts with soundfile |
 | Other separation models | PyTorch; HT Demucs 6 is the one model on the phone, through ONNX Runtime |
 
-These could run on the phone but are not built yet:
-
-| desktop feature | what it needs on Android |
-| --- | --- |
-| Export a mix or the parts | Android's save dialog (the storage access framework) instead of a file path; for the mix, the page renders the parts it decoded with Web Audio, which the phone's page does not do (the native player has them), so the mix would be rendered in Rust or the page would decode the FLAC parts (about 0.5 GB of samples for a 4-minute song) |
-| The A/B with the original | the native player plays only the parts; it would open the original (a chosen file is kept in its run folder, as on the desktop) as one more source |
-
 Adapted for a touch screen: files arrive through Android's picker and share sheet instead of
 being dropped on the window; the keyboard shortcuts (their help and the letter keys in Settings)
 are not shown; the engine's command and arguments (Advanced engine settings) have nothing to
@@ -75,7 +70,8 @@ activity log is the desktop's (`activity.rs`, next to the settings file, with ea
 and end); "Save the activity log…" hands the redacted log to Android's share sheet (Files,
 Drive, mail), the phone's way of saving a file. Where the desktop says "this computer" or names a keyboard shortcut,
 the phone says "this phone" and leaves the shortcut out; a track without beats advises a new
-separation only, as finding its chords is not on the phone yet.
+separation only, as finding its chords is not on the phone yet. The A/B with the original, the
+O key on the desktop, is an Original button in the mixer's heading.
 
 ## How it is built
 

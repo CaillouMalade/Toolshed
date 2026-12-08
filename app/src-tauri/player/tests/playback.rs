@@ -304,3 +304,71 @@ fn the_metronome_follows_the_loop_and_the_speed() {
     let gap = (starts[1] - starts[0]) as f64 / RATE as f64;
     assert!((gap - 0.5).abs() < 0.02, "gap {gap}");
 }
+
+#[test]
+fn the_export_at_the_tracks_speed_is_the_sum_of_the_parts_as_mixed() {
+    use toolshed_player::export::{render_mix, MixSettings};
+    let t = track(1.0, &[110.0, 220.5, 333.3]);
+    let paths: Vec<&Path> = t.paths.iter().map(|p| p.as_path()).collect();
+    let settings = MixSettings { gains: vec![0.5, 0.0, 1.25], speed: 1.0, keep_pitch: true, semitones: 0.0 };
+    let mut last = 0.0;
+    let [l, r] = render_mix(&paths, 1.0, &settings, RATE, &mut |f| last = f, &|| false).unwrap();
+    assert_eq!(last, 1.0);
+    assert_eq!(l.len(), t.parts[0].0.len());
+    for i in 0..l.len() {
+        let want = |c: usize| {
+            let p = |k: usize| if c == 0 { t.parts[k].0[i] } else { t.parts[k].1[i] };
+            ((0.0f32 as f64 + 0.5 * p(0) as f64) as f32 as f64 + 1.25 * p(2) as f64) as f32
+        };
+        assert_eq!((l[i], r[i]), (want(0), want(1)), "frame {i}");
+    }
+}
+
+#[test]
+fn a_slowed_export_keeps_the_pitch_through_the_desktops_shifter() {
+    use toolshed_player::export::{add_resampled, correct_pitch_steps, render_mix, ExportError, MixSettings};
+    let t = track(1.0, &[220.0]);
+    let paths: Vec<&Path> = t.paths.iter().map(|p| p.as_path()).collect();
+    let settings = MixSettings { gains: vec![1.0], speed: 0.8, keep_pitch: true, semitones: 0.0 };
+    let [l, _] = render_mix(&paths, 1.0, &settings, RATE, &mut |_| {}, &|| false).unwrap();
+    assert_eq!(l.len(), (t.parts[0].0.len() as f64 / 0.8).ceil() as usize);
+    // The tape at 0.8x, then the shifter at 1/0.8, in blocks: as the steps do it by hand.
+    let n = l.len();
+    let mut tape = [vec![0.0f32; n], vec![0.0f32; n]];
+    add_resampled(&mut tape[0], &t.parts[0].0, 1.0, 0.8, 0, n);
+    add_resampled(&mut tape[1], &t.parts[0].1, 1.0, 0.8, 0, n);
+    let [want, _] = correct_pitch_steps(&tape, n, 1.0 / 0.8, RATE as f64, 4096, &mut |_| true).unwrap();
+    assert_eq!(l, want, "the block size does not change the result");
+    // The pitch is the track's: 220 Hz, not 176.
+    let f = frequency(&l[8000..40000], RATE as f64);
+    assert!((f - 220.0).abs() < 3.0, "{f} Hz");
+    // Cancelled between parts.
+    let stop = render_mix(&paths, 1.0, &settings, RATE, &mut |_| {}, &|| true);
+    assert!(matches!(stop, Err(ExportError::Cancelled)));
+}
+
+/// For the side-by-side check with the desktop's TypeScript export (a throwaway script outside
+/// the repository renders the same decoded parts with exportMix.ts and wav.ts): writes the
+/// parts, this crate's mix and its 16-bit WAV into the folder named by EXPORT_PARITY_DIR.
+#[test]
+#[ignore]
+fn export_for_the_typescript() {
+    use toolshed_player::export::{read_part, render_mix, write_wav, MixSettings, WavFormat};
+    let dir = PathBuf::from(std::env::var("EXPORT_PARITY_DIR").expect("EXPORT_PARITY_DIR"));
+    let t = track(3.0, &[110.0, 220.5, 333.3]);
+    let raw = |name: &str, v: &[f32]| std::fs::write(dir.join(name), v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+    for (k, p) in t.paths.iter().enumerate() {
+        let [l, r] = read_part(p, 1.0).unwrap();
+        raw(&format!("part{k}_l.f32"), &l);
+        raw(&format!("part{k}_r.f32"), &r);
+    }
+    let paths: Vec<&Path> = t.paths.iter().map(|p| p.as_path()).collect();
+    for (name, speed, keep, st) in [("a", 0.75, true, 2.0), ("b", 1.0, true, -3.0), ("c", 1.3, false, 0.0), ("d", 1.0, true, 0.0)] {
+        let settings = MixSettings { gains: vec![0.7, 0.3, 1.1], speed, keep_pitch: keep, semitones: st };
+        let mix = render_mix(&paths, 1.0, &settings, RATE, &mut |_| {}, &|| false).unwrap();
+        raw(&format!("{name}_l.f32"), &mix[0]);
+        raw(&format!("{name}_r.f32"), &mix[1]);
+        let mut f = std::fs::File::create(dir.join(format!("{name}.wav"))).unwrap();
+        write_wav(&mix, RATE, WavFormat::Pcm16, &mut f).unwrap();
+    }
+}

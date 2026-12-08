@@ -752,7 +752,8 @@ fn export_abort(state: State<'_, ExportState>) -> bool {
 }
 
 /// Copy the chosen stems (files inside the runs folder) into a folder the user
-/// picks. `None` = the user closed the dialog.
+/// picks. `None` = the user closed the dialog. The phone has its own (mobile/export.rs).
+#[cfg(not(target_os = "android"))]
 #[tauri::command(async)]
 fn export_stems(app: AppHandle, stems: Vec<StemRef>, base_name: String) -> Result<Option<StemsExported>, AppError> {
     let root = runs_root(&app)?;
@@ -766,10 +767,6 @@ fn export_stems(app: AppHandle, stems: Vec<StemRef>, base_name: String) -> Resul
     let folder = match export_dir_override()? {
         Some(dir) => dir,
         None => {
-            // No folder picker on the phone, where this command is not offered (mobile/mod.rs).
-            #[cfg(target_os = "android")]
-            let picked: Option<tauri_plugin_dialog::FilePath> = None;
-            #[cfg(not(target_os = "android"))]
             let picked = app.dialog().file().set_title("Choose a folder for the parts").blocking_pick_folder();
             let Some(picked) = picked else { return Ok(None) };
             picked
