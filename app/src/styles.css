@@ -968,6 +968,35 @@ main > .alert {
   color: var(--color-ink-soft);
 }
 
+/* v0.4.1: A/B between the two models' versions of the track, above the backing presets. */
+.ab-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.ab-side {
+  gap: var(--space-2);
+}
+
+.ab-side.on {
+  background: var(--color-selection) var(--tex-tooth);
+  font-weight: var(--weight-semibold);
+}
+
+.ab-letter {
+  display: inline-grid;
+  place-items: center;
+  width: 1.4em;
+  height: 1.4em;
+  border: var(--line) solid currentColor;
+  border-radius: 50%;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
 /* v0.4.1: the parts the engine did not find, one quiet line under the mixer's rows. */
 .missing-line {
   margin: var(--space-3) 0 0;

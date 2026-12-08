@@ -1,13 +1,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { fixedPlayhead } from "../playhead";
 import { describe, expect, it } from "vitest";
-import { reducer, initialState, type Action, type AppState, type ReworkState } from "../state";
+import { reducer, initialState, type Action, type AppState, type CompareState, type ReworkState } from "../state";
 import { sampleResult } from "../test/fixtures";
 import { sampleModels } from "../test/modelFixtures";
 import type { Player } from "../usePlayer";
 import { heavierModel, HeavierModelDialog } from "./HeavierModel";
 import { FixDialog, FixMenu, heavierBlocked, otherSixPartModel, problemsFor, redoableParts, reworkAnnouncement, type FixContext, type Problem } from "./FixPanel";
-import { Mixer } from "./Mixer";
+import { CompareSwitch, Mixer } from "./Mixer";
 import { MissingPartDialog, missingNames, missingRepairs } from "./MissingPart";
 import type { ModelsState } from "./Panels";
 
@@ -82,17 +82,54 @@ describe("the Fix menu", () => {
     expect(html).not.toContain("Changes made");
   });
 
-  it("says so when the parts already come from the heavier model, and does not offer it", () => {
+  it("from the heavier model's parts, offers the faster one to compare (v0.4.1)", () => {
     const fromSw = sixPart();
     fromSw.separator = { ...fromSw.separator, name: "bs_roformer_sw" };
     const html = menu(fix({ result: fromSw }));
-    expect(items(html)[0]).toEqual(["Sound not great? Separate again with the heavier model", "These parts already come from it (BS-RoFormer SW)."]);
-    expect(html).toMatch(/role="menuitem" aria-disabled="true" tabindex="-1" class="menu-item" data-testid="fix-heavier"/);
-    expect(heavierBlocked(fix({ result: fromSw }))).toBe("These parts already come from it (BS-RoFormer SW).");
+    expect(items(html)[0]).toEqual(["Separate again with HT Demucs 6 to compare", null]);
+    expect(html).toMatch(/role="menuitem" tabindex="-1" class="menu-item" data-testid="fix-heavier"/);
+    expect(heavierBlocked(fix({ result: fromSw }))).toBeNull();
     // While a change runs, a new separation waits.
     const running: ReworkState = { status: "running", change: { action: "undo" }, percent: 0, message: "", cancelling: false };
     expect(heavierBlocked(fix({ rework: running }))).toBe("Wait for the change in progress to finish.");
     expect(heavierBlocked(fix())).toBeNull();
+  });
+
+  it("with the other version in the A/B switch, the first item switches to it", () => {
+    const html = renderToStaticMarkup(<FixMenu fix={fix()} onPick={() => {}} compare={{ model: "bs_roformer_sw", ready: true }} defaultOpen />);
+    expect(items(html)[0]).toEqual(["Compare with BS-RoFormer SW", "Switches the mixer to the other version, like the A/B switch above the parts."]);
+    expect(html).toContain('data-testid="fix-compare"');
+    const loading = renderToStaticMarkup(<FixMenu fix={fix()} onPick={() => {}} compare={{ model: "bs_roformer_sw", ready: false }} defaultOpen />);
+    expect(loading).toMatch(/aria-disabled="true"[^>]*data-testid="fix-compare"/);
+  });
+});
+
+describe("separating again with the faster model, to compare (v0.4.1)", () => {
+  it("names it, says what it does, and that both versions stay", () => {
+    const html = renderToStaticMarkup(
+      <HeavierModelDialog models={{ status: "ready", list: sampleModels() }} current="bs_roformer_sw" target="htdemucs_6s" estimate={() => 20} onReload={() => {}} onStart={() => {}} onClose={() => {}} />,
+    );
+    expect(html).toContain('<h2 id="heavier-model-title">Separate again with HT Demucs 6</h2>');
+    expect(html).toContain("much faster than BS-RoFormer SW");
+    expect(html).toContain("Both versions stay in your library.");
+    expect(html).toMatch(/<button type="button" class="btn btn-primary">Separate again<\/button>/);
+  });
+});
+
+describe("the A/B switch (v0.4.1)", () => {
+  const ab = (c: CompareState) => renderToStaticMarkup(<CompareSwitch compare={c} own="htdemucs_6s" dispatch={() => {}} />);
+  const base: CompareState = { forRun: "r", id: "run-3", model: "bs_roformer_sw", status: "ready", heard: "a" };
+  it("names the model of each version and says which one is heard", () => {
+    const html = ab(base);
+    expect(html).toContain('role="group" aria-labelledby="ab-label" data-testid="ab-switch"');
+    expect(html).toMatch(/aria-pressed="true" data-testid="ab-a"><span class="ab-letter" aria-hidden="true">A<\/span>HT Demucs 6<\/button>/);
+    expect(html).toMatch(/aria-pressed="false" data-testid="ab-b"><span class="ab-letter" aria-hidden="true">B<\/span>BS-RoFormer SW<\/button>/);
+    expect(ab({ ...base, heard: "b" })).toMatch(/aria-pressed="true" data-testid="ab-b"/);
+  });
+  it("waits for the other version's parts, and says when they could not be read", () => {
+    expect(ab({ ...base, status: "loading" })).toMatch(/aria-disabled="true" data-testid="ab-b"/);
+    expect(ab({ ...base, status: "loading" })).toContain("Loading the other version…");
+    expect(ab({ ...base, status: "failed", message: "gone." })).toContain("The other version could not be loaded: gone.");
   });
 });
 
@@ -149,7 +186,8 @@ describe("the heavier model dialog", () => {
     expect(html).toContain("Separate again with the heavier model</h2>");
     expect(html).toContain("BS-RoFormer SW separates the whole track again, more slowly than HT Demucs 6 and usually more cleanly");
     expect(html).toContain("This track takes about 3.5 min.");
-    expect(html).toContain("The parts in the mixer stay in your library, and nothing is fetched again.");
+    expect(html).toContain("Both versions stay in your library. The mixer then has an A/B switch");
+    expect(html).toContain("Nothing is fetched again.");
     expect(html).toMatch(/<button type="button" class="btn btn-primary">Separate again<\/button>/);
   });
 

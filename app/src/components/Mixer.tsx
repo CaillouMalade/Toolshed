@@ -3,7 +3,8 @@ import type { StemInfo } from "../contract";
 import { stemLabel, stemStyle } from "../describe";
 import { presetMatches, presetsFor, type Preset } from "../mixer/backing";
 import { formatDb, isAudible, MAX_DB, MIN_DB } from "../mixer/gains";
-import type { Action, MixerState } from "../state";
+import { modelName } from "../fixes";
+import type { Action, CompareState, MixerState } from "../state";
 import type { Player } from "../usePlayer";
 import { reworkAnnouncement, ReworkStatus, type FixContext } from "./FixPanel";
 import { Icon } from "./Icon";
@@ -20,6 +21,46 @@ interface Props {
   fix: FixContext | null;
   /** Open the Fix menu's "A part is missing" dialog (from the line listing them). */
   onMissing?: () => void;
+  /** A/B with the other model's version of the track (mixer/compare.ts), or null. */
+  compare?: { state: CompareState; own: string } | null;
+}
+
+/**
+ * A/B: which model's parts are heard. Both versions play in step, so a press switches at once,
+ * at the same place, with the same settings; the version heard is brought to the other's
+ * loudness. The letters say which is which; the names say which model made each.
+ */
+export function CompareSwitch({ compare, own, dispatch }: { compare: CompareState; own: string; dispatch: Dispatch<Action> }) {
+  const ready = compare.status === "ready";
+  const side = (which: "a" | "b", model: string) => {
+    const on = compare.heard === which;
+    return (
+      <button
+        type="button"
+        className={`btn btn-sm ab-side${on ? " on" : ""}`}
+        aria-pressed={on}
+        aria-disabled={(!ready && which === "b") || undefined}
+        data-testid={`ab-${which}`}
+        onClick={!ready || on ? undefined : () => dispatch({ type: "compare_hear", heard: which })}
+      >
+        <span className="ab-letter" aria-hidden>
+          {which.toUpperCase()}
+        </span>
+        {modelName(null, model)}
+      </button>
+    );
+  };
+  return (
+    <div className="ab-switch" role="group" aria-labelledby="ab-label" data-testid="ab-switch">
+      <span id="ab-label" className="label">
+        Compare models
+      </span>
+      {side("a", own)}
+      {side("b", compare.model)}
+      {compare.status === "loading" && <span className="soft hint-inline">Loading the other version…</span>}
+      {compare.status === "failed" && <span className="soft hint-inline">The other version could not be loaded: {compare.message}</span>}
+    </div>
+  );
 }
 
 /** Where a value sits on its slider, 0..1: places the drawn reference tick (0 dB, 1.00x). */
@@ -40,7 +81,7 @@ function loopFractions(mixer: MixerState, duration: number): { a: number; b: num
  * greyed. Mute and solo buttons and the per-row Fix are gone (v0.3): the chips do what they did,
  * and the Fix menu in the top bar holds the repairs.
  */
-export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExport, fix, onMissing }: Props) {
+export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExport, fix, onMissing, compare = null }: Props) {
   const anySolo = mixer.channels.some((c) => c.solo);
   const loop = loopFractions(mixer, player.duration);
   // Parts the engine did not find: no chip and no row, only one quiet line under the rows
@@ -102,6 +143,7 @@ export const Mixer = memo(function Mixer({ stems, mixer, player, dispatch, onExp
           </button>
         </p>
       )}
+      {compare && <CompareSwitch compare={compare.state} own={compare.own} dispatch={dispatch} />}
       <Backing mixer={mixer} dispatch={dispatch} missing={missing} />
 
       {/* Always there, so screen readers hear each change start, end or fail. */}

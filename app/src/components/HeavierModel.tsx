@@ -20,6 +20,7 @@ export function heavierModel(list: ModelList | null) {
 export function HeavierModelDialog({
   models,
   current,
+  target = HEAVY_MODEL,
   estimate,
   wording = () => "about",
   onReload,
@@ -29,6 +30,8 @@ export function HeavierModelDialog({
   models: ModelsState;
   /** The model that made the parts in the mixer. */
   current: string;
+  /** The model to separate with: the heavier one, or (from its parts) the faster one, to compare (v0.4.1). */
+  target?: string;
   estimate: (model: string) => number | null;
   /** "up to" when a model's time here is only a bound (estimate.ts). */
   wording?: (model: string) => "about" | "up to";
@@ -37,17 +40,26 @@ export function HeavierModelDialog({
   onClose: () => void;
 }) {
   const list = models.status === "ready" ? models.list : null;
-  const heavy = heavierModel(list);
+  const heavier = target === HEAVY_MODEL;
+  const heavy = heavier ? heavierModel(list) : (list?.models.find((m) => m.name === target && m.sources !== null) ?? null);
   const seconds = heavy ? estimate(heavy.name) : null;
-  const heavyName = modelName(list, HEAVY_MODEL);
+  const heavyName = modelName(list, target);
 
   return (
     <Modal titleId="heavier-model-title" closeLabel="Close" className="heavier-model" onClose={onClose}>
-      <h2 id="heavier-model-title">Separate again with the heavier model</h2>
-      <p>
-        {heavyName} separates the whole track again, more slowly than {modelName(list, current)} and usually more cleanly: less of one
-        instrument in another, fewer watery sounds.
-      </p>
+      <h2 id="heavier-model-title">{heavier ? "Separate again with the heavier model" : `Separate again with ${heavyName}`}</h2>
+      {heavier ? (
+        <p>
+          {heavyName} separates the whole track again, more slowly than {modelName(list, current)} and usually more cleanly. You hear less of one
+          instrument in another, and fewer watery sounds.
+        </p>
+      ) : (
+        <p>
+          {heavyName} separates the whole track again, much faster than {modelName(list, current)}. It is less clean, but it can hear some parts
+          differently.
+        </p>
+      )}
+      <p className="hint">Both versions stay in your library. The mixer then has an A/B switch to hear one or the other at the same place.</p>
       {models.status === "loading" || models.status === "idle" ? (
         <p className="hint">Listing the models (a few seconds)…</p>
       ) : models.status === "error" ? (
@@ -62,7 +74,7 @@ export function HeavierModelDialog({
       ) : (
         <p className="hint" data-testid="heavier-facts">
           {[seconds === null ? null : `This track takes ${formatEstimate(seconds, wording(heavy.name))}.`, modelDownloadNote(heavy)].filter(Boolean).join(" ")}{" "}
-          The parts in the mixer stay in your library, and nothing is fetched again.
+          Nothing is fetched again.
         </p>
       )}
       <div className="actions">

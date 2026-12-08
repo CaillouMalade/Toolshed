@@ -109,11 +109,27 @@ function capitalise(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** Why "separate again with the heavier model" cannot be offered, or null when it can. */
+/** Why "separate again" cannot be offered now, or null when it can. */
 export function heavierBlocked(fix: FixContext): string | null {
-  if (fix.result.separator.name === HEAVY_MODEL) return `These parts already come from it (${modelName(fix.models.status === "ready" ? fix.models.list : null, HEAVY_MODEL)}).`;
   if (fix.rework.status === "running") return "Wait for the change in progress to finish.";
   return null;
+}
+
+/**
+ * The menu's first item (v0.4.1): with the A/B switch there, hear the other version; else make
+ * it, the heavier model from the faster one's parts, or the faster one to compare with the
+ * heavier one's (v0.3.2 offered only the heavier, and nothing once the parts came from it).
+ */
+export function againItem(fix: FixContext, compare: { model: string; ready: boolean } | null): { label: string; note?: string; compare: boolean } {
+  const list = fix.models.status === "ready" ? fix.models.list : null;
+  if (compare)
+    return {
+      label: `Compare with ${modelName(list, compare.model)}`,
+      note: compare.ready ? "Switches the mixer to the other version, like the A/B switch above the parts." : "Its parts are loading.",
+      compare: true,
+    };
+  if (fix.result.separator.name === HEAVY_MODEL) return { label: `Separate again with ${modelName(list, "htdemucs_6s")} to compare`, compare: false };
+  return { label: "Sound not great? Separate again with the heavier model", compare: false };
 }
 
 /**
@@ -126,10 +142,15 @@ export function heavierBlocked(fix: FixContext): string | null {
 export function FixMenu({
   fix,
   onPick,
+  compare = null,
+  onCompare,
   defaultOpen = false,
 }: {
   fix: FixContext;
   onPick: (mode: FixMode) => void;
+  /** The other model's version, when the A/B switch has it, and what switching does. */
+  compare?: { model: string; ready: boolean } | null;
+  onCompare?: () => void;
   /** Tests render it open. */
   defaultOpen?: boolean;
 }) {
@@ -141,7 +162,11 @@ export function FixMenu({
   const noneMissing = !fix.result.stems.some((s) => s.present === false);
 
   const items: { key: string; label: string; note?: string; run: () => void; disabled?: boolean }[] = [
-    { key: "heavier", label: "Sound not great? Separate again with the heavier model", note: blocked ?? undefined, run: () => onPick("heavier"), disabled: blocked !== null },
+    (() => {
+      const again = againItem(fix, compare);
+      if (again.compare) return { key: "compare", label: again.label, note: again.note, run: () => onCompare?.(), disabled: !compare?.ready };
+      return { key: "heavier", label: again.label, note: blocked ?? undefined, run: () => onPick("heavier"), disabled: blocked !== null };
+    })(),
     { key: "part", label: "One part isn’t separated well…", run: () => onPick("part") },
     {
       key: "missing",

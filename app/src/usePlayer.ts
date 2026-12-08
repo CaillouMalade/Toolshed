@@ -3,16 +3,17 @@
 // transport (play/pause/seek) plus a playhead that moves outside React (playhead.ts).
 
 import { Dispatch, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { activityNote, readStemPcm } from "./api";
+import { activityNote, libraryOpen, readStemPcm } from "./api";
 import { toAppError } from "./contract";
 import { AudioEngine } from "./mixer/audioEngine";
 import type { StemAudio } from "./mixer/exportMix";
+import { altName, gram, matchGain } from "./mixer/compare";
 import { effectiveGains } from "./mixer/gains";
 import { parsePcm, type StemPcm } from "./mixer/pcm";
 import { normalizeTogether } from "./mixer/peaks";
 import { loopRegion } from "./mixer/practice";
 import { leadingPlayhead, PlayheadStore, type Playhead } from "./playhead";
-import type { Action, AppState } from "./state";
+import { compareOf, type Action, type AppState } from "./state";
 import type { StemInfo } from "./contract";
 import { TEST_HOOKS } from "./testHooks";
 
@@ -180,6 +181,10 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
   const sourceRate = useRef(44100);
   /** The original was asked for (read once, the first time it is listened to). */
   const originalAsked = useRef(false);
+  /** A/B: the other version's parts in the engine (as `b:<name>`) and their inner products; the
+   *  same for the track's own parts, worked out when first needed and again after a change. */
+  const altParts = useRef<{ id: string; names: string[]; G: number[][] } | null>(null);
+  const ownGram = useRef<{ names: string[]; G: number[][] } | null>(null);
 
   /** Tell the subscribers where the sound is now (after a jump, a pause, a loop change). */
   const publish = useCallback(() => {
@@ -316,6 +321,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
           else if (kept) next[stem.name] = kept;
         }
         rawPeaks.current = next;
+        ownGram.current = null;
         setPeaks(normalizeTogether(next));
         setDuration(engine.duration);
         setPlaying(engine.playing);
@@ -335,11 +341,75 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
     };
   }, [result, hasMixer, dispatch, publish]);
 
-  // Mixer state -> audio graph.
-  const { channels, speed, keepPitch, transpose, loop, metronome, metronomeDb, listen } = state.mixer;
+  // A/B: the other model's version of this track, read into the same engine once found. Its
+  // parts play in step with the track's own, silent until the switch moves the gains.
+  const compare = compareOf(state);
+  const loadId = compare?.status === "loading" ? compare.id : null;
+  const loadFor = compare?.forRun ?? null;
+  const resultRef = useRef(result);
+  resultRef.current = result;
   useEffect(() => {
-    engineRef.current?.setGains(effectiveGains(channels));
-  }, [channels, hasMixer]);
+    const engine = engineRef.current;
+    const own = resultRef.current;
+    if (!loadId || !loadFor || !engine || !hasMixer || !own) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const other = (await libraryOpen(loadId)).result;
+        const names = own.stems.map((s) => s.name);
+        const stems = playedStems(other.stems).filter((s) => names.includes(s.name));
+        if (stems.length === 0) throw new Error("its parts are not the same as this track's.");
+        const read = await inParallel(stems, PARALLEL_READS, (stem) => readPart(stem.path, engine.sampleRate, 0));
+        if (cancelled || engineRef.current !== engine) return;
+        engine.swapStems(
+          stems.map((stem, i) => ({ name: altName(stem.name), pcm: read[i] })),
+          [],
+        );
+        altParts.current = { id: loadId, names: stems.map((s) => s.name), G: gram(read.map((r) => r.channels)) };
+        activityNote("playback", `A/B: the ${other.separator.name} version is loaded (${stems.length} parts)`);
+        dispatch({ type: "compare_loaded", forRun: loadFor, id: loadId });
+      } catch (err) {
+        if (cancelled) return;
+        const message = toAppError(err).message;
+        activityNote("audio", `A/B: the other version could not be loaded: ${message}`);
+        dispatch({ type: "compare_failed", forRun: loadFor, id: loadId, message });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadId, loadFor, hasMixer, dispatch]);
+
+  // Mixer state -> audio graph. With the other version loaded, the settings apply to the version
+  // heard, and the other one is silent; the heard one "b" is brought to "a"'s loudness for them.
+  const { channels, speed, keepPitch, transpose, loop, metronome, metronomeDb, listen } = state.mixer;
+  const alt = compare?.status === "ready" ? compare : null;
+  const heard = alt?.heard ?? "a";
+  const altId = alt?.id ?? null;
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const base = effectiveGains(channels);
+    const parts = altParts.current;
+    if (!altId || !parts || parts.id !== altId) {
+      engine.setGains(base);
+      return;
+    }
+    const out: Record<string, number> = {};
+    if (heard === "a") {
+      Object.assign(out, base);
+      for (const n of parts.names) out[altName(n)] = 0;
+    } else {
+      if (!ownGram.current || ownGram.current.names.join() !== parts.names.join()) {
+        const silent = [new Float32Array(0)];
+        ownGram.current = { names: parts.names, G: gram(parts.names.map((n) => engine.channelsOf(n) ?? silent)) };
+      }
+      const k = matchGain(parts.G, ownGram.current.G, parts.names.map((n) => base[n] ?? 0));
+      for (const n of Object.keys(base)) out[n] = 0;
+      for (const n of parts.names) out[altName(n)] = (base[n] ?? 0) * k;
+    }
+    engine.setGains(out);
+  }, [channels, hasMixer, heard, altId, peaks]);
   useEffect(() => {
     engineRef.current?.setRate(speed);
   }, [speed, hasMixer]);

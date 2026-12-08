@@ -85,6 +85,27 @@ export interface AppState {
   /** The track was opened from the library instead of being separated now. */
   fromLibrary: LibraryEntry | null;
   rework: ReworkState;
+  /** A/B with the other model's version of this track (mixer/compare.ts), or null. */
+  compare: CompareState | null;
+}
+
+/**
+ * The library's version of the track in the mixer made with the other model. `forRun`: the run
+ * it belongs to; a compare left from another track is ignored (`compareOf`). `heard`: "a" is the
+ * track in the mixer, "b" the other version.
+ */
+export interface CompareState {
+  forRun: string;
+  id: string;
+  model: string;
+  status: "loading" | "ready" | "failed";
+  heard: "a" | "b";
+  message?: string;
+}
+
+/** The A/B of the track in the mixer, or null (none, or one left from another track). */
+export function compareOf(state: AppState): CompareState | null {
+  return state.compare && state.phase === "ready" && state.compare.forRun === state.runDir ? state.compare : null;
 }
 
 export type Action =
@@ -131,7 +152,12 @@ export type Action =
   | { type: "rework_failed"; error: AppError }
   | { type: "rework_dismissed" }
   /** A part the engine did not find, shown and heard anyway (this session only; Fix menu). */
-  | { type: "show_missing_part"; name: string };
+  | { type: "show_missing_part"; name: string }
+  /** A/B: the other model's version found (its parts start loading), loaded, failed, switched. */
+  | { type: "compare_found"; forRun: string; id: string; model: string }
+  | { type: "compare_loaded"; forRun: string; id: string }
+  | { type: "compare_failed"; forRun: string; id: string; message: string }
+  | { type: "compare_hear"; heard: "a" | "b" };
 
 const emptyProgress: Progress = { stage: "start", percent: 0, message: "", stages: [], durationS: null };
 
@@ -148,6 +174,7 @@ export const initialState: AppState = {
   warnings: [],
   fromLibrary: null,
   rework: { status: "idle" },
+  compare: null,
 };
 
 function schemaWarnings(result: EngineResult): string[] {
@@ -434,6 +461,26 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "rework_dismissed":
       return state.rework.status === "error" ? { ...state, rework: { status: "idle" } } : state;
+
+    case "compare_found":
+      if (state.phase !== "ready" || state.runDir !== action.forRun) return state;
+      if (state.compare?.forRun === action.forRun && state.compare.id === action.id) return state;
+      return { ...state, compare: { forRun: action.forRun, id: action.id, model: action.model, status: "loading", heard: "a" } };
+
+    case "compare_loaded":
+    case "compare_failed": {
+      const c = state.compare;
+      if (!c || c.forRun !== action.forRun || c.id !== action.id) return state;
+      return action.type === "compare_loaded"
+        ? { ...state, compare: { ...c, status: "ready" } }
+        : { ...state, compare: { ...c, status: "failed", heard: "a", message: action.message } };
+    }
+
+    case "compare_hear": {
+      const c = compareOf(state);
+      if (!c || c.status !== "ready" || c.heard === action.heard) return state;
+      return { ...state, compare: { ...c, heard: action.heard } };
+    }
 
     case "show_missing_part": {
       // The engine counted it as missing (too little sound for too short a time), but its file is

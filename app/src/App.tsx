@@ -37,12 +37,13 @@ import { phaseChange } from "./runAnnounce";
 import { ENGINE_START_S, estimateChange, estimateRun, estimateWording, likelyDevice, ownTiming } from "./estimate";
 import { modelName, type ReworkChange } from "./fixes";
 import { entryLabel, entryMeta } from "./library";
+import { findVersion, otherPickerModel } from "./mixer/compare";
 import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
 import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
 import { readLetterShortcuts, readMetronomeDb, writeLetterShortcuts, writeMetronomeDb } from "./prefs";
 import { isMac, stepZoom, zoomKey } from "./zoom";
-import { clampMetronomeDb, initialState, reducer, type AppState } from "./state";
+import { clampMetronomeDb, compareOf, initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
 import { TEST_HOOKS } from "./testHooks";
 import { DescriptionPanel } from "./components/DescriptionPanel";
@@ -452,6 +453,22 @@ export function App() {
   }, [processInput]);
 
   /** The library folder of the track in the mixer (its id). */
+  // A/B: the library's version of this track made with the other model, if there is one.
+  const libraryEntries = library.status === "ready" ? library.library.entries : null;
+  const compareTarget = useMemo(() => {
+    if (state.phase !== "ready" || !state.runDir || !state.result || !libraryEntries) return null;
+    const model = otherPickerModel(state.result.separator.name);
+    if (!model) return null;
+    const id = state.runDir.split(/[\\/]/).filter(Boolean).pop() ?? "";
+    return findVersion(libraryEntries, { id, input: state.fromLibrary?.input ?? state.inputPath, sourceUrl: state.fromLibrary?.source_url ?? null }, model);
+  }, [state.phase, state.runDir, state.result, state.fromLibrary, state.inputPath, libraryEntries]);
+  const activeCompare = compareOf(state);
+  const ownModel = state.result?.separator.name ?? "";
+  const mixerCompare = useMemo(() => (activeCompare ? { state: activeCompare, own: ownModel } : null), [activeCompare, ownModel]);
+  useEffect(() => {
+    if (compareTarget && state.runDir) dispatch({ type: "compare_found", forRun: state.runDir, id: compareTarget.id, model: compareTarget.model });
+  }, [compareTarget, state.runDir]);
+
   const currentRunId = () => {
     const dir = stateRef.current.runDir;
     return dir ? (dir.split(/[\\/]/).filter(Boolean).pop() ?? null) : null;
@@ -850,7 +867,12 @@ export function App() {
           )}
           <div className="topbar-actions">
             {state.phase === "ready" && fixContext && (
-              <FixMenu fix={fixContext} onPick={setFixMode} />
+              <FixMenu
+                fix={fixContext}
+                onPick={setFixMode}
+                compare={activeCompare && activeCompare.status !== "failed" ? { model: activeCompare.model, ready: activeCompare.status === "ready" } : null}
+                onCompare={() => dispatch({ type: "compare_hear", heard: activeCompare?.heard === "b" ? "a" : "b" })}
+              />
             )}
             {(state.phase === "ready" || state.phase === "error") && (
               <OpenTrackPill
@@ -984,7 +1006,7 @@ export function App() {
               />
               <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
             </div>
-            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} onMissing={openMissing} />
+            <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} onMissing={openMissing} compare={mixerCompare} />
             {state.runDir && (
               <PlayAlong
                 runDir={state.runDir}
@@ -1046,6 +1068,7 @@ export function App() {
         <HeavierModelDialog
           models={models}
           current={state.result.separator.name}
+          target={otherPickerModel(state.result.separator.name) ?? undefined}
           estimate={(model) => estimateRun(model, device, trackS, entries)}
           wording={(model) => estimateWording(model, device, entries)}
           onReload={() => loadModels(true)}
