@@ -241,8 +241,15 @@ try {
   const stems = (await state()).result.stems;
   console.log(`run folder ${runDir}; parts: ${stems.map((s) => `${s.name}${s.present ? "" : " (silent)"}`).join(", ")}`);
   await waitFor(`!!document.querySelector('${PA}')`, 5000, "the play-along card");
-  const fresh = !(await readResult(runDir, "chords.json"));
+  // Since engine 0.4 a separation ends with the chords, so a new run already has chords.json:
+  // the run is "fresh" while it has no tab and no lyrics, and the chords are found here only
+  // when they did not come with it (an older engine, the mock engine).
+  const chordsReady = !!(await readResult(runDir, "chords.json"));
+  const fresh = !(await readResult(runDir, "tab-guitar.json")) && !(await readResult(runDir, "tab-bass.json")) && !(await readResult(runDir, "lyrics.json"));
   if (!fresh) console.log("this run already has play-along results: the stop and the first-make checks are skipped");
+  else if (chordsReady) {
+    check(await evaluate(`!!document.querySelector('[data-testid="chord-strip"]')`), "the chords came with the separation: shown at once, no job to run (engine 0.4)");
+  }
   const views = await evaluate(`[...document.querySelectorAll('${PA} [role="tab"]')].map(t => ({ id: t.dataset.testid, text: t.textContent.trim(), selected: t.getAttribute('aria-selected') }))`);
   check(
     views.length === 2 && views[0].id === "pa-tab-chords" && views[0].selected === "true" && views[1].id === "pa-tab-tab" && /Beta/.test(views[1].text),
@@ -252,7 +259,7 @@ try {
   await shot("01-play-along-empty.png");
 
   // ---------- stop part-way ----------
-  if (fresh) {
+  if (fresh && !chordsReady) {
     await waitFor(`(() => { const b = [...document.querySelectorAll('${PA} button')].find(b => b.textContent.trim() === 'Find the chords'); return b && !b.disabled; })()`, 10000, "Find the chords");
     await clickButton("Find the chords");
     await waitFor(`!!document.querySelector('[data-testid="progress-chords"]')`, 10000, "the chords' progress");
@@ -283,6 +290,7 @@ try {
   const timings = {};
   if (fresh) {
     let t0 = performance.now();
+    if (!chordsReady) {
     await clickButton("Find the chords");
     await waitFor(`!!document.querySelector('[data-testid="progress-chords"]')`, 10000, "the chords' progress");
     check(await evaluate(`document.activeElement?.textContent.trim() === "Stop"`), "the focus moves to Stop when the job starts (its button is gone)");
@@ -291,6 +299,7 @@ try {
     check(await evaluate(`!!document.querySelector('[data-testid="chord-strip"]')`), "the chords are shown", `${timings.chords.toFixed(1)} s`);
     await sleep(200);
     check(await evaluate(`document.activeElement?.id === "pa-chords-title"`), "then the focus is on the Chords heading", await evaluate(`document.activeElement?.tagName + "#" + document.activeElement?.id`));
+    }
 
     await showView("tab");
     if (part === "bass") await clickAt('input[name="pa-part"][value="bass"]');
