@@ -1852,3 +1852,8 @@ was changed (docs/justification/engine.md section 24).
   `npx tauri build` makes `Toolshed_0.4.1_x64-setup.exe` (2.48 MiB).
 - **Only a Mac can confirm:** what the chords v2 entry lists (the chords on Arthur's songs, the
   chord model on Apple Silicon, the paste and fix panels in WKWebView), and the v0.4.1 list above.
+- **Released.** `v0.4.1` (with chords v2 merged in) pushed to `main` as a fast-forward to 4fa592d,
+  noreply emails only. Rechecked before the push: app vitest 680 passed, 1 skipped; engine pytest
+  346 passed. Tag v0.4.1 on 4fa592d; release run 48050255753 passed every job (tests on Windows
+  and macOS, both builds, the draft), with no retry needed. Published Toolshed v0.4.1 as Latest
+  with `Toolshed_0.4.1_aarch64.dmg` and `Toolshed_0.4.1_x64-setup.exe`; the .dmg link returns 200.
