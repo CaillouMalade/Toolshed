@@ -235,13 +235,21 @@ describe("play along: the speech model download", () => {
 });
 
 describe("Play along v0.3", () => {
-  it("opens on Chords, with Tab beside it marked Beta, and no blurb under the title", () => {
+  it("has two cards, Chords then Tab marked Beta, both shown at once, and no blurb under the title (v0.4.1)", () => {
     const html = render(state({ chords: CHORDS, tabs: { guitar: TAB, bass: null } }));
-    expect(html).toContain('role="tablist" aria-label="Play along"');
-    expect(html).toMatch(/role="tab" id="pa-tab-chords" aria-selected="true" aria-controls="pa-panel-chords" tabindex="0"/);
-    expect(html).toMatch(/role="tab" id="pa-tab-tab" aria-selected="false" aria-controls="pa-panel-tab" tabindex="-1"[^>]*>Tab<span class="badge-beta">Beta<\/span><\/button>/);
-    expect(html).toMatch(/<div role="tabpanel" id="pa-panel-chords" aria-labelledby="pa-tab-chords">/);
-    expect(html).toMatch(/<div role="tabpanel" id="pa-panel-tab" aria-labelledby="pa-tab-tab" hidden="">/);
+    expect(html).not.toContain('role="tablist"');
+    expect(html).not.toContain('role="tabpanel"');
+    const chords = html.indexOf('<section class="sketch card playalong pa-chords-card" aria-labelledby="pa-chords-title" data-testid="playalong">');
+    const tab = html.indexOf('<section class="sketch card playalong pa-tab-card" aria-labelledby="pa-tab-title" data-testid="playalong-tab">');
+    expect(chords).toBeGreaterThan(-1);
+    expect(tab).toBeGreaterThan(chords);
+    expect(html).toMatch(/<h2 id="pa-chords-title" tabindex="-1">Chords<\/h2>/);
+    expect(html).toMatch(/<h2 id="pa-tab-title" tabindex="-1">Tab <span class="badge-beta">Beta<\/span><\/h2>/);
+    // The lyrics stay with the chords; the tab and its instrument choice are in the second card.
+    expect(html.indexOf('id="pa-lyrics-title"')).toBeGreaterThan(chords);
+    expect(html.indexOf('id="pa-lyrics-title"')).toBeLessThan(tab);
+    expect(html.indexOf('name="pa-part"')).toBeGreaterThan(tab);
+    expect(html.indexOf("Copy the tab as text")).toBeGreaterThan(tab);
     expect(html).not.toContain("saved with it. They follow the player");
   });
 
@@ -270,7 +278,7 @@ describe("sections in Play along", () => {
       <PlayAlong runDir="d" result={bandResult()} player={player} transpose={0} initial={state({ chords: CHORDS, sections: SECTIONS })} speechReady={false} onLoop={() => {}} />,
     );
     expect(render(state({ chords: CHORDS, sections: SECTIONS }))).not.toContain("Loop Chorus"); // no loop without the player's loop
-    const bar = html.slice(html.indexOf('data-testid="sections"'), html.indexOf('id="pa-chords-title"'));
+    const bar = html.slice(html.indexOf('data-testid="sections"'), html.indexOf('class="pa-section"'));
     expect(bar).toContain('<span class="section-name">Intro</span><span class="seek-time">0:00</span>');
     expect(bar).toMatch(/<li class="section-item section-chorus section-now"><button type="button" class="section-go" aria-current="true"/);
     // Each loop button names its times: several choruses must be told apart.

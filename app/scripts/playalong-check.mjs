@@ -122,7 +122,8 @@ async function clickAt(selector) {
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", clickCount: 1 });
   await sleep(150);
 }
-const PA = '[data-testid="playalong"]';
+// v0.4.1: two cards, Chords (data-testid="playalong") and Tab ("playalong-tab").
+const PA = '[data-testid^="playalong"]';
 /** The play-along button whose text is exactly `text`: null, or whether it is disabled. */
 const buttonState = (text) =>
   evaluate(`(() => { const b = [...document.querySelectorAll('${PA} button')].find(b => b.textContent.trim() === ${JSON.stringify(text)}); return b ? { disabled: b.disabled } : null; })()`);
@@ -141,11 +142,9 @@ async function clickPlayer(label) {
   if (!ok) throw new Error(`no "${label}" button in the player bar`);
   await clickAt("[data-pc]");
 }
-/** Show one of the card's two views, "chords" or "tab" (v0.3: the tab strip is drawn on the Tab view). */
+/** Bring the "chords" or the "tab" card into view (v0.4.1: two cards, both always shown). */
 async function showView(view) {
-  if (await evaluate(`document.querySelector('[data-testid="pa-tab-${view}"]')?.getAttribute('aria-selected') === 'true'`)) return;
-  await clickAt(`[data-testid="pa-tab-${view}"]`);
-  await waitFor(`document.querySelector('[data-testid="pa-tab-${view}"]')?.getAttribute('aria-selected') === 'true'`, 3000, `the ${view} view`);
+  await evaluate(`document.querySelector('[data-testid="${view === "tab" ? "playalong-tab" : "playalong"}"]')?.scrollIntoView({ block: "start" }), true`);
   await sleep(200);
 }
 const KEYS = {
@@ -250,11 +249,11 @@ try {
   else if (chordsReady) {
     check(await evaluate(`!!document.querySelector('[data-testid="chord-strip"]')`), "the chords came with the separation: shown at once, no job to run (engine 0.4)");
   }
-  const views = await evaluate(`[...document.querySelectorAll('${PA} [role="tab"]')].map(t => ({ id: t.dataset.testid, text: t.textContent.trim(), selected: t.getAttribute('aria-selected') }))`);
+  const cards = await evaluate(`[...document.querySelectorAll('${PA}')].map(c => ({ id: c.dataset.testid, title: c.querySelector('h2')?.textContent.trim() }))`);
   check(
-    views.length === 2 && views[0].id === "pa-tab-chords" && views[0].selected === "true" && views[1].id === "pa-tab-tab" && /Beta/.test(views[1].text),
-    "Play along opens on Chords; Tab is the second view, marked Beta",
-    views.map((v) => `${v.text}${v.selected === "true" ? " (selected)" : ""}`).join(", "),
+    cards.length === 2 && cards[0].id === "playalong" && cards[0].title === "Chords" && cards[1].id === "playalong-tab" && /^Tab\s*Beta$/.test(cards[1].title),
+    "Chords and Tab (Beta) are two cards, Chords first (v0.4.1)",
+    cards.map((c) => c.title).join(", "),
   );
   await shot("01-play-along-empty.png");
 

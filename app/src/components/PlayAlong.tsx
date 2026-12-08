@@ -7,8 +7,9 @@
 // v0.3: two tabs, Chords (the shapes, the chord line and the lyrics under them) first, and Tab,
 // marked Beta. The lyrics are looked up by themselves when the track has an artist and a title.
 // v0.3.2: Tab also offers the drum sheet (kick, snare, hi-hat), Beta too.
+// v0.4.1: Chords and Tab are two cards, one under the other, instead of two tabs of one card.
 
-import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type FormEvent, type ReactElement } from "react";
 import type { AppError, EngineResult } from "../contract";
 import { stemLabel } from "../describe";
 import { copyText } from "../clipboard";
@@ -118,11 +119,10 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
   // when there is one, else on the section's heading (a focus left elsewhere stays there). This
   // runs in an effect, after React removed the button: an animation frame could come before that
   // render, find the focus still on Stop, leave it, and the focus then fell to the page.
-  const cardRef = useRef<HTMLElement | null>(null);
   const [refocusAfter, setRefocusAfter] = useState<{ job: Job } | null>(null);
   const refocus = (job: Job) => setRefocusAfter({ job });
   useEffect(() => {
-    if (refocusAfter) refocusTarget(cardRef.current, document.activeElement, document.body, refocusAfter.job)?.focus();
+    if (refocusAfter) refocusTarget(document, document.activeElement, document.body, refocusAfter.job)?.focus();
   }, [refocusAfter]);
 
   /** `auto`: started by itself (the lyrics lookup), so the focus is left where it is. */
@@ -201,57 +201,16 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
   }, [state.loaded, state.namesKnown, state.running === null, runDir]);
 
   const sections = useMemo(() => namedSections(state.sections), [state.sections]);
-  const [view, setView] = useState<"chords" | "tab">("chords");
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const views = ["chords", "tab"] as const;
-  const onTabKey = (e: ReactKeyboardEvent, i: number) => {
-    const to = e.key === "ArrowRight" ? (i + 1) % 2 : e.key === "ArrowLeft" ? (i + 1) % 2 : e.key === "Home" ? 0 : e.key === "End" ? 1 : -1;
-    if (to < 0) return;
-    e.preventDefault();
-    setView(views[to]);
-    tabs.current[to]?.focus();
-  };
 
+  // v0.4.1: two cards, Chords (the shapes, the chord line, the lyrics) and Tab (Beta) under it,
+  // where v0.3 had one card with a Chords / Tab switch. Same content, same jobs, one state.
   return (
-    <section ref={cardRef} className="sketch card playalong" aria-labelledby="playalong-title" data-testid="playalong">
-      <div className="pa-head">
-        <h2 id="playalong-title">Play along</h2>
-        <div className="pa-tabs" role="tablist" aria-label="Play along">
-          {views.map((v, i) => (
-            <button
-              key={v}
-              ref={(el) => {
-                tabs.current[i] = el;
-              }}
-              type="button"
-              role="tab"
-              id={`pa-tab-${v}`}
-              aria-selected={view === v}
-              aria-controls={`pa-panel-${v}`}
-              tabIndex={view === v ? 0 : -1}
-              className={`btn btn-sm btn-toggle-text pa-tab${view === v ? " on" : ""}`}
-              data-testid={`pa-tab-${v}`}
-              onClick={() => setView(v)}
-              onKeyDown={(e) => onTabKey(e, i)}
-            >
-              {v === "chords" ? "Chords" : "Tab"}
-              {v === "tab" && <span className="badge-beta">Beta</span>}
-            </button>
-          ))}
-        </div>
-      </div>
-      <p className="visually-hidden" role="status">
-        {state.running ? runningWords(state.running.job, state.running.message) : announce}
-      </p>
-
-      <div role="tabpanel" id="pa-panel-chords" aria-labelledby="pa-tab-chords" hidden={view !== "chords"}>
-        {sections.length > 0 && <SectionsBar sections={sections} playhead={player.playhead} onSeek={player.seek} loop={loop} onLoop={onLoop} />}
-      {/* ---------- Chords ---------- */}
-      <section className="pa-section" aria-labelledby="pa-chords-title">
-        <div className="pa-section-head">
-          <h3 id="pa-chords-title" tabIndex={-1}>
+    <>
+      <section className="sketch card playalong pa-chords-card" aria-labelledby="pa-chords-title" data-testid="playalong">
+        <div className="pa-head">
+          <h2 id="pa-chords-title" tabIndex={-1}>
             Chords
-          </h3>
+          </h2>
           {keyName(key, transpose) && (
             <span className="soft pa-key">
               Key: {keyName(key, transpose)}
@@ -260,54 +219,57 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
           )}
           {state.chords && <InfoTip label="About the shapes">{SHAPES_NOTE}</InfoTip>}
         </div>
-        {state.chords && state.running?.job !== "chords" ? (
-          <ChordsView chords={state.chords.chords} playhead={player.playhead} transpose={transpose} name={name} onSeek={player.seek} paged={reduced} />
-        ) : (
-          state.running?.job !== "chords" &&
-          !state.errors.chords && (
-            <StartJob
-              text="A shape for each chord of the song, and a line of chords that moves with the music."
-              action="Find the chords"
-              onStart={() => start("chords")}
-              busyWith={busyWith("chords")}
-              loaded={state.loaded}
-            />
-          )
-        )}
-        {jobArea("chords")}
+        <p className="visually-hidden" role="status">
+          {state.running ? runningWords(state.running.job, state.running.message) : announce}
+        </p>
+
+        {sections.length > 0 && <SectionsBar sections={sections} playhead={player.playhead} onSeek={player.seek} loop={loop} onLoop={onLoop} />}
+        <div className="pa-section">
+          {state.chords && state.running?.job !== "chords" ? (
+            <ChordsView chords={state.chords.chords} playhead={player.playhead} transpose={transpose} name={name} onSeek={player.seek} paged={reduced} />
+          ) : (
+            state.running?.job !== "chords" &&
+            !state.errors.chords && (
+              <StartJob
+                text="A shape for each chord of the song, and a line of chords that moves with the music."
+                action="Find the chords"
+                onStart={() => start("chords")}
+                busyWith={busyWith("chords")}
+                loaded={state.loaded}
+              />
+            )
+          )}
+          {jobArea("chords")}
+        </div>
+
+        {/* ---------- Lyrics ---------- */}
+        <LyricsSection
+          state={state}
+          hasVocals={hasVocals}
+          sections={sections}
+          vocalsHeard={stems.some((s) => s.name === "vocals" && s.present)}
+          playhead={player.playhead}
+          name={name}
+          reduced={reduced}
+          onSeek={player.seek}
+          onGet={getLyrics}
+          busyWith={busyWith("lyrics")}
+          jobArea={jobArea("lyrics")}
+          dispatch={dispatch}
+          speechReady={speechReady}
+          askDownload={askDownload}
+          onDownload={() => void start("lyrics", lyricsQuery(state, "transcribe"))}
+          onNotNow={() => {
+            setAskDownload(null);
+            // The question and its buttons are gone: focus goes back to the section, not the page.
+            requestAnimationFrame(() => document.getElementById("pa-lyrics-title")?.focus());
+          }}
+        />
       </section>
 
-      {/* ---------- Lyrics ---------- */}
-      <LyricsSection
-        state={state}
-        hasVocals={hasVocals}
-        sections={sections}
-        vocalsHeard={stems.some((s) => s.name === "vocals" && s.present)}
-        playhead={player.playhead}
-        name={name}
-        reduced={reduced}
-        onSeek={player.seek}
-        onGet={getLyrics}
-        busyWith={busyWith("lyrics")}
-        jobArea={jobArea("lyrics")}
-        dispatch={dispatch}
-        speechReady={speechReady}
-        askDownload={askDownload}
-        onDownload={() => void start("lyrics", lyricsQuery(state, "transcribe"))}
-        onNotNow={() => {
-          setAskDownload(null);
-          // The question and its buttons are gone: focus goes back to the section, not the page.
-          requestAnimationFrame(() => document.getElementById("pa-lyrics-title")?.focus());
-        }}
-      />
-
-      </div>
-
-      {/* ---------- Tab ---------- */}
-      <div role="tabpanel" id="pa-panel-tab" aria-labelledby="pa-tab-tab" hidden={view !== "tab"}>
-        <TabSection state={state} stems={stems} playhead={player.playhead} transpose={transpose} reduced={reduced} onSeek={player.seek} onStart={start} busyWith={busyWith} jobArea={jobArea} dispatch={dispatch} />
-      </div>
-    </section>
+      {/* ---------- Tab (its own card) ---------- */}
+      <TabSection state={state} stems={stems} playhead={player.playhead} transpose={transpose} reduced={reduced} onSeek={player.seek} onStart={start} busyWith={busyWith} jobArea={jobArea} dispatch={dispatch} />
+    </>
   );
 }
 
@@ -581,15 +543,19 @@ function TabSection({
     </fieldset>
   );
 
+  const head = (
+    <div className="pa-head">
+      <h2 id="pa-tab-title" tabIndex={-1}>
+        Tab <span className="badge-beta">Beta</span>
+      </h2>
+      {parts}
+    </div>
+  );
+
   if (part === "drums") {
     return (
-      <section className="pa-section" aria-labelledby="pa-tab-title">
-        <div className="pa-section-head">
-          <h3 id="pa-tab-title" tabIndex={-1}>
-            Tab
-          </h3>
-          {parts}
-        </div>
+      <section className="sketch card playalong pa-tab-card" aria-labelledby="pa-tab-title" data-testid="playalong-tab">
+        {head}
         <DrumSheet state={state} stem={stem} playhead={playhead} reduced={reduced} onSeek={onSeek} onStart={() => onStart(job)} busyWith={busyWith(job)} />
         {jobArea(job)}
       </section>
@@ -609,13 +575,8 @@ function TabSection({
   };
 
   return (
-    <section className="pa-section" aria-labelledby="pa-tab-title">
-      <div className="pa-section-head">
-        <h3 id="pa-tab-title" tabIndex={-1}>
-          Tab
-        </h3>
-        {parts}
-      </div>
+    <section className="sketch card playalong pa-tab-card" aria-labelledby="pa-tab-title" data-testid="playalong-tab">
+      {head}
 
       {tab && state.running?.job !== job ? (
         <>

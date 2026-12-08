@@ -190,11 +190,11 @@ await waitFor(`!!document.querySelector('[data-testid="chord-strip"]')`, 15000);
 await pair("07-playalong-chords");
 await scrollTo("#pa-lyrics-title");
 await pair("08-playalong-lyrics");
-await evaluate(`document.querySelector('[data-testid="pa-tab-tab"]').click(), true`);
+await evaluate(`document.querySelector('[data-testid="playalong-tab"]')?.scrollIntoView({ block: 'start' }), true`);
 await waitFor(`!!document.querySelector("canvas.tab-canvas")`, 15000);
 await scrollTo(".tab-view", "center");
 await pair("09-playalong-tab", { expectCanvas: true });
-await evaluate(`document.querySelector('[data-testid="pa-tab-chords"]').click(), true`);
+await evaluate(`document.querySelector('[data-testid="playalong"]')?.scrollIntoView({ block: 'start' }), true`);
 
 // 8. Dialogs and menus: export, settings (the engine picker), the Fix menu and one of its
 //    dialogs, and the top bar's Library | New track.

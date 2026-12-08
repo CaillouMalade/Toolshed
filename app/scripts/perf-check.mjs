@@ -159,13 +159,11 @@ await sleep(300);
 result.playback.mixer = await measure("playing, mixer in view");
 // v0.3 opens Play along on its Chords view: measured as it opens, then on the Tab view (the
 // view v0.2 opened on, so "tab" compares across versions).
-const tabButton = `document.querySelector('[data-testid="pa-tab-tab"]')`;
-if (await evaluate(`!!${tabButton}`)) {
+// v0.4.1: Chords and Tab are two cards; the tab is measured with its card in view.
+if (await evaluate(`!!document.querySelector('[data-testid="playalong"]')`)) {
   await evaluate(`document.querySelector('[data-testid="playalong"]')?.scrollIntoView({ block: "center" }), true`);
   await sleep(300);
   result.playback.playalongChords = await measure("playing, Play along (Chords) in view");
-  await evaluate(`${tabButton}.click(), true`);
-  await sleep(300);
 }
 await evaluate(`document.querySelector('[data-testid="tab-strip"], .tab-strip, .tab-view, canvas.tab-canvas')?.scrollIntoView({ block: "center" }), true`);
 await sleep(300);

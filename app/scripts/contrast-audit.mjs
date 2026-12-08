@@ -77,10 +77,10 @@ await waitFor(`window.__musicEncoderTest.state().phase === "ready"`, 180000); aw
 const names = (await evaluate("window.__musicEncoderTest.state()")).mixer.channels.map((c) => c.name);
 await evaluate(`window.__musicEncoderTest.dispatch({type:"focus_channel", name: ${JSON.stringify(names[1])}}), true`);
 await audit("results (mixer, about, practice, play along on chords, player bar)");
-await evaluate(`document.querySelector('[data-testid="pa-tab-tab"]').click(), true`);
+await evaluate(`document.querySelector('[data-testid="playalong-tab"]')?.scrollIntoView({ block: 'start' }), true`);
 await waitFor(`!!document.querySelector("canvas.tab-canvas")`, 15000); await sleep(300);
 await audit("play along on tab");
-await evaluate(`document.querySelector('[data-testid="pa-tab-chords"]').click(), true`);
+await evaluate(`document.querySelector('[data-testid="playalong"]')?.scrollIntoView({ block: 'start' }), true`);
 await evaluate(`window.__musicEncoderTest.dispatch({type:"toggle_mute", name: ${JSON.stringify(names[2])}}), true`);
 await audit("mixer with a part muted");
 const esc = () => send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
