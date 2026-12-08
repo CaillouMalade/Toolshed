@@ -37,7 +37,7 @@ export function CompareSwitch({ compare, own, dispatch }: { compare: CompareStat
     return (
       <button
         type="button"
-        className={`btn btn-sm ab-side${on ? " on" : ""}`}
+        className={`btn btn-sm btn-toggle-text ab-side${on ? " on" : ""}`}
         aria-pressed={on}
         aria-disabled={(!ready && which === "b") || undefined}
         data-testid={`ab-${which}`}
