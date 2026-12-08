@@ -39,6 +39,7 @@ import { limiterCurve, LIMITER_HEADROOM } from "./limiter";
 import { isUnityRatio, shifterLatencyFrames } from "./phaseVocoder";
 import { loopFrames, loopSeam, METRONOME_LOOKAHEAD_S, metronomeTimes, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
 import workletUrl from "./pitchCorrector.worklet.ts?worker&url";
+import { TEST_HOOKS } from "../testHooks";
 
 /** Scheduling headroom so all sources get the same start time even if the main thread is busy. */
 export const START_DELAY_S = 0.025;
@@ -152,6 +153,11 @@ export class AudioEngine {
    */
   static async create(opts: { context?: BaseAudioContext } = {}): Promise<AudioEngine> {
     const ctx = opts.context ?? new AudioContext({ latencyHint: "playback" });
+    // Checks read every context the app made, to see that the ones left behind are closed.
+    if (TEST_HOOKS && typeof window !== "undefined") {
+      const w = window as unknown as { __musicEncoderContexts?: BaseAudioContext[] };
+      (w.__musicEncoderContexts ??= []).push(ctx);
+    }
     const engine = new AudioEngine(ctx);
     try {
       await ctx.audioWorklet.addModule(workletUrl);
@@ -706,12 +712,34 @@ export class AudioEngine {
     };
   }
 
+  /** The engine was released: it plays nothing and never will again. */
+  get released(): boolean {
+    return this.disposed;
+  }
+
+  /**
+   * Stop everything and free the audio device: every source, the metronome's clicks and its
+   * timer, the idle and unplug timers, the pitch corrector, then the context itself (a closed
+   * context renders nothing). Safe to call twice. After it, play() does nothing.
+   */
   async dispose(): Promise<void> {
+    if (this.disposed) return;
     this.disposed = true;
+    this.transport++;
     this.cancelIdle();
     this.stopSources();
+    this.anchor = stoppedAt(this.anchor.offset, this.anchor.rate);
     this.restartMetronome();
+    if (this.metronomeTimer !== null) clearInterval(this.metronomeTimer);
+    this.metronomeTimer = null;
     if (this.unplugTimer) clearTimeout(this.unplugTimer);
+    this.unplugTimer = null;
+    try {
+      this.corrector?.disconnect();
+      this.corrector?.port.close();
+    } catch {
+      // already gone
+    }
     if (!isOffline(this.ctx)) await (this.ctx as AudioContext).close().catch(() => undefined);
   }
 
