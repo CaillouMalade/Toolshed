@@ -6,6 +6,8 @@ import { initialPlayAlong, type PlayAlongState } from "../playalong/state";
 import type { ChordsResult, DrumsResult, LyricsResult, SectionsResult, TabResult } from "../playalong/types";
 import { sampleResult } from "../test/fixtures";
 import { DownloadQuestion, PlayAlong, refocusTarget } from "./PlayAlong";
+import { RepeatCard } from "./RepeatCard";
+import { namedSections } from "../playalong/timeline";
 
 const stem = (name: string, present = true): StemInfo => ({
   name, path: `C:\\runs\\1\\stems\\${name}.wav`, present, energy_share: 0.2, rms_dbfs: -20, active_seconds: 100, active_ranges: [[0, 100]],
@@ -292,6 +294,30 @@ describe("sections in Play along", () => {
     );
     expect(html).toMatch(/class="btn btn-icon btn-ghost btn-sm section-loop on" aria-pressed="true" aria-label="Loop Chorus, 0:04 to 0:08" title="Stop looping Chorus"/);
     expect(render(state({ chords: CHORDS, sections: { ...SECTIONS, confident: false } }))).not.toContain('data-testid="sections"');
+  });
+
+  it("leaves the sections out of the Chords card where Play a part on repeat shows them (v0.4.1)", () => {
+    const html = renderToStaticMarkup(
+      <PlayAlong runDir="d" result={bandResult()} player={player} transpose={0} initial={state({ chords: CHORDS, sections: SECTIONS })} speechReady={false} onLoop={() => {}} onSections={() => {}} />,
+    );
+    expect(html).not.toContain('data-testid="sections"');
+    expect(html).toContain('data-testid="chord-strip"');
+  });
+
+  it("Play a part on repeat: one folded button, the same pills when open, nothing without sections", () => {
+    const named = namedSections(SECTIONS);
+    const card = (open: boolean, loop = { a: null, b: null, on: false }) =>
+      renderToStaticMarkup(<RepeatCard sections={named} playhead={fixedPlayhead(5)} onSeek={() => {}} loop={loop} onLoop={() => {}} open={open} onOpen={() => {}} />);
+    const closed = card(false);
+    expect(closed).toMatch(/<button type="button" class="repeat-toggle" aria-expanded="false" aria-controls="[^"]+" data-testid="repeat-toggle">/);
+    expect(closed).toContain("Play a part on repeat");
+    expect(closed).toMatch(/<div id="[^"]+" hidden="">/);
+    const open = card(true, { a: 4.1, b: 8, on: true });
+    expect(open).toContain('aria-expanded="true"');
+    expect(open).not.toMatch(/<div id="[^"]+" hidden="">/);
+    expect(open).toContain('<span class="section-name">Intro</span><span class="seek-time">0:00</span>');
+    expect(open).toMatch(/section-loop on" aria-pressed="true" aria-label="Loop Chorus, 0:04 to 0:08"/);
+    expect(renderToStaticMarkup(<RepeatCard sections={[]} playhead={fixedPlayhead(0)} onSeek={() => {}} loop={{ a: null, b: null, on: false }} onLoop={() => {}} open={true} onOpen={() => {}} />)).toBe("");
   });
 
   it("names the section a lyric line opens, over it and in its spoken name", () => {

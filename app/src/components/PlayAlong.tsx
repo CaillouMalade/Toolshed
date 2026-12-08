@@ -57,6 +57,8 @@ interface Props {
   loop?: LoopState;
   /** Loop a section (again: stop looping it). */
   onLoop?: (start: number, end: number) => void;
+  /** The song's named sections as they are read or made: "Play a part on repeat" shows them (v0.4.1). */
+  onSections?: (sections: (Section & { name: string })[]) => void;
 }
 
 const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", drums: "pa-tab-title", lyrics: "pa-lyrics-title" };
@@ -75,7 +77,7 @@ const READY_WORDS: Record<Job, string> = {
   lyrics: "The lyrics are ready.",
 };
 
-export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven, onChords, loop, onLoop }: Props) {
+export function PlayAlong({ runDir, result, player, transpose, initial, speechReady: speechGiven, onChords, loop, onLoop, onSections }: Props) {
   const stems = result.stems;
   const [state, dispatch] = useReducer(playAlongReducer, initial ?? { ...initialPlayAlong, runDir, part: defaultPart(stems) });
   useEffect(() => {
@@ -201,6 +203,9 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
   }, [state.loaded, state.namesKnown, state.running === null, runDir]);
 
   const sections = useMemo(() => namedSections(state.sections), [state.sections]);
+  useEffect(() => {
+    onSections?.(sections);
+  }, [sections, onSections]);
 
   // v0.4.1: two cards, Chords (the shapes, the chord line, the lyrics) and Tab (Beta) under it,
   // where v0.3 had one card with a Chords / Tab switch. Same content, same jobs, one state.
@@ -223,7 +228,9 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
           {state.running ? runningWords(state.running.job, state.running.message) : announce}
         </p>
 
-        {sections.length > 0 && <SectionsBar sections={sections} playhead={player.playhead} onSeek={player.seek} loop={loop} onLoop={onLoop} />}
+        {/* The sections are in "Play a part on repeat" under Practice (v0.4.1); shown here only
+            where nothing else shows them. */}
+        {!onSections && sections.length > 0 && <SectionsBar sections={sections} playhead={player.playhead} onSeek={player.seek} loop={loop} onLoop={onLoop} />}
         <div className="pa-section">
           {state.chords && state.running?.job !== "chords" ? (
             <ChordsView chords={state.chords.chords} playhead={player.playhead} transpose={transpose} name={name} onSeek={player.seek} paged={reduced} />

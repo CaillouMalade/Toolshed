@@ -61,6 +61,8 @@ import { HeavierModelDialog } from "./components/HeavierModel";
 import { OpenTrackPill } from "./components/OpenTrackPill";
 import { FixDialog, FixMenu, type FixContext, type FixMode } from "./components/FixPanel";
 import { PracticeCard } from "./components/PracticeCard";
+import { readRepeatOpen, RepeatCard, writeRepeatOpen } from "./components/RepeatCard";
+import type { Section } from "./playalong/types";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
 import type { ChordsResult } from "./playalong/types";
 
@@ -167,6 +169,13 @@ export function App() {
   // The chords Play along read or made for this track: their key stands in for a key the track
   // has not got, their beats for the metronome on tracks separated before engine 0.3.0.
   const [chords, setChords] = useState<ChordsResult | null>(null);
+  // The song's sections (Play along reads or makes them), for "Play a part on repeat".
+  const [sections, setSections] = useState<(Section & { name: string })[]>([]);
+  const [repeatOpen, setRepeatOpen] = useState(readRepeatOpen);
+  const openRepeat = useCallback((open: boolean) => {
+    setRepeatOpen(open);
+    writeRepeatOpen(open);
+  }, []);
   const beats = useMemo(() => {
     const own = state.result?.description.beats;
     if (own && own.length > 1) return own;
@@ -969,6 +978,7 @@ export function App() {
                 pitchCorrectionAvailable={pitchCorrectionAvailable}
                 hasBeats={beats !== null}
               />
+              <RepeatCard sections={sections} playhead={playhead} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
             </div>
             <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} />
             {state.runDir && (
@@ -978,6 +988,7 @@ export function App() {
                 player={mixerPlayer}
                 transpose={state.mixer.transpose}
                 onChords={setChords}
+                onSections={setSections}
                 loop={state.mixer.loop}
                 onLoop={loopSection}
               />

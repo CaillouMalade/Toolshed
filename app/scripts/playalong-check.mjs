@@ -338,28 +338,37 @@ try {
   );
   await shot("03-play-along-made.png");
 
-  // ---------- the sections bar (v0.3) ----------
-  // Shown on the Chords view when the engine is confident of the song's sections.
+  // ---------- the sections (v0.3; v0.4.1: under Practice, "Play a part on repeat") ----------
+  // Shown when the engine is confident of the song's sections, folded behind one button.
   if (sections?.confident && sections.sections.length > 1) {
-    await showView("chords");
-    const items = await evaluate(`[...document.querySelectorAll('${PA} ol.section-list > li')].map(li => li.querySelector('.section-name')?.textContent ?? '')`);
+    const RC = '[data-testid="repeat-card"]';
+    check(await evaluate(`!!document.querySelector('${RC}') && !document.querySelector('[data-testid="playalong"] ol.section-list')`), "the sections are under Practice, not in the Chords card");
+    if ((await evaluate(`document.querySelector('[data-testid="repeat-toggle"]')?.getAttribute('aria-expanded')`)) !== "true") {
+      // From the keyboard: focus the button, then Enter.
+      await evaluate(`document.querySelector('[data-testid="repeat-toggle"]').focus(), true`);
+      await press("Enter");
+      await waitFor(`document.querySelector('[data-testid="repeat-toggle"]')?.getAttribute('aria-expanded') === 'true'`, 3000, "Play a part on repeat opened with Enter");
+    }
+    await evaluate(`document.querySelector('${RC}').scrollIntoView({ block: "center" }), true`);
+    await shot("02b-repeat-open.png");
+    const items = await evaluate(`[...document.querySelectorAll('${RC} ol.section-list > li')].map(li => li.querySelector('.section-name')?.textContent ?? '')`);
     check(items.length === sections.sections.length, "the sections bar lists every section", items.join(", "));
     const i = Math.min(2, sections.sections.length - 1);
     const sec = sections.sections[i];
-    await clickAt(`${PA} ol.section-list > li:nth-child(${i + 1}) .section-go`);
+    await clickAt(`${RC} ol.section-list > li:nth-child(${i + 1}) .section-go`);
     await sleep(300);
     const at = (await player()).position;
     check(Math.abs(at - sec.start) < 0.15, "a section plays from its start", `${items[i]}: ${at.toFixed(2)} s, starts at ${sec.start} s`);
-    check(await evaluate(`document.querySelector('${PA} ol.section-list > li:nth-child(${i + 1}) .section-go')?.getAttribute('aria-current') === 'true'`), "the section playing is marked");
-    await clickAt(`${PA} ol.section-list > li:nth-child(${i + 1}) .section-loop`);
+    check(await evaluate(`document.querySelector('${RC} ol.section-list > li:nth-child(${i + 1}) .section-go')?.getAttribute('aria-current') === 'true'`), "the section playing is marked");
+    await clickAt(`${RC} ol.section-list > li:nth-child(${i + 1}) .section-loop`);
     await sleep(200);
     const loop = (await state()).mixer.loop;
     check(
-      loop.on && Math.abs(loop.a - sec.start) < 0.01 && Math.abs(loop.b - sec.end) < 0.01 && (await evaluate(`document.querySelector('${PA} ol.section-list > li:nth-child(${i + 1}) .section-loop')?.getAttribute('aria-pressed') === 'true'`)),
+      loop.on && Math.abs(loop.a - sec.start) < 0.01 && Math.abs(loop.b - sec.end) < 0.01 && (await evaluate(`document.querySelector('${RC} ol.section-list > li:nth-child(${i + 1}) .section-loop')?.getAttribute('aria-pressed') === 'true'`)),
       "its loop button loops the section (the player bar's A-B loop) and shows it pressed",
       JSON.stringify(loop),
     );
-    await clickAt(`${PA} ol.section-list > li:nth-child(${i + 1}) .section-loop`);
+    await clickAt(`${RC} ol.section-list > li:nth-child(${i + 1}) .section-loop`);
     await sleep(200);
     check(!(await state()).mixer.loop.on, "pressed again, the section stops looping");
     await dispatch({ type: "clear_loop" });
