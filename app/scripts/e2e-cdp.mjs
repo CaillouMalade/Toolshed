@@ -328,7 +328,7 @@ await evaluate(`(() => { const d = window.__musicEncoderTest.dispatch;
   d({type: 'toggle_solo', name: ${JSON.stringify(c)}});
   d({type: 'toggle_mute', name: ${JSON.stringify(b)}});
   d({type: 'set_volume', name: ${JSON.stringify(c)}, db: -6}); })()`);
-await sleep(250); // gain smoothing time constant is 15 ms
+await sleep(250); // gains settle within ~15 ms (2 ms time constant)
 e = await engine();
 const g = Object.fromEntries(stems.map((k) => [k, e.tracks[k]?.gain ?? 0]));
 check(Math.abs(g[a] - 1) < 0.01, `solo ${a} -> gain 1`, g[a].toFixed(3));

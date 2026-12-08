@@ -178,7 +178,7 @@ async function press(name) {
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: k.key, code: k.code, windowsVirtualKeyCode: k.windowsVirtualKeyCode });
   await sleep(150);
 }
-/** Parts heard, from the audio graph's gains once the 15 ms smoothing has settled. */
+/** Parts heard, from the audio graph's gains once the smoothing (2 ms time constant) has settled. */
 async function heard() {
   await sleep(250);
   const g = await graph();

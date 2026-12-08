@@ -43,7 +43,12 @@ import { TEST_HOOKS } from "../testHooks";
 
 /** Scheduling headroom so all sources get the same start time even if the main thread is busy. */
 export const START_DELAY_S = 0.025;
-const GAIN_SMOOTHING_S = 0.015;
+/**
+ * Time constant of a mix change while playing (mute, solo, a volume, the original): 2 ms, so the
+ * change is complete (-60 dB) in about 14 ms, heard as instant but without the click of a jump.
+ * It was 15 ms up to v0.4.0, a fade of about 0.1 s that could be heard on a loud part.
+ */
+export const GAIN_SMOOTHING_S = 0.002;
 /** The crossfade between the plain sound and the pitch corrector's. */
 export const CORRECTOR_FADE_S = 0.02;
 /** Metronome click: a short tick, under the music rather than over it. */
@@ -55,12 +60,6 @@ export const METRONOME_MIN_DB = -30;
 export const METRONOME_MAX_DB = 12;
 /** How often the metronome's scheduler looks ahead (the clicks themselves are on the audio clock). */
 const METRONOME_PUMP_MS = 50;
-/**
- * Paused for this long, the audio context is suspended: a running context keeps the audio thread
- * and the device busy rendering silence (7.7-11.9 % of a core measured in WebView2, v0.3.1
- * audit). A pause shorter than this resumes at once; after it, play() wakes the context first.
- */
-export const IDLE_SUSPEND_MS = 1500;
 
 /** Decoded samples of one file, at `sampleRate`. */
 export interface PcmAudio {
@@ -115,8 +114,6 @@ export class AudioEngine {
   private disposed = false;
   /** Counts play/pause/seek requests, so a play() that was waiting knows it is out of date. */
   private transport = 0;
-  /** Suspends the context once it has been paused for IDLE_SUSPEND_MS. */
-  private idleTimer: ReturnType<typeof setTimeout> | null = null;
   duration = 0;
 
   private constructor(ctx: BaseAudioContext) {
@@ -178,7 +175,6 @@ export class AudioEngine {
       console.warn("Pitch corrector unavailable, speed will change pitch:", err);
       engine.corrector = null;
     }
-    engine.idleSoon();
     return engine;
   }
 
@@ -348,7 +344,6 @@ export class AudioEngine {
   /** Start playing from where the playhead is. */
   async play(): Promise<void> {
     if (this.anchor.playing || this.disposed || this.tracks.size === 0) return;
-    this.cancelIdle();
     const request = ++this.transport;
     if (this.ctx.state !== "running" && !isOffline(this.ctx)) {
       await (this.ctx as AudioContext).resume();
@@ -510,31 +505,6 @@ export class AudioEngine {
     this.stopSources();
     this.anchor = stoppedAt(pos, this.anchor.rate);
     this.restartMetronome();
-    this.idleSoon();
-  }
-
-  /** Suspend the context after IDLE_SUSPEND_MS unless playing starts again (a real context only). */
-  private idleSoon(): void {
-    this.cancelIdle();
-    const ctx = this.ctx as AudioContext;
-    if (this.disposed || isOffline(this.ctx) || typeof ctx.suspend !== "function") return;
-    this.idleTimer = setTimeout(() => {
-      this.idleTimer = null;
-      if (this.anchor.playing || this.disposed || ctx.state !== "running") return;
-      // play() resumes it; a play() already waiting on resume() has bumped `transport` and
-      // checks it again, so a late suspend cannot leave it silent.
-      void ctx.suspend().catch(() => undefined);
-    }, IDLE_SUSPEND_MS);
-  }
-
-  private cancelIdle(): void {
-    if (this.idleTimer !== null) clearTimeout(this.idleTimer);
-    this.idleTimer = null;
-  }
-
-  /** The context is suspended to save the processor (paused for a while). For checks. */
-  get idle(): boolean {
-    return this.ctx.state === "suspended";
   }
 
   /** The loop's copy of one track: one memory copy, then the seam written over its end. */
@@ -673,7 +643,6 @@ export class AudioEngine {
       this.stopSources();
       this.anchor = stoppedAt(this.duration, this.anchor.rate);
       this.restartMetronome();
-      this.idleSoon();
       return true;
     }
     return false;
@@ -742,7 +711,6 @@ export class AudioEngine {
     if (this.disposed) return;
     this.disposed = true;
     this.transport++;
-    this.cancelIdle();
     this.stopSources();
     this.anchor = stoppedAt(this.anchor.offset, this.anchor.rate);
     this.restartMetronome();

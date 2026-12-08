@@ -140,7 +140,7 @@ async function press(name, modifiers = 0) {
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: k.key, code: k.code, windowsVirtualKeyCode: k.windowsVirtualKeyCode, modifiers });
   await sleep(120);
 }
-/** Gains as the audio graph has them once the 15 ms smoothing has settled. */
+/** Gains as the audio graph has them once the smoothing (2 ms time constant) has settled. */
 async function heardParts() {
   await sleep(250);
   const e = await engine();
