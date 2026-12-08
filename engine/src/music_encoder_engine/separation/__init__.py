@@ -7,6 +7,13 @@ app's model picker and for the docs, and nothing in the pipeline depends on it.
 
 from __future__ import annotations
 
+import ctypes
+import importlib.util
+import logging
+import platform
+import re
+import sys
+from pathlib import Path
 from typing import Callable
 
 from .base import ProgressFn, Separator
@@ -23,6 +30,74 @@ def cuda_available() -> bool:
     import torch
 
     return bool(torch.cuda.is_available())
+
+
+def _torch_cuda_build() -> str | None:
+    """The CUDA version the installed PyTorch was built for ("12.6"), read from its
+    `version.py` without importing it; None for a CPU-only build. Raises when it cannot tell."""
+    spec = importlib.util.find_spec("torch")
+    if spec is None or not spec.origin:
+        raise RuntimeError("PyTorch is not installed")
+    text = (Path(spec.origin).parent / "version.py").read_text(encoding="utf-8")
+    m = re.search(r"""^cuda\b[^=\n]*=\s*(None|'([^']*)'|"([^"]*)")""", text, re.MULTILINE)
+    if m is None:
+        raise RuntimeError("cannot read the CUDA version of the PyTorch build")
+    return m.group(2) or m.group(3) or None
+
+
+def _cuda_driver_devices() -> int:
+    """CUDA devices the NVIDIA driver reports (cuInit + cuDeviceGetCount through the driver
+    library, about 20 ms), honouring CUDA_VISIBLE_DEVICES as PyTorch does; 0 without a driver.
+    Also 0 when the driver is older than the CUDA major version PyTorch was built for."""
+    if sys.platform == "win32":
+        names = ("nvcuda.dll",)
+    elif sys.platform.startswith("linux"):
+        names = ("libcuda.so.1", "libcuda.so")
+    else:
+        return 0
+    lib = None
+    for name in names:
+        try:
+            lib = ctypes.WinDLL(name) if sys.platform == "win32" else ctypes.CDLL(name)
+            break
+        except OSError:
+            continue
+    if lib is None:
+        return 0
+    if lib.cuInit(0) != 0:
+        return 0
+    count, version = ctypes.c_int(0), ctypes.c_int(0)
+    if lib.cuDeviceGetCount(ctypes.byref(count)) != 0 or lib.cuDriverGetVersion(ctypes.byref(version)) != 0:
+        return 0
+    build = _torch_cuda_build()
+    if build and version.value // 1000 < int(build.split(".")[0]):
+        return 0
+    return count.value
+
+
+def cuda_available_quick() -> bool:
+    """What `cuda_available` answers, without importing PyTorch (2 to 5 s and 500 MB on a CUDA
+    build): a CUDA build of PyTorch and a driver that sees a device. Used by the model listing
+    only; a run asks PyTorch itself. Falls back to PyTorch when the quick check cannot tell."""
+    try:
+        if _torch_cuda_build() is None:
+            return False
+        return _cuda_driver_devices() > 0
+    except Exception as exc:  # unreadable install, odd driver: ask PyTorch
+        logging.getLogger(__name__).info("quick CUDA check failed (%s); asking PyTorch", exc)
+        return cuda_available()
+
+
+def mps_available_quick() -> bool:
+    """What `mps_available` answers on the PyPI builds, without importing PyTorch: an Apple
+    Silicon Mac on macOS 12.3 or later (where PyTorch's Metal backend runs)."""
+    if sys.platform != "darwin" or platform.machine() != "arm64":
+        return False
+    try:
+        major, minor = (int(x) for x in (platform.mac_ver()[0].split(".") + ["0"])[:2])
+    except ValueError:
+        return mps_available()
+    return (major, minor) >= (12, 3)
 
 
 def mps_available() -> bool:
@@ -143,6 +218,24 @@ for _name, _info in MODEL_INFO.items():
     _info["default"] = _name == DEFAULT_MODEL
 
 
+# What the model listing shows of each registered separator, so that listing never imports
+# PyTorch: its parts in output order, whether it runs on the GPU, and the flags a person choosing
+# a model sees. tests/test_cli.py checks this table against the separators themselves.
+CATALOG: dict[str, dict] = {
+    "htdemucs_6s": dict(sources=_SIX, uses_accelerator=True, development_only=False, description=""),
+    "htdemucs_ft": dict(sources=_FOUR, uses_accelerator=True, development_only=False, description=""),
+    "bs_roformer_sw": dict(sources=_SIX, uses_accelerator=True, development_only=False, description=""),
+    "bs_roformer_4stems_ft": dict(sources=_FOUR, uses_accelerator=True, development_only=False, description=""),
+    "scnet_xl_ihf": dict(sources=_FOUR, uses_accelerator=True, development_only=False, description=""),
+    "melband_guitar": dict(sources=["guitar", "other"], uses_accelerator=True, development_only=False,
+                           description=""),
+    "melband_vocals_kj": dict(sources=["vocals", "other"], uses_accelerator=True, development_only=False,
+                              description=""),
+    "hpss-baseline": dict(sources=["drums", "bass", "other"], uses_accelerator=False, development_only=True,
+                          description="Fast signal-processing split for development and tests, not a real separator."),
+}
+
+
 def get_separator(name: str) -> Separator:
     return REGISTRY[name]()
 
@@ -152,18 +245,18 @@ def weights_downloaded(name: str) -> bool | None:
     False, or None when unknown. The app adds a first download to its time estimates."""
     try:
         if name in ("htdemucs_6s", "htdemucs_ft"):
-            from .demucs_separator import weights_cached
+            from .demucs_weights import weights_cached
 
             return bool(weights_cached(name))
         if MODEL_INFO.get(name, {}).get("download_mb", 0) == 0:
             return True
-        from .msst_separator import SPECS, weights_cached as msst_cached
+        from .msst_specs import SPECS, weights_cached as msst_cached
 
         return bool(msst_cached(name)) if name in SPECS else None
     except Exception:  # an unreadable cache must not break the listing
         return None
 
 
-__all__ = ["CPU_DEFAULT_MODEL", "DEFAULT_MODEL", "MODEL_INFO", "REGISTRY", "ProgressFn", "Separator",
-           "accelerator", "cuda_available", "default_model", "get_separator", "mps_available",
-           "weights_downloaded"]
+__all__ = ["CATALOG", "CPU_DEFAULT_MODEL", "DEFAULT_MODEL", "MODEL_INFO", "REGISTRY", "ProgressFn", "Separator",
+           "accelerator", "cuda_available", "cuda_available_quick", "default_model", "get_separator",
+           "mps_available", "mps_available_quick", "weights_downloaded"]

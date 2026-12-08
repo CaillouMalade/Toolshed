@@ -10,9 +10,10 @@ four members and registers itself in `separation/__init__.py`.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
-import numpy as np
+if TYPE_CHECKING:  # annotations only: the model listing imports this without NumPy's 0.15 s
+    import numpy as np
 
 # progress(fraction within the separation stage 0..1, short message)
 ProgressFn = Callable[[float, str], None]

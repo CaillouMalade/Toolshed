@@ -237,3 +237,36 @@ def test_the_harmless_torch_sdp_kernel_warning_is_silenced_and_others_are_not():
                       "with updated signature.", FutureWarning)
         warnings.warn("something else is deprecated", FutureWarning)
     assert [str(w.message) for w in seen] == ["something else is deprecated"]
+
+
+def test_the_catalogue_matches_the_separators():
+    """`models` lists the separators from CATALOG without constructing them (no PyTorch):
+    every registered one must be in it, with what the separator itself says."""
+    from music_encoder_engine.separation import CATALOG, REGISTRY
+
+    assert set(CATALOG) == set(REGISTRY)
+    for name, make in REGISTRY.items():
+        separator = make()
+        known = CATALOG[name]
+        assert known["sources"] == list(separator.sources), name
+        assert known["uses_accelerator"] == bool(separator.uses_accelerator), name
+        assert known["development_only"] == bool(getattr(separator, "development_only", False)), name
+        assert known["description"] == str(getattr(separator, "description", "") or ""), name
+
+
+def test_models_never_imports_pytorch():
+    code = ("import sys; from music_encoder_engine import cli; cli.list_models(); "
+            "print('torch' in sys.modules, 'numpy' in sys.modules)")
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.split()[0] == "False"
+
+
+def test_the_quick_cuda_check_agrees_with_pytorch():
+    import torch
+
+    from music_encoder_engine.separation import _torch_cuda_build, cuda_available_quick, mps_available, mps_available_quick
+
+    assert cuda_available_quick() == torch.cuda.is_available()
+    assert _torch_cuda_build() == torch.version.cuda
+    assert mps_available_quick() == mps_available()

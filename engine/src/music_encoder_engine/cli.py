@@ -11,7 +11,8 @@
     music-encoder-engine tab <run-dir> --part guitar|bass [--json]
     music-encoder-engine lyrics <run-dir> [--artist A] [--title T] [--source auto|lrclib|transcribe] [--device ...] [--json]
 
-`resolve`, `search` and `version` never import PyTorch, so they answer in about a second.
+`resolve`, `search`, `version` and `models` never import PyTorch, so they answer in about a second
+(`models` reads the separators' catalogue and asks the NVIDIA driver directly).
 `chords`, `tab` and `lyrics` (play along) work on a folder `process` has finished."""
 
 from __future__ import annotations
@@ -29,8 +30,9 @@ from . import __version__
 from .errors import EngineError
 from .progress import Reporter
 
-# The separation package imports PyTorch (about 2 s): only `process` and `models` load it.
-_SEPARATION_COMMANDS = ("process", "models", "rework")
+# The separators import PyTorch (2 to 5 s, 500 MB): only `process` and `rework` load them (their
+# --model choices come from the registry). `models` lists them from a catalogue without it.
+_SEPARATION_COMMANDS = ("process", "rework")
 
 
 def build_parser(with_models: bool = True) -> argparse.ArgumentParser:
@@ -166,22 +168,25 @@ def _display_info() -> dict:
 
 
 def cuda_available() -> bool:
-    from .separation import cuda_available as check
+    """For the listing: the quick check (no PyTorch import), which falls back to PyTorch."""
+    from .separation import cuda_available_quick as check
 
     return check()
 
 
 def mps_available() -> bool:
-    from .separation import mps_available as check
+    from .separation import mps_available_quick as check
 
     return check()
 
 
 def list_models() -> dict:
-    from .separation import CPU_DEFAULT_MODEL, DEFAULT_MODEL, REGISTRY, weights_downloaded
-
     """What `models --json` prints. Built from the separator registry, so a separator added
-    there appears here (and in the app's model list) with no other change."""
+    there appears here (and in the app's model list) with no other change. What each one is
+    comes from `separation.CATALOG` (no PyTorch); a registered separator missing from it is
+    constructed to ask it, as before."""
+    from .separation import CATALOG, CPU_DEFAULT_MODEL, DEFAULT_MODEL, REGISTRY, weights_downloaded
+
     models = []
     display = _display_info()
     # The default is the one `process` would pick on this machine with `--device auto`.
@@ -192,11 +197,18 @@ def list_models() -> dict:
     for name in REGISTRY:
         entry: dict = {"name": name, "default": name == default}
         try:
-            separator = REGISTRY[name]()  # constructing never loads or downloads weights
-            entry["sources"] = list(separator.sources)
-            entry["uses_accelerator"] = bool(separator.uses_accelerator)
-            entry["development_only"] = bool(getattr(separator, "development_only", False))
-            entry["description"] = str(getattr(separator, "description", "") or "")
+            known = CATALOG.get(name)
+            if known is not None:
+                entry["sources"] = list(known["sources"])
+                entry["uses_accelerator"] = bool(known["uses_accelerator"])
+                entry["development_only"] = bool(known["development_only"])
+                entry["description"] = str(known["description"])
+            else:
+                separator = REGISTRY[name]()  # constructing never loads or downloads weights
+                entry["sources"] = list(separator.sources)
+                entry["uses_accelerator"] = bool(separator.uses_accelerator)
+                entry["development_only"] = bool(getattr(separator, "development_only", False))
+                entry["description"] = str(getattr(separator, "description", "") or "")
             entry["downloaded"] = weights_downloaded(name)
         except Exception as exc:  # one broken separator must not hide the others
             logging.getLogger(__name__).warning("could not inspect model %s: %s", name, exc)
