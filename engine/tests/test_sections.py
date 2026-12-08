@@ -55,6 +55,19 @@ def test_sections_cover_the_song_on_bar_lines_with_an_intro_and_an_outro():
                    (32.0, 40.0, "Chorus"), (40.0, 60.0, "Outro")]
 
 
+def test_lyrics_timed_past_the_end_of_the_track_start_no_section():
+    """lrclib.net can time a longer cut of the song: a 'Verse 4 3:11' pill on a 3:00 track."""
+    sung = np.array([-12.0 if 8 <= b < 40 else -60.0 for b in BEATS])
+    lines = song_lines() + [line(t, VERSE_2[i]) for i, t in enumerate((56, 58, 61, 63))]
+    found = sc.find_sections(60.0, BEATS, [], lines, sung)
+    assert found["confident"]
+    assert all(0.0 <= s["start"] < 60.0 and s["end"] <= 60.0 for s in found["sections"])
+    assert found["sections"][-1]["end"] == 60.0
+    # Lines entirely after the end: the same sections as without them.
+    later = song_lines() + [line(t, VERSE_2[i]) for i, t in enumerate((61, 63, 65, 67))]
+    assert sc.find_sections(60.0, BEATS, [], later, sung) == sc.find_sections(60.0, BEATS, [], song_lines(), sung)
+
+
 def test_a_long_unsung_stretch_between_two_parts_is_an_instrumental():
     lines = [ln for ln in song_lines() if ln["start"] < 32] + [line(t + 12, CHORUS[i]) for i, t in enumerate((32, 34, 36, 38))]
     # The band bleeds into the vocal part at -30 dB: still well below the singing.

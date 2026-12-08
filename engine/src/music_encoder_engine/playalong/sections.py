@@ -228,6 +228,11 @@ def _timeline(sung_spans: list[tuple[float, float, str | None]], duration: float
     bar lines, a long unsung gap between them its own section."""
     bar = float(np.median(np.diff(bars))) if len(bars) > 1 else 2.0
     gap_s = GAP_BARS * bar
+    # Synced lyrics can be timed for a longer version of the song (lrclib.net, an album cut
+    # against a radio edit): lines after the end start no section, and none runs past it.
+    sung_spans = [(max(0.0, a), min(e, duration), lab) for a, e, lab in sung_spans if a < duration]
+    if not sung_spans:
+        return []
     sung_db = _level(beats, vocal_db, [(a, e) for a, e, _ in sung_spans]) if vocal_db is not None else None
     if vocal_db is not None and sung_db is not None:
         sung_spans = [(a, _trim_end(beats, vocal_db, a, e, sung_db), lab) for a, e, lab in sung_spans]
@@ -256,7 +261,8 @@ def _timeline(sung_spans: list[tuple[float, float, str | None]], duration: float
             merged[-1]["end"] = s["end"]
         elif s["end"] > s["start"]:
             merged.append(dict(s))
-    return [{"start": round(s["start"], 3), "end": round(s["end"], 3), "label": s["label"]} for s in merged]
+    return [{"start": round(min(s["start"], duration), 3), "end": round(min(s["end"], duration), 3), "label": s["label"]}
+            for s in merged if s["start"] < duration]
 
 
 def from_lyrics(lines: list[dict], chords: list[dict], beats: list[float], bars: list[float], duration: float,
@@ -285,6 +291,9 @@ def find_sections(duration: float, beats: list[float], chords: list[dict], lines
     """{basis, confident, sections: [{start, end, label}]}: from the lyrics, with the vocal part
     and the chords; nothing when unsure."""
     bars = bar_starts(beats, chords)
+    # Lines timed after the end of this recording (a longer cut's synced lyrics) are not heard:
+    # they neither start a section nor make a line "come back".
+    lines = [ln for ln in lines if ln["start"] < duration] if lines else lines
     if lines:
         sections, sure = from_lyrics(lines, chords, beats, bars, duration, vocal_db)
         if sure:
