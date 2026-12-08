@@ -68,6 +68,10 @@ class Song:
     notes: dict[str, list[tuple[float, float, int]]] = field(default_factory=dict)  # part -> (start, end, midi)
     chords: list[tuple[float, float, int, str]] = field(default_factory=list)  # start, end, root, quality
     hits: list[tuple[float, str, float]] = field(default_factory=list)  # time, drum, velocity 0..1
+    # The chords as Harte labels ("C:maj7", "A:min/b3"), with every note played (rich_song).
+    harte: list[tuple[float, float, str]] = field(default_factory=list)
+    beats: list[float] = field(default_factory=list)
+    downbeats: list[float] = field(default_factory=list)
 
 
 def _empty(duration: float) -> np.ndarray:
@@ -160,6 +164,101 @@ def chord_song(seed: int, duration: float = 32.0, sevenths: bool = False, beats_
                 place(vocal, v.astype(np.float32), s, SR, 0.18)
         t += chord_len
     song.parts = {"drums": _drums(duration, bpm, rng), "bass": bass, "guitar": guitar, "piano": pad}
+    if voice:
+        song.parts["vocals"] = vocal
+    return song
+
+
+# Chords of rich_song: Harte shorthand -> intervals above the root.
+RICH = {"maj": (0, 4, 7), "min": (0, 3, 7), "7": (0, 4, 7, 10), "maj7": (0, 4, 7, 11), "min7": (0, 3, 7, 10),
+        "sus4": (0, 5, 7), "sus2": (0, 2, 7)}
+HARTE_INTERVAL = {0: "1", 2: "2", 3: "b3", 4: "3", 5: "4", 7: "5", 10: "b7", 11: "7"}
+
+
+def rich_song(seed: int, duration: float = 40.0, detune_cents: float = 0.0, voice: bool = True) -> Song:
+    """A band (bass, strummed guitar, electric piano, drums, a voice) playing a diatonic
+    progression with what real chord sheets have and chord_song does not: sevenths, sus chords,
+    slash chords (the bass on the third or the fifth), changes pushed an eighth note early, and
+    1-, 2- or 4-beat chords. `detune_cents` tunes the whole band away from A440 (drums aside).
+    The truth is `harte` (every note played), with `beats` and `downbeats`."""
+    rng = np.random.default_rng(seed)
+    ratio = 2 ** (detune_cents / 1200)
+
+    def hz(m: float) -> float:
+        return midi_to_hz(m) * ratio
+
+    tonic = int(rng.integers(12))
+    mode = "major" if rng.random() < 0.5 else "minor"
+    bpm = float(rng.uniform(80, 140))
+    beat = 60 / bpm
+    degrees = [(0, "maj"), (2, "min"), (4, "min"), (5, "maj"), (7, "maj"), (9, "min")] if mode == "major" else         [(0, "min"), (3, "maj"), (5, "min"), (7, "min"), (7, "maj"), (8, "maj"), (10, "maj")]
+    song = Song(duration, bpm, (PITCH_CLASSES[tonic], mode))
+    bass, guitar, keys, vocal = _empty(duration), _empty(duration), _empty(duration), _empty(duration)
+    song.notes = {"bass": [], "guitar": []}
+    n_beats = int(duration / beat)
+    song.beats = [round(i * beat, 4) for i in range(n_beats)]
+    song.downbeats = song.beats[::4]
+    b, prev = 0, None
+    while b < n_beats - 1:
+        length = int(rng.choice([4, 4, 4, 2, 2, 8, 1])) if b % 2 == 0 else 2 - b % 2
+        length = min(length, n_beats - b)
+        deg, q = degrees[0] if prev is None else [d for d in degrees if d != prev][int(rng.integers(len(degrees) - 1))]
+        prev = (deg, q)
+        root = (tonic + deg) % 12
+        r = rng.random()
+        if q == "maj" and r < 0.25:
+            q = "7" if deg == 7 else "maj7"
+        elif q == "min" and r < 0.25:
+            q = "min7"
+        elif q == "maj" and r < 0.40:
+            q = "sus4" if rng.random() < 0.6 else "sus2"
+        tones = RICH[q]
+        bass_iv = 0
+        if q in ("maj", "min") and rng.random() < 0.2:
+            bass_iv = int(rng.choice([tones[1], 7]))  # first or second inversion
+        start = b * beat
+        # A change pushed an eighth note early (not the first chord, not 1-beat chords).
+        if b > 0 and length >= 2 and rng.random() < 0.25:
+            start -= beat / 2
+            if song.harte:
+                s0, _, lab0 = song.harte[-1]
+                song.harte[-1] = (s0, round(start, 4), lab0)
+        end = min((b + length) * beat, duration)
+        label = f"{PITCH_CLASSES[root]}:{q}" + (f"/{HARTE_INTERVAL[bass_iv]}" if bass_iv else "")
+        song.harte.append((round(start, 4), round(end, 4), label))
+        song.chords.append((round(start, 4), round(end, 4), root, MAJMIN.get(q, q)))
+        bass_midi = 28 + (root + bass_iv - 4) % 12
+        for k in range(length):
+            s = start + k * beat if k else start
+            if s < duration - 0.1:
+                place(bass, pluck(hz(bass_midi), beat * 0.9, brightness=0.3, decay=0.998, rng=rng), s, SR, 0.5)
+        inversion = int(rng.integers(len(tones)))
+        base = 52 + (root - 4) % 12
+        voicing = sorted(base + iv + (12 if i < inversion else 0) for i, iv in enumerate(tones))
+        for k in range(0, length, 2):
+            s = start + k * beat
+            if s >= duration - 0.1:
+                break
+            for j, m in enumerate(voicing):
+                place(guitar, pluck(hz(m), 2 * beat, brightness=0.6, rng=rng), s + 0.012 * j, SR, 0.25)
+        key_tones = [60 + root + iv for iv in tones]
+        place(keys, sum(tone(hz(m), end - start, SR, harmonics=5, decay=1.5) for m in key_tones) / len(key_tones),
+              start, SR, 0.15)
+        if voice:
+            for k in range(length):
+                s = start + k * beat
+                if s >= duration - 0.2:
+                    break
+                pc = (root + tones[int(rng.integers(len(tones)))]) % 12 if rng.random() < 0.7 else                     (tonic + (MAJOR if mode == "major" else NATURAL_MINOR)[int(rng.integers(7))]) % 12
+                m = 64 + (pc - 4) % 12
+                n = int(beat * 0.9 * SR)
+                tt = np.arange(n) / SR
+                f = hz(m) * (1 + 0.006 * np.sin(2 * np.pi * 5.5 * tt))
+                ph = 2 * np.pi * np.cumsum(f) / SR
+                v = sum(np.sin(h * ph) / h for h in range(1, 5)) * np.minimum(1, tt / 0.05) * np.minimum(1, (tt[-1] - tt) / 0.05)
+                place(vocal, v.astype(np.float32), s, SR, 0.18)
+        b += length
+    song.parts = {"drums": _drums(duration, bpm, rng), "bass": bass, "guitar": guitar, "piano": keys}
     if voice:
         song.parts["vocals"] = vocal
     return song

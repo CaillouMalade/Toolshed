@@ -42,6 +42,7 @@ cpu = ["torch==2.14.1"]
 eval = [
     "musdb>=0.4",
     "museval>=0.4",
+    "mir_eval>=0.8",
 ]
 
 [build-system]
