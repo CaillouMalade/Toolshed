@@ -600,12 +600,14 @@ commands are unchanged, schema stays 1).
 ```
 music-encoder-engine chords <run-dir> [--json]
 music-encoder-engine tab <run-dir> --part guitar|bass [--json]
+music-encoder-engine drums <run-dir> [--json]
 music-encoder-engine lyrics <run-dir> [--artist <name>] [--title <title>] [--source auto|lrclib|transcribe] [--device auto|cuda|cpu] [--json]
 ```
 
 `<run-dir>` is a folder `process` has finished (its `result.json` and every stem it lists must
 be there). Each command writes **one file** in `<run-dir>/playalong/` and nothing else:
-`chords.json`, `tab-guitar.json` / `tab-bass.json`, `lyrics.json`; since engine 0.3.0,
+`chords.json`, `tab-guitar.json` / `tab-bass.json`, `drums.json` (engine 0.3.2 on),
+`lyrics.json`; since engine 0.3.0,
 `chords` and `lyrics` also write `sections.json` again (below). Running a command again
 replaces its file (written to a temporary name first, then renamed, so a reader never sees half
 a file). Deleting the run folder deletes them with it. An app reopening a track reads these
@@ -626,7 +628,7 @@ with these stages:
 
 Exit codes as for `process`: 0 success, 1 failure (with an `error` event), 2 usage. Error
 types: `input` (not a finished run; no such part in this track: no vocals for `lyrics`, no
-`bass` stem for `--part bass`), `model` (download or load failed), `device`, `io`, `network`
+`bass` stem for `--part bass`, no `drums` stem for `drums`), `model` (download or load failed), `device`, `io`, `network`
 and `source` (`lyrics --source lrclib` only; `auto` falls back to transcription), `internal`.
 
 **Timing** (development laptop, RTX 4050, a 3:11 song separated by `bs_roformer_sw`):
@@ -679,6 +681,35 @@ model (486 MB). All three run on the CPU without CUDA; Whisper uses int8 there.
   fingering one playable choice. Show it as a draft to correct.
 - `stats.dropped`: notes left out because they were outside the instrument's range or could
   not be played at the same time.
+
+### `drums.json` (engine 0.3.2 on)
+
+```json
+{"schema_version": 1, "kind": "drums", "stem": "drums", "draft": true, "method": "nmf-templates",
+ "drums": ["kick", "snare", "hihat"],
+ "hits": [{"t": 0.512, "drum": "kick", "velocity": 0.93, "step": 4},
+          {"t": 0.515, "drum": "hihat", "velocity": 0.71, "step": 4}],
+ "grid": [0.0, 0.51, 1.02], "subdivision": 4, "beats_per_bar": 4, "downbeat": 1, "bars_from": "description",
+ "tempo_bpm": 118.1, "duration_s": 190.76, "stats": {"kick": 412, "snare": 380, "hihat": 1490},
+ "timings": {"load_s": 0.01, "analyse_s": 9.4}}
+```
+
+- No model and nothing downloaded: a factorisation of the drum stem's spectrogram with one
+  generic spectrum per drum (signal processing; `method`). `drums` lists the drums the file can
+  name, in that order; toms and cymbals other than the hi-hat are not told apart (a crash or a
+  ride mostly reads as hi-hat), nor open and closed hi-hat.
+- `hits`: sorted by `t`, the time of the hit in seconds. `velocity` is the hit's strength
+  against that drum's strong hits in this track, 0 to 1 (a ghost note is about 0.3).
+- `grid`: beat times in seconds, extended by the median beat length at both ends so the whole
+  track is covered (the first may be at or below 0). `step` is the hit's nearest sixteenth on
+  that grid: beat `step // subdivision` from `grid[0]`, sixteenth `step % subdivision` of it.
+  `null` for every hit when fewer than two beats were found. Two hits of one drum on one step
+  are one hit (the louder). Triplets and swing are snapped to sixteenths.
+- Bars: `beats_per_bar` beats each, a bar starting at every grid index `i` with
+  `i % beats_per_bar == downbeat`. `bars_from`: `description` (the run's `description.meter`),
+  `mix` (measured on this run when the description has no meter) or `assumed` (4/4 from the
+  first beat, when neither found one).
+- `draft` is always true. Accuracy on generated grooves and its limits: docs/justification/engine.md.
 
 ### `lyrics.json`
 

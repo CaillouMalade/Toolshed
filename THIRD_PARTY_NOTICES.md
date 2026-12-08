@@ -33,6 +33,14 @@ exactly the notes of its chord. They are the project's own code, under its MIT l
 No structure model is used: the ones with published weights (allin1 and its kind) are licensed for
 non-commercial use only.
 
+**Drum sheet (v0.3.2).** The kick, snare and hi-hat of the drum sheet are found by the project's own
+signal processing (`engine/src/music_encoder_engine/playalong/drums.py`): a factorisation of the drum
+part's spectrogram with three spectral shapes written in that file as a few numbers, after the method
+published by Dittmar and Gärtner (DAFx 2014; a method, no code taken). No trained model is used and
+nothing is downloaded, so no weights' terms apply: the question of non-commercial drum-transcription
+weights does not arise. Its tuning used only generated drum sounds (`playalong/testsignals.py`), no
+recording or dataset. It uses numpy, scipy and librosa, already listed in section 3.
+
 ## 2. Model weights: downloaded by the user's machine, never shipped
 
 The engine downloads a model's weights the first time that model is used, from the page of
@@ -65,7 +73,8 @@ the same way on first use, pinned the same way:
 | the notes of a tab (Basic Pitch, `nmp.onnx`) | GitHub, `spotify/basic-pitch` at commit `9991303`, file `basic_pitch/saved_models/icassp_2022/nmp.onnx`, SHA-256 `2c3c1d14…2059a0ec` | 0.2 MB | Apache-2.0: the file is part of that repository, whose licence is the only statement about it |
 | the words of transcribed lyrics (Whisper small, converted for CTranslate2) | Hugging Face `Systran/faster-whisper-small` at revision `536b066` | 486 MB | MIT, as OpenAI's Whisper weights it converts. Whisper's training audio (680,000 hours collected from the web) is not disclosed |
 
-The chords need no model: they come from templates in the engine's own code.
+The chords need no model: they come from templates in the engine's own code. Neither does the
+drum sheet (v0.3.2, below).
 
 If the project ever needs to be commercial, or to ship weights, it needs weights whose terms
 are known: that is what the team's own separator is meant to provide.

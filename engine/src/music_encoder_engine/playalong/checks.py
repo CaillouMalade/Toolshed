@@ -110,6 +110,45 @@ def check_tab(obj: dict) -> list[str]:
     return problems
 
 
+def check_drums(obj: dict) -> list[str]:
+    problems = _header(obj, "drums")
+    drums = obj.get("drums")
+    if not isinstance(drums, list) or not drums:
+        return problems + ["drums must be a non-empty list"]
+    if obj.get("draft") is not True:
+        problems.append("draft must be true")
+    grid = obj.get("grid")
+    if not isinstance(grid, list) or any(not isinstance(b, NUMBER) for b in grid):
+        return problems + ["grid must be a list of times"]
+    if any(b2 <= b1 for b1, b2 in zip(grid, grid[1:])):
+        problems.append("grid must be increasing")
+    sub, per_bar, down = obj.get("subdivision"), obj.get("beats_per_bar"), obj.get("downbeat")
+    if not (isinstance(sub, int) and sub > 0 and isinstance(per_bar, int) and per_bar > 0
+            and isinstance(down, int) and 0 <= down < per_bar):
+        problems.append("subdivision, beats_per_bar and downbeat (0..beats_per_bar-1) needed")
+        sub = None
+    if obj.get("bars_from") not in ("description", "mix", "assumed"):
+        problems.append("bars_from must be description, mix or assumed")
+    hits = obj.get("hits")
+    if not isinstance(hits, list):
+        return problems + ["hits must be a list"]
+    prev = -1.0
+    last_step = (len(grid) - 1) * sub if sub and grid else None
+    for i, h in enumerate(hits):
+        t, step, vel = h.get("t"), h.get("step"), h.get("velocity")
+        if not isinstance(t, NUMBER) or h.get("drum") not in drums:
+            problems.append(f"hits[{i}]: t and a drum of `drums` needed")
+            continue
+        if t < prev - 1e-6:
+            problems.append(f"hits[{i}]: not sorted by t")
+        prev = t
+        if not (isinstance(vel, NUMBER) and 0 <= vel <= 1):
+            problems.append(f"hits[{i}]: velocity 0..1 needed")
+        if last_step is not None and not (isinstance(step, int) and 0 <= step <= last_step):
+            problems.append(f"hits[{i}]: step outside the grid")
+    return problems
+
+
 def check_lyrics(obj: dict) -> list[str]:
     problems = _header(obj, "lyrics")
     if obj.get("source") not in ("lrclib", "lrclib_timed", "transcribed"):

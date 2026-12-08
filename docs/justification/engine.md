@@ -2191,6 +2191,83 @@ section starts found. That is guessing, so the app shows no sections without tim
 **Not verified:** real songs. Real lyrics repeat less tidily (a last chorus with a changed line,
 ad-libs, a pre-chorus), and LRCLIB timings vary. The rules lean on the side of showing nothing.
 
+## 23. v0.3.2: the time signature and a drum sheet (2026-12-07, branch `v0.3.2`)
+
+### 23.1 The time signature
+
+`describe` reads the meter from the beats it already tracks (`describe.meter`). Each beat gets an
+accent from three cues, each standardised over the track: onset strength, onsets below 150 Hz
+(the kick and the bass usually mark a bar's first beat) and how much the chroma changes at the
+beat (chords change on the bar). For 4 and 3 beats a bar, the beats are folded into bars and the
+best-marked position is measured against the rest of its bar as a t-statistic. The winner must
+be 4 standard errors clear and 1.6 times the other grouping, over at least 8 bars; otherwise
+`description.meter` is null and the app says "Time unclear".
+
+**Measured** (`tests/test_describe.py`, generated bands from `synth.meter_band`: a 4/4 rock beat
+and a 3/4 waltz, at 90, 120 and 150 BPM, with 0 to 2 beats before the first bar): right 18 times
+out of 18, bar position included. Even clicks, white noise and a 10 s clip give null.
+
+**Not verified:** real songs, and 6/8 (not generated: by design it should read as 3/4 or 4/4,
+depending on how the beat tracker counts it). 5/4 and 7/8 cannot be named; they should come out
+null.
+
+### 23.2 A drum sheet: kick, snare and hi-hat
+
+Play along's Tab offers a drum sheet (Beta) beside the guitar and bass tabs: `music-encoder-engine
+drums <run>` writes `playalong/drums.json` (CONTRACT.md).
+
+**No model.** The trained drum transcribers were not used, so no weights (and no weights' terms)
+are involved. `playalong/drums.py` is signal processing, after Dittmar and Gärtner's semi-adaptive
+NMF (DAFx 2014):
+
+1. a 64-band mel magnitude spectrogram of the drum stem, 30 Hz to 17 kHz, 10 ms frames;
+2. NMF (KL divergence) with one spectral template per drum, written as a few Gaussian bumps on a
+   log-frequency axis: kick around 60 Hz, snare a 200 Hz body plus wires around 3 kHz, hi-hat
+   above 9 kHz. 25 iterations with the templates fixed, then 25 where each moves toward the kit
+   heard but keeps 60 % of its generic shape;
+3. a hit is a peak of an activation's 30 ms rise, above 12 % of that drum's strong hits and 1.5
+   times the mean rise of the surrounding second, at least 50 ms after the drum's previous hit;
+4. crosstalk: a weak hit (velocity below 0.35) within 45 ms of another drum's hit 2.5 times as
+   strong is that drum's leak, and is dropped;
+5. each hit is snapped to the nearest sixteenth of the beat grid (the mix's beats, extended to
+   cover the track); bars come from `description.meter`, else are measured on the mix, else 4/4
+   is assumed (said so in the app: "a guess").
+
+**Test material.** `testsignals.drum_groove`: seven grooves (rock, sixteenth hi-hats,
+four-on-the-floor with an open hi-hat on the off-beats, half-time, ghost notes, a snare fill every
+fourth bar, a 3/4 waltz), each on a kit drawn at random for the seed (shell pitch and decay,
+snare-wire band, hi-hat brightness), 80 to 150 BPM, a few ms off the grid, with velocities.
+`bleed` adds a bass line into the drum stem, as a separated drum part keeps some: 0.05 is about
+-25 dB under the kick, 0.15 about -15 dB.
+
+**Tuning seeds and held-out seeds.** The templates and thresholds were chosen on seeds 100 to 120;
+the numbers below are seeds 0 to 69 (10 of each groove), 20 s each, 50 ms tolerance, each true hit
+matched once (`scripts/drum_eval.py`).
+
+| bleed | kick P / R / F | snare P / R / F | hi-hat P / R / F |
+|---|---|---|---|
+| none | 1.000 / 1.000 / 1.000 | 1.000 / 0.999 / 1.000 | 0.974 / 0.988 / 0.981 |
+| 0.05 | 0.950 / 1.000 / 0.974 | 0.866 / 0.990 / 0.924 | 0.955 / 0.983 / 0.969 |
+| 0.15 | 0.940 / 1.000 / 0.969 | 0.578 / 0.988 / 0.729 | 0.935 / 0.978 / 0.956 |
+
+What the misses are:
+- **Bass in the drum stem makes snares.** A bass note's harmonics around 200 Hz look like a
+  snare's body: with heavy bleed the snare doubles (precision 0.58); with light bleed the
+  four-on-the-floor groove's snare drops to F 0.63. Tried and left out: two free NMF components
+  for pitched sound (snare F 0.79 with heavy bleed, but worse kick and hi-hat without bleed), a
+  harmonic-percussive split first (0.71 to 0.81), a check of the wires band (true and false snares
+  overlap).
+- **An open hi-hat only on the off-beats, over a kick on every beat** (the "four" groove):
+  hi-hat F 0.88 without bleed. The kick's beater click reads as a hi-hat on the beats the snare
+  leaves free. A brighter kick template fixed it and cost a quarter of all the hi-hats.
+- Recall stays at 0.98 or more everywhere: the sheet rarely misses a hit; it adds some.
+
+**Speed:** 0.6 to 0.9 s per 20 s clip for the transcription (3 to 5 % of real time); the `drums`
+command on a 24 s run took 4.9 s with the beat tracking, nothing to download.
+
+**Not verified:** real recordings: no annotated drum recording was used. Real kits have toms, crashes and rides (read as hi-hat or
+missed), flams, swing and triplets (snapped to sixteenths). The app shows the result as a draft.
+
 ## Reproducing the numbers
 
 From `engine/`:
@@ -2206,6 +2283,12 @@ uv run python scripts/e2e.py --seconds 180 --device cpu --model htdemucs_6s --wo
 `htdemucs_6s` numbers of sections 4, 5 and 12 need `--model htdemucs_6s` as above. Without
 it, the first command runs `bs_roformer_sw` (a 699 MB download the first time) and gives the
 V2 default timings quoted in section 5; the second runs `htdemucs_6s` either way.
+
+v0.3.2: the drum sheet's accuracy (section 23.2; about 3 minutes, nothing written):
+
+```
+uv run python scripts/drum_eval.py --seeds 0 70 --bleed 0 0.05 0.15
+```
 
 V2 additions:
 

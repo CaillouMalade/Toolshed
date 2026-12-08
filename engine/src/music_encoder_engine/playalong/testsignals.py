@@ -5,7 +5,8 @@ Instruments are simple physical or additive models, so that the transcription an
 recogniser hear something closer to a band than pure sine waves:
 - guitar and bass: Karplus-Strong plucked strings (a delay line with a damped average),
 - pad: additive tones with six harmonics,
-- drums: the crude kick, snare and hi-hat of `synth.py`,
+- drums: the crude kick, snare and hi-hat of `synth.py`; `drum_groove` has its own kit, a
+  different one for every seed (tuned shells, filtered noise), with every hit known,
 - voice: a vibrato tone with harmonics, singing chord tones and passing notes.
 
 `write_run` turns the parts into a run folder like `process` writes (stems + result.json),
@@ -20,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from scipy.signal import lfilter
+from scipy.signal import butter, lfilter, sosfilt
 
 from ..decode import write_wav
 from ..synth import kick, midi_to_hz, noise_burst, place, tone
@@ -66,6 +67,7 @@ class Song:
     parts: dict[str, np.ndarray] = field(default_factory=dict)
     notes: dict[str, list[tuple[float, float, int]]] = field(default_factory=dict)  # part -> (start, end, midi)
     chords: list[tuple[float, float, int, str]] = field(default_factory=list)  # start, end, root, quality
+    hits: list[tuple[float, str, float]] = field(default_factory=list)  # time, drum, velocity 0..1
 
 
 def _empty(duration: float) -> np.ndarray:
@@ -421,3 +423,110 @@ def write_run(song: Song, run_dir: Path, bleed: float = 0.0, seed: int = 0, know
     }
     (run_dir / "result.json").write_text(json.dumps(result), encoding="utf-8")
     return run_dir
+
+
+# --- drums with known hits ------------------------------------------------------------------
+
+DRUM_STYLES = ("rock", "sixteenths", "four", "halftime", "ghost", "fill", "waltz")
+# Sixteenth steps of one bar, per style: (kick, snare, hi-hat). "waltz" has 12 steps (3/4).
+_GROOVES = {
+    "rock": ((0, 8), (4, 12), tuple(range(0, 16, 2))),
+    "sixteenths": ((0, 7, 8, 10), (4, 12), tuple(range(16))),
+    "four": ((0, 4, 8, 12), (4, 12), (2, 6, 10, 14)),
+    "halftime": ((0, 3, 10), (8,), tuple(range(0, 16, 2))),
+    "ghost": ((0, 8), (4, 12), tuple(range(0, 16, 2))),
+    "fill": ((0, 8), (4, 12), tuple(range(0, 16, 2))),
+    "waltz": ((0,), (4, 8), tuple(range(0, 12, 2))),
+}
+
+
+def _band_noise(n: int, sr: int, lo: float | None, hi: float | None, rng: np.random.Generator) -> np.ndarray:
+    x = rng.standard_normal(n)
+    if lo and hi:
+        sos = butter(4, [lo, hi], btype="bandpass", fs=sr, output="sos")
+    elif lo:
+        sos = butter(4, lo, btype="highpass", fs=sr, output="sos")
+    else:
+        return x
+    return sosfilt(sos, x)
+
+
+def drum_kit(rng: np.random.Generator, sr: int = SR) -> dict[str, np.ndarray]:
+    """A kick, a snare, a closed and an open hi-hat, each drawn at random: the shells' pitch
+    and decay, the snare wires' band, the hi-hat's brightness. Peak 1 each."""
+    def env(n, decay):
+        return np.exp(-np.arange(n) / sr * decay)
+
+    n = int(0.4 * sr)
+    t = np.arange(n) / sr
+    f0, f1, sweep = rng.uniform(42, 60), rng.uniform(100, 160), rng.uniform(25, 40)
+    freq = f0 + (f1 - f0) * np.exp(-t * sweep)
+    kick_ = np.sin(2 * np.pi * np.cumsum(freq) / sr) * env(n, rng.uniform(8, 14))
+    click = _band_noise(n, sr, 2000, None, rng) * env(n, 400) * rng.uniform(0.1, 0.3)
+    n_s = int(0.3 * sr)
+    body = np.sin(2 * np.pi * rng.uniform(170, 240) * np.arange(n_s) / sr) * env(n_s, rng.uniform(20, 35))
+    wires = _band_noise(n_s, sr, rng.uniform(800, 2000), rng.uniform(6000, 10000), rng) * env(n_s, rng.uniform(15, 30))
+    mix = rng.uniform(0.3, 0.6)
+    snare_ = mix * body / np.max(np.abs(body)) + (1 - mix) * wires / np.max(np.abs(wires))
+    cut = rng.uniform(6000, 9000)
+    n_h = int(0.1 * sr)
+    closed = _band_noise(n_h, sr, cut, None, rng) * env(n_h, rng.uniform(50, 90))
+    n_o = int(0.4 * sr)
+    opened = _band_noise(n_o, sr, cut, None, rng) * env(n_o, rng.uniform(8, 14))
+    kit = {"kick": kick_ + click, "snare": snare_, "hihat": closed, "open_hihat": opened}
+    return {k: (v / (np.max(np.abs(v)) or 1)).astype(np.float32) for k, v in kit.items()}
+
+
+def drum_groove(seed: int, duration: float = 20.0, style: str | None = None, bleed: float = 0.0) -> Song:
+    """A drummer playing one of DRUM_STYLES on a random kit at a random tempo, slightly off the
+    grid (a few ms), with velocities, every hit known (`Song.hits`). The "ghost" groove adds
+    quiet snare notes, "fill" a sixteenth-note snare fill every fourth bar, "four" plays its
+    hi-hat open. `bleed` adds a bass line at that level, as a separated drum stem keeps some."""
+    rng = np.random.default_rng(seed)
+    style = style or DRUM_STYLES[seed % len(DRUM_STYLES)]
+    kick_s, snare_s, hat_s = _GROOVES[style]
+    steps = 12 if style == "waltz" else 16
+    bpm = float(rng.uniform(80, 150))
+    step = 60 / bpm / 4
+    kit = drum_kit(rng)
+    song = Song(duration, bpm, ("A", "minor"))
+    out = _empty(duration)
+    hits: list[tuple[float, str, float]] = []
+    gains = {"kick": 0.9, "snare": 0.7, "hihat": 0.25}
+
+    def hit(t: float, drum: str, vel: float, sound: str | None = None) -> None:
+        t = max(0.0, t + float(rng.normal(0, 0.003)))
+        if t >= duration - 0.3:
+            return
+        place(out, kit[sound or drum], t, SR, gains[drum] * vel)
+        hits.append((round(t, 4), drum, round(vel, 3)))
+
+    start = 0.5
+    bar = 0
+    while start + steps * step < duration:
+        fill = style == "fill" and bar % 4 == 3
+        for s in range(steps):
+            t = start + s * step
+            if s in kick_s and not (fill and s >= 8):
+                hit(t, "kick", float(rng.uniform(0.8, 1.0)))
+            if fill and s >= 8:
+                hit(t, "snare", float(rng.uniform(0.6, 1.0)))
+            elif s in snare_s:
+                hit(t, "snare", float(rng.uniform(0.8, 1.0)))
+            elif style == "ghost" and s % 2 == 1 and rng.random() < 0.3:
+                hit(t, "snare", float(rng.uniform(0.25, 0.35)))
+            if s in hat_s and not (fill and s >= 8):
+                accent = 1.0 if s % 4 == 0 else 0.7
+                hit(t, "hihat", accent * float(rng.uniform(0.85, 1.0)), "open_hihat" if style == "four" else None)
+        start += steps * step
+        bar += 1
+    parts = {"drums": out}
+    if bleed:
+        bass = _empty(duration)
+        for i, t in enumerate(np.arange(0.5, duration - 1, 2 * 60 / bpm)):
+            m = 33 + (0, 5, 7, 3)[i % 4]
+            place(bass, pluck(midi_to_hz(m), 2 * 60 / bpm * 0.9, brightness=0.3, decay=0.998, rng=rng), float(t), SR, bleed)
+        parts["drums"] = out + bass + 0.002 * rng.standard_normal(len(out)).astype(np.float32)
+    song.parts = parts
+    song.hits = sorted(hits)
+    return song

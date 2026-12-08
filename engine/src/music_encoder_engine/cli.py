@@ -87,7 +87,7 @@ def build_parser(with_models: bool = True) -> argparse.ArgumentParser:
 
 
 def add_playalong_commands(sub) -> None:
-    """`chords`, `tab` and `lyrics`: play-along results for a finished run (CONTRACT.md)."""
+    """`chords`, `tab`, `drums` and `lyrics`: play-along results for a finished run (CONTRACT.md)."""
     c = sub.add_parser("chords", help="the chords of a separated track, synced to it")
     c.add_argument("run_dir", type=Path, help="a folder `process` has finished")
     c.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
@@ -95,6 +95,9 @@ def add_playalong_commands(sub) -> None:
     t.add_argument("run_dir", type=Path, help="a folder `process` has finished")
     t.add_argument("--part", choices=["guitar", "bass"], required=True)
     t.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
+    dr = sub.add_parser("drums", help="a draft drum sheet (kick, snare, hi-hat) of a separated track")
+    dr.add_argument("run_dir", type=Path, help="a folder `process` has finished")
+    dr.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
     ly = sub.add_parser("lyrics", help="lyrics synced to a separated track (lrclib.net, else transcribed)")
     ly.add_argument("run_dir", type=Path, help="a folder `process` has finished")
     ly.add_argument("--artist", default=None, help="the artist, to look the lyrics up")
@@ -105,7 +108,7 @@ def add_playalong_commands(sub) -> None:
     ly.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
 
 
-_PLAYALONG_COMMANDS = ("chords", "tab", "lyrics")
+_PLAYALONG_COMMANDS = ("chords", "tab", "drums", "lyrics")
 
 
 def run_playalong(args) -> int:
@@ -124,6 +127,10 @@ def run_playalong(args) -> int:
             from .playalong.tab import run_tab
 
             path = run_tab(args.run_dir, args.part, reporter)
+        elif args.command == "drums":
+            from .playalong.drums import run_drums
+
+            path = run_drums(args.run_dir, reporter)
         else:
             if args.device == "cpu":
                 os.environ["CUDA_VISIBLE_DEVICES"] = "-1"

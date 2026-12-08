@@ -1,4 +1,4 @@
-"""Play along: fretting, chords, lyrics helpers, and the three commands end to end on generated
+"""Play along: fretting, chords, drums, lyrics helpers, and the four commands end to end on generated
 songs. No network: LRCLIB is a fake, Whisper is replaced where a test needs words. The tab
 tests need the Basic Pitch weights (230 KB) in the model cache and are skipped without them."""
 
@@ -204,6 +204,123 @@ def test_no_bass_part_is_an_input_error(tmp_path):
     assert e.value.error_type == "input"
 
 
+# --- drums ----------------------------------------------------------------------------
+
+def drum_scores(truth, found, tol=0.05):
+    """Per drum: (hits found within `tol` of a true one, true hits, hits found)."""
+    from music_encoder_engine.playalong.drums import DRUMS
+
+    out = {}
+    for d in DRUMS:
+        true_t = [t for t, dd, _ in truth if dd == d]
+        got = sorted(h["t"] for h in found if h["drum"] == d)
+        used, tp = set(), 0
+        for t in true_t:
+            near = [j for j, f in enumerate(got) if j not in used and abs(f - t) <= tol]
+            if near:
+                used.add(min(near, key=lambda j: abs(got[j] - t)))
+                tp += 1
+        out[d] = (tp, len(true_t), len(got))
+    return out
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2, 3, 4, 5, 6])  # one of each DRUM_STYLES
+def test_drums_transcribes_generated_grooves(seed):
+    from music_encoder_engine.playalong.drums import transcribe
+
+    song = ts.drum_groove(seed, duration=12.0)
+    style = ts.DRUM_STYLES[seed]
+    for drum, (tp, n_true, n_found) in drum_scores(song.hits, transcribe(song.parts["drums"])).items():
+        if n_true == 0:
+            continue
+        f = 2 * tp / (n_true + n_found)
+        # The known weak case: an open hi-hat only on the off-beats over a kick on every beat.
+        # The kick's beater click reads as a hi-hat on the beats the snare leaves free
+        # (F 0.85 over the held-out seeds, docs/justification/engine.md).
+        floor = 0.7 if (style, drum) == ("four", "hihat") else 0.9
+        assert f >= floor, (style, drum, tp, n_true, n_found)
+
+
+def test_a_snare_and_a_hihat_struck_together_are_both_heard():
+    from music_encoder_engine.playalong.drums import transcribe
+
+    song = ts.drum_groove(0, duration=10.0, style="rock")  # hi-hat on every snare
+    hits = transcribe(song.parts["drums"])
+    snares = [t for t, d, _ in song.hits if d == "snare"]
+    both = sum(any(h["drum"] == "hihat" and abs(h["t"] - t) <= 0.05 for h in hits) for t in snares)
+    assert both >= 0.9 * len(snares)
+
+
+def test_a_weak_leak_beside_a_strong_hit_is_dropped():
+    from music_encoder_engine.playalong.drums import drop_crosstalk
+
+    hits = [{"t": 1.0, "drum": "kick", "velocity": 0.9}, {"t": 1.01, "drum": "snare", "velocity": 0.2},
+            {"t": 2.0, "drum": "snare", "velocity": 0.2},  # a ghost note on its own stays
+            {"t": 3.0, "drum": "kick", "velocity": 0.9}, {"t": 3.0, "drum": "snare", "velocity": 0.8}]
+    assert [(h["t"], h["drum"]) for h in drop_crosstalk(hits)] == [(1.0, "kick"), (2.0, "snare"), (3.0, "kick"), (3.0, "snare")]
+
+
+def test_silence_has_no_hits():
+    from music_encoder_engine.playalong.drums import transcribe
+
+    assert transcribe(np.zeros(44100 * 3, np.float32)) == []
+    assert transcribe(np.zeros(10, np.float32)) == []
+
+
+def test_hits_snap_to_the_nearest_sixteenth_of_the_beat():
+    from music_encoder_engine.playalong.drums import beat_grid, quantise
+
+    grid = beat_grid([1.0, 1.5, 2.0, 2.5], duration=3.2)
+    assert grid.tolist() == [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5]  # extended to cover the track
+    hits = [{"t": 1.01, "drum": "kick", "velocity": 1.0}, {"t": 1.13, "drum": "hihat", "velocity": 0.5},
+            {"t": 1.24, "drum": "snare", "velocity": 0.6}, {"t": 1.26, "drum": "snare", "velocity": 0.9}]
+    out = quantise(hits, grid)
+    assert [(h["drum"], h["step"]) for h in out] == [("kick", 8), ("hihat", 9), ("snare", 10)]
+    assert out[-1]["velocity"] == 0.9  # two snares on one step: the louder stays
+    assert beat_grid([1.0], 5.0).size == 0
+    assert quantise(hits[:1], beat_grid([], 5.0))[0]["step"] is None
+
+
+def test_drums_command_on_a_generated_run(tmp_path):
+    from music_encoder_engine.playalong.drums import run_drums
+
+    song = ts.drum_groove(0, duration=16.0, style="rock")
+    song.parts["bass"] = np.zeros_like(song.parts["drums"])
+    run = ts.write_run(song, tmp_path / "run")
+    out = json.loads(run_drums(run, reporter()).read_text(encoding="utf-8"))
+    assert checks.check_drums(out) == []
+    assert out["stem"] == "drums" and out["draft"] is True and out["drums"] == ["kick", "snare", "hihat"]
+    assert out["subdivision"] == 4 and out["beats_per_bar"] in (3, 4)
+    assert out["stats"]["kick"] > 0 and out["stats"]["snare"] > 0 and out["stats"]["hihat"] > 0
+    # A rock beat: the snare on beats 2 and 4, so every snare is on a beat (step a multiple of 4)
+    # and the hi-hat on eighth notes (even steps), whatever the beat tracker's phase.
+    snare_steps = {h["step"] % 4 for h in out["hits"] if h["drum"] == "snare"}
+    hat_steps = {h["step"] % 2 for h in out["hits"] if h["drum"] == "hihat"}
+    assert len(snare_steps) == 1 and len(hat_steps) == 1
+
+
+def test_no_drum_part_is_an_input_error(tmp_path):
+    from music_encoder_engine.playalong.drums import run_drums
+
+    run = ts.write_run(ts.riff_song(13, duration=4.0, part="guitar"), tmp_path / "run")
+    with pytest.raises(EngineError) as e:
+        run_drums(run, reporter())
+    assert e.value.error_type == "input"
+
+
+def test_check_drums_finds_broken_files():
+    good = {"schema_version": 1, "kind": "drums", "draft": True, "drums": ["kick", "snare", "hihat"],
+            "grid": [0.0, 0.5, 1.0], "subdivision": 4, "beats_per_bar": 4, "downbeat": 0, "bars_from": "assumed",
+            "hits": [{"t": 0.0, "drum": "kick", "velocity": 1.0, "step": 0},
+                     {"t": 0.5, "drum": "snare", "velocity": 0.5, "step": 4}]}
+    assert checks.check_drums(good) == []
+    assert checks.check_drums(good | {"downbeat": 4})
+    assert checks.check_drums(good | {"grid": [0.0, 0.5, 0.5]})
+    assert checks.check_drums(good | {"hits": [{"t": 0.0, "drum": "tom", "velocity": 1.0, "step": 0}]})
+    assert checks.check_drums(good | {"hits": [{"t": 0.0, "drum": "kick", "velocity": 1.0, "step": 9}]})
+    assert checks.check_drums(good | {"hits": list(reversed(good["hits"]))})
+
+
 # --- lyrics helpers -------------------------------------------------------------------
 
 def test_parse_lrc_with_offset_repeats_and_tags():
@@ -388,6 +505,18 @@ def test_chords_cli_json_stream(tmp_path):
     assert checks.check_events(lines) == []
     done = json.loads(lines[-1])
     assert done["event"] == "done" and done["result_path"].endswith("chords.json")
+
+
+def test_drums_cli_json_stream(tmp_path):
+    song = ts.drum_groove(2, duration=6.0)
+    run = ts.write_run(song, tmp_path / "run dir")
+    proc = subprocess.run([sys.executable, "-m", "music_encoder_engine", "drums", str(run), "--json"],
+                          capture_output=True, text=True, encoding="utf-8", timeout=300)
+    assert proc.returncode == 0, proc.stderr
+    lines = proc.stdout.splitlines()
+    assert checks.check_events(lines) == []
+    done = json.loads(lines[-1])
+    assert done["event"] == "done" and done["result_path"].endswith("drums.json")
 
 
 def test_cli_error_event_for_a_missing_run(tmp_path):
