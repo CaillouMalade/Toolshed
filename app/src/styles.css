@@ -574,7 +574,10 @@ code {
 }
 
 /* ---------- Dialog: a pencil box on a white wash, over a dimmed page ---------- */
+/* Fixed to the window, as the browser has a modal dialog: .sketch's position: relative would make
+   it absolute in the top layer, and it slid away with the page when the page behind scrolled. */
 .dialog {
+  position: fixed;
   width: min(92%, 660px);
   max-width: none;
   max-height: none;

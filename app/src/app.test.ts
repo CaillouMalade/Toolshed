@@ -31,3 +31,14 @@ describe("the Library dialog", () => {
     expect(css.indexOf(".library-dialog .library {")).toBeGreaterThan(css.indexOf(".link-dialog .library {"));
   });
 });
+
+describe("dialogs", () => {
+  it("stay fixed to the window: .sketch's position: relative must not reach a modal dialog", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+    const dialog = /\n\.dialog \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(dialog).toMatch(/position: fixed;/);
+    // Same specificity as .sketch, so it has to come after it.
+    expect(css.indexOf("\n.dialog {")).toBeGreaterThan(css.indexOf("\n.sketch {"));
+  });
+});
