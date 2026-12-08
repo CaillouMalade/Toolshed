@@ -1,0 +1,13 @@
+[package]
+name = "toolshed-player"
+version = "0.1.0"
+description = "Toolshed on Android: plays the six parts of a track in sync from disk, with speed, pitch and an A-B loop"
+edition = "2021"
+rust-version = "1.80"
+publish = false
+license = "MIT"
+
+[dependencies]
+
+[dev-dependencies]
+serde_json = "1"
