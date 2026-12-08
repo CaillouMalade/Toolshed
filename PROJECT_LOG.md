@@ -1580,4 +1580,9 @@ speed or footprint work, dark mode deferred to v0.4. Details, tables and reasons
   151 KiB each, synthetic demo tracks, placeholder lyrics, no real titles, usernames or paths).
 - Re-checked on merged `main`: engine `pytest` 291 passed; app `vitest` 625 passed, 1 skipped.
   Commit emails since 4560091 are the GitHub noreply address only.
-- Tagged v0.3.2 on this commit; the Release workflow builds the `.dmg` and `.exe`.
+- Tagged v0.3.2 on 2f53970. Release run 47974115946 passed every job on the first try (tests on
+  Windows and macOS, both builds, the draft). Published Toolshed v0.3.2 as Latest with
+  `Toolshed_0.3.2_aarch64.dmg` (22.1 MB) and `Toolshed_0.3.2_x64-setup.exe` (2.6 MB); both
+  download links return 200.
+- Still unchecked, Mac only: the title bar following Light, Dark and System, and the drum sheet and
+  scribbled parts drawn in WebKit.
