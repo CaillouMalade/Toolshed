@@ -17,3 +17,17 @@ describe("listing the engine's models", () => {
     expect(whenToListModels({ phase: "idle", engineFound: false, panelOpen: false })).toBe("no");
   });
 });
+
+describe("the Library dialog", () => {
+  it("has no rule or gap above its heading: that rule sets the library apart under New track's link field", async () => {
+    const { readFileSync } = await import("node:fs");
+    const read = (name: string) => readFileSync(new URL(name, import.meta.url), "utf8");
+    expect(read("./App.tsx")).toContain('titleId="library-title" closeLabel="Close" className="link-dialog library-dialog"');
+    const css = read("./styles.css");
+    const rule = /\n\.library-dialog \.library \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toMatch(/margin-top: 0;/);
+    expect(rule).toMatch(/background: none;/);
+    // Later in the file than the rule it undoes, with the same specificity.
+    expect(css.indexOf(".library-dialog .library {")).toBeGreaterThan(css.indexOf(".link-dialog .library {"));
+  });
+});

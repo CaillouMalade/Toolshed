@@ -1016,7 +1016,7 @@ export function App() {
       )}
 
       {linkDialog === "library" && (
-        <Modal titleId="library-title" closeLabel="Close" className="link-dialog" onClose={() => setLinkDialog(null)}>
+        <Modal titleId="library-title" closeLabel="Close" className="link-dialog library-dialog" onClose={() => setLinkDialog(null)}>
           {libraryPanel(
             2,
             libraryQuery,

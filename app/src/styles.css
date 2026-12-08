@@ -2173,6 +2173,18 @@ fieldset.field > legend {
   background: var(--tex-stroke) no-repeat top / 100% 8px;
 }
 
+/* Alone in its dialog (the Library button), the library has nothing above it to be set apart
+   from: no rule, no gap under the close button. */
+.library-dialog .library {
+  margin-top: 0;
+  padding-top: 0;
+  background: none;
+}
+
+.library-dialog .library-head {
+  margin-bottom: var(--space-3);
+}
+
 .library-head {
   display: flex;
   flex-wrap: wrap;
