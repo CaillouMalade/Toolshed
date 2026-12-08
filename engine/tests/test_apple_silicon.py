@@ -23,9 +23,14 @@ from .conftest import needs_ffmpeg
 
 
 def pretend(monkeypatch, cuda: bool, mps: bool) -> None:
-    """Make PyTorch report a machine with or without CUDA and an Apple GPU."""
+    """Make PyTorch, and the listing's quick checks that do not import it (v0.4), report a
+    machine with or without CUDA and an Apple GPU."""
+    from music_encoder_engine import separation
+
     monkeypatch.setattr(torch.cuda, "is_available", lambda: cuda)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: mps)
+    monkeypatch.setattr(separation, "cuda_available_quick", lambda: cuda)
+    monkeypatch.setattr(separation, "mps_available_quick", lambda: mps)
 
 
 class FailsOnApple(Separator):
