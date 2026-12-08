@@ -3123,6 +3123,22 @@ main > .setup-done {
   gap: var(--space-2);
 }
 
+/* v0.4.1: the metronome's volume, under its box: a short slider and its value. */
+.metronome-volume {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: 30px;
+}
+
+.metronome-volume .slider {
+  width: 9rem;
+}
+
+.metronome-volume .db {
+  min-width: 4.5em;
+}
+
 /* "Beta" (the Tab tab of Play along, the Metronome): a small lavender label, not a warning. */
 .badge-beta {
   padding: 1px var(--space-2);

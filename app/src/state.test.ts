@@ -125,8 +125,20 @@ describe("mixer actions", () => {
       transpose: 0,
       loop: { a: null, b: null, on: false },
       metronome: false,
+      metronomeDb: 0,
       listen: "parts",
     });
+  });
+
+  it("keeps the metronome's volume for the next track, within its slider", () => {
+    let s = apply([{ type: "set_metronome_volume", db: 4.4 }], ready);
+    expect(s.mixer.metronomeDb).toBe(4);
+    s = reducer(s, { type: "run_requested", inputPath: "y" });
+    expect(s.mixer.metronomeDb).toBe(4);
+    expect(reducer(s, { type: "reset" }).mixer.metronomeDb).toBe(4);
+    expect(reducer(s, { type: "set_metronome_volume", db: 50 }).mixer.metronomeDb).toBe(12);
+    expect(reducer(s, { type: "set_metronome_volume", db: -99 }).mixer.metronomeDb).toBe(-30);
+    expect(reducer(s, { type: "set_metronome_volume", db: Number.NaN }).mixer.metronomeDb).toBe(0);
   });
 
   it("keeps the metronome on for the next track", () => {

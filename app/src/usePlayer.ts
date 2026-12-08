@@ -322,7 +322,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
   }, [result, hasMixer, dispatch, publish]);
 
   // Mixer state -> audio graph.
-  const { channels, speed, keepPitch, transpose, loop, metronome, listen } = state.mixer;
+  const { channels, speed, keepPitch, transpose, loop, metronome, metronomeDb, listen } = state.mixer;
   useEffect(() => {
     engineRef.current?.setGains(effectiveGains(channels));
   }, [channels, hasMixer]);
@@ -340,7 +340,10 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
   }, [beats, hasMixer]);
   useEffect(() => {
     engineRef.current?.setMetronome(metronome);
-  }, [metronome, hasMixer]);
+  }, [metronome, hasMixer, engineRef]);
+  useEffect(() => {
+    engineRef.current?.setMetronomeVolume(metronomeDb);
+  }, [metronomeDb, hasMixer, engineRef]);
 
   // The original: read the first time it is asked for (most sessions never ask), then kept.
   // Until it is in, the parts stand in for it at full volume.

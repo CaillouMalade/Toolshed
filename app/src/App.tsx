@@ -38,8 +38,8 @@ import { entryLabel, entryMeta } from "./library";
 import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
 import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
-import { readLetterShortcuts, writeLetterShortcuts } from "./prefs";
-import { initialState, reducer, type AppState } from "./state";
+import { readLetterShortcuts, readMetronomeDb, writeLetterShortcuts, writeMetronomeDb } from "./prefs";
+import { clampMetronomeDb, initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
 import { TEST_HOOKS } from "./testHooks";
 import { DescriptionPanel } from "./components/DescriptionPanel";
@@ -85,7 +85,9 @@ export function whenToListModels(at: { phase: AppState["phase"]; engineFound: bo
 }
 
 export function App() {
-  const [state, dispatch] = useReducer(reducer, initialState);
+  // The metronome's volume is saved on this computer: the first track starts with it.
+  const [state, dispatch] = useReducer(reducer, initialState, (s) => ({ ...s, mixer: { ...s.mixer, metronomeDb: clampMetronomeDb(readMetronomeDb()) } }));
+  useEffect(() => writeMetronomeDb(state.mixer.metronomeDb), [state.mixer.metronomeDb]);
   const [status, setStatus] = useState<EngineStatus | null>(null);
   // The first-launch engine setup (components/EngineSetup.tsx): what it would do, whether the
   // user asked for it from Settings, put an update off, or just finished it.
@@ -158,8 +160,8 @@ export function App() {
     () => ({ peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal }),
     [peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal],
   );
-  const { keepPitch, transpose, metronome } = state.mixer;
-  const practiceMixer = useMemo(() => ({ keepPitch, transpose, metronome }), [keepPitch, transpose, metronome]);
+  const { keepPitch, transpose, metronome, metronomeDb } = state.mixer;
+  const practiceMixer = useMemo(() => ({ keepPitch, transpose, metronome, metronomeDb }), [keepPitch, transpose, metronome, metronomeDb]);
   const openExport = useCallback(() => setExportOpen(true), []);
   // The Fix menu's pick, in its dialog: the heavier model, or one part.
   const [fixMode, setFixMode] = useState<FixMode | null>(null);

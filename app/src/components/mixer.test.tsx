@@ -97,6 +97,16 @@ describe("mixer: backing track", () => {
 });
 
 describe("the Practice card", () => {
+  it("has a metronome volume slider under the box, Off at its bottom, gone without beats", () => {
+    let html = practice(ready([{ type: "set_metronome_volume", db: 3 }]));
+    expect(html).toContain('data-testid="metronome-volume"');
+    expect(html).toContain('aria-valuetext="+3.0 dB"');
+    expect(html).toContain('aria-label="Metronome volume"');
+    html = practice(ready([{ type: "set_metronome_volume", db: -30 }]));
+    expect(html).toContain('aria-valuetext="Off"');
+    expect(practice(ready(), {}, false)).not.toContain("metronome-volume");
+  });
+
   it("names the transpose buttons and value, and disables them at the ends or without the shifter", () => {
     let html = practice(ready([{ type: "set_transpose", semitones: 12 }]));
     expect(html).toMatch(/aria-label="Up a semitone"[^>]*disabled/);

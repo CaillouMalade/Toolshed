@@ -50,6 +50,9 @@ export const CORRECTOR_FADE_S = 0.02;
 const METRONOME_HZ = 880; // A5
 const METRONOME_SECONDS = 0.035;
 const METRONOME_LEVEL = 0.22;
+/** The metronome's volume slider, in dB from METRONOME_LEVEL: its bottom is off. */
+export const METRONOME_MIN_DB = -30;
+export const METRONOME_MAX_DB = 12;
 /** How often the metronome's scheduler looks ahead (the clicks themselves are on the audio clock). */
 const METRONOME_PUMP_MS = 50;
 /**
@@ -104,6 +107,8 @@ export class AudioEngine {
   /** The metronome: the track's beat times (track seconds), whether it clicks, what is scheduled. */
   private beats: number[] = [];
   private metronome = false;
+  /** The click's peak level (METRONOME_LEVEL at 0 dB on the slider). */
+  private metronomeLevel = METRONOME_LEVEL;
   private metronomeClicks: { osc: OscillatorNode; at: number }[] = [];
   private metronomeUntil = 0;
   private metronomeTimer: ReturnType<typeof setInterval> | null = null;
@@ -439,6 +444,15 @@ export class AudioEngine {
     this.restartMetronome();
   }
 
+  /** The click's volume, in dB from its usual level (METRONOME_MIN_DB and below: silent). */
+  setMetronomeVolume(db: number): void {
+    const level = !Number.isFinite(db) || db <= METRONOME_MIN_DB ? 0 : METRONOME_LEVEL * Math.pow(10, Math.min(db, METRONOME_MAX_DB) / 20);
+    if (level === this.metronomeLevel) return;
+    this.metronomeLevel = level;
+    // The clicks already scheduled (0.2 s ahead) are made again at the new level.
+    this.restartMetronome();
+  }
+
   get metronomeOn(): boolean {
     return this.metronome && this.beats.length > 0;
   }
@@ -477,7 +491,8 @@ export class AudioEngine {
     const from = Math.max(this.metronomeUntil, now);
     const delay = this.wetOn ? this.correctorDelay() : 0;
     for (const at of metronomeTimes(this.anchor, this.beats, from, to, delay)) {
-      this.metronomeClicks.push({ osc: this.ping(at, METRONOME_HZ, METRONOME_LEVEL, METRONOME_SECONDS), at });
+      if (this.metronomeLevel <= 0) break;
+      this.metronomeClicks.push({ osc: this.ping(at, METRONOME_HZ, this.metronomeLevel, METRONOME_SECONDS), at });
     }
     this.metronomeClicks = this.metronomeClicks.filter((c) => c.at >= now - 1);
     this.metronomeUntil = to;
@@ -696,6 +711,7 @@ export class AudioEngine {
       semitones: this.semitones,
       loop: this.loop,
       metronome: this.metronomeOn,
+      metronomeLevel: this.metronomeLevel,
       metronomeScheduled: this.metronomeClicks.map((c) => c.at),
       listenOriginal: this.listenOriginal,
       original: this.original

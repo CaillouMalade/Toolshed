@@ -137,6 +137,34 @@ describe("AudioEngine loop and metronome", () => {
     engine.dispose();
   });
 
+  it("clicks at the volume set, and not at all at the slider's bottom", async () => {
+    const { engine, ctx } = await running();
+    engine.setBeats([0, 0.5, 1, 1.5, 2, 2.5, 3]);
+    engine.setMetronome(true);
+    await engine.play();
+    const start = ctx.sources[0].startedWith!.when;
+    expect(engine.debugSnapshot().metronomeLevel).toBeCloseTo(0.22, 6);
+    engine.setMetronomeVolume(6);
+    expect(engine.debugSnapshot().metronomeLevel).toBeCloseTo(0.22 * 10 ** (6 / 20), 6);
+    engine.setMetronomeVolume(-30);
+    expect(engine.debugSnapshot().metronomeLevel).toBe(0);
+    const n = ctx.clicks.length;
+    for (let t = 0.3; t <= 2.6; t += 0.05) {
+      ctx.currentTime = start + t;
+      engine.pumpMetronome();
+    }
+    expect(ctx.clicks).toHaveLength(n);
+    engine.setMetronomeVolume(0);
+    ctx.currentTime = start + 2.6;
+    engine.pumpMetronome();
+    for (let t = 2.6; t <= 3.1; t += 0.05) {
+      ctx.currentTime = start + t;
+      engine.pumpMetronome();
+    }
+    expect(ctx.clicks.length).toBeGreaterThan(n);
+    engine.dispose();
+  });
+
   it("has no metronome without beat times", async () => {
     const { engine } = await running();
     engine.setMetronome(true);

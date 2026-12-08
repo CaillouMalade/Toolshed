@@ -10,6 +10,14 @@ import { ChannelState, clampDb, clampSpeed, SPEED_STEP } from "./mixer/gains";
 import { clampSemitones, NO_LOOP, setLoopPoint, toggleLoop, type LoopState } from "./mixer/practice";
 import type { ReworkChange } from "./fixes";
 
+/** The metronome slider's ends (audioEngine.ts METRONOME_MIN_DB, METRONOME_MAX_DB). */
+export const METRONOME_DB_RANGE = { min: -30, max: 12 } as const;
+
+export function clampMetronomeDb(db: number): number {
+  if (!Number.isFinite(db)) return 0;
+  return Math.round(Math.min(METRONOME_DB_RANGE.max, Math.max(METRONOME_DB_RANGE.min, db)));
+}
+
 export type Phase =
   | "idle" // waiting for a file
   | "running" // engine process running
@@ -53,6 +61,8 @@ export interface MixerState {
   loop: LoopState;
   /** A click on every beat while it plays; a preference kept across tracks. */
   metronome: boolean;
+  /** The click's volume in dB from its usual level; a preference kept across tracks (and saved). */
+  metronomeDb: number;
   /** What plays: the parts as mixed, or the original track (the A/B). Belongs to the track. */
   listen: "parts" | "original";
 }
@@ -105,6 +115,7 @@ export type Action =
   | { type: "loop_off" }
   | { type: "clear_loop" }
   | { type: "set_metronome"; on: boolean }
+  | { type: "set_metronome_volume"; db: number }
   | { type: "toggle_focused"; what: "mute" | "solo" }
   | { type: "set_speed"; speed: number }
   /** Slower or faster by one step (the player bar, the - and + keys). */
@@ -131,7 +142,7 @@ export const initialState: AppState = {
   progress: emptyProgress,
   result: null,
   error: null,
-  mixer: { channels: [], speed: 1, keepPitch: true, focused: null, transpose: 0, loop: NO_LOOP, metronome: false, listen: "parts" },
+  mixer: { channels: [], speed: 1, keepPitch: true, focused: null, transpose: 0, loop: NO_LOOP, metronome: false, metronomeDb: 0, listen: "parts" },
   warnings: [],
   fromLibrary: null,
   rework: { status: "idle" },
@@ -175,7 +186,7 @@ export function channelsAfterChange(old: ChannelState[], result: EngineResult): 
 
 /** What a new track keeps from the last one: the listener's preferences, not the track's settings. */
 function keptPreferences(mixer: MixerState): MixerState {
-  return { ...initialState.mixer, speed: mixer.speed, keepPitch: mixer.keepPitch, metronome: mixer.metronome };
+  return { ...initialState.mixer, speed: mixer.speed, keepPitch: mixer.keepPitch, metronome: mixer.metronome, metronomeDb: mixer.metronomeDb };
 }
 
 function withMixer(state: AppState, patch: Partial<MixerState>): AppState {
@@ -340,6 +351,9 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "set_metronome":
       return withMixer(state, { metronome: action.on });
+
+    case "set_metronome_volume":
+      return withMixer(state, { metronomeDb: clampMetronomeDb(action.db) });
 
     case "toggle_focused": {
       const name = state.mixer.focused;
