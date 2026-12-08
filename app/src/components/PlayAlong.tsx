@@ -60,6 +60,12 @@ interface Props {
 
 const HEADINGS: Record<Job, string> = { chords: "pa-chords-title", tab_guitar: "pa-tab-title", tab_bass: "pa-tab-title", drums: "pa-tab-title", lyrics: "pa-lyrics-title" };
 
+/** Where the focus goes when a job ends, or null to leave it where it is (on something still there). */
+export function refocusTarget(card: Pick<ParentNode, "querySelector"> | null, active: Element | null, body: Element, job: Job): HTMLElement | null {
+  if (!card || (active && active !== body && active.isConnected)) return null;
+  return card.querySelector<HTMLElement>(`[data-testid="error-${job}"] .pa-retry`) ?? card.querySelector<HTMLElement>(`#${HEADINGS[job]}`);
+}
+
 const READY_WORDS: Record<Job, string> = {
   chords: "The chords are ready.",
   tab_guitar: "The guitar tab is ready.",
@@ -109,16 +115,15 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
   }, [runDir]);
 
   // When a job ends its Stop button goes away: if the focus went with it, put it on "Try again"
-  // when there is one, else on the section's heading (a focus left elsewhere stays there).
+  // when there is one, else on the section's heading (a focus left elsewhere stays there). This
+  // runs in an effect, after React removed the button: an animation frame could come before that
+  // render, find the focus still on Stop, leave it, and the focus then fell to the page.
   const cardRef = useRef<HTMLElement | null>(null);
-  const refocus = (job: Job) =>
-    requestAnimationFrame(() => {
-      const card = cardRef.current;
-      const active = document.activeElement;
-      if (!card || (active && active !== document.body && active.isConnected)) return;
-      const target = card.querySelector<HTMLElement>(`[data-testid="error-${job}"] .pa-retry`) ?? card.querySelector<HTMLElement>(`#${HEADINGS[job]}`);
-      target?.focus();
-    });
+  const [refocusAfter, setRefocusAfter] = useState<{ job: Job } | null>(null);
+  const refocus = (job: Job) => setRefocusAfter({ job });
+  useEffect(() => {
+    if (refocusAfter) refocusTarget(cardRef.current, document.activeElement, document.body, refocusAfter.job)?.focus();
+  }, [refocusAfter]);
 
   /** `auto`: started by itself (the lyrics lookup), so the focus is left where it is. */
   const start = async (job: Job, lyrics?: LyricsQuery, auto = false) => {

@@ -5,7 +5,7 @@ import type { EngineResult, StemInfo } from "../contract";
 import { initialPlayAlong, type PlayAlongState } from "../playalong/state";
 import type { ChordsResult, DrumsResult, LyricsResult, SectionsResult, TabResult } from "../playalong/types";
 import { sampleResult } from "../test/fixtures";
-import { DownloadQuestion, PlayAlong } from "./PlayAlong";
+import { DownloadQuestion, PlayAlong, refocusTarget } from "./PlayAlong";
 
 const stem = (name: string, present = true): StemInfo => ({
   name, path: `C:\\runs\\1\\stems\\${name}.wav`, present, energy_share: 0.2, rms_dbfs: -20, active_seconds: 100, active_ranges: [[0, 100]],
@@ -337,5 +337,27 @@ describe("play along: the drum sheet (v0.3.2)", () => {
     expect(html).toContain('data-testid="progress-drums"');
     expect(html).toContain("Building the drum sheet: Listening for the kick, the snare and the hi-hat");
     expect(html).not.toContain(">Build the drum sheet</button>");
+  });
+});
+
+describe("refocusTarget", () => {
+  const el = (name: string, connected = true) => ({ name, isConnected: connected }) as unknown as Element & { name: string };
+  const body = el("body");
+  const card = (found: Record<string, string>) => ({ querySelector: (q: string) => (found[q] ? el(found[q]) : null) }) as unknown as ParentNode;
+
+  it("leaves a focus that is still on the page where it is", () => {
+    expect(refocusTarget(card({ "#pa-chords-title": "heading" }), el("volume"), body, "chords")).toBeNull();
+  });
+
+  it("puts a focus that fell to the page, or went with its button, on the heading of the job's section", () => {
+    const c = card({ "#pa-chords-title": "chords heading", "#pa-tab-title": "tab heading" });
+    expect((refocusTarget(c, body, body, "chords") as unknown as { name: string }).name).toBe("chords heading");
+    expect((refocusTarget(c, el("stop", false), body, "drums") as unknown as { name: string }).name).toBe("tab heading");
+    expect((refocusTarget(c, null, body, "tab_bass") as unknown as { name: string }).name).toBe("tab heading");
+  });
+
+  it("prefers Try again when the job failed", () => {
+    const c = card({ '[data-testid="error-drums"] .pa-retry': "try again", "#pa-tab-title": "tab heading" });
+    expect((refocusTarget(c, body, body, "drums") as unknown as { name: string }).name).toBe("try again");
   });
 });
