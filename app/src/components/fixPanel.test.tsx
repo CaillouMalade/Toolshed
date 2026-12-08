@@ -40,6 +40,7 @@ const menu = (f: FixContext = fix()) => renderToStaticMarkup(<FixMenu fix={f} on
 const player: Player = {
   playing: false,
   playhead: fixedPlayhead(0),
+  cue: fixedPlayhead(0),
   duration: 183,
   peaks: {},
   pitchCorrectionAvailable: true,

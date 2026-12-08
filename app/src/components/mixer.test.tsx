@@ -11,6 +11,7 @@ import { ShortcutsHelp } from "./ShortcutsHelp";
 const player = (over: Partial<Player> = {}): Player => ({
   playing: false,
   playhead: fixedPlayhead(30),
+  cue: fixedPlayhead(30),
   duration: 183.42,
   peaks: {},
   pitchCorrectionAvailable: true,

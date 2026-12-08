@@ -197,11 +197,13 @@ export function App() {
   playerRef.current = player;
   // What the mixer and Play along need of the player, without `playing`: pressing play and
   // pause re-renders the player bar only.
-  const { peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal } = player;
+  const { peaks, playhead, cue, duration, seek, pitchCorrectionAvailable, hasOriginal } = player;
   const mixerPlayer = useMemo(
     () => ({ peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal }),
     [peaks, playhead, duration, seek, pitchCorrectionAvailable, hasOriginal],
   );
+  // Play along and the sections follow the cue: a little ahead of the sound (playhead.ts).
+  const playAlongPlayer = useMemo(() => ({ playhead: cue, duration, seek }), [cue, duration, seek]);
   const { keepPitch, transpose, metronome, metronomeDb } = state.mixer;
   const practiceMixer = useMemo(() => ({ keepPitch, transpose, metronome, metronomeDb }), [keepPitch, transpose, metronome, metronomeDb]);
   const openExport = useCallback(() => setExportOpen(true), []);
@@ -978,14 +980,14 @@ export function App() {
                 pitchCorrectionAvailable={pitchCorrectionAvailable}
                 hasBeats={beats !== null}
               />
-              <RepeatCard sections={sections} playhead={playhead} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
+              <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
             </div>
             <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} fix={fixContext} />
             {state.runDir && (
               <PlayAlong
                 runDir={state.runDir}
                 result={state.result}
-                player={mixerPlayer}
+                player={playAlongPlayer}
                 transpose={state.mixer.transpose}
                 onChords={setChords}
                 onSections={setSections}

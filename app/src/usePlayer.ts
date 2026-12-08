@@ -11,7 +11,7 @@ import { effectiveGains } from "./mixer/gains";
 import { parsePcm, type StemPcm } from "./mixer/pcm";
 import { normalizeTogether } from "./mixer/peaks";
 import { loopRegion } from "./mixer/practice";
-import { PlayheadStore, type Playhead } from "./playhead";
+import { leadingPlayhead, PlayheadStore, type Playhead } from "./playhead";
 import type { Action, AppState } from "./state";
 import type { StemInfo } from "./contract";
 import { TEST_HOOKS } from "./testHooks";
@@ -31,6 +31,8 @@ export interface Player {
   loaded: number;
   /** Where the sound is; moves every frame without re-rendering anything that does not subscribe. */
   playhead: Playhead;
+  /** The playhead Play along follows: a little ahead of the sound while playing (PLAY_ALONG_LEAD_S). */
+  cue: Playhead;
   toggle: () => void;
   seek: (seconds: number) => void;
   /** Jump by `seconds` (negative: back), within the track. */
@@ -157,6 +159,9 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
   const playheadRef = useRef<PlayheadStore | null>(null);
   playheadRef.current ??= new PlayheadStore();
   const playhead = playheadRef.current;
+  // Play along runs a little ahead of the sound while the engine plays (the engine's own state,
+  // read on each frame: no re-render on play or pause).
+  const cue = useMemo(() => leadingPlayhead(playhead, () => slot.current?.playing ?? false), [playhead, slot]);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({});
@@ -470,7 +475,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
 
   const hasOriginal = !!mixPath;
   return useMemo(
-    () => ({ playing, duration, peaks, pitchCorrectionAvailable: pitchOk, hasOriginal, loaded, playhead, toggle, seek, skip, stop, audioForExport }),
-    [playing, duration, peaks, pitchOk, hasOriginal, loaded, playhead, toggle, seek, skip, stop, audioForExport],
+    () => ({ playing, duration, peaks, pitchCorrectionAvailable: pitchOk, hasOriginal, loaded, playhead, cue, toggle, seek, skip, stop, audioForExport }),
+    [playing, duration, peaks, pitchOk, hasOriginal, loaded, playhead, cue, toggle, seek, skip, stop, audioForExport],
   );
 }
