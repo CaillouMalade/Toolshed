@@ -962,6 +962,8 @@ pub fn run() {
             playalong::playalong_load,
             playalong::playalong_run,
             playalong::playalong_cancel,
+            playalong::chord_sheet_save,
+            playalong::chord_edits_save,
             playalong::speech_model_ready,
             setup_status,
             setup_start,

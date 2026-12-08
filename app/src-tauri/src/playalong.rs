@@ -38,6 +38,8 @@ pub enum Job {
     /// The drum sheet (engine 0.3.2 on).
     Drums,
     Lyrics,
+    /// A pasted chord sheet lined up with the song (`chords --sheet`, chords v2.0 on).
+    ChordSheet,
 }
 
 impl Job {
@@ -48,6 +50,7 @@ impl Job {
             Job::TabBass => "tab-bass.json",
             Job::Drums => "drums.json",
             Job::Lyrics => "lyrics.json",
+            Job::ChordSheet => "chord-sheet.json",
         }
     }
 
@@ -57,13 +60,15 @@ impl Job {
             Job::TabGuitar | Job::TabBass => "tab",
             Job::Drums => "drums",
             Job::Lyrics => "lyrics",
+            Job::ChordSheet => "chord_sheet",
         }
     }
 
-    pub const ALL: [Job; 5] = [Job::Chords, Job::TabGuitar, Job::TabBass, Job::Drums, Job::Lyrics];
+    pub const ALL: [Job; 6] = [Job::Chords, Job::TabGuitar, Job::TabBass, Job::Drums, Job::Lyrics, Job::ChordSheet];
 }
 
-/// How to look the lyrics up (`lyrics` only).
+/// A job's options: how to look the lyrics up (`lyrics` only), and the optional chord model
+/// (`chords` only). The app sends it as `lyrics`, its name before the chord model.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct LyricsQuery {
     #[serde(default)]
@@ -73,6 +78,10 @@ pub struct LyricsQuery {
     /// `auto` (default), `lrclib` or `transcribe`.
     #[serde(default)]
     pub source: Option<String>,
+    /// `chordnet`: the user turned on the chord model (a download on first use, personal use
+    /// only; engine/CONTRACT.md). Anything else: the engine's default.
+    #[serde(default)]
+    pub chord_model: Option<String>,
 }
 
 /// Everything already made for a run, plus what the app knows to look the lyrics up.
@@ -86,6 +95,11 @@ pub struct Saved {
     /// Verse, chorus... (engine 0.3.0 on): written by the chords and the lyrics commands, never
     /// run on its own.
     pub sections: Option<serde_json::Value>,
+    /// A pasted chord sheet lined up with the song (chords v2.0 on), or None.
+    pub chord_sheet: Option<serde_json::Value>,
+    /// The user's own changes to the chords (`chord-edits.json`, written by the app only, never
+    /// by the engine, so they survive the chords being found again), or None.
+    pub chord_edits: Option<serde_json::Value>,
     /// Artist and title for the lyrics lookup: from `track.json`, or "Artist - Title" in a
     /// file's name. The user can change them before asking.
     pub artist: Option<String>,
@@ -159,7 +173,7 @@ fn read_sections(path: &Path) -> Option<serde_json::Value> {
 
 fn valid(v: &serde_json::Value, job: Job) -> bool {
     let list = match job {
-        Job::Chords => "chords",
+        Job::Chords | Job::ChordSheet => "chords",
         Job::TabGuitar | Job::TabBass => "notes",
         Job::Drums => "hits",
         Job::Lyrics => "lines",
@@ -167,6 +181,79 @@ fn valid(v: &serde_json::Value, job: Job) -> bool {
     v.get("schema_version").and_then(|x| x.as_u64()) == Some(1)
         && v.get("kind").and_then(|x| x.as_str()) == Some(job.kind())
         && v.get(list).map(|x| x.is_array()).unwrap_or(false)
+}
+
+// ---------- The user's chords: a pasted sheet and edits ----------
+
+/// The pasted chord sheet, as text, for `chords --sheet` (kept so it can be lined up again).
+pub const SHEET_TEXT_FILE: &str = "chord-sheet.txt";
+/// The user's changes to the chords: which line to show and single chords changed by hand.
+pub const CHORD_EDITS_FILE: &str = "chord-edits.json";
+/// The engine reads at most this much of a sheet (sheet.py MAX_SHEET_CHARS).
+pub const MAX_SHEET_BYTES: usize = 200_000;
+const MAX_EDITS_BYTES: usize = 1024 * 1024;
+
+fn read_chord_edits(path: &Path) -> Option<serde_json::Value> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_EDITS_BYTES as u64 {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    valid_chord_edits(&v).then_some(v)
+}
+
+/// `{"schema_version": 1, "kind": "chord_edits", "use": "audio" | "sheet", "edits": [{start, end,
+/// root, quality, label}...]}` with sane times and pitch classes.
+pub fn valid_chord_edits(v: &serde_json::Value) -> bool {
+    let header = v.get("schema_version").and_then(|x| x.as_u64()) == Some(1)
+        && v.get("kind").and_then(|x| x.as_str()) == Some("chord_edits")
+        && matches!(v.get("use").and_then(|x| x.as_str()), Some("audio") | Some("sheet"));
+    let Some(edits) = v.get("edits").and_then(|x| x.as_array()) else {
+        return false;
+    };
+    header
+        && edits.len() <= 5000
+        && edits.iter().all(|e| {
+            let start = e.get("start").and_then(|x| x.as_f64());
+            let end = e.get("end").and_then(|x| x.as_f64());
+            let root_ok = match e.get("root") {
+                Some(serde_json::Value::Null) => true,
+                Some(r) => r.as_u64().is_some_and(|r| r < 12),
+                None => false,
+            };
+            let label_ok = e.get("label").and_then(|x| x.as_str()).is_some_and(|l| !l.is_empty() && l.len() <= 24);
+            matches!((start, end), (Some(s), Some(t)) if s.is_finite() && t.is_finite() && s >= 0.0 && t > s) && root_ok && label_ok
+        })
+}
+
+/// Write `bytes` to `path` through a temporary file and a rename (a reader never sees half).
+fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
+    let dir = path.parent().ok_or_else(|| AppError::new(ErrorKind::InvalidInput, "No folder to write in."))?;
+    std::fs::create_dir_all(dir).map_err(|e| AppError::io("making the play-along folder", e))?;
+    let tmp = dir.join(format!(".{}.part", path.file_name().and_then(|n| n.to_str()).unwrap_or("file")));
+    std::fs::write(&tmp, bytes).map_err(|e| AppError::io("saving", e))?;
+    std::fs::rename(&tmp, path).map_err(|e| AppError::io("saving", e))
+}
+
+pub fn save_sheet_text(run_dir: &Path, text: &str) -> Result<(), AppError> {
+    if text.trim().is_empty() {
+        return Err(AppError::new(ErrorKind::InvalidInput, "The chord sheet is empty."));
+    }
+    if text.len() > MAX_SHEET_BYTES {
+        return Err(AppError::new(ErrorKind::InvalidInput, "The chord sheet is too long (200 kB at most)."));
+    }
+    write_atomically(&run_dir.join(FOLDER).join(SHEET_TEXT_FILE), text.as_bytes())
+}
+
+pub fn save_chord_edits(run_dir: &Path, edits: &serde_json::Value) -> Result<(), AppError> {
+    if !valid_chord_edits(edits) {
+        return Err(AppError::new(ErrorKind::InvalidInput, "These chord changes cannot be saved: they are not in the expected form."));
+    }
+    let bytes = serde_json::to_vec(edits).map_err(|e| AppError::new(ErrorKind::InvalidInput, e.to_string()))?;
+    if bytes.len() > MAX_EDITS_BYTES {
+        return Err(AppError::new(ErrorKind::InvalidInput, "Too many chord changes to save."));
+    }
+    write_atomically(&run_dir.join(FOLDER).join(CHORD_EDITS_FILE), &bytes)
 }
 
 /// "Artist - Title" (or en dash) in a file name, the way many files are named.
@@ -209,6 +296,8 @@ pub fn load(run_dir: &Path) -> Saved {
         drums: get(Job::Drums),
         lyrics: get(Job::Lyrics),
         sections: read_sections(&dir.join(SECTIONS_FILE)),
+        chord_sheet: get(Job::ChordSheet),
+        chord_edits: read_chord_edits(&dir.join(CHORD_EDITS_FILE)),
         artist,
         title,
     }
@@ -224,7 +313,16 @@ pub fn job_args(job: Job, run_dir: &Path, lyrics: &LyricsQuery) -> Vec<String> {
         Job::TabBass => vec!["tab".into(), dir, "--part".into(), "bass".into()],
         Job::Drums => vec!["drums".into(), dir],
         Job::Lyrics => vec!["lyrics".into(), dir],
+        Job::ChordSheet => vec![
+            "chords".into(),
+            dir,
+            "--sheet".into(),
+            run_dir.join(FOLDER).join(SHEET_TEXT_FILE).to_string_lossy().into_owned(),
+        ],
     };
+    if job == Job::Chords && lyrics.chord_model.as_deref() == Some("chordnet") {
+        args.extend(["--model".into(), "chordnet".into()]);
+    }
     if job == Job::Lyrics {
         let word = |s: &Option<String>| s.as_ref().map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
         if let Some(a) = word(&lyrics.artist) {
@@ -455,6 +553,20 @@ pub async fn playalong_run(
     outcome
 }
 
+/// Keep a pasted chord sheet next to the track, for `playalong_run` with the `chord_sheet` job.
+#[tauri::command(async)]
+pub fn chord_sheet_save(app: tauri::AppHandle, run_dir: String, text: String) -> Result<(), AppError> {
+    let dir = checked_run_dir(&crate::runs_root(&app)?, Path::new(&run_dir))?;
+    save_sheet_text(&dir, &text)
+}
+
+/// Save the user's own chord changes for the track (`chord-edits.json`).
+#[tauri::command(async)]
+pub fn chord_edits_save(app: tauri::AppHandle, run_dir: String, edits: serde_json::Value) -> Result<(), AppError> {
+    let dir = checked_run_dir(&crate::runs_root(&app)?, Path::new(&run_dir))?;
+    save_chord_edits(&dir, &edits)
+}
+
 /// Stop the play-along job in progress; false when there is none.
 #[tauri::command]
 pub fn playalong_cancel(state: tauri::State<'_, PlayAlongState>) -> bool {
@@ -491,6 +603,39 @@ mod tests {
     }
 
     #[test]
+    fn chord_edits_are_checked_saved_and_read_back() {
+        let run = std::env::temp_dir().join(format!("toolshed-edits-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&run);
+        finished_run(&run);
+        let good = serde_json::json!({"schema_version": 1, "kind": "chord_edits", "use": "sheet",
+            "edits": [{"start": 1.0, "end": 2.5, "root": 9, "quality": "min7", "label": "Am7"},
+                      {"start": 3.0, "end": 4.0, "root": null, "quality": null, "label": "N"}]});
+        save_chord_edits(&run, &good).unwrap();
+        assert_eq!(load(&run).chord_edits, Some(good.clone()));
+        for bad in [
+            serde_json::json!({"schema_version": 1, "kind": "chord_edits", "use": "other", "edits": []}),
+            serde_json::json!({"schema_version": 1, "kind": "chord_edits", "use": "audio", "edits": [{"start": 2.0, "end": 1.0, "root": 0, "label": "C"}]}),
+            serde_json::json!({"schema_version": 1, "kind": "chord_edits", "use": "audio", "edits": [{"start": 0.0, "end": 1.0, "root": 12, "label": "C"}]}),
+            serde_json::json!({"schema_version": 1, "kind": "chord_edits", "use": "audio", "edits": [{"start": 0.0, "end": 1.0, "root": 0, "label": ""}]}),
+        ] {
+            assert!(save_chord_edits(&run, &bad).is_err(), "{bad}");
+        }
+        // A file the engine never writes: an unreadable one is simply ignored.
+        std::fs::write(run.join(FOLDER).join(CHORD_EDITS_FILE), "{oops").unwrap();
+        assert_eq!(load(&run).chord_edits, None);
+        // The sheet text is kept for the engine; an empty or huge one is refused.
+        save_sheet_text(&run, "Am F C G").unwrap();
+        assert_eq!(std::fs::read_to_string(run.join(FOLDER).join(SHEET_TEXT_FILE)).unwrap(), "Am F C G");
+        assert!(save_sheet_text(&run, "  ").is_err());
+        assert!(save_sheet_text(&run, &"C ".repeat(MAX_SHEET_BYTES)).is_err());
+        let args = job_args(Job::ChordSheet, &run, &LyricsQuery::default());
+        assert_eq!(args[0], "chords");
+        assert_eq!(args[2], "--sheet");
+        assert!(args[3].ends_with(SHEET_TEXT_FILE) && args.last().unwrap() == "--json");
+        std::fs::remove_dir_all(&run).unwrap();
+    }
+
+    #[test]
     fn looks_for_the_model_the_engine_downloads() {
         let lyrics = include_str!("../../../engine/src/music_encoder_engine/playalong/lyrics.py");
         assert!(lyrics.contains(&format!("WHISPER_REVISION = \"{WHISPER_REVISION}\"")));
@@ -522,10 +667,15 @@ mod tests {
         let none = LyricsQuery::default();
         assert_eq!(job_args(Job::Chords, dir, &none), ["chords", "runs/x", "--json"]);
         assert_eq!(job_args(Job::TabBass, dir, &none), ["tab", "runs/x", "--part", "bass", "--json"]);
-        let q = LyricsQuery { artist: Some(" Band ".into()), title: Some("".into()), source: Some("rm -rf".into()) };
+        let q = LyricsQuery { artist: Some(" Band ".into()), title: Some("".into()), source: Some("rm -rf".into()), chord_model: None };
         assert_eq!(job_args(Job::Lyrics, dir, &q), ["lyrics", "runs/x", "--artist", "Band", "--json"]);
         assert_eq!(job_args(Job::Drums, dir, &q), ["drums", "runs/x", "--json"], "the lyrics query is for lyrics only");
-        let q = LyricsQuery { artist: None, title: Some("Song".into()), source: Some("transcribe".into()) };
+        let model = LyricsQuery { chord_model: Some("chordnet".into()), ..Default::default() };
+        assert_eq!(job_args(Job::Chords, dir, &model), ["chords", "runs/x", "--model", "chordnet", "--json"]);
+        assert_eq!(job_args(Job::Lyrics, dir, &model), ["lyrics", "runs/x", "--json"], "the model is for chords only");
+        let odd = LyricsQuery { chord_model: Some("--sheet".into()), ..Default::default() };
+        assert_eq!(job_args(Job::Chords, dir, &odd), ["chords", "runs/x", "--json"]);
+        let q = LyricsQuery { artist: None, title: Some("Song".into()), source: Some("transcribe".into()), chord_model: None };
         assert_eq!(job_args(Job::Lyrics, dir, &q), ["lyrics", "runs/x", "--title", "Song", "--source", "transcribe", "--json"]);
     }
 
@@ -581,6 +731,10 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let run_dir = tmp.path().join("run");
         finished_run(&run_dir);
+        // The sheet job lines up the sheet the user pasted (kept first by chord_sheet_save).
+        save_sheet_text(&run_dir, "[Verse]
+Am7  F  C/E  G7
+").unwrap();
         for job in Job::ALL {
             let seen = std::sync::Mutex::new(Vec::new());
             let value = run(&cmd, job, &run_dir, &LyricsQuery::default(), &[("MOCK_PLAYALONG_STEP_MS".into(), "1".into())],
@@ -594,6 +748,16 @@ mod tests {
         let saved = load(&run_dir);
         assert!(saved.chords.is_some() && saved.tab_guitar.is_some() && saved.tab_bass.is_some() && saved.lyrics.is_some());
         assert!(saved.drums.is_some());
+        let sheet = saved.chord_sheet.expect("the lined-up sheet is read back");
+        assert_eq!(sheet["chords"][0]["label"], "Am7");
+        assert!(saved.chord_edits.is_none());
+        // The chord model reaches the engine (the mock hears a seventh with it).
+        let model = LyricsQuery { chord_model: Some("chordnet".into()), ..Default::default() };
+        let value = run(&cmd, Job::Chords, &run_dir, &model, &[("MOCK_PLAYALONG_STEP_MS".into(), "1".into())],
+                        Arc::new(CancelToken::default()), |_| {})
+            .await
+            .unwrap();
+        assert_eq!(value["method"], "mock+chordnet");
     }
 
     #[tokio::test]
