@@ -1320,7 +1320,7 @@ html:has(.player-bar) {
   }
 }
 
-/* ---------- Practice: keep pitch, transpose, metronome ----------
+/* ---------- Utilities (Practice until v0.4.1): keep pitch, transpose, metronome, tuner ----------
    One line of small groups. Inside a group the controls sit 8px apart; between groups there is
    24px and a faint drawn tick, so each label clearly belongs to the controls after it. */
 .practice {
@@ -3121,7 +3121,7 @@ main > .setup-done {
   margin-top: var(--space-3);
 }
 
-/* ---------- v0.3: the left column (About, then Practice) ---------- */
+/* ---------- v0.3: the left column (About, then Utilities) ---------- */
 .results-side {
   display: grid;
   gap: var(--space-6);
@@ -3130,17 +3130,148 @@ main > .setup-done {
 }
 
 /* In the narrow column the groups stack, each on its own line. */
-.practice-card .practice {
+.utilities-card .practice {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-4);
   margin-top: var(--space-3);
 }
 
-.practice-card .practice-group.clicks {
+.utilities-card .practice-group.clicks,
+.utilities-card .practice-group.tuner {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
+}
+
+/* v0.4.2: the tuner's readout under its box: the note and the cents on one line, the meter
+   under them, flat to sharp, with the in-tune band (5 cents each way) washed mint at its middle. */
+.tuner-readout {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  width: 100%;
+  max-width: 22rem;
+}
+
+.tuner-note {
+  min-width: 2.2ch;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  font-variation-settings: var(--vary-ui);
+  line-height: var(--leading-tight);
+}
+
+.tuner-octave {
+  margin-left: 1px;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.tuner-cents {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.tuner-cents-value {
+  min-width: 3ch;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  font-variation-settings: var(--vary-body);
+  text-align: right;
+}
+
+.tuner-meter {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tuner-sign {
+  font-size: var(--text-lg);
+  line-height: 1;
+  color: var(--color-ink-soft);
+}
+
+/* The scale: a pencil line, a tick every 10 cents, the middle one taller. */
+.tuner-scale {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  height: 30px;
+}
+
+.tuner-scale::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--color-line-faint), var(--color-line-faint)) 50% 50% / var(--line) 22px no-repeat,
+    repeating-linear-gradient(90deg, var(--color-line-faint) 0 var(--line-thin), transparent var(--line-thin) 10%) 0 50% / calc(100% + var(--line-thin)) 12px no-repeat,
+    var(--tex-writeline) 0 50% / 100% 6px no-repeat;
+}
+
+.tuner-band {
+  position: absolute;
+  inset: 2px 45%;
+  border-radius: var(--radius-wash);
+  background: var(--color-success-bg);
+}
+
+.tuner-needle {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: var(--radius-pill);
+  z-index: 1;
+  background: var(--color-ink);
+  transition: left 90ms linear;
+}
+
+.tuner-readout[data-state="in-tune"] .tuner-note,
+.tuner-readout[data-state="in-tune"] .tuner-cents {
+  color: var(--color-success-fg);
+}
+
+.tuner-readout[data-state="in-tune"] .tuner-band {
+  background: var(--color-hatch-mint);
+}
+
+.tuner-readout[data-state="in-tune"] .tuner-needle {
+  background: var(--color-success-fg);
+}
+
+.tuner-readout[data-state="listening"] .tuner-note {
+  color: var(--color-ink-muted);
+}
+
+/* The last note, held for a moment after the string stops. */
+.tuner-readout[data-held] .tuner-note,
+.tuner-readout[data-held] .tuner-cents,
+.tuner-readout[data-held] .tuner-needle {
+  opacity: 0.5;
+}
+
+.utilities-card .practice-group.tuner {
+  align-self: stretch;
+}
+
+.utilities-card .practice-group.tuner .notice {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tuner-needle {
+    transition: none;
+  }
 }
 
 /* v0.4.1: the metronome's volume, under its box: a short slider and its value, its label in
@@ -3538,7 +3669,7 @@ main > .setup-done {
   margin-left: var(--space-3);
 }
 
-/* v0.4.1: "Play a part on repeat" under Practice: one button, folded; open, the section pills. */
+/* v0.4.1: "Play a part on repeat" under Practice (Utilities since v0.4.2): one button, folded; open, the section pills. */
 .repeat-card {
   padding-block: var(--space-3);
 }
