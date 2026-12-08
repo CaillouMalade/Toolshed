@@ -1,0 +1,219 @@
+//! The engine rendered offline (no audio device) on generated FLAC parts.
+
+use std::path::{Path, PathBuf};
+
+use flacenc::bitsink::ByteSink;
+use flacenc::component::BitRepr;
+use flacenc::error::Verify;
+use toolshed_player::engine::Renderer;
+use toolshed_player::Player;
+
+const RATE: u32 = 44_100;
+
+fn write_part(path: &Path, left: &[f32], right: &[f32]) {
+    let ints: Vec<i32> = left
+        .iter()
+        .zip(right)
+        .flat_map(|(l, r)| [(l * 32768.0).round() as i32, (r * 32768.0).round() as i32])
+        .collect();
+    let config = flacenc::config::Encoder::default().into_verified().unwrap();
+    let src = flacenc::source::MemSource::from_samples(&ints, 2, 16, RATE as usize);
+    let stream = flacenc::encode_with_fixed_block_size(&config, src, config.block_size).unwrap();
+    let mut sink = ByteSink::new();
+    stream.write(&mut sink).unwrap();
+    let mut bytes = sink.into_inner();
+    // As toolshed-sep's flac.rs does: the minimum block size excludes the last block.
+    let (min, max) = bytes[8..12].split_at_mut(2);
+    min.copy_from_slice(max);
+    std::fs::write(path, bytes).unwrap();
+}
+
+/// What a part sounds like once stored in 16 bits.
+fn q(v: f32) -> f32 {
+    (v * 32768.0).round() / 32768.0
+}
+
+struct Track {
+    _dir: tempfile::TempDir,
+    paths: Vec<PathBuf>,
+    /// Each part's left and right, as stored.
+    parts: Vec<(Vec<f32>, Vec<f32>)>,
+}
+
+fn track(seconds: f64, freqs: &[f64]) -> Track {
+    let dir = tempfile::tempdir().unwrap();
+    let n = (seconds * RATE as f64) as usize;
+    let mut paths = Vec::new();
+    let mut parts = Vec::new();
+    for (k, f) in freqs.iter().enumerate() {
+        let l: Vec<f32> = (0..n).map(|i| q((0.25 * (2.0 * std::f64::consts::PI * f * i as f64 / RATE as f64).sin()) as f32)).collect();
+        // The right side differs (a little noise-like ramp), so left and right can't be swapped unnoticed.
+        let r: Vec<f32> = (0..n).map(|i| q(l[i] * 0.5 + 0.01 * ((i * (k + 3)) % 97) as f32 / 97.0)).collect();
+        let path = dir.path().join(format!("p{k}.flac"));
+        write_part(&path, &l, &r);
+        paths.push(path);
+        parts.push((l, r));
+    }
+    Track { _dir: dir, paths, parts }
+}
+
+fn render(r: &mut Renderer, frames: usize, block: usize) -> (Vec<f32>, Vec<f32>) {
+    let (mut l, mut rr) = (vec![0.0; frames], vec![0.0; frames]);
+    let mut at = 0;
+    while at < frames {
+        let n = block.min(frames - at);
+        r.prime(n);
+        r.render_planar(&mut l[at..at + n], &mut rr[at..at + n]);
+        at += n;
+    }
+    (l, rr)
+}
+
+fn sum_at(t: &Track, gains: &[f32], frame: usize) -> (f32, f32) {
+    t.parts.iter().zip(gains).fold((0.0, 0.0), |(a, b), ((l, r), g)| (a + l[frame] * g, b + r[frame] * g))
+}
+
+/// Positive-going zero crossings per second.
+fn frequency(x: &[f32], rate: f64) -> f64 {
+    let crossings = x.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
+    crossings as f64 * rate / x.len() as f64
+}
+
+/// After the 5 ms fade-in, frames are compared from here.
+const SETTLED: usize = 400;
+
+#[test]
+fn the_parts_play_in_sync_and_add_up_exactly() {
+    let t = track(2.0, &[110.0, 220.5, 333.3]);
+    let (player, mut r) = Player::offline(&t.paths, 1.0, RATE, 512).unwrap();
+    player.play();
+    let (l, rr) = render(&mut r, 80_000, 480);
+    for i in SETTLED..80_000 {
+        let (a, b) = sum_at(&t, &[1.0, 1.0, 1.0], i);
+        assert!((l[i] - a).abs() < 1e-6 && (rr[i] - b).abs() < 1e-6, "frame {i}: {} vs {a}", l[i]);
+    }
+}
+
+#[test]
+fn a_muted_part_goes_and_a_soloed_one_stays() {
+    let t = track(1.0, &[110.0, 220.5, 333.3]);
+    let (mut player, mut r) = Player::offline(&t.paths, 1.0, RATE, 512).unwrap();
+    player.set_gains(&[0.0, 1.0, 0.0]); // the desktop's effectiveGains for "solo part 2"
+    player.play();
+    let (l, _) = render(&mut r, 20_000, 256);
+    for i in 2_000..20_000 {
+        assert!((l[i] - t.parts[1].0[i]).abs() < 1e-5, "frame {i}");
+    }
+    player.set_gains(&[0.5, 0.0, 1.0]);
+    let (l2, _) = render(&mut r, 10_000, 256);
+    for i in 2_000..10_000 {
+        let (a, _) = sum_at(&t, &[0.5, 0.0, 1.0], 20_000 + i);
+        assert!((l2[i] - a).abs() < 1e-5, "frame {i} after the change");
+    }
+}
+
+#[test]
+fn a_seek_plays_from_the_exact_frame() {
+    let t = track(2.0, &[110.0, 220.5]);
+    let (player, mut r) = Player::offline(&t.paths, 1.0, RATE, 512).unwrap();
+    player.seek(1.0);
+    player.play();
+    let (l, _) = render(&mut r, 20_000, 512);
+    for i in SETTLED..20_000 {
+        let (a, _) = sum_at(&t, &[1.0, 1.0], RATE as usize + i);
+        assert!((l[i] - a).abs() < 1e-6, "frame {i}");
+    }
+    let pos = player.status().position_s;
+    assert!((pos - (1.0 + 20_000.0 / RATE as f64)).abs() < 0.001, "position {pos}");
+}
+
+#[test]
+fn the_loop_goes_back_to_a_at_the_exact_frame() {
+    let t = track(2.0, &[110.0, 220.5]);
+    let (player, mut r) = Player::offline(&t.paths, 1.0, RATE, 512).unwrap();
+    player.set_loop(Some((0.5, 1.0)));
+    assert!((player.status().position_s - 0.5).abs() < 1e-9, "a new loop moves the playhead to A");
+    player.play();
+    let len = RATE as usize / 2;
+    let a = RATE as usize / 2;
+    let (l, _) = render(&mut r, 3 * len + 1000, 333);
+    for i in SETTLED..3 * len + 1000 {
+        let (want, _) = sum_at(&t, &[1.0, 1.0], a + i % len);
+        assert!((l[i] - want).abs() < 1e-6, "frame {i}");
+    }
+    let pos = player.status().position_s;
+    assert!((0.5..1.0).contains(&pos), "position {pos} stays in the loop");
+    player.set_loop(None);
+    let (l2, _) = render(&mut r, 30_000, 512);
+    // Loop off: it plays on past B.
+    assert!(l2.iter().any(|v| v.abs() > 0.1));
+    assert!(player.status().position_s > 1.0);
+}
+
+#[test]
+fn half_speed_keeps_the_pitch_when_asked() {
+    let t = track(4.0, &[440.0]);
+    let (player, mut r) = Player::offline(&t.paths, 1.0, RATE, 512).unwrap();
+    player.set_speed(0.5);
+    player.play();
+    let (l, _) = render(&mut r, 2 * RATE as usize, 512);
+    let f = frequency(&l[RATE as usize / 2..], RATE as f64);
+    assert!((f - 440.0).abs() < 4.0, "pitch kept: {f} Hz");
+    let pos = player.status().position_s;
+    assert!((0.85..1.0).contains(&pos), "two seconds at half speed: {pos} s of the track");
+
+    player.set_keep_pitch(false);
+    let (l2, _) = render(&mut r, RATE as usize, 512);
+    let f2 = frequency(&l2[RATE as usize / 4..], RATE as f64);
+    assert!((f2 - 220.0).abs() < 3.0, "like a tape: {f2} Hz");
+}
+
+#[test]
+fn transpose_moves_the_pitch_at_full_speed() {
+    let t = track(3.0, &[440.0]);
+    let (player, mut r) = Player::offline(&t.paths, 1.0, RATE, 512).unwrap();
+    player.set_semitones(2.0);
+    player.play();
+    let (l, _) = render(&mut r, RATE as usize * 2, 512);
+    let f = frequency(&l[RATE as usize / 2..], RATE as f64);
+    let want = 440.0 * 2f64.powf(2.0 / 12.0);
+    assert!((f - want).abs() < 4.0, "{f} Hz, want {want}");
+}
+
+#[test]
+fn a_48_khz_device_hears_the_same_pitch() {
+    let t = track(2.0, &[440.0]);
+    let (player, mut r) = Player::offline(&t.paths, 1.0, 48_000, 512).unwrap();
+    player.play();
+    let (l, _) = render(&mut r, 48_000, 480);
+    let f = frequency(&l[4_800..], 48_000.0);
+    assert!((f - 440.0).abs() < 3.0, "{f} Hz");
+    let pos = player.status().position_s;
+    assert!((pos - 1.0).abs() < 0.01, "one second played: {pos}");
+}
+
+#[test]
+fn the_end_of_the_track_stops_and_play_starts_again() {
+    let t = track(0.5, &[220.0]);
+    let (player, mut r) = Player::offline(&t.paths, 1.0, RATE, 512).unwrap();
+    player.play();
+    render(&mut r, RATE as usize, 512);
+    let s = player.status();
+    assert!(!s.playing && s.ended, "{s:?}");
+    assert!((s.position_s - 0.5).abs() < 1e-6);
+    player.play();
+    let (l, _) = render(&mut r, 5_000, 512);
+    assert!(l[SETTLED..].iter().any(|v| v.abs() > 0.1), "plays again from the start");
+    assert!(player.status().position_s < 0.2);
+}
+
+#[test]
+fn the_stem_gain_is_undone() {
+    let t = track(1.0, &[110.0]);
+    let (player, mut r) = Player::offline(&t.paths, 0.5, RATE, 512).unwrap();
+    player.play();
+    let (l, _) = render(&mut r, 10_000, 512);
+    for i in 2_000..10_000 {
+        assert!((l[i] - 2.0 * t.parts[0].0[i]).abs() < 1e-5);
+    }
+}
