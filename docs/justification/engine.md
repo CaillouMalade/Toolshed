@@ -2283,6 +2283,162 @@ command on a 24 s run took 4.9 s with the beat tracking, nothing to download.
 crashes and rides (read as hi-hat or missed), flams, swing and triplets (snapped to sixteenths).
 The app shows the result as a draft.
 
+## 24. Chords v2: measured, then fixed (2026-12-08, branch `chords-v2`)
+
+Arthur plays guitar and found the chords in Play along "never right". v0.4.0 had no measure
+of its chords at all: the generated songs of the tests were the only check, and they are easy.
+This section builds a benchmark first, finds where the errors come from, then changes only what
+the numbers support.
+
+### 24.1 The benchmark (`eval/eval_chords.py`)
+
+Scores are mir_eval's (MIT; eval dependency group only): `root`, `majmin`, `thirds`,
+`sevenths`, `mirex`, weighted by duration and pooled over each set, plus segmentation
+(1 minus the larger of over- and under-segmentation). `majmin` is the headline: it ignores reference chords
+outside major and minor (a `(1,5)` power chord, a `sus4`), so it compares like with like.
+
+| set | items | audio | reference | licence |
+|---|---|---|---|---|
+| `gs` | 180 | GuitarSet comp takes (solo acoustic guitar, 6 players, 5 styles), the microphone recording | performed chords (what was played), also the written lead sheet | CC BY 4.0 |
+| `aam` | 20 | Tiny AAM (synthesised multitrack songs), the true stems | chords, beats, key | CC BY 4.0 |
+| `aam-htdemucs_6s`, `aam-bs_roformer_sw` | 20 each | the same songs, separated by each model (stem bleed) | as `aam` | as `aam` |
+| `syn-rich` | 12 | `testsignals.rich_song`: sevenths, sus, slash chords, pushed changes, 1-8 beat chords, voice | exact | ours |
+| `syn-detuned` | 12 | the same, the band 40 cents sharp | exact | ours |
+| `syn-power` | 12 | `testsignals.power_song`, distorted power chords | exact (roots) | ours |
+
+Nothing of it is in git: the audio and annotations live in `$MUSIC_ENCODER_EVAL` (default
+`~/.cache/music-encoder-eval`). To rebuild: download GuitarSet (Zenodo record 3371780:
+`annotation.zip`, `audio_mono-mic.zip`) and Tiny AAM (Zenodo record 6771120) into
+that folder; separate each AAM mix with `music-encoder-engine process <mix> --model <model>
+--out $MUSIC_ENCODER_EVAL/work/aam-<model>/<id>` for both models, one song at a time; then
+`uv run --group eval python eval/eval_chords.py prepare` and `... run --method engine --out
+eval/results/<name>.json` (`--options '{"model": "chordnet"}'` for the chord model,
+`--method sheet --options '{"sheet": "full"}'` for Paste chords).
+Results JSON files (scores only) are in `eval/results/`.
+
+### 24.2 v0.4.0 and where its errors came from
+
+v0.4.0, pooled (root / majmin / sevenths / mirex):
+
+| set | v0.4.0 |
+|---|---|
+| gs | .679 / .580 / .476 / .510 |
+| aam | .889 / .699 / .699 / .699 |
+| aam-htdemucs_6s | .878 / .653 / .653 / .653 |
+| aam-bs_roformer_sw | .870 / .681 / .681 / .681 |
+| syn-rich | .843 / .715 / .505 / .671 |
+| syn-detuned | .808 / .535 / .342 / .496 |
+
+Roots were mostly right and qualities mostly wrong. Each suspected cause was measured on the
+same cached features (`eval/chords_lab.py`), one change at a time:
+
+| cause | how measured | share of the errors |
+|---|---|---|
+| power-chord rule (section 22.2) names played triads `5` | rule off | **the largest**: majmin +17.8 points gs, +15.1 aam, +3.3 syn-rich. Even a threshold 10 times stricter cost gs 6.5 points |
+| tuning off A440 | estimate the tuning, take the CQT on it | +15.3 on the 40-cent set, ±0.5 elsewhere. v0.4 had none |
+| loud notes drowning the chord | log compression of the CQT | +1.6 gs, +3.8 aam, −1.4 syn-detuned |
+| key prior too strong (0.06) | 0 to 0.1 | 0.03 best: +1.5 gs, +0.4 aam; none at all costs syn-rich 16 points |
+| change penalty | 0.05 to 0.4 | flat from 0.05 to 0.25: not a cause |
+| beat grid | the reference beats instead | +2.5 gs, +3.5 aam, +2.4 syn: a real but small share |
+| stem bleed | separated vs true AAM stems | htdemucs −4.6, bs_roformer −1.8 (v0.4) |
+| vocabulary | reference time outside the labels | 55 % of GuitarSet's performed time is outside maj/min (8 % bare fifths, 6 % 7, 6 % maj7, 5 % m7...), 39 % outside maj/min/7/maj7/m7. AAM: none |
+| wrong labels or enharmonics | 5,335 output chords parsed back | none: every label agrees with its root, quality and bass, spelled for the key |
+| app display or transpose | code read, `chordName` against the labels | none in the names. One caveat: with Keep pitch off and the speed changed, the sound moves and the names do not (the toggle says "pitch follows the speed") |
+
+### 24.3 What changed, and what each change gave
+
+The recogniser (`playalong/chords.py`, method `chroma-templates-hmm/2`), majmin pooled, each
+row adding to the one above (same features, `eval/chords_lab.py`; the real command agrees
+within about a point):
+
+| step | gs | aam | syn-rich | syn-detuned |
+|---|---|---|---|---|
+| v0.4.0 | .580 | .699 | .715 | .535 |
+| no power-chord rule | .758 | .850 | .748 | .569 |
+| + log compression (30) | .774 | .888 | .755 | .555 |
+| + key bonus 0.03 | .789 | .892 | .761 | .554 |
+| + tuning | .784 | .891 | .763 | .707 |
+| + sevenths named (margin 0.08) | .784 | .889 | .763 | .707 |
+| + chord model (optional, 24.4) | **.841** | **.909** | **.808** | **.735** |
+
+Sevenths are named after the line is chosen, when the seventh's template beats the triad's
+over the whole chord by 0.08 (smaller margins add false sevenths): gs sevenths .632 → .659,
+mirex .692 → .709; aam −2.3 on sevenths (its songs have none, so a false seventh costs). The
+half-beat grid (+1.4 aam, −0.4 gs) and a downbeat preference (under ±0.5) were not kept.
+
+Through the real command (`eval/results/chords-v2.json`, `chords-v2-chordnet.json`):
+
+| set | v0.4.0 majmin | v2 | v2 + chord model |
+|---|---|---|---|
+| gs | .580 | .783 | .841 |
+| aam | .699 | .897 | .911 |
+| aam-htdemucs_6s | .653 | .871 | .902 |
+| aam-bs_roformer_sw | .681 | .879 | .913 |
+| syn-rich | .715 | .760 | .808 |
+| syn-detuned | .535 | .717 | .738 |
+| syn-power (root) | .957 | .958 | .958 |
+
+By GuitarSet style (majmin, v0.4.0 → v2 → with the model): bossa nova .527 → .723 → .818, funk
+.438 → .602 → .674, jazz .477 → .629 → .775, rock .585 → .898 → .928, singer-songwriter .727 →
+.908 → .919. Jazz and funk stay weakest: extended chords played sparsely.
+
+### 24.4 The learned model: ChordNet, optional
+
+Checked: BTC and allin1 stay out (CC BY-NC-SA). ChordMini (github.com/ptnghia-j/ChordMini,
+commit aa6e3a8d) is MIT for code and weights; its ChordNet 2E1D (27.5 MB) was trained on FMA,
+DALI and MAESTRO audio with pseudo-labels from a BTC teacher (trained on commercial recordings) and on an unnamed labelled set with
+restricted access. That data is not all licensed for commercial use, so it is treated like HT
+Demucs: never bundled, downloaded only when the user turns it on (pinned URL and SHA-256), with
+a notice. Its inference code is ported in `playalong/vendor/chordnet.py`.
+
+Alone (argmax, X excluded) it ties the hand-made v2: gs majmin .761 (v2 .783), aam .891 (.897),
+but better on separated stems (.894 htdemucs) and syn-rich (.794), because it hears the whole
+mix. Its HMM smoothing or a reduction to triads did not help. Added to the template scores
+(its probability of each major and minor chord, its 14 qualities folded in, averaged per beat,
+weight 0.3) it beats both everywhere: the last row of 24.3. Its own sevenths would raise gs
+sevenths to .78 but cost aam 4 to 10 points, and GuitarSet may be in its unnamed training set
+(its gain there is the least trustworthy number here; on our generated songs, which it cannot
+have seen, it still gives +4.5 and +2.8). So it helps choose the chord, and sevenths stay named
+from the chroma.
+
+### 24.5 Getting the chords elsewhere: Paste chords
+
+No chord site was scraped: the terms of Ultimate Guitar, Chordify and Songsterr forbid it. No
+public chord API whose terms allow fetching chords into a desktop app was found either. Instead the user pastes a sheet they
+have (`chords --sheet`, `playalong/sheet.py`): its chord names are read (section names,
+repeats, capo and ChordPro understood, lyrics skipped) and lined up with the beat chroma by a
+left-to-right HMM over the sheet's chords that may jump back to the start of any line (a verse
+written once and played three times), trying the 12 transpositions (a capo, another key).
+
+Measured with sheets made from the references (majmin / sevenths):
+
+| sheet | gs | aam | aam-htdemucs_6s | syn-rich | syn-detuned |
+|---|---|---|---|---|---|
+| every chord, in order | .897 / .890 | .918 / .918 | .902 / .902 | .890 / .885 | .850 / .819 |
+| one chord in ten wrong | .816 / .797 | .890 / .890 | .872 / .872 | .811 / .764 | .748 / .690 |
+| only the first half written | .826 / .795 | .807 / .807 | .794 / .794 | .729 / .626 | .703 / .523 |
+| gs written lead sheet vs played | .819 / .647 | | | | |
+
+A complete sheet beats every recogniser, by most on sevenths (gs .890 against .706). A sheet
+that writes only half the song, or a lead sheet whose chords differ from what is played, is
+about as good as the recogniser alone. The jump-back cost was tuned (0.6 → 0.35: half sheets
++0.7 gs, full sheets unchanged). The app keeps both lines: the user picks the one to play from.
+
+A chord can be fixed by hand (`chord-edits.json`, kept by the app, never written by the engine,
+so finding the chords again keeps it).
+
+### 24.6 Left
+
+- Jazz and funk (GuitarSet majmin .78 and .67 with the model): extended and rootless voicings.
+- Slash chords, sus and 6 chords from audio: the recogniser names major, minor and sevenths
+  only (a pasted sheet keeps any of them). The bass stem's note is there to try slash chords.
+- The sheet aligner does not use the chord model yet; a half-written sheet could borrow it.
+- The chord model's weights were measured on this benchmark only; GuitarSet may be in its
+  training data.
+- The Keep pitch caveat of 24.2.
+- Real songs: all of this is GuitarSet, synthesised AAM and our generated songs. Whether the
+  chords now sound right on Arthur's songs is for his ears.
+
 ## Reproducing the numbers
 
 From `engine/`:

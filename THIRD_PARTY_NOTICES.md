@@ -14,20 +14,46 @@ It covers this repository's own code only; everything below keeps its own licenc
 | `engine/src/music_encoder_engine/separation/vendor/msst/` (five files) | Network definitions of BS-RoFormer, Mel-Band RoFormer and SCNet, from [ZFTurbo/Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training) at commit `a939b38`, itself derived from [lucidrains/BS-RoFormer](https://github.com/lucidrains/BS-RoFormer) and [starrytong/SCNet](https://github.com/starrytong/SCNet) | MIT. Copyright (c) 2024 Roman Solovyev (ZFTurbo), (c) 2023 Phil Wang, (c) 2024 starrytong. The notices are in that folder's `LICENSE`; its `README.md` lists every change |
 | `engine/src/music_encoder_engine/separation/fast_roformer.py` (v0.4) | The project's own code, no copied text: it runs the vendored BS-RoFormer network above (same modules and weights) in half precision, batching its band split and mask estimators. No new dependency | The network it computes is under the MIT licence above |
 | `engine/src/music_encoder_engine/playalong/vendor/basic_pitch/` | The note-event post-processing of [spotify/basic-pitch](https://github.com/spotify/basic-pitch) v0.4.0 (from `inference.py`, `note_creation.py`, `constants.py`), so its ONNX model can be run without the `basic-pitch` package, which cannot be installed on Python 3.12. Its `README.md` maps each function to its source and lists the changes | Apache-2.0. Copyright 2022 Spotify AB. The licence and the upstream `NOTICE` are in that folder |
+| `engine/src/music_encoder_engine/playalong/vendor/chordnet.py` (chords v2) | The network of ChordNet 2E1D for inference only (encoders, decoder, the test-time smoothing and the 170-class vocabulary), ported from [ptnghia-j/ChordMini](https://github.com/ptnghia-j/ChordMini) at commit `aa6e3a8d` (`src/models/chord_net.py`, `src/models/common/base_transformer.py`, `src/models/common/temporal_smoothing.py`, `src/utils/chords.py`); training code, dropout and loss left out | MIT. Copyright (c) 2026 ChordMini contributors. The licence text follows this table |
 | `app/src/design/fonts/ShantellSans-Variable.woff2` | The font of the interface: Shantell Sans 1.011, variable (weight, italic, informal, bounce, spacing), from [arrowtype/shantell-sans](https://github.com/arrowtype/shantell-sans) at commit `e06acf5`, file `fonts/Shantell Sans/Web/ShantellSans[BNCE,INFM,SPAC,ital,wght].woff2`. Unmodified, only renamed | SIL Open Font License 1.1. Copyright 2022 The Shantell Sans Project Authors. No Reserved Font Name is declared. The licence text is `OFL.txt` in that folder, whose `README.md` gives the file's SHA-256; the installer puts the same text in the app's folder as `licenses/ShantellSans-OFL.txt` |
 
 | `app/src-tauri/windows/English.nsh` | The English strings of Tauri 2.13's NSIS installer (`crates/tauri-bundler/src/bundle/windows/nsis/languages/English.nsh`), with one string changed: the label of the uninstaller's box (docs/justification/app.md section 38) | MIT or Apache-2.0, as Tauri |
 | `app/scripts/licenses-extra/` | Licence texts that some packages do not ship, copied from their upstream repositories or packages (each file's source is recorded in `app/scripts/licenses-reviewed.json`) and added to the generated licence list (section 4) | the licence texts themselves |
 
+ChordMini's licence (MIT), for `playalong/vendor/chordnet.py`:
+
+> Copyright (c) 2026 ChordMini contributors
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+> and associated documentation files (the "Software"), to deal in the Software without
+> restriction, including without limitation the rights to use, copy, modify, merge, publish,
+> distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+> Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or
+> substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+> BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+> NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+> DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 The font is part of the app, in the installer too, so the interface never asks Google Fonts or any other server for
 it. Nothing else is copied: no audio, no video, no dataset, no model weights, no lyrics.
 
-**Chord shapes (v0.2, v0.3).** The 36 guitar chord diagrams of Play along (`app/src/playalong/chordShapes.ts`:
-one shape for each major, minor and, since v0.3, power chord in standard tuning) were written for this
-project from common guitar practice: the open chords, the E-shape and A-shape barre chords every method
-teaches, and the two- and three-string power-chord shapes rooted on the low E and A strings. No chord
-library, chord database, chord sheet or song was copied or consulted, and a test checks each shape plays
-exactly the notes of its chord. They are the project's own code, under its MIT licence.
+**Chord shapes (v0.2, v0.3, chords v2).** The guitar chord diagrams of Play along (`app/src/playalong/chordShapes.ts`:
+one shape for each major, minor and power chord in standard tuning, and since chords v2 for each 7, maj7
+and m7 chord, plus one movable A-string shape for each sus, diminished, augmented and sixth chord a pasted
+sheet can hold) were written for this project from common guitar practice: the open chords, the E-shape
+and A-shape barre chords every method teaches, and the two- and three-string power-chord shapes rooted on
+the low E and A strings. No chord library, chord database, chord sheet or song was copied or consulted,
+and a test checks each shape plays only the notes of its chord, its root in the bass. They are the
+project's own code, under its MIT licence.
+
+**Paste chords (chords v2).** A chord sheet the user pastes stays in the track's folder on their
+computer; nothing is fetched from a chord site (their terms forbid scraping, and no chord API with
+suitable terms was found). Its chord names are read by the project's own parser (`playalong/sheet.py`).
 
 **Sections (v0.3).** Verse, chorus and the rest are found by the project's own rules
 (`engine/src/music_encoder_engine/playalong/sections.py`), from the lyrics, the vocal part and the chords.
@@ -75,7 +101,12 @@ the same way on first use, pinned the same way:
 | the words of transcribed lyrics (Whisper small, converted for CTranslate2) | Hugging Face `Systran/faster-whisper-small` at revision `536b066` | 486 MB | MIT, as OpenAI's Whisper weights it converts. Whisper's training audio (680,000 hours collected from the web) is not disclosed |
 
 The chords need no model: they come from templates in the engine's own code. Neither does the
-drum sheet (v0.3.2, below).
+drum sheet (v0.3.2, below). Since chords v2 the user can turn on an optional chord model, downloaded
+the same way only once they ask for it, with the notice below shown beside the switch:
+
+| used for | downloaded from | size | licence |
+|---|---|---|---|
+| choosing the chords with the templates (ChordNet 2E1D, `chords --model chordnet`) | GitHub, `ptnghia-j/ChordMini` at commit `aa6e3a8d`, file `checkpoints/2e1d_model_best.pth`, SHA-256 `ecc3de5e…f160229a` | 27.5 MB | Code and weights MIT (the repository's licence). Trained on FMA, DALI and MAESTRO audio with pseudo-labels from a BTC teacher (itself trained on commercial recordings) and on a labelled set the authors do not name, with restricted access. That data is not all licensed for commercial use: personal, non-commercial use, the user's choice, never bundled |
 
 If the project ever needs to be commercial, or to ship weights, it needs weights whose terms
 are known: that is what the team's own separator is meant to provide.
@@ -212,7 +243,10 @@ with the Deno that the engine now installs as a Python package (section 3).
 
 MUSDB18 and GuitarSet were used to measure separation quality (`engine/eval/`), and
 GuitarSet's recordings and annotations to measure the play-along tab, chords and key
-(`eval_playalong_guitarset.py`). They stay
+(`eval_playalong_guitarset.py`). Since chords v2 the chord benchmark (`eval_chords.py`, engine.md
+section 24) also uses GuitarSet's chord annotations and Tiny AAM (Ostermann et al. 2023, Zenodo
+6771120, CC BY 4.0), scored with mir_eval (MIT, in the engine's `eval` dependency group only,
+never installed by the app). They stay
 outside the repository; only the scripts and the resulting numbers are here. MUSDB18 is for
 non-commercial research and education. GuitarSet is CC BY 4.0. The MUSDB18 7-second sample
 (downloaded by the `musdb` package) is also what `eval_stretch.py` slows down and `eval_bleed.py`
