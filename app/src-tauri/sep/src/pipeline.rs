@@ -287,6 +287,11 @@ pub fn process(
         None => None,
     };
     let describe_s = t4.elapsed().as_secs_f64();
+    // Cancel pressed while the track was described: stopped, as on the desktop, not a track
+    // without tempo and key.
+    if hooks.cancel.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(SepError::cancelled());
+    }
     let total_s = t0.elapsed().as_secs_f64();
 
     let r2 = |v: f64| (v * 100.0).round() / 100.0;
@@ -358,6 +363,31 @@ mod tests {
     use crate::decode::write_wav_f32;
     use std::sync::atomic::AtomicBool;
     use std::sync::Mutex;
+
+    #[test]
+    fn cancel_during_the_description_stops_the_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let n = 44_100 * 3;
+        let l: Vec<f32> = (0..n).map(|i| (i as f32 * 0.05).sin() * 0.5).collect();
+        let input = dir.path().join("in.wav");
+        write_wav_f32(&input, &l, &l).unwrap();
+        let run = dir.path().join("run");
+        let cancel = AtomicBool::new(false);
+        let hooks = Hooks { progress: &|_, _| {}, cancel: &cancel, pace: &|| {} };
+        let names: Vec<String> = ["drums", "bass"].iter().map(|s| s.to_string()).collect();
+        let mut load = || {
+            let model: Box<dyn WindowModel> = Box::new(Shares { names: names.clone(), segment: 44_100 * 2, calls: 0 });
+            Ok((model, ModelReport { name: "test".into(), runtime: "none".into(), threads: 1, first_download: false }))
+        };
+        // The description sees the cancel (as the phone's does) and answers nothing.
+        let describe = |_: &Path, _: &[String]| {
+            cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+            None
+        };
+        let err = process(&input, "in.wav", &run, &mut load, &hooks, Some(&describe), &|_| {}).unwrap_err();
+        assert_eq!(err.kind, "cancelled");
+        assert!(!run.join(RESULT_FILE).exists());
+    }
 
     #[test]
     fn the_space_a_run_needs_grows_with_the_song() {

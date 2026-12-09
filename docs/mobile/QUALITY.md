@@ -63,12 +63,21 @@ saving the parts 100 s, describing 23 s).
 
 ### Fixed
 
-Status when loop 1 was paused (2026-12-09): the TypeScript tests of what changed pass, and the
-separation crate's Rust tests pass (`cargo test` in `sep`, 19 tests, the FLAC and space ones new).
+Status when loop 1 was paused again (2026-12-09, for a reboot): every test passes (the separation
+crate's 20, `phone_result`, and all 691 of the page's), and the release APK builds with all of it.
 Committed: the page's words (4, 6, the Fix panel's hint in 8) and the separation crate (1 and 2
-up to the description, 5, 6). Not committed, not yet compiled for Android: the app's own Rust in
-`src/mobile` (the description's memory guard and resume marker in 1, 3, 7, and 8's check and
-block writing). Nothing here is checked on the emulator yet.
+up to the description, 5, 6, and a run cancelled while it is described now ends as cancelled
+instead of as a finished track). Not committed: the app's own Rust in `src/mobile` (the
+description's memory guard and resume marker in 1, 3, 7, and 8's check and block writing); it
+builds, but 3 and 8 are not yet checked on the emulator.
+
+Checked on the emulator (a fresh 8:16 copy): saving the parts took 44 s (was 100 s) and the whole
+run 372 s (was 444 s); the app held about 650 MB while saving (was 1.0 to 1.25 GB); tempo and key
+are there. The peak did not come down: 2.81 GB (was 2.77 GB), now while the track is described
+(about 2.4 GB held then). That figure counts the parts' raw files the description maps from
+storage, which Android can drop; how much of it is the description's own memory is still to
+measure, and the guard's 64 bytes a frame may be too low. Opening that track took 5.7 s from the
+tap to the mixer (measured through the test tool, which adds about a second).
 
 1. Saving the parts reads each part from its raw file block by block as its FLAC is encoded
    (`flac::write_flac_blocks`), so only the sum of the parts and the mix are whole in memory; the
