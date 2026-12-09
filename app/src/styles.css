@@ -3268,6 +3268,42 @@ main > .setup-done {
   margin: 0;
 }
 
+/* proto-tuner: the tuning beside the box while it listens, and under the meter the tuning's
+   strings, lowest first, the nearest one inked and washed. */
+.tuner-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.tuner-strings {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  padding-inline: calc(var(--text-lg) + var(--space-2));
+  font-variation-settings: var(--vary-ui);
+  color: var(--color-ink-muted);
+}
+
+.tuner-string {
+  min-width: 2.4ch;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-wash);
+  text-align: center;
+}
+
+.tuner-string[data-on] {
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+  background: var(--color-info-bg);
+}
+
+.tuner-readout[data-state="in-tune"] .tuner-string[data-on] {
+  color: var(--color-success-fg);
+  background: var(--color-hatch-mint);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tuner-needle {
     transition: none;

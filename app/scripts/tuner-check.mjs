@@ -5,7 +5,8 @@
 //
 // 1. Make the microphone's sound (a WAV of generated plucked strings; keep it out of the repo):
 //      node scripts/tuner-check.mjs --make-wav <file.wav>
-//    It plays A2 14 cents flat for 4 s, then E2 2 cents sharp for 4 s, and loops.
+//    It plays 1 s of 50 Hz hum alone, then A2 14 cents flat for 4 s, then E2 2 cents sharp for
+//    4 s, the hum going on under them 30 dB down (so the tuner's mains notches go in), and loops.
 // 2. Start Edge with that file as its microphone, then run the check:
 //      msedge --remote-debugging-port=9333 --use-fake-ui-for-media-stream --use-fake-device-for-media-stream
 //             --use-file-for-fake-audio-capture=<file.wav> --autoplay-policy=no-user-gesture-required
@@ -15,11 +16,13 @@
 // Checks: ticking the box pauses playback and opens the microphone without voice processing;
 // the readout names A2 about 14 cents flat, then E2 in tune; pressing play turns the tuner off
 // and ends the microphone's track; unticking ends it too; a refused microphone shows the error.
+// proto-tuner: in Drop D, E2 lights the D string at about +202 cents; in Guitar, A2 lights the A
+// string at about -14.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { midiToHz } from "../src/tuner/pitch.ts";
-import { pluck } from "../src/tuner/tones.ts";
+import { hum, pluck } from "../src/tuner/tones.ts";
 
 const args = process.argv.slice(2);
 const VALUE_FLAGS = ["--port", "--out", "--make-wav"];
@@ -31,8 +34,15 @@ if (flag("--make-wav")) {
     [45 - 0.14, 4], // A2, 14 cents flat
     [40 + 0.02, 4], // E2, 2 cents sharp
   ];
-  const parts = notes.map(([midi, s], k) => pluck(midiToHz(midi), sr, s, { inharmonicity: 8e-5, decay: 4, seed: k + 1, amp: 0.6 }));
+  const parts = [new Float32Array(sr), ...notes.map(([midi, s], k) => pluck(midiToHz(midi), sr, s, { inharmonicity: 8e-5, decay: 4, seed: k + 1, amp: 0.6 }))];
   const total = parts.reduce((n, p) => n + p.length, 0);
+  // The hum: 30 dB under a pluck's first second (about 0.1 RMS), with its harmonics.
+  const h = hum(50, sr, total / sr, 0.1 * 10 ** (-30 / 20) * Math.SQRT2 * 2);
+  let offset = 0;
+  for (const p of parts) {
+    for (let i = 0; i < p.length; i++) p[i] += h[offset + i];
+    offset += p.length;
+  }
   const pcm = Buffer.alloc(44 + total * 2);
   pcm.write("RIFF", 0);
   pcm.writeUInt32LE(36 + total * 2, 4);
@@ -199,6 +209,24 @@ await sleep(800);
 await cardShot("03-utilities-tuner-e2-in-tune.png");
 console.log(`(the readout reached A2 and E2 within ${((Date.now() - t0) / 1000).toFixed(1)} s of a looping file)`);
 
+// proto-tuner: the tuning select. Drop D: E2 is the D string, two semitones sharp.
+const chooseTuning = (id) =>
+  evaluate(`(() => { const s = document.querySelector('[data-testid="tuner-tuning"]'); if (!s) return false;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, ${JSON.stringify(id)});
+    s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+const lit = () => evaluate(`document.querySelector('.tuner-string[data-on]')?.textContent ?? null`);
+check(await chooseTuning("drop-d"), "the tuning select is there while listening");
+const dropE2 = await waitFor(`(() => { const r = document.querySelector('[data-testid="tuner-readout"]'); return r && r.querySelector('.tuner-note').textContent === "E2" && !r.dataset.held ? r.querySelector('.tuner-cents-value').textContent : null; })()`, 12000, "E2 in drop D");
+check((await lit()) === "D" && Math.abs(Number(dropE2.replace("−", "-")) - 202) <= 3, "in Drop D, E2 lights the D string about 202 cents sharp", `${await lit()} ${dropE2}`);
+check((await readout()).needle === "100%", "and the needle is pinned sharp", (await readout()).needle);
+await cardShot("04-utilities-tuner-drop-d.png");
+await chooseTuning("guitar");
+const stdA2 = await waitFor(`(() => { const r = document.querySelector('[data-testid="tuner-readout"]'); return r && r.querySelector('.tuner-note').textContent === "A2" && !r.dataset.held ? r.querySelector('.tuner-cents-value').textContent : null; })()`, 12000, "A2 in standard");
+await sleep(600);
+check((await lit()) === "A" && Math.abs(Number(stdA2.replace("−", "-")) + 14) <= 2, "in Guitar, A2 lights the A string about 14 cents flat", `${await lit()} ${stdA2}`);
+await cardShot("05-utilities-tuner-guitar-a2.png");
+await chooseTuning("chromatic");
+
 // Play turns the tuner off and lets the microphone go.
 await click('button[aria-label="Play"]');
 await waitFor("document.querySelector('button[aria-label=\"Pause\"]') !== null", 5000, "playback again");
@@ -223,7 +251,7 @@ await click('[data-testid="tuner-toggle"]');
 const error = await waitFor(`document.querySelector('[data-testid="tuner-error"]')?.textContent`, 5000, "the error");
 check(/^No microphone access\./.test(error), "a refused microphone says so plainly", error);
 check(!(await tunerTicked()), "and the box is unticked");
-await cardShot("04-utilities-tuner-refused.png");
+await cardShot("06-utilities-tuner-refused.png");
 
 console.log(failures ? `${failures} check(s) failed` : "all tuner checks passed");
 ws.close();
