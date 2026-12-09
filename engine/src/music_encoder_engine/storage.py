@@ -76,9 +76,17 @@ def mix_gain(result: dict) -> float:
 def to_int16(audio: np.ndarray, gain: float) -> tuple[np.ndarray, int]:
     """(channels, samples) float at the track's level -> (samples, channels) int16 at `gain`,
     rounded, as Android's `to_i16` (full scale 32768). Also returns how many samples clipped."""
-    scaled = np.rint(np.asarray(audio, dtype=np.float64).T * (gain * 32768.0))
+    # float32 is exact enough here (24-bit mantissa for 16-bit steps) and halves the memory of
+    # the float64 copy each writer thread would otherwise make.
+    scaled = np.rint(np.asarray(audio, dtype=np.float32).T * np.float32(gain * 32768.0))
     clipped = int(np.count_nonzero((scaled > 32767) | (scaled < -32768)))
     return np.clip(scaled, -32768, 32767).astype(np.int16), clipped
+
+
+def unchanged_below(fmt: str, gain: float) -> float:
+    """A change smaller than this leaves a stored part as it is: half a 16-bit step at the run's
+    gain in a FLAC run (it would round to the same file), else -120 dBFS."""
+    return max(1e-6, 0.5 / (32768.0 * gain)) if fmt == FLAC else 1e-6
 
 
 def write_part(path: Path, audio: np.ndarray, sample_rate: int, fmt: str, gain: float = 1.0) -> int:

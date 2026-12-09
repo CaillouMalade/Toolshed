@@ -462,9 +462,11 @@ def rework(run_dir: Path, action: str, reporter: Reporter, part: str | None = No
         target = ", ".join(k for k in changed if k != part)
     else:
         raise EngineError(f"unknown action {action!r}", "input", "start")
-    # Parts that hardly changed keep their file (a bleed move into a silent part, for example).
+    # Parts that hardly changed keep their file (a bleed move into a silent part, for example):
+    # in a FLAC run, a change under half a 16-bit step would only write the same file again.
+    unchanged = storage.unchanged_below(storage.run_format(result), storage.stem_gain(result))
     changed = {k: v for k, v in changed.items()
-               if k not in stems or float(np.max(np.abs(v - stems[k]), initial=0.0)) > UNCHANGED}
+               if k not in stems or float(np.max(np.abs(v - stems[k]), initial=0.0)) > unchanged}
     if not changed:
         raise EngineError("this changed nothing audible in the parts", "input", "separate")
 

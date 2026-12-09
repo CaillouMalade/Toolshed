@@ -64,7 +64,7 @@ def test_a_loud_signal_is_stored_at_a_gain_and_read_back_at_its_level(tmp_path):
     assert (info.format, info.subtype, info.channels, info.frames) == ("FLAC", "PCM_16", 2, 30_000)
     back, sr = storage.read_part(path, gain)
     assert sr == 44100 and back.shape == audio.shape
-    assert np.max(np.abs(back - audio)) <= 0.5 * STEP / gain + 1e-7
+    assert np.max(np.abs(back - audio)) <= 0.501 * STEP / gain  # float32 rounding: 0.002 step at most
     assert storage.gain_for(audio * 0.5) == 1.0, "nothing to scale when every sample fits"
 
 
@@ -255,3 +255,32 @@ def test_pruning_keeps_the_first_separation_and_the_last_steps():
         assert rework.prune_history(edits(4)) == 0, "the setting is read when it runs"
     finally:
         rework.UNDO_STEPS = old
+
+
+def test_a_change_under_half_a_step_keeps_a_flac_file():
+    assert storage.unchanged_below("wav", 1.0) == 1e-6
+    assert storage.unchanged_below("flac", 1.0) == pytest.approx(0.5 * STEP)
+    assert storage.unchanged_below("flac", 0.5) == pytest.approx(STEP), "a quieter gain, a coarser step"
+
+
+def test_a_kept_original_is_recognised_by_its_runs_result(tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "mix.flac").write_bytes(b"x")
+    (run / "song.flac").write_bytes(b"x")
+    assert storage.kept_original_of(run / "mix.flac") is None, "no result.json"
+    (run / "result.json").write_text(json.dumps({"mix": {"path": "mix.flac"}}), encoding="utf-8")
+    found = storage.kept_original_of(run / "mix.flac")
+    assert found is not None and found[0] == run and found[1]["mix"]["path"] == "mix.flac"
+    assert storage.kept_original_of(run / "song.flac") is None, "only the file the run names"
+    (run / "result.json").write_text("not json", encoding="utf-8")
+    assert storage.kept_original_of(run / "mix.flac") is None
+
+
+def test_an_original_is_linked_not_copied(tmp_path):
+    src = tmp_path / "a.flac"
+    src.write_bytes(b"audio")
+    assert storage.link_or_copy(src, tmp_path / "b.flac") == "link"
+    assert os.path.samefile(src, tmp_path / "b.flac")
+    src.unlink()
+    assert (tmp_path / "b.flac").read_bytes() == b"audio", "the other name keeps the file"
