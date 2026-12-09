@@ -16,6 +16,8 @@ interface Props {
   pitchCorrectionAvailable: boolean;
   /** The track has beat times, for the metronome. */
   hasBeats: boolean;
+  /** Prototype PROTO_COUNTIN: the Count-in box (absent: no box, as released). Hidden without beats. */
+  countIn?: { on: boolean; set: (on: boolean) => void };
 }
 
 /** "+3.0 dB", or "Off" at the slider's bottom. */
@@ -23,7 +25,7 @@ export function metronomeWords(db: number): string {
   return db <= METRONOME_DB_RANGE.min ? "Off" : formatDb(db);
 }
 
-export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchCorrectionAvailable: shifter, hasBeats }: Props) {
+export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchCorrectionAvailable: shifter, hasBeats, countIn }: Props) {
   return (
     <section className="sketch card practice-card" aria-labelledby="practice-title">
       <h2 id="practice-title">Practice</h2>
@@ -140,6 +142,15 @@ export const PracticeCard = memo(function PracticeCard({ mixer, dispatch, pitchC
             </span>
           )}
         </div>
+
+        {countIn && hasBeats && (
+          <div className="practice-group count-in">
+            <label className="check">
+              <input type="checkbox" checked={countIn.on} onChange={(e) => countIn.set(e.target.checked)} />
+              Count-in
+            </label>
+          </div>
+        )}
       </div>
     </section>
   );

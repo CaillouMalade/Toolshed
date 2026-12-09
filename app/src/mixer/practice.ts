@@ -221,3 +221,103 @@ export function metronomeTimes(
   }
   return out;
 }
+
+// ---------- Prototype (flag PROTO_COUNTIN, off by default): beat-snapped loop points, count-in ----------
+// docs/ideas/COUNTIN_PROTOTYPE.md. Snaps to beats, never to bar lines: the engine's bar starts are
+// right on only about 40 % of songs, its beats on far more.
+
+/** A loop point within this fraction of a beat of a beat moves onto it. */
+export const SNAP_BEAT_FRACTION = 0.2;
+
+/** Index of the first beat at or after `t` (beats.length when there is none). */
+function firstBeatAtOrAfter(beats: readonly number[], t: number): number {
+  let lo = 0;
+  let hi = beats.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (beats[mid] < t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * `t` moved onto the nearest beat when it is within SNAP_BEAT_FRACTION of a beat of it, else `t`
+ * unchanged. "A beat" is the gap between the two beats around `t` (the nearest gap outside the
+ * grid), so the window follows the song's own tempo where it speeds up or slows down. Needs at
+ * least two sorted beats.
+ */
+export function snapToBeat(t: number, beats: readonly number[], fraction = SNAP_BEAT_FRACTION): number {
+  if (!Number.isFinite(t) || beats.length < 2) return t;
+  const i = firstBeatAtOrAfter(beats, t);
+  const after = Math.min(i, beats.length - 1);
+  const before = Math.max(0, i - 1);
+  const nearest = Math.abs(beats[after] - t) <= Math.abs(t - beats[before]) ? after : before;
+  // The gap t sits in; outside the grid, the gap at that end.
+  const lo = Math.min(Math.max(i - 1, 0), beats.length - 2);
+  const gap = beats[lo + 1] - beats[lo];
+  if (!(gap > 0)) return t;
+  return Math.abs(beats[nearest] - t) <= fraction * gap ? beats[nearest] : t;
+}
+
+/** The beat length around beat `i`: the median of up to four gaps from it on (fewer near the end). */
+function localBeat(beats: readonly number[], i: number): number {
+  const from = Math.max(0, Math.min(i, beats.length - 2));
+  const gaps: number[] = [];
+  for (let k = from; k < Math.min(beats.length - 1, from + 4); k++) gaps.push(beats[k + 1] - beats[k]);
+  if (gaps.length < 4) for (let k = from - 1; k >= 0 && gaps.length < 4; k--) gaps.push(beats[k + 1] - beats[k]);
+  gaps.sort((x, y) => x - y);
+  const m = gaps.length >> 1;
+  return gaps.length % 2 ? gaps[m] : (gaps[m - 1] + gaps[m]) / 2;
+}
+
+/** A start at most this far past a beat counts as on it (whole-sample rounding of the start). */
+const ON_BEAT_S = 0.001;
+
+export interface CountIn {
+  /** Context seconds from the first click to the moment the music starts. */
+  lead: number;
+  /** Click times in context seconds from the music's start (all negative, ascending). */
+  clicks: number[];
+  /** Context seconds from the music's start to the first beat the music plays (0 when it starts on one, a hair below 0 just past one). */
+  firstBeat: number;
+}
+
+/**
+ * A count-in before playing from `offset` (track seconds) at speed `rate`: `count` clicks a beat
+ * apart, the last of them one beat before the first beat of the music. They continue the track's
+ * own beat grid backwards, so a start between two beats still lands: the last click falls on the
+ * track's beat before the start, the music comes in part-way through that beat, and its first beat
+ * falls where the next click would have. The beat length is the track's own gap before that first
+ * beat (or, where the engine missed beats or there is none before it, the median beat around it).
+ * It counts beats, and does not claim where bar one is.
+ * Null when it cannot count in (fewer than two beats, no count, a stopped clock).
+ */
+export function countInClicks(beats: readonly number[], offset: number, rate: number, count: number): CountIn | null {
+  if (beats.length < 2 || !(count >= 1) || !(rate > 0) || !Number.isFinite(offset)) return null;
+  const n = Math.round(count);
+  let i = firstBeatAtOrAfter(beats, offset - ON_BEAT_S);
+  let first: number;
+  let beat: number;
+  if (i < beats.length) {
+    first = beats[i];
+    beat = localBeat(beats, i);
+    // The track's own gap into its first beat, unless a beat is missing there (a gap well over the median).
+    const gap = i > 0 ? beats[i] - beats[i - 1] : 0;
+    if (gap > 0.75 * beat && gap < 1.5 * beat) beat = gap;
+  } else {
+    // Past the last beat found: the grid carried on at the last beats' tempo.
+    i = beats.length - 1;
+    beat = localBeat(beats, i - 1);
+    first = beats[i] + Math.ceil((offset - ON_BEAT_S - beats[i]) / beat) * beat;
+  }
+  if (!(beat > 0)) return null;
+  // Where the engine missed beats (a gap of two or more), the grid's own beat stands in for them,
+  // so no click ever falls after the music has started.
+  // A start just past a beat (ON_BEAT_S) counts from that beat: toFirst is then a hair below 0.
+  let toFirst = first - offset;
+  if (toFirst > beat) toFirst -= (Math.ceil(toFirst / beat) - 1) * beat;
+  const clicks: number[] = [];
+  for (let k = n; k >= 1; k--) clicks.push((toFirst - k * beat) / rate);
+  return { lead: -clicks[0], clicks, firstBeat: toFirst / rate };
+}

@@ -40,7 +40,7 @@ import { entryLabel, entryMeta, formatBytes } from "./library";
 import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
 import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
-import { readLetterShortcuts, readMetronomeDb, readPracticeMemory, writeLetterShortcuts, writeMetronomeDb } from "./prefs";
+import { readCountIn, readLetterShortcuts, readMetronomeDb, readPracticeMemory, writeCountIn, writeLetterShortcuts, writeMetronomeDb } from "./prefs";
 import { restoredPosition, runningKept, toPractice, type KeptLoop, type PracticeFile } from "./practiceMemory";
 import { loadPractice, onWindowClosing, PracticeSaver } from "./practiceStore";
 import { isMac, stepZoom, zoomKey } from "./zoom";
@@ -68,6 +68,7 @@ import { OpenTrackPill } from "./components/OpenTrackPill";
 import { FixDialog, FixMenu, triesFor, type FixContext, type FixMode } from "./components/FixPanel";
 import { MissingPartDialog } from "./components/MissingPart";
 import { PracticeCard } from "./components/PracticeCard";
+import { PROTO_COUNTIN } from "./flags";
 import { readRepeatOpen, RepeatCard, writeRepeatOpen } from "./components/RepeatCard";
 import type { Section } from "./playalong/types";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
@@ -202,7 +203,22 @@ export function App() {
     if (own && own.length > 1) return own;
     return chords && chords.beats.length > 1 ? chords.beats : null;
   }, [state.result, chords]);
-  const player = usePlatformPlayer(state, dispatch, beats);
+  // Prototype PROTO_COUNTIN (off unless built with VITE_PROTO_COUNTIN=1): A and B snap to the
+  // beats, and the Count-in box counts a bar's worth of beats (3 or 4 from the time signature,
+  // else 4) before play. With the flag off, nothing here changes anything. On the phone the
+  // points snap too, but there is no Count-in box: the count-in is the desktop's Web Audio
+  // engine, and the phone plays in Rust (useNativePlayer).
+  const snapBeats = PROTO_COUNTIN ? beats : null;
+  const snapBeatsRef = useRef(snapBeats);
+  snapBeatsRef.current = snapBeats;
+  const [countIn, setCountIn] = useState(() => PROTO_COUNTIN && readCountIn());
+  const changeCountIn = useCallback((on: boolean) => {
+    setCountIn(on);
+    writeCountIn(on);
+  }, []);
+  const countInControl = useMemo(() => (PROTO_COUNTIN && !ANDROID ? { on: countIn, set: changeCountIn } : undefined), [countIn, changeCountIn]);
+  const countInBeats = PROTO_COUNTIN && !ANDROID && countIn && beats ? (state.result?.description.meter?.beats_per_bar ?? 4) : 0;
+  const player = usePlatformPlayer(state, dispatch, beats, countInBeats);
   // A section of Play along looped from its button: the A-B loop of the player bar, from its start.
   const loopSection = useCallback(
     (start: number, end: number) => {
@@ -813,6 +829,7 @@ export function App() {
             which: shortcut === "loop_a" ? "a" : "b",
             time: p.playhead.get(),
             duration: p.duration,
+            ...(snapBeatsRef.current ? { beats: snapBeatsRef.current } : {}),
           });
         case "toggle_loop":
           return dispatch({ type: "toggle_loop" });
@@ -1204,6 +1221,7 @@ export function App() {
                 dispatch={dispatch}
                 pitchCorrectionAvailable={pitchCorrectionAvailable}
                 hasBeats={beats !== null}
+                countIn={countInControl}
               />
               <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} kept={keptCard} />
             </div>
@@ -1247,7 +1265,7 @@ export function App() {
         )}
       </main>
 
-      {state.phase === "ready" && state.result && <PlayerBar player={player} mixer={state.mixer} dispatch={dispatch} keep={keepBar} />}
+      {state.phase === "ready" && state.result && <PlayerBar player={player} mixer={state.mixer} dispatch={dispatch} keep={keepBar} snapBeats={snapBeats} />}
 
       {dragging && state.phase !== "idle" && (
         <div className="drop-overlay" aria-hidden>

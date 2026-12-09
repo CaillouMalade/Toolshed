@@ -37,7 +37,7 @@ import { ClockAnchor, positionAt, stoppedAt, withRate, clamp } from "./clock";
 import type { StemAudio } from "./exportMix";
 import { limiterCurve, LIMITER_HEADROOM } from "./limiter";
 import { isUnityRatio, shifterLatencyFrames } from "./phaseVocoder";
-import { loopFrames, loopSeam, METRONOME_LOOKAHEAD_S, metronomeTimes, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
+import { countInClicks, loopFrames, loopSeam, METRONOME_LOOKAHEAD_S, metronomeTimes, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
 import workletUrl from "./pitchCorrector.worklet.ts?worker&url";
 import { TEST_HOOKS } from "../testHooks";
 
@@ -111,6 +111,9 @@ export class AudioEngine {
   private metronomeClicks: { osc: OscillatorNode; at: number }[] = [];
   private metronomeUntil = 0;
   private metronomeTimer: ReturnType<typeof setInterval> | null = null;
+  /** Prototype PROTO_COUNTIN: clicks before the music when play is pressed (0 = no count-in), and those scheduled. */
+  private countInBeats = 0;
+  private countInScheduled: { osc: OscillatorNode; at: number }[] = [];
   private disposed = false;
   /** Counts play/pause/seek requests, so a play() that was waiting knows it is out of date. */
   private transport = 0;
@@ -354,7 +357,40 @@ export class AudioEngine {
     let offset = this.anchor.offset;
     if (offset >= this.duration - 0.01) offset = 0;
     const rate = this.anchor.rate;
-    this.startAll(this.startTime(), offset, rate);
+    const when = this.startTime();
+    // Prototype PROTO_COUNTIN: a bar's worth of clicks on the track's beat grid, then the music.
+    // Only here, when play is pressed: a seek, a loop change or the loop going round never counts in.
+    const start = this.wholeFrames(this.loop ? startInLoop(offset, this.loop) : offset);
+    const count = this.countInBeats > 0 && this.metronomeLevel > 0 ? countInClicks(this.beats, start, rate, this.countInBeats) : null;
+    if (!count) {
+      this.startAll(when, offset, rate);
+      return;
+    }
+    const musicAt = this.onFrame(when + count.lead);
+    this.startAll(musicAt, start, rate);
+    // The music goes through the pitch corrector when it is in, the clicks do not: they wait for it.
+    const delay = this.wetOn ? this.correctorDelay() : 0;
+    for (const c of count.clicks) {
+      const at = musicAt + c + delay;
+      this.countInScheduled.push({ osc: this.ping(at, METRONOME_HZ, this.metronomeLevel, METRONOME_SECONDS), at });
+    }
+  }
+
+  /** Prototype PROTO_COUNTIN: count in this many beats when play is pressed (0 or less: never). */
+  setCountIn(beats: number): void {
+    this.countInBeats = Number.isFinite(beats) && beats > 0 ? Math.round(beats) : 0;
+  }
+
+  /** Silence the count-in clicks still to come (pause, seek, a loop change, the end). */
+  private cancelCountIn(): void {
+    for (const { osc } of this.countInScheduled) {
+      try {
+        osc.stop();
+      } catch {
+        // already stopped
+      }
+    }
+    this.countInScheduled = [];
   }
 
   /**
@@ -381,6 +417,7 @@ export class AudioEngine {
 
   /** Every source from `offset` at `when` (inside the loop, when there is one), and the clock with them. */
   private startAll(when: number, offset: number, rate: number): void {
+    this.cancelCountIn();
     const loop = this.loop;
     if (loop) offset = startInLoop(offset, loop);
     offset = this.wholeFrames(offset);
@@ -786,6 +823,7 @@ export class AudioEngine {
 
   /** Stop every running source, now or at context time `at` (a handover to new sources). */
   private stopSources(at?: number): void {
+    this.cancelCountIn();
     for (const track of this.liveTracks()) this.stopTrack(track, at);
   }
 

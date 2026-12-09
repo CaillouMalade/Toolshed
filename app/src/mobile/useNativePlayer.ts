@@ -40,8 +40,10 @@ export function predictPosition(
 /**
  * `usePlayer`'s place on Android (App.tsx picks one for the whole session). `beats`: the track's
  * beat times for the metronome, which the native engine clicks on as the desktop's does.
+ * `_countInBeats`: usePlayer's count-in (prototype PROTO_COUNTIN) is the desktop's Web Audio
+ * engine; the phone has none, and App never asks for one here (always 0).
  */
-export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, beats: readonly number[] | null = null): Player {
+export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, beats: readonly number[] | null = null, _countInBeats = 0): Player {
   // The lock screen and the notification show the track by this name.
   const title = state.inputLabel ?? (state.inputPath ? baseName(state.inputPath) : "Toolshed");
   const playheadRef = useRef<PlayheadStore | null>(null);

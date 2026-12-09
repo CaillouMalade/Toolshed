@@ -96,7 +96,7 @@ describe("AudioEngine loop and metronome", () => {
     expect(last.buffer?.length).toBe(441000);
   });
 
-  it("changing the loop while playing restarts the stems once, and clicks nothing on play (no count-in since v0.3.2)", async () => {
+  it("changing the loop while playing restarts the stems once, and clicks nothing on play (no count-in unless the prototype sets one)", async () => {
     const { engine, ctx } = await running();
     await engine.play();
     expect(ctx.clicks).toHaveLength(0);
@@ -106,7 +106,8 @@ describe("AudioEngine loop and metronome", () => {
     expect(ctx.started - before).toBe(2);
     engine.setLoop({ start: 1, end: 2 }); // the same loop again: nothing restarts
     expect(ctx.started - before).toBe(2);
-    expect("setCountIn" in engine).toBe(false);
+    // The count-in is back only as the off-by-default prototype (PROTO_COUNTIN, countIn.test.ts):
+    // never set, play clicks nothing, as checked above.
   });
 
   it("clicks the metronome on the beats while playing, and stops clicking on pause", async () => {

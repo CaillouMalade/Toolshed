@@ -76,3 +76,22 @@ export function readPracticeMemory(): boolean {
     return false;
   }
 }
+
+const COUNT_IN = "musicEncoder.countIn";
+
+/** Prototype PROTO_COUNTIN: the Count-in box, off unless the user turned it on. */
+export function readCountIn(): boolean {
+  try {
+    return window.localStorage.getItem(COUNT_IN) === "on";
+  } catch {
+    return false;
+  }
+}
+
+export function writeCountIn(on: boolean): void {
+  try {
+    window.localStorage.setItem(COUNT_IN, on ? "on" : "off");
+  } catch {
+    // Not kept: the setting lasts until the app is closed.
+  }
+}
