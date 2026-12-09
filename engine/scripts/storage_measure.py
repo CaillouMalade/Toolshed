@@ -1,7 +1,12 @@
 """Measure the storage prototype (docs/ideas/STORAGE.md, "Prototype") on finished run folders.
 
-    python engine/scripts/storage_measure.py --work <scratch dir> --run <run dir> [--run ...]
-        [--analysis] [--rework] [--split <audio file> --model <name>] [--out results.json]
+    python engine/scripts/storage_measure.py --song <audio file> --model <name> --work <scratch dir>
+        --out results.json [--analysis] [--rework] [--open-files]
+
+One song per call (Arthur's disk rule, 2026-12-09): `process` separates it twice into --work,
+float WAV then FLAC (the FLAC run is deleted once its sizes are taken), and the float run is
+measured in place. --run <existing run folder> still works, copying its files into --work.
+Delete --work after each song; it refuses to start with under 50 GB free on the system disk.
 
 Run it with the engine's interpreter and this checkout's engine on the path
 (`PYTHONPATH=engine/src`). Every run folder given is only read: the script copies it into
@@ -18,8 +23,8 @@ Run it with the engine's interpreter and this checkout's engine on the path
   vocals, more complete other), on the float copy with v0.4.1's rule (every step kept for undo)
   and on the FLAC copy with the prototype's (the first separation, the last step and now), with
   the folder's size after each change;
-- `--split`: `process` on an audio file with a model, once writing float WAV and once FLAC
-  (`MUSIC_ENCODER_STEM_FORMAT`), with the engine's own timings. Loads the model: a heavy job.
+- `--song`: the separation itself, timed by the engine, once per format. Loads the model: a
+  heavy job, one at a time.
 
 One job at a time, one file in memory at a time where it can (a 4-minute stereo part is 85 MB
 as float). Nothing is written outside `--work`. Audio never leaves the machine.
@@ -43,6 +48,8 @@ from music_encoder_engine.playalong.common import make_reporter
 from music_encoder_engine.progress import Reporter
 
 AUDIO = (".wav", ".flac")
+# Arthur's disk rule (2026-12-09): no separation with less free space than this on C:.
+MIN_FREE_GB = 50
 
 
 def folder_bytes(path: Path) -> int:
@@ -301,6 +308,9 @@ def prune_alone(wav_session_run: Path) -> int:
 # ---------- separation ----------
 
 def split(audio: Path, model: str, work: Path) -> dict:
+    """`process` on one song twice, writing float WAV (as v0.4.1) then FLAC, with the engine's
+    own timings. Leaves work/split-wav (the baseline run to measure) and deletes the FLAC run
+    as soon as its sizes are taken."""
     from music_encoder_engine import pipeline
 
     out = {}
@@ -314,59 +324,86 @@ def split(audio: Path, model: str, work: Path) -> dict:
         out[fmt] = {"timings": r["timings"], "wall_s": round(wall, 2), "device": r["separator"]["device"],
                     "folder_bytes": folder_bytes(run), "audio_bytes": audio_bytes(run)}
     os.environ.pop(storage.FORMAT_ENV, None)
+    shutil.rmtree(work / "split-flac")
     return out
 
 
+def disk_free_gb() -> float:
+    return shutil.disk_usage(Path.home().anchor or "C:/").free / 1e9
+
+
+def measure(entry: dict, wav: Path, flac: Path, args, own_copy: bool) -> None:
+    """Everything but the separation, on a float WAV run `wav`; `flac` is made from it. With
+    `own_copy`, `wav` is this script's own temporary run and the Fix session runs on it in place
+    (no copy of its parts is ever made); otherwise on copies."""
+    entry["bytes_before"] = {"folder": folder_bytes(wav), "audio": audio_bytes(wav)}
+    entry["write"] = to_flac(wav, flac)
+    entry["bytes_after"] = {"folder": folder_bytes(flac), "audio": audio_bytes(flac)}
+    entry["per_file_bytes"] = {f.name: [f.stat().st_size, (flac / f.relative_to(wav)).with_suffix(".flac").stat().st_size]
+                               for f in sorted(wav.rglob("*.wav"))}
+    entry["accuracy"] = accuracy(wav, flac)
+    entry["read_python"] = {"wav": read_times(wav), "flac": read_times(flac)}
+    print(f"{entry['bytes_before']['folder'] / 1e6:.1f} MB -> {entry['bytes_after']['folder'] / 1e6:.1f} MB", flush=True)
+    if args.analysis:
+        shutil.rmtree(wav / "playalong", ignore_errors=True)  # both sides start from nothing
+        a_wav, a_flac = analyse(wav), analyse(flac)
+        entry["analysis"] = {"compare": compare_analysis(a_wav, a_flac),
+                             "seconds": {"wav": a_wav["seconds"], "flac": a_flac["seconds"]}}
+        print(f"analysis {json.dumps(entry['analysis']['compare'])}", flush=True)
+    if args.open_files:
+        # The files `open_time` reads, kept until the caller deletes the work folder.
+        entry["open_files"] = {k: [str(d / s["path"]) for s in result_of(d)["stems"]] + [str(d / result_of(d)["mix"]["path"])]
+                               for k, d in (("wav", wav), ("flac", flac))}
+        entry["open_unscale"] = {"wav": 1.0, "flac": 1.0 / storage.stem_gain(result_of(flac))}
+    if args.rework:
+        s_wav, s_flac = wav, flac
+        if not own_copy:
+            s_wav, s_flac = wav.parent / "session-wav", wav.parent / "session-flac"
+            copy_run(wav, s_wav)
+            copy_run(flac, s_flac)
+        entry["fix_session"] = {"wav_every_step": fix_session(s_wav, keep_steps=10_000),
+                                "flac_last_step": fix_session(s_flac, keep_steps=rework.UNDO_STEPS)}
+        entry["fix_session"]["wav_with_pruning_bytes"] = prune_alone(s_wav)
+        print("fix session done", flush=True)
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--run", action="append", default=[], type=Path, help="a finished float WAV run folder (read only)")
-    ap.add_argument("--work", required=True, type=Path, help="scratch folder for the copies (must not exist or be empty)")
+    ap = argparse.ArgumentParser(description=__doc__.split(chr(10) * 2)[0])
+    ap.add_argument("--song", type=Path, help="one audio file: separated twice into --work (heavy), then measured")
+    ap.add_argument("--model", default="htdemucs_6s")
+    ap.add_argument("--run", action="append", default=[], type=Path,
+                    help="or: an existing float WAV run folder (read only; its files are copied into --work)")
+    ap.add_argument("--work", required=True, type=Path, help="scratch folder (must not exist or be empty)")
     ap.add_argument("--analysis", action="store_true")
     ap.add_argument("--rework", action="store_true")
-    ap.add_argument("--split", type=Path, help="an audio file to separate twice (heavy)")
-    ap.add_argument("--model", default="htdemucs_6s")
-    ap.add_argument("--out", type=Path)
+    ap.add_argument("--open-files", action="store_true", help="list the files for open_time (keep --work until then)")
+    ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
+    if disk_free_gb() < MIN_FREE_GB:
+        ap.error(f"only {disk_free_gb():.0f} GB free on the system disk (the rule is {MIN_FREE_GB} GB): nothing started")
     args.work.mkdir(parents=True, exist_ok=True)
     if any(args.work.iterdir()):
         ap.error(f"{args.work} is not empty")
+    if args.out.resolve().is_relative_to(args.work.resolve()):
+        ap.error("--out must be outside --work, which is deleted afterwards")
     report: dict = {"date": time.strftime("%Y-%m-%d"), "python": sys.version.split()[0], "runs": {}}
+    if args.song:
+        entry = {"song": args.song.name, "model": args.model}
+        entry["split"] = split(args.song.resolve(), args.model, args.work)
+        wav = args.work / "split-wav"
+        r = result_of(wav)
+        entry.update({"duration_s": r["audio"]["duration_s"], "parts": [s["name"] for s in r["stems"]]})
+        measure(entry, wav, args.work / "flac", args, own_copy=True)
+        report["runs"]["song"] = entry
     for i, src in enumerate(args.run):
-        key = f"run{i + 1}"
         r = result_of(src)
         entry = {"model": r["separator"]["name"], "duration_s": r["audio"]["duration_s"],
                  "parts": [s["name"] for s in r["stems"]]}
-        wav, flac = args.work / key / "wav", args.work / key / "flac"
-        copy_run(src, wav)
-        entry["bytes_before"] = {"folder": folder_bytes(wav), "audio": audio_bytes(wav)}
-        entry["write"] = to_flac(wav, flac)
-        entry["bytes_after"] = {"folder": folder_bytes(flac), "audio": audio_bytes(flac)}
-        entry["per_file_bytes"] = {f.name: [f.stat().st_size, (flac / f.relative_to(wav)).with_suffix(".flac").stat().st_size]
-                                   for f in sorted(wav.rglob("*.wav"))}
-        entry["accuracy"] = accuracy(wav, flac)
-        entry["read_python"] = {"wav": read_times(wav), "flac": read_times(flac)}
-        print(f"{key}: {entry['bytes_before']['folder'] / 1e6:.1f} MB -> {entry['bytes_after']['folder'] / 1e6:.1f} MB", flush=True)
-        if args.analysis:
-            a_wav, a_flac = analyse(wav), analyse(flac)
-            entry["analysis"] = {"compare": compare_analysis(a_wav, a_flac),
-                                 "seconds": {"wav": a_wav["seconds"], "flac": a_flac["seconds"]}}
-            print(f"{key}: analysis {json.dumps(entry['analysis']['compare'])}", flush=True)
-        if args.rework:
-            s_wav, s_flac = args.work / key / "session-wav", args.work / key / "session-flac"
-            copy_run(wav, s_wav)
-            copy_run(flac, s_flac)
-            entry["fix_session"] = {"wav_every_step": fix_session(s_wav, keep_steps=10_000),
-                                    "flac_last_step": fix_session(s_flac, keep_steps=rework.UNDO_STEPS)}
-            entry["fix_session"]["wav_with_pruning_bytes"] = prune_alone(s_wav)
-            print(f"{key}: fix session done", flush=True)
+        key = f"run{i + 1}"
+        copy_run(src, args.work / key / "wav")
+        measure(entry, args.work / key / "wav", args.work / key / "flac", args, own_copy=False)
         report["runs"][key] = entry
-    if args.split:
-        report["split"] = split(args.split.resolve(), args.model, args.work)
-    text = json.dumps(report, indent=2, default=float)
-    if args.out:
-        args.out.write_text(text, encoding="utf-8")
-    else:
-        print(text)
+    args.out.write_text(json.dumps(report, indent=2, default=float), encoding="utf-8")
     return 0
 
 
