@@ -4,17 +4,22 @@ import {
   detectPitch,
   harmonicFactor,
   HOP_SECONDS,
+  HUM_BLOCKS,
+  HumWatch,
   hzToMidi,
+  mainsNotches,
+  mainsOf,
   midiToHz,
   noteName,
   PitchTracker,
+  removeMains,
   rms,
   TRACKER_DEFAULTS,
   yin,
   type PitchEstimate,
   type TunerReading,
 } from "./pitch";
-import { karplusStrong, overlap, pluck, sine, withNoise } from "./tones";
+import { hum, karplusStrong, mix, overlap, pinkNoise, pluck, sine, whiteNoise, withNoise } from "./tones";
 
 const SR = 48000;
 const { block: BLOCK, buffer: BUFFER } = analysisSizes(SR);
@@ -230,5 +235,89 @@ describe("the app's loop on generated playing", () => {
     const sustain = readings.filter(({ t }) => t >= 1 && t <= 2.5);
     expect(sustain.every(({ r }) => r?.midi === 28 && Math.abs(r.cents + 30) <= 1)).toBe(true);
     expect(readings.every(({ r }) => r === null || r.midi === 28)).toBe(true);
+  });
+});
+
+// ---------- proto-tuner (2026-12-09): the harder cases of scripts/tuner-stress.mjs ----------
+
+describe("harder sound (proto-tuner)", () => {
+  /** A tone placed after `lead` seconds of nothing. */
+  const after = (x: Float32Array, lead: number, total: number) => {
+    const out = new Float32Array(Math.round(total * SR));
+    out.set(x.subarray(0, out.length - Math.round(lead * SR)), Math.round(lead * SR));
+    return out;
+  };
+
+  it("reads a 5-string bass's low B0 (30.9 Hz), stiff, within 3 cents", () => {
+    for (const cents of [-40, 0, 25]) {
+      const x = pluck(midiToHz(23 + cents / 100), SR, 2, { inharmonicity: 6e-4, pluckAt: 0.15 });
+      for (const t of [0.4, 0.9, 1.5]) expect(Math.abs(centsOff(at(x, t)!.hz, 23 + cents / 100))).toBeLessThan(3);
+    }
+  });
+
+  it("is not pulled sharp by room noise (E1 read 27 cents sharp at 20 dB before)", () => {
+    const x = pluck(midiToHz(28 + 0.15), SR, 3, { inharmonicity: 3e-4, seed: 5 });
+    const noisy = mix(x, whiteNoise(SR, 3, rms(x.subarray(0, SR)) * 0.1, 9));
+    for (const t of [1, 1.5, 2, 2.5]) expect(Math.abs(centsOff(at(noisy, t)!.hz, 28.15))).toBeLessThan(3);
+  });
+
+  it("does not drop an octave in bass-heavy room noise (E2 showed E1 in pink noise at 6 dB)", () => {
+    // Two plucks that showed the octave below for 53 and 8 frames before the fallback's check.
+    for (const [midi, seed] of [
+      [40, 6],
+      [50, 9],
+    ]) {
+      const x = after(pluck(midiToHz(midi + 0.15), SR, 3, { inharmonicity: 1e-4, seed }), 0.5, 3.5);
+      const level = rms(x.subarray(Math.round(0.5 * SR), Math.round(1.5 * SR))) * 10 ** (-6 / 20);
+      const readings = track(mix(x, pinkNoise(SR, 3.5, level, seed + 50)));
+      expect(readings.some(({ r }) => r?.midi === midi)).toBe(true);
+      expect(readings.filter(({ r }) => r && r.midi !== midi)).toEqual([]);
+    }
+  });
+
+  it("shows a bass picked hard by the bridge in 200 ms, within 3 cents", () => {
+    for (const midi of [28, 38]) {
+      const readings = track(after(pluck(midiToHz(midi), SR, 2, { inharmonicity: 2e-4, pluckAt: 0.05, rolloff: 0.5 }), 0.5, 2.5));
+      const first = readings.find(({ t, r }) => t >= 0.5 && r?.midi === midi)!;
+      expect(first.t - 0.5).toBeLessThanOrEqual(0.2);
+      expect(readings.filter(({ t }) => t >= 1).every(({ r }) => r?.midi === midi && Math.abs(r.cents) <= 3)).toBe(true);
+    }
+  });
+
+  it("takes 50 and 60 Hz for hum, not a note: nothing shown in a humming room", () => {
+    expect([mainsOf(50), mainsOf(50.3), mainsOf(59.7), mainsOf(midiToHz(31)), mainsOf(midiToHz(33)), mainsOf(midiToHz(35))]).toEqual([50, 50, 60, null, null, null]);
+    for (const mains of [50, 60]) {
+      const h = hum(mains, SR, 2, 0.05);
+      expect(track(h).every(({ r }) => r === null)).toBe(true);
+    }
+  });
+
+  it("names the hum after a third of a second of it alone, and never for a note", () => {
+    const watch = new HumWatch();
+    const est = (hz: number) => ({ hz, clarity: 0.97 });
+    for (let i = 1; i < HUM_BLOCKS; i++) expect(watch.push(est(60.02), 0.01)).toBeNull();
+    expect(watch.push(est(60.02), 0.01)).toBe(60);
+    expect(watch.heard).toBe(60);
+    expect(watch.push(est(50), 0.01)).toBeNull(); // once, for the session
+    const notes = new HumWatch();
+    for (let i = 0; i < 60; i++) notes.push(est(midiToHz(28 + (i % 3) * 5)), 0.01);
+    expect(notes.heard).toBeNull();
+    const quiet = new HumWatch();
+    for (let i = 0; i < 60; i++) quiet.push(est(50), 0.0005); // under the tracker's level
+    expect(quiet.heard).toBeNull();
+    expect(mainsNotches(50).map((n) => n.hz)).toEqual([50, 100, 150, 200]);
+  });
+
+  it("reads E1 through the notches under hum 12 dB below it", () => {
+    const x = after(pluck(midiToHz(28 - 0.2), SR, 3, { inharmonicity: 3e-4 }), 0.5, 3.5);
+    const h = hum(50, SR, 3.5, 1);
+    const k = (rms(x.subarray(Math.round(0.5 * SR), Math.round(1.5 * SR))) * 10 ** (-12 / 20)) / rms(h);
+    const noisy = mix(x, h.map((v) => v * k));
+    const notched = Float32Array.from(noisy);
+    removeMains(notched, SR, 50);
+    const plain = track(noisy).filter(({ t }) => t >= 1 && t <= 2.5);
+    const clean = track(notched).filter(({ t }) => t >= 1 && t <= 2.5);
+    expect(plain.some(({ r }) => r?.midi !== 28 || Math.abs(r.cents + 20) > 3)).toBe(true); // what the notches are for
+    expect(clean.every(({ r }) => r?.midi === 28 && Math.abs(r.cents + 20) <= 3)).toBe(true);
   });
 });

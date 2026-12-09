@@ -1,10 +1,12 @@
 // The tuner's microphone (v0.4.2): opened when the Tuner box is ticked, closed (every track
 // stopped, so the system's microphone light goes out, and the audio context closed) when it is
 // unticked, when playback starts or when the card goes away. The sound goes to an AnalyserNode
-// only, never to the speakers; pitch.ts reads it 30 times a second.
+// only, never to the speakers; pitch.ts reads it 30 times a second. Once mains hum has been
+// heard on its own (HumWatch), four notches on it go in front of the analyser for the rest of
+// the session (proto-tuner, 2026-12-09).
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { analysisSizes, detectPitch, HOP_SECONDS, PitchTracker, rms, type TunerReading } from "./pitch";
+import { analysisSizes, detectPitch, HOP_SECONDS, HumWatch, mainsNotches, PitchTracker, rms, type TunerReading } from "./pitch";
 
 export type TunerStatus = "off" | "starting" | "on" | "denied" | "no-mic" | "failed";
 
@@ -101,10 +103,27 @@ export function openTuner(env: TunerEnv, onStatus: (s: TunerStatus) => void, onR
       void audio.resume().catch(() => {});
       const data = new Float32Array(buffer);
       const tracker = new PitchTracker();
+      const hum = new HumWatch();
       stopTimer = env.every(() => {
         if (closed) return;
         analyser.getFloatTimeDomainData(data);
-        onReading(tracker.push(detectPitch(data, audio.sampleRate, block), rms(data.subarray(buffer - block)), env.now()));
+        const estimate = detectPitch(data, audio.sampleRate, block);
+        const level = rms(data.subarray(buffer - block));
+        const mains = hum.push(estimate, level);
+        if (mains) {
+          // mic -> notch x4 -> analyser, in place of mic -> analyser.
+          const notches = mainsNotches(mains).map(({ hz, q }) => {
+            const f = audio.createBiquadFilter();
+            f.type = "notch";
+            f.frequency.value = hz;
+            f.Q.value = q;
+            return f;
+          });
+          source.disconnect(analyser);
+          source.connect(notches[0]);
+          notches.forEach((f, i) => f.connect(notches[i + 1] ?? analyser));
+        }
+        onReading(tracker.push(estimate, level, env.now()));
       }, HOP_SECONDS * 1000);
       st.getAudioTracks()[0]?.addEventListener("ended", () => {
         if (!closed) fail("failed");

@@ -8,14 +8,17 @@ import { FFT } from "../mixer/phaseVocoder.ts";
 // and Kawahara 2002) and McLeod's MPM (2005). The tuner uses `yin`; `mpm` stays for the
 // comparison script.
 
-/** The lowest note the tuner looks for: a little under a bass's low E1 (41.2 Hz). */
-export const MIN_HZ = 38;
+/**
+ * The lowest note the tuner looks for: a little under a 5-string bass's low B0 (30.9 Hz; 50
+ * cents flat is 30.0). 38 Hz, just under E1, until 2026-12-09.
+ */
+export const MIN_HZ = 29;
 /** The highest: past the top fret of a guitar's high E string (E6 is 1318.5 Hz). */
 export const MAX_HZ = 1400;
 /** Standard concert pitch. */
 export const A4_HZ = 440;
 
-/** About how long a block the detector reads (two periods of the low E1 need 49 ms). */
+/** About how long a block the detector reads (two periods of E1 need 49 ms, of B0 65 ms). */
 export const BLOCK_SECONDS = 0.08;
 /** How often the tuner reads a block. */
 export const HOP_SECONDS = 1 / 30;
@@ -84,6 +87,9 @@ function parabolic(a: number, b: number, c: number): number {
   return Math.max(-1, Math.min(1, off));
 }
 
+/** With no dip under the threshold, a dip at a half or a third of the deepest one's period wins when it is at most this much shallower. */
+export const FALLBACK_RATIO = 1.3;
+
 /** YIN's dip threshold (0.1 to 0.15 in the paper; see detectPitch for why it is higher here). */
 export const YIN_THRESHOLD = 0.15;
 
@@ -125,10 +131,24 @@ export function yin(x: ArrayLike<number>, sampleRate: number, threshold = YIN_TH
     }
   }
   if (tau < 0) {
-    // No dip under the threshold: the deepest one, reported with its (low) clarity.
+    // No dip under the threshold: the deepest one, reported with its (low) clarity. But noise
+    // heavy in the bass (pink, a room's rumble) deepens the longer periods, so the deepest dip
+    // can be at twice or three times the note's period: a dip at a half or a third of it, nearly
+    // as deep, is the note (E2 was read as E1 in pink noise at 6 dB, 2026-12-09).
     let best = tauMin;
     for (let t = tauMin + 1; t <= tauMax; t++) if (dn[t] < dn[best]) best = t;
     tau = best;
+    for (const k of [3, 2]) {
+      const lo = Math.max(tauMin, Math.floor((best / k) * 0.97));
+      const hi = Math.min(tauMax - 1, Math.ceil((best / k) * 1.03));
+      if (hi <= lo) continue;
+      let tk = lo;
+      for (let t = lo + 1; t <= hi; t++) if (dn[t] < dn[tk]) tk = t;
+      if (tk > lo && tk < hi && dn[tk] <= dn[best] * FALLBACK_RATIO) {
+        tau = tk;
+        break;
+      }
+    }
   } else if (dn[tau] > 0.05 && 2 * tau + 2 <= tauMax) {
     // The octave check: a string with a weak fundamental (a Karplus-Strong string whose pick
     // noise missed it) is nearly periodic at half its period, so the first dip under the
@@ -140,8 +160,24 @@ export function yin(x: ArrayLike<number>, sampleRate: number, threshold = YIN_TH
     if (dn[t2] < 0.5 * dn[tau]) tau = t2;
   }
   if (tau <= 1 || tau >= tauMax) return null;
-  const off = parabolic(dn[tau - 1], dn[tau], dn[tau + 1]);
-  return { hz: sampleRate / (tau + off), clarity: Math.max(0, Math.min(1, 1 - dn[tau])) };
+  const clarity = Math.max(0, Math.min(1, 1 - dn[tau]));
+  // The exact period from the difference over the two windows' energy, not from d': d' leans
+  // by its own tau / sum factor, and with noise filling the dip that lean moves the bottom by
+  // tens of cents (E1 read 27 cents sharp at 20 dB of white noise, 2026-12-09). Over the energy
+  // it does not lean with noise, nor with a decaying note.
+  const m = (t: number) => d[t] / Math.max(1e-30, e[t]);
+  const e = new Float64Array(tauMax + 1);
+  eTau = e0;
+  for (let t = 1; t <= tauMax; t++) {
+    eTau += x[t + w - 1] * x[t + w - 1] - x[t - 1] * x[t - 1];
+    e[t] = e0 + eTau;
+  }
+  let best = tau;
+  const span = Math.max(2, Math.round(tau * 0.03));
+  for (let t = Math.max(tauMin, tau - span); t <= Math.min(tauMax - 1, tau + span); t++) if (m(t) < m(best)) best = t;
+  if (best <= 1 || best >= tauMax) best = tau;
+  const off = parabolic(m(best - 1), m(best), m(best + 1));
+  return { hz: sampleRate / (best + off), clarity };
 }
 
 /** A second-order low-pass (RBJ cookbook), run in place over `x` from rest. */
@@ -168,6 +204,92 @@ function lowpass(x: Float64Array, sampleRate: number, cutoff: number, q: number)
   }
 }
 
+// ---------- Mains hum ----------
+
+/**
+ * Narrow notches on the mains (50 or 60 Hz) and its next three harmonics, put in front of the
+ * analyser (BiquadFilterNode "notch", same Q) once HumWatch has heard hum on its own. At Q 30 a
+ * notch is 1.7 Hz wide at 50 Hz: G1 (49 Hz) keeps 77 % of its level, A1 (55 Hz) 97 %. Not
+ * always on: each notch rings for about 0.2 s after a pluck, which slowed every bass reading
+ * by about 150 ms when they were (2026-12-09).
+ */
+export function mainsNotches(mains: 50 | 60): { hz: number; q: number }[] {
+  return [1, 2, 3, 4].map((k) => ({ hz: mains * k, q: 30 }));
+}
+
+/** The RBJ notch, run in place from rest over `x` (the harness's stand-in for BiquadFilterNode). */
+export function notch(x: Float32Array | Float64Array, sampleRate: number, hz: number, q: number): void {
+  const w0 = (2 * Math.PI * hz) / sampleRate;
+  const alpha = Math.sin(w0) / (2 * q);
+  const cos = Math.cos(w0);
+  const a0 = 1 + alpha;
+  const b0 = 1 / a0;
+  const b1 = (-2 * cos) / a0;
+  const a2 = (1 - alpha) / a0;
+  let x1 = 0;
+  let x2 = 0;
+  let y1 = 0;
+  let y2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const y = b0 * x[i] + b1 * x1 + b0 * x2 - b1 * y1 - a2 * y2;
+    x2 = x1;
+    x1 = x[i];
+    y2 = y1;
+    y1 = y;
+    x[i] = y;
+  }
+}
+
+/** The notches for `mains` over a whole signal, in place. */
+export function removeMains(x: Float32Array | Float64Array, sampleRate: number, mains: 50 | 60): void {
+  for (const n of mainsNotches(mains)) notch(x, sampleRate, n.hz, n.q);
+}
+
+/**
+ * Within this many cents of 50 or 60 Hz an estimate is taken for hum, not a note: what the
+ * tuner showed in a quiet room with a hum (G1 at +31, A♯1 at +49), before and after every note.
+ * No string of the tunings here is near (A1 is 165 cents from 50 Hz, 151 from 60).
+ */
+export const MAINS_CENTS = 15;
+
+/** 50 or 60 when `hz` is at the mains frequency, else null. */
+export function mainsOf(hz: number): 50 | 60 | null {
+  if (Math.abs(1200 * Math.log2(hz / 50)) < MAINS_CENTS) return 50;
+  if (Math.abs(1200 * Math.log2(hz / 60)) < MAINS_CENTS) return 60;
+  return null;
+}
+
+/** Blocks in a row of clear hum (and nothing else) before HumWatch names it: a third of a second. */
+export const HUM_BLOCKS = 10;
+
+/**
+ * Listens for mains hum on its own (between notes, before the first): clear, loud enough to
+ * count, at 50 or 60 Hz, HUM_BLOCKS blocks in a row. Then names it, once, for the session.
+ */
+export class HumWatch {
+  private run = 0;
+  private last: 50 | 60 | null = null;
+  heard: 50 | 60 | null = null;
+
+  /** One block; returns the mains the moment it is first named, else null. */
+  push(estimate: PitchEstimate | null, level: number): 50 | 60 | null {
+    if (this.heard) return null;
+    const mains = estimate && level >= TRACKER_DEFAULTS.minRms && estimate.clarity >= 0.9 ? mainsOf(estimate.hz) : null;
+    this.run = mains !== null && mains === this.last ? this.run + 1 : mains !== null ? 1 : 0;
+    this.last = mains;
+    if (this.run < HUM_BLOCKS) return null;
+    this.heard = mains;
+    return mains;
+  }
+}
+
+/**
+ * How far the second pass may move the first, in semitones. A quarter until 2026-12-09; a bass
+ * picked hard by the bridge (strong, stretched upper partials) pulls the first pass 27 cents
+ * sharp, so the right answer was being thrown away.
+ */
+export const REFINE_SEMITONES = 0.45;
+
 /** How far above the first estimate the second pass cuts, as a multiple of it. */
 export const REFINE_CUTOFF = 2.5;
 
@@ -176,7 +298,8 @@ export const REFINE_CUTOFF = 2.5;
  * extra lets the filter settle). First YIN on the last `blockSize` samples; then, because a
  * stiff string's upper partials sit sharp of its fundamental (a bass's low E by about 6 cents
  * just after the pluck, drifting to 3 as they die away), YIN again on the same samples
- * low-passed just above that first estimate, kept when it is as clear and within a quarter of a semitone (the correction is under 10 cents).
+ * low-passed just above that first estimate, kept when it is as clear and within REFINE_SEMITONES; then
+ * the clearer of the two clarities counts (a bright bass string is clearer once low-passed).
  */
 export function detectPitch(x: Float32Array, sampleRate: number, blockSize: number, cutoff = REFINE_CUTOFF, threshold = YIN_THRESHOLD): PitchEstimate | null {
   const block = x.subarray(Math.max(0, x.length - blockSize));
@@ -199,8 +322,8 @@ export function detectPitch(x: Float32Array, sampleRate: number, blockSize: numb
   const second = yin(filtered.subarray(Math.max(0, filtered.length - blockSize)), sampleRate, threshold);
   // With another string still ringing the filtered block is less clear, and the other note's
   // low partials pull the estimate: keep the first one then.
-  if (!second || second.clarity < first.clarity - 0.02 || Math.abs(hzToMidi(second.hz) - hzToMidi(first.hz)) > 0.25) return first;
-  return { hz: second.hz, clarity: first.clarity };
+  if (!second || second.clarity < first.clarity - 0.02 || Math.abs(hzToMidi(second.hz) - hzToMidi(first.hz)) > REFINE_SEMITONES) return first;
+  return { hz: second.hz, clarity: Math.max(first.clarity, second.clarity) };
 }
 
 // ---------- Two strings at once ----------
@@ -395,6 +518,8 @@ export interface TrackerOptions {
   inTuneCents: number;
   /** How long the last reading stays (held) after the sound stops, in seconds. */
   holdSeconds: number;
+  /** Ignore estimates at the mains frequencies (mainsOf). */
+  mainsGate: boolean;
 }
 
 export const TRACKER_DEFAULTS: TrackerOptions = {
@@ -406,6 +531,7 @@ export const TRACKER_DEFAULTS: TrackerOptions = {
   smoothing: 0.35,
   inTuneCents: 5,
   holdSeconds: 1.5,
+  mainsGate: true,
 };
 
 /**
@@ -441,7 +567,7 @@ export class PitchTracker {
   /** One block: its estimate (or null), its level, and the time in seconds. */
   push(estimate: PitchEstimate | null, level: number, now: number): TunerReading | null {
     const o = this.o;
-    const heard = estimate !== null && level >= o.minRms && estimate.clarity >= o.minClarity && estimate.hz >= MIN_HZ && estimate.hz <= MAX_HZ;
+    const heard = estimate !== null && level >= o.minRms && estimate.clarity >= o.minClarity && estimate.hz >= MIN_HZ && estimate.hz <= MAX_HZ && !(o.mainsGate && mainsOf(estimate.hz) !== null);
     if (!heard) {
       if (this.note === null || now - this.lastHeard > o.holdSeconds) {
         this.reset();
