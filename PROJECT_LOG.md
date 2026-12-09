@@ -1955,3 +1955,67 @@ in the desktop app. Details and every number in STORAGE.md section 6.
 - **Open:** v0.4.1 cannot play a FLAC song (shipping needs `schema_version` 2 and a "Compact
   the library" step for old songs); the Library counts a shared original in both versions'
   sizes; clipping after a "more complete" bleed change is logged but not measured on real songs.
+
+## 2026-12-09: chords v3, the chord heard without the bass (branch `chords-v3`, from main at v0.4.1)
+
+Arthur on v2's chords: "it's walking the bass line", and "the ML model works wayyy better".
+Backend research only: nothing in `app/` changed, nothing pushed, tagged or released.
+docs/justification/engine.md section 25 has the details.
+
+- **Benchmark.** Section 24's sets all have the bass on the root on more than 99 % of the beats,
+  so they could not show the complaint. Added (`eval/eval_chords.py`): 36 generated songs with
+  walking, running, arpeggiated, root-and-fifth and pedal bass lines (`walking_song`), the 180
+  GuitarSet takes with a generated bass that follows each lead sheet, both again through the
+  app's HT Demucs separation, and the 100 songs of RWC Popular (CC BY-NC 4.0, measuring only,
+  never shipped) separated by the app. Scores only in `engine/eval/results/`.
+- **Why v2 walks the bass.** The bass stem is in the chord's chroma and also gives a root bonus
+  on every beat, and each beat decides almost alone. On the beats where the bass leaves the
+  root, v2 names the bass note as the root 56 to 65 % of the time and finds 1.5 to 2.2 times too
+  many chords.
+- **Tried** (`eval/chords_v3_lab.py`, same features as the engine): A, the chord from the
+  stems without the bass, the bass only for the root and trusted less as it moves; B, a
+  harmonic-rhythm prior from the McGill Billboard statistics (CC0); priors on keys and root
+  movement from Billboard; pooling repeated passages; a bass bonus where chords start; ChordNet
+  alone and added. A wins without a download; A plus the chord model (E) wins with it. B gives
+  under a point (the engine's bar starts are right on 40 % of RWC songs); the priors and the
+  pooling cost points.
+- **Before and after (majmin).** Walking bass, true stems: generated .510 → .791, GuitarSet
+  .587 → .862. Through the separation: GuitarSet walking .759 → .863. **100 real songs (RWC):
+  .733 → .782, sevenths .505 → .597**; with the chord model .821 / .628 (the model alone .788).
+  Section 24's sets: level or better (syn-rich .760 → .912, syn-detuned .717 → .868, gs .783 →
+  .784, AAM .897 → .903). The bass note named as the root on off-root beats: .65 → .14
+  (generated), .49 → .33 (RWC).
+- **Changed.** `playalong/chords.py` method `chroma-templates-hmm/3`: with a bass stem and
+  another harmonic part the chord is heard without the bass; the bass note adds to root, fifth
+  and third at 0.4 x its trust (1 for a bass on the roots, 0.2 for a walking line); beats carried
+  over a quiet intro or ending; C over a bass on A becomes Am7; sevenths judged without the bass.
+  `chords.json` gains `harmony_without_bass` and `bass_trust` (CONTRACT.md, additive). With "Use
+  the chord model" on, the engine runs E as it is. The sheet aligner is unchanged. About 1.1 s
+  more per four-minute song on this PC (3.6 s against 2.5 s).
+- **Grounding.** No chord or tab source can be used live by a public MIT app: Ultimate Guitar,
+  Songsterr, Chordify, Hooktheory and the others forbid scraping or AI use, Chordonomicon is
+  scraped from Ultimate Guitar (CC BY-NC), MuseScore's API is closed. Usable offline: McGill
+  Billboard (CC0, measured, no gain), Weimar Jazz Database (ODbL), GuitarSet and AAM (CC BY),
+  POP909 (MIT). AcousticBrainz (CC0, frozen 2022) gives a key per recording at most. Next best:
+  the user's own sheet (Paste chords).
+- **Verified.** Engine `pytest` 361 passed (15 new in `tests/test_chords_v3.py`; one
+  process, `-p no:cacheprovider`, its own `--basetemp`, started with more than 12 GB free). The
+  real `chords` command run on the separated sets as v2, v3 and v3 with the chord model
+  (`eval/results/chords-v2-separated.json`, `chords-v3-separated.json`,
+  `chords-v3-chordnet-separated.json`): the lab's figures within .006 everywhere. Not run:
+  app tests (nothing in `app/` changed), BS-RoFormer on the new sets.
+- **Wiring into the app.** No new screen or setting: the app runs the engine's `chords` command
+  and reads `chords.json`, whose shape is unchanged, so an app shipped with this engine gets v3
+  for every song whose chords are found from then on. Songs whose chords were already found keep
+  their v2 `chords.json` (the app keeps it and never checks `method`) until "Find the chords" is
+  run again; a small app change could offer that when `method` ends in `/2`. "Use the chord
+  model" then gives E with no change. The mock engine's chords and the `method` comment in
+  `app/src/playalong/types.ts` still say v2 (harmless).
+- **Only a Mac can confirm:** the chords by ear on Arthur's songs; HT Demucs on Apple Silicon
+  giving the same stems (the chords are read from them); the extra second per song on Apple
+  Silicon; the chord model with v3 on Apple Silicon.
+- **Open:** jazz voicings (maj7 against the minor chord a third up, rootless m7 against the
+  relative major); B waits for better bar starts; the sheet aligner could use the picture
+  without the bass; BS-RoFormer separations of the new sets not run; the machine rules held
+  the separations to one song at a time behind a 12 GB gate (two features workers were killed
+  when another session's emulator was running, and were rerun).

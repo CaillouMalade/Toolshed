@@ -753,6 +753,23 @@ and `chord-edits.json`, the chords fixed by hand:
 each edit replaces that line between `start` and `end`, later edits over earlier ones (`root`
 and `quality` `null` with `label` `"N"`: no chord there).
 
+**Chords v3** (branch `chords-v3`, after engine 0.4.1; additive, schema stays 1). Nothing a
+reader does changes. Since the prototype (branch `proto-chords`, 2026-12-09) v3 is off unless
+asked for (`chords <run> --v3`); off, `chords.json` is v2's byte for byte (method
+`"chroma-templates-hmm/2"`, neither field below). With `--v3`, `chords.json` gains two fields:
+
+- `method` is `"chroma-templates-hmm/3"` (with `"+chordnet"` when the chord model was used).
+- `harmony_without_bass` (boolean): the chord was heard from the harmonic stems without the
+  bass, the bass adding only to the root, third and fifth (engine.md section 25). `false` when
+  the run has no bass stem or the bass is the only harmonic stem: then the chord is heard as in
+  v2.
+- `bass_trust` (number 0.2 to 1; `null` when `harmony_without_bass` is false): how much the bass counted. 1 for
+  a bass that holds its notes (on the roots), 0.2 for one that moves on nearly every beat (a
+  walking line).
+- Before the first tracked beat and after the last (a quiet intro or ending), `chords` now
+  changes on beats carried on at the song's tempo; in v2 each of those stretches was one chord.
+  `beats` is unchanged (the run's own).
+
 ### `tab-<part>.json`
 
 ```json

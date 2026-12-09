@@ -302,6 +302,230 @@ def power_song(seed: int, duration: float = 32.0, beats_per_chord: int = 4) -> S
     return song
 
 
+# --- a bass that moves ------------------------------------------------------------------------
+
+BASS_STYLES = ("walk", "runs", "arp", "fifths", "pedal")
+BASS_LOW, BASS_HIGH = 28, 52  # E1 to E3
+
+
+def _near(pc: int, around: float) -> int:
+    """The MIDI note of pitch class `pc` nearest to `around`, inside the bass range."""
+    m = int(round((around - pc) / 12)) * 12 + pc
+    while m < BASS_LOW:
+        m += 12
+    while m > BASS_HIGH:
+        m -= 12
+    return m
+
+
+def moving_bass(chords: list[tuple[int, tuple[int, ...]] | None], style: str, rng: np.random.Generator,
+                positions: list[int] | None = None, tonic: int | None = None) -> list[tuple[float, float, int]]:
+    """A bass line that does what real bass players do and `chord_song` does not: it leaves the
+    root. `chords` is the chord of every beat, (root, intervals) or None; `positions` the beat's
+    place in its bar (1 = downbeat). Returns notes as (beat, length in beats, midi).
+
+    - `walk`: quarter notes; the root when a chord starts, then chord tones and steps, and an
+      approach note a semitone or a tone from the next root on the last beat before a change.
+    - `runs`: eighth notes on the root, with a stepwise run into the next chord.
+    - `arp`: the chord spelled out, root third fifth third.
+    - `fifths`: root and fifth alternating.
+    - `pedal`: one note (the key's tonic or fifth) held under the changing chords for 8 or 16
+      beats, then the roots for as long.
+    """
+    n = len(chords)
+    positions = positions or [i % 4 + 1 for i in range(n)]
+    notes: list[tuple[float, float, int]] = []
+    cur = 36.0 + float(rng.integers(-4, 5))
+    since = 0  # beats since the chord started
+    pedal_left, pedal_pc, roots_left = 0, None, 0
+    arp_base, arp_pattern = 36, (0, 4, 7, 4)
+    for i, ch in enumerate(chords):
+        if ch is None:
+            since = 0
+            continue
+        root, ivs = ch
+        since = since + 1 if i and chords[i - 1] == ch else 0
+        nxt = next((c for c in chords[i + 1:i + 2] if c is not None), None)
+        last = nxt is not None and nxt != ch  # the last beat before a change
+        third = ivs[1] if len(ivs) > 1 else 7
+        tones = [iv for iv in ivs if iv]
+        if style == "walk":
+            if since == 0 or (positions[i] == 1 and rng.random() < 0.7):
+                m = _near(root, cur)
+            elif last:
+                step = int(rng.choice([-1, 1, -2, 2, 7], p=[0.35, 0.25, 0.15, 0.1, 0.15]))
+                m = _near((nxt[0] + step) % 12, cur)
+            elif rng.random() < 0.7:
+                m = _near((root + int(rng.choice(tones))) % 12, cur)
+            else:
+                m = _near(int(cur + rng.choice([-2, 2])) % 12, cur)
+            if notes and m == notes[-1][2] and since:
+                m = _near((root + int(rng.choice(tones))) % 12, cur + rng.choice([-5, 5]))
+            notes.append((float(i), 0.92, m))
+        elif style == "runs":
+            if last and since >= 1:
+                target = _near(nxt[0], cur)
+                side = int(rng.choice([-1, 1]))
+                first, second = (target + 3 * side, target + side) if rng.random() < 0.5 else (target + 4 * side, target + 2 * side)
+                notes += [(float(i), 0.46, first), (i + 0.5, 0.46, second)]
+                m = second
+            else:
+                m = _near(root, cur)
+                up = m + 12 if m + 12 <= BASS_HIGH + 5 and rng.random() < 0.2 else m
+                notes += [(float(i), 0.46, m), (i + 0.5, 0.46, up)]
+        elif style == "arp":
+            if since == 0:
+                arp_base = min(_near(root, cur), BASS_HIGH - 12)
+                arp_pattern = (0, third, 7, third) if rng.random() < 0.8 else (0, 7, 12, 7)
+            notes.append((float(i), 0.92, arp_base + arp_pattern[since % 4]))
+            cur = float(arp_base)
+            continue
+        elif style == "fifths":
+            if last and since >= 1 and rng.random() < 0.3:
+                m = _near((nxt[0] + int(rng.choice([-1, -2, 2]))) % 12, cur)
+            elif since % 2 == 0:
+                m = _near(root, cur)
+            else:
+                m = _near((root + 7) % 12, cur - 3)
+            notes.append((float(i), 0.92, m))
+        elif style == "pedal":
+            if pedal_left == 0 and roots_left == 0 and positions[i] == 1:
+                if rng.random() < 0.6:
+                    pedal_left = int(rng.choice([8, 16]))
+                    pedal_pc = ((tonic if tonic is not None else root) + int(rng.choice([0, 7]))) % 12
+                else:
+                    roots_left = 8
+            if pedal_left:
+                m, pedal_left = _near(pedal_pc, 36), pedal_left - 1
+            else:
+                m, roots_left = _near(root, cur), max(roots_left - 1, 0)
+            notes.append((float(i), 0.92, m))
+        else:
+            raise ValueError(f"unknown bass style {style!r}")
+        cur = float(np.clip(m, BASS_LOW + 3, BASS_HIGH - 3))
+    return notes
+
+
+def bass_note(midi: int, seconds: float, kind: str, rng: np.random.Generator, ratio: float = 1.0) -> np.ndarray:
+    """One bass note: `pluck` (an electric bass, Karplus-Strong) or `upright` (a few partials
+    dying away fast, with a thump)."""
+    f = midi_to_hz(midi) * ratio
+    if kind == "pluck":
+        return pluck(f, seconds, brightness=0.3, decay=0.998, rng=rng)
+    y = tone(f, seconds, SR, harmonics=5, decay=3.5)
+    n = min(len(y), int(0.03 * SR))
+    y[:n] += 0.4 * rng.standard_normal(n).astype(np.float32) * np.exp(-np.arange(n) / (0.006 * SR))
+    return (y / (np.max(np.abs(y)) or 1.0)).astype(np.float32)
+
+
+JAZZ_MAJOR = [(0, "maj7"), (2, "min7"), (4, "min7"), (5, "maj7"), (7, "7"), (9, "min7")]
+JAZZ_MINOR = [(0, "min7"), (3, "maj7"), (5, "min7"), (7, "7"), (8, "maj7"), (10, "7")]
+
+
+def walking_song(seed: int, duration: float = 40.0, style: str | None = None, voice: bool = True) -> Song:
+    """A band whose bass moves (`moving_bass`, style picked from the seed when not given) under
+    chords that last two, four or eight beats. With `walk` the band plays jazz: seventh chords,
+    secondary dominants, and a guitar that often leaves the root to the bass (a rootless
+    voicing, so D minor 7 over a D in the bass is F A C on the guitar). The truth is `harte`,
+    with `beats`, `downbeats` and the bass notes in `notes["bass"]`."""
+    rng = np.random.default_rng(seed)
+    style = style or BASS_STYLES[seed % len(BASS_STYLES)]
+    jazz = style == "walk"
+    tonic = int(rng.integers(12))
+    mode = "major" if rng.random() < 0.5 else "minor"
+    bpm = float(rng.uniform(110, 180) if jazz else rng.uniform(84, 140))
+    beat = 60 / bpm
+    if jazz:
+        degrees = JAZZ_MAJOR if mode == "major" else JAZZ_MINOR
+    else:
+        degrees = [(0, "maj"), (2, "min"), (4, "min"), (5, "maj"), (7, "maj"), (9, "min")] if mode == "major" else \
+            [(0, "min"), (3, "maj"), (5, "min"), (7, "min"), (7, "maj"), (8, "maj"), (10, "maj")]
+    song = Song(duration, bpm, (PITCH_CLASSES[tonic], mode))
+    n_beats = int(duration / beat)
+    song.beats = [round(i * beat, 4) for i in range(n_beats)]
+    song.downbeats = song.beats[::4]
+    # The chord of every beat, bar by bar.
+    per_beat: list[tuple[int, str]] = []
+    prev = None
+    while len(per_beat) < n_beats:
+        lengths = [(4,), (4,), (4,), (2, 2), (2, 2), (8,)][int(rng.integers(6))]
+        for length in lengths:
+            choices = [d for d in degrees if d[0] != prev]
+            deg, q = degrees[0] if prev is None else choices[int(rng.integers(len(choices)))]
+            if not jazz and rng.random() < 0.25:
+                q = {"maj": "7" if deg == 7 else "maj7", "min": "min7"}[q]
+            root = (tonic + deg) % 12
+            if prev is not None and length >= 4 and rng.random() < (0.3 if jazz else 0.1):
+                # A secondary dominant first: the seventh chord a fifth above, for half the time.
+                per_beat += [((root + 7) % 12, "7")] * (length // 2)
+                length -= length // 2
+            per_beat += [(root, q)] * length
+            prev = deg
+    per_beat = per_beat[:n_beats]
+    bass, guitar, keys, vocal = _empty(duration), _empty(duration), _empty(duration), _empty(duration)
+    kind = "upright" if (jazz and rng.random() < 0.7) or rng.random() < 0.3 else "pluck"
+    line = moving_bass([(r, RICH[q]) for r, q in per_beat], style, rng, tonic=tonic)
+    song.notes = {"bass": [], "guitar": []}
+    for at, length, m in line:
+        s = at * beat
+        if s < duration - 0.1:
+            place(bass, bass_note(m, length * beat, kind, rng), s, SR, 0.5)
+            song.notes["bass"].append((round(s, 4), round(min(s + length * beat, duration), 4), m))
+    keys_full = rng.random() < 0.5  # the keys play the whole chord, root included
+    b = 0
+    while b < n_beats:
+        root, q = per_beat[b]
+        length = 1
+        while b + length < n_beats and per_beat[b + length] == (root, q):
+            length += 1
+        start, end = b * beat, min((b + length) * beat, duration)
+        song.harte.append((round(start, 4), round(end, 4), f"{PITCH_CLASSES[root]}:{q}"))
+        song.chords.append((round(start, 4), round(end, 4), root, MAJMIN.get(q, q)))
+        tones = RICH[q]
+        rootless = jazz and len(tones) == 4 and rng.random() < 0.4
+        played = tones[1:] + ((14,) if rng.random() < 0.3 else ()) if rootless else tones
+        inversion = int(rng.integers(len(played)))
+        base = 52 + (root - 4) % 12
+        voicing = sorted(base + iv % 12 + (12 if i < inversion else 0) for i, iv in enumerate(played))
+        for k in range(length):
+            s = start + k * beat
+            if s >= duration - 0.1:
+                break
+            if jazz:  # short chords on most beats
+                if rng.random() < 0.75:
+                    for j, m in enumerate(voicing):
+                        place(guitar, pluck(midi_to_hz(m), 0.6 * beat, brightness=0.6, rng=rng), s + 0.008 * j, SR, 0.22)
+            elif k % 2 == 0:  # a strum every two beats, and sometimes the off-beat after it
+                for j, m in enumerate(voicing):
+                    place(guitar, pluck(midi_to_hz(m), 2 * beat, brightness=0.6, rng=rng), s + 0.012 * j, SR, 0.25)
+                if rng.random() < 0.4 and s + 1.5 * beat < duration - 0.1:
+                    for j, m in enumerate(reversed(voicing)):
+                        place(guitar, pluck(midi_to_hz(m), 0.5 * beat, brightness=0.7, rng=rng), s + 1.5 * beat + 0.008 * j, SR, 0.15)
+        key_tones = [60 + root + iv for iv in (tones if keys_full or not rootless else played)]
+        place(keys, sum(tone(midi_to_hz(m), end - start, SR, harmonics=5, decay=1.5) for m in key_tones) / len(key_tones),
+              start, SR, 0.15)
+        if voice:
+            scale = MAJOR if mode == "major" else NATURAL_MINOR
+            for k in range(length):
+                s = start + k * beat
+                if s >= duration - 0.2:
+                    break
+                pc = (root + tones[int(rng.integers(len(tones)))]) % 12 if rng.random() < 0.7 else \
+                    (tonic + scale[int(rng.integers(7))]) % 12
+                m = 64 + (pc - 4) % 12
+                n = int(beat * 0.9 * SR)
+                tt = np.arange(n) / SR
+                f = midi_to_hz(m) * (1 + 0.006 * np.sin(2 * np.pi * 5.5 * tt))
+                ph = 2 * np.pi * np.cumsum(f) / SR
+                v = sum(np.sin(h * ph) / h for h in range(1, 5)) * np.minimum(1, tt / 0.05) * np.minimum(1, (tt[-1] - tt) / 0.05)
+                place(vocal, v.astype(np.float32), s, SR, 0.18)
+        b += length
+    song.parts = {"drums": _drums(duration, bpm, rng), "bass": bass, "guitar": guitar, "piano": keys}
+    if voice:
+        song.parts["vocals"] = vocal
+    return song
+
+
 def riff_song(seed: int, duration: float = 24.0, part: str = "guitar", polyphonic: bool = False) -> Song:
     """A monophonic riff (or, with `polyphonic`, two- and three-note chords) on a plucked
     guitar or bass, with known notes. The other parts are left out: this measures the
