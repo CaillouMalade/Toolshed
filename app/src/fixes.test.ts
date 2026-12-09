@@ -64,6 +64,8 @@ describe("the words", () => {
     expect(currentBleed([edit({ amount: -0.5 })], "bass")).toBe(-0.5);
     expect(currentBleed([edit({ amount: -0.5 })], "drums")).toBe(0);
     expect(currentBleed([edit({ amount: -0.5 }), edit({ id: 2, action: "redo", model: "htdemucs_ft" })], "bass")).toBe(0);
+    // storage prototype: a change whose earlier parts were removed is built on, not replaced
+    expect(currentBleed([edit({ amount: -0.5, undoable: false })], "bass")).toBe(0);
   });
 
   it("says a bleed amount in words", () => {
@@ -155,6 +157,9 @@ describe("the engine's progress in plain words", () => {
     expect(progressWords(list, "Wrote stems/vocals.wav")).toBe("saved the vocals");
     expect(progressWords(list, "Wrote stems/other.wav")).toBe("saved Other");
     expect(progressWords(list, "Wrote mix.wav")).toBe("saved the mix");
+    expect(progressWords(list, "Wrote stems/vocals.flac")).toBe("saved the vocals");
+    expect(progressWords(list, "Wrote stems/vocals.e3.flac")).toBe("saved the vocals");
+    expect(progressWords(list, "Wrote mix.flac")).toBe("saved the mix");
   });
   it("keeps what it does not know, with ids still replaced, and works without a model list", () => {
     expect(progressWords(list, "No CUDA graphics card for this run: using htdemucs_6s, because bs_roformer_sw is very slow on a processor")).toBe(

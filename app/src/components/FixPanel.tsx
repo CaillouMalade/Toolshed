@@ -492,10 +492,12 @@ export function FixDialog({
             </div>
           ) : (
             <div className="fix-actions">
-              <button type="button" className="btn btn-sm" disabled={running} onClick={() => fix.onChange({ action: "undo" })}>
-                <Icon name="undo" size={18} />
-                Undo the last change
-              </button>
+              {edits[edits.length - 1]?.undoable !== false && (
+                <button type="button" className="btn btn-sm" disabled={running} onClick={() => fix.onChange({ action: "undo" })}>
+                  <Icon name="undo" size={18} />
+                  Undo the last change
+                </button>
+              )}
               <button type="button" ref={backButton} className="btn btn-sm btn-ghost" disabled={running} onClick={() => setConfirmReset(true)}>
                 Back to the first separation…
               </button>
