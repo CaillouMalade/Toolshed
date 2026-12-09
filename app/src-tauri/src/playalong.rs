@@ -764,6 +764,8 @@ pub fn chord_edits_save(app: tauri::AppHandle, run_dir: String, edits: serde_jso
 }
 
 /// How the track in `run_dir` was left (`practice.json`).
+/// The phone has its own, over its library (mobile/playalong.rs).
+#[cfg(not(target_os = "android"))]
 #[tauri::command(async)]
 pub fn practice_load(app: tauri::AppHandle, run_dir: String) -> Result<PracticeLoad, AppError> {
     let dir = checked_run_dir(&crate::runs_root(&app)?, Path::new(&run_dir))?;
@@ -771,6 +773,8 @@ pub fn practice_load(app: tauri::AppHandle, run_dir: String) -> Result<PracticeL
 }
 
 /// Keep how the track in `run_dir` is left (`practice.json`).
+/// The phone has its own, over its library (mobile/playalong.rs).
+#[cfg(not(target_os = "android"))]
 #[tauri::command(async)]
 pub fn practice_save(app: tauri::AppHandle, run_dir: String, file: serde_json::Value) -> Result<(), AppError> {
     let dir = checked_run_dir(&crate::runs_root(&app)?, Path::new(&run_dir))?;
