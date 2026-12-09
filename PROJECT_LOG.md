@@ -1857,3 +1857,41 @@ was changed (docs/justification/engine.md section 24).
   346 passed. Tag v0.4.1 on 4fa592d; release run 48050255753 passed every job (tests on Windows
   and macOS, both builds, the draft), with no retry needed. Published Toolshed v0.4.1 as Latest
   with `Toolshed_0.4.1_aarch64.dmg` and `Toolshed_0.4.1_x64-setup.exe`; the .dmg link returns 200.
+
+## 2026-12-09: storage prototype (branch `proto-storage`, from main at v0.4.1, not merged)
+
+A research branch for two ideas from `docs/ideas/STORAGE.md`: store the separated parts as
+16-bit FLAC, as Android does, and let the Fix menu keep only what undo needs. Nothing of it is
+in the desktop app. Details and every number in STORAGE.md section 6.
+
+- **FLAC.** New runs write the original, every part and every Fix edit as 16-bit FLAC
+  (`soundfile`, already a dependency) with one gain per run (`separator.stem_gain`, `"format":
+  "flac"`), as the Android build does. The engine's analyses, the Fix menu, the app's player
+  (`read_stem_pcm`, Symphonia 0.6 FLAC only, MPL-2.0, reviewed in the licence list) and "Export
+  the parts" (decoded to the same 32-bit float WAV) all read it. Old float WAV songs open, play,
+  export and change as before. `MUSIC_ENCODER_STEM_FORMAT=wav` switches new runs back.
+- **Fix menu.** One undo step (`rework.UNDO_STEPS = 1`): the first separation, the parts before
+  the last change and the parts now are kept; older changes stay listed as `"undoable": false`
+  and the app hides Undo when the last change cannot be undone. "Try the other model" hard-links
+  the FLAC original instead of writing it again and offers "Remove it" or "Keep both" for the
+  first version. Undo depth is Arthur's call; kept as built until he confirms.
+- **Measured** on Tiny AAM 0001 (sparse, 2:03) and RWC-P001 (dense, 3:27), one song at a time
+  with `engine/scripts/storage_measure.py`, `storage_tabs.py` and the `open_time` example: a
+  song is 303 → 21 MB (6.8 %) and 512 → 117 MB (22.9 %); after four Fix changes 1126 → 52 MB
+  and 2266 → 294 MB. Parts 66 dB or more from float, sums identical; chords identical, drums
+  208/208 and 1961/1962, bass tab nearly unchanged. Opening is slower than the estimate (+0.1 s
+  and +0.7 s on this laptop), splitting +1 to 2 s, a Fix change +1 to 3 s. The dense song is
+  about 136 MB per 4 minutes, above the 95 MB planning number.
+- **Guitar tab.** On AAM 0001 the FLAC tab has 258 notes against 325; scored against the
+  song's MIDI, all 240 true notes are found either way and precision goes 0.74 → 0.93: FLAC's
+  rounding drops faint false notes from the separator's noise. Dither (+38 % size) brings them
+  back, so plain rounding is kept.
+- **Verified.** Engine `pytest` storage, rework and pipeline 50 passed, cli and playalong 78
+  passed; `toolshed-pcm` `cargo test` 10 passed, app `cargo test` 109 passed; app `vitest` 680
+  passed, 1 skipped; `tsc` clean. No song, part or MIDI file is in git.
+- **Only Arthur on a Mac can confirm:** listening to a FLAC song with parts muted and soloed,
+  at 1x and at 0.7x keep-pitch with a loop; open time on Apple Silicon; hard links on APFS;
+  separation time there; whether one undo step is enough.
+- **Open:** v0.4.1 cannot play a FLAC song (shipping needs `schema_version` 2 and a "Compact
+  the library" step for old songs); the Library counts a shared original in both versions'
+  sizes; clipping after a "more complete" bleed change is logged but not measured on real songs.
