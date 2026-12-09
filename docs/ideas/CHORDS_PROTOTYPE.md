@@ -170,19 +170,16 @@ Verified on the Windows build laptop (2026-12-09):
   The download is pinned and hashed (unchanged code from chords v2). The cached file's SHA-256
   matches the pinned one, and the licence at the pinned commit is MIT.
 - Old and new results mix (`test_old_and_new_results_mix`).
-- 131 engine tests pass: the switch, chords v3, the chord sheet, play along, sections. The
-  audio-free tests of the switch run alone with
-  `pytest tests/test_chords_flag.py -k switch`.
+- The whole engine test suite passes: 372 tests, including the `process` command-line tests
+  (which find the chords with v2, the default) and the real separation smoke tests. They were run
+  again later in the day, once the laptop had memory to spare. The audio-free tests of the switch
+  run alone with `pytest tests/test_chords_flag.py -k switch`.
 - Through the real command on all 376 benchmark songs, off, on and on with the chord model: the
   accuracy, time and memory are in the tables above. On the 196 songs measured before, each
   setting scores exactly as before.
 
 Not verified:
 
-- The `process` command-line tests (`tests/test_cli.py`): the memory guard stopped them while
-  they separated a test song, before they reached the chords. `process` still finds the chords
-  with v2 (the default), so nothing in them changed, but they did not run to the end here.
-- The whole engine test suite (a heavy job, not run).
 - Anything in the desktop app: it was not built or opened. There is no app setting, so the app
   always asks for v2.
 - Anything on a Mac or a phone.
@@ -199,9 +196,12 @@ All of these run in a checkout of the `proto-chords` branch (the switch exists n
    the song in the app after each and play along. Is v3 better on a song with a moving bass
    line? Does anything look wrong in the Chords card? Afterwards, run it once more without
    `--v3` (or press "Find the chords") to go back to v2.
-3. **Time and memory on the Mac**, if he wants the numbers there: with the benchmark songs in
-   `~/.cache/music-encoder-eval`,
-   `uv run --group eval python eval/chords_prototype.py --configs off on on+model --out eval/results/chords-prototype-mac-<date>.json`
-   (about 50 minutes here; the Windows numbers are above).
+3. **Time and memory on the Mac**, only if he wants the numbers there. The benchmark's songs
+   were deleted from the Windows laptop after the run (they had grown to 173 GB), and under the
+   disk rules a set is now measured one song at a time, its audio deleted once it is scored:
+   `uv run --group eval python eval/eval_chords.py stream --sets rwc-htdemucs_6s gs-walk-htdemucs_6s --variants '[{"label": "off", "options": {}}, {"label": "on", "options": {"v3": true}}]' --out eval/results/chords-prototype-mac-<date>.json`
+   (accuracy only; `chords_prototype.py`, which also measures time and memory per song, still
+   expects every song's parts on disk, so it would need the same one-song-at-a-time change
+   first).
 4. **The decision:** keep v3 behind the command switch, give it a quiet switch in the Chords
    card, or turn it on by default (then `process` should use it too).
