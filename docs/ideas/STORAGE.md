@@ -352,7 +352,7 @@ idea 6 for a while, because at about 95 MB a song, a 20 GB library already holds
 
 ## 6. Prototype (2026-12-09, branch `proto-storage`, never merged)
 
-Ideas 6, 1, 2 and 3 above, built and measured. The branch starts from v0.4.1 (`main` at
+Ideas 6, 1, 2 and 3 above, built, then measured on two songs (below). The branch starts from v0.4.1 (`main` at
 f76b621) and stays a research branch: nothing of it is in the desktop app.
 
 ### What the prototype changes
@@ -396,41 +396,92 @@ makes new runs float WAV, for measuring and as a way back.
 ### Reproduce
 
 ```sh
-PYTHONPATH=engine/src <engine python> engine/scripts/storage_measure.py --work <scratch> \
-  --run <a finished float WAV run> [--run ...] --analysis --rework --out results.json
+# one song at a time: separates it twice (float WAV, then FLAC) into <scratch>, measures, deletes
+PYTHONPATH=engine/src <engine python> engine/scripts/storage_measure.py --song <audio file> \
+  --model <model> --work <scratch> --analysis --rework --open-files --out results.json
 cargo run -p toolshed-pcm --release --example open_time -- 48000 <1/stem_gain or 1> <files...>
+# tabs against the song's own MIDI (a float WAV run of a Tiny AAM song and its two MIDI files)
+PYTHONPATH=engine/src <engine python> engine/scripts/storage_tabs.py <float WAV run> <scratch> \
+  <guitar .mid> <bass .mid> tabs.json
 ```
 
-`storage_measure.py` never writes into the run folders it is given; it copies them, converts the
-copy exactly as the engine now writes a run, and measures both. `open_time` is the app's
-`read_stem_pcm` minus Tauri: read the file, decode, undo the gain, 600 waveform peaks, convert
-to the device's rate, three files at a time as `usePlayer.ts` does.
+`storage_measure.py` refuses to start with less than 50 GB free on the disk. With `--song` it
+separates one song twice, deletes the FLAC split as soon as it is sized, measures and runs the
+Fix session on its own float WAV run in place (no copy of a folder of parts), and leaves
+`<scratch>` for `open_time`; delete it right after. `open_time` is the app's `read_stem_pcm` minus Tauri: read the file, decode,
+undo the gain, 600 waveform peaks, convert to the device's rate, three files at a time as
+`usePlayer.ts` does.
 
-### Measured (not measured yet)
+### Measured (2026-12-09)
 
-On this Windows laptop, with `storage_measure.py` and `open_time` (above), on two songs
-already separated here that never leave the machine: Tiny AAM 0001 (CC BY 4.0, a sparse
-multitrack song mixed from samples, BS-RoFormer SW) and RWC-P001 from the RWC Popular Music
-database (a dense recorded pop song with vocals, research licence, HT Demucs 6).
+On this Windows laptop (RTX GPU for separating, the laptop's processor for everything else),
+with the scripts above, on two songs that never leave the machine: Tiny AAM 0001 (CC BY 4.0, a
+sparse multitrack song mixed from samples, BS-RoFormer SW) and RWC-P001 from the RWC Popular
+Music database (a dense recorded pop song with vocals, research licence, HT Demucs 6). Each was
+separated twice from the same file, once as today and once with the prototype.
 
 | | AAM 0001 | RWC-P001 |
 | --- | ---: | ---: |
-| Length | | |
-| One song today (float WAV) | | |
-| One song with the prototype (16-bit FLAC) | | |
-| Writing the FLAC files (4 threads; 1 thread) | | |
-| Opening the song in `read_stem_pcm` (float WAV → FLAC) | | |
-| The parts' distance from float (SNR, worst part) | | |
-| The parts' sum against the original (float, FLAC) | | |
-| Chords | | |
-| Guitar and bass tabs, drum sheet | | |
-| Four changes in the Fix menu: today, with pruning, with pruning and FLAC | | |
+| Length | 2:03 | 3:27 |
+| One song today (float WAV, 7 files) | 303.1 MB | 511.7 MB |
+| One song with the prototype (16-bit FLAC) | **20.6 MB (6.8 %)** | **117.2 MB (22.9 %)** |
+| The same, scaled to 4 minutes | 40 MB | 136 MB |
+| Run gain (`stem_gain`), samples clipped | 0.987, none | 1.0, none |
+| Writing the 7 FLAC files (4 threads; 1 thread) | 1.5 s; 4.6 s | 3.0 s; 10.0 s |
+| The engine's write step in a real split (WAV → FLAC) | 0.8 → 1.7 s | 1.2 → 3.2 s |
+| Opening the song, `read_stem_pcm` at 44.1 kHz (WAV → FLAC) | 0.31 → 0.43 s | 0.50 → 1.17 s |
+| The same, converted to a 48 kHz device | 0.68 → 0.79 s | 1.01 → 1.71 s |
+| The parts' distance from float (SNR, playing parts) | 73.5 to 85.7 dB | 66.3 to 85.3 dB |
+| The parts' sum against the original (float; FLAC) | 35.63; 35.63 dB | 23.52; 23.52 dB |
+| Chords | identical (43 changes, same key) | identical (124 changes, same key) |
+| Drum sheet (hits within 30 ms) | 208 of 208 | 1961 of 1962 |
+| Bass tab (notes: WAV, FLAC, shared) | 140, 143, 134 | 581, 581, 581 |
+| Guitar tab (notes: WAV, FLAC, shared) | 325, 258, 244 | 1201, 1198, 1163 |
+| Four changes in the Fix menu, folder after the fourth: today | 1126 MB | 2266 MB |
+| ... with one undo step kept, float WAV | 779 MB | 1389 MB |
+| ... with one undo step kept, FLAC | **52 MB** | **294 MB** |
+| Time for one Fix change (WAV → FLAC) | 4.0–6.0 → 4.9–6.7 s | 5.6–8.4 → 9.0–11.6 s |
+
+What the numbers say:
+
+- **Size.** The sparse song lands where section 2 said (about 40 MB per 4 minutes). The dense
+  song is bigger than the planning number: about 136 MB per 4 minutes, not 95 MB, because a
+  recorded, full mix gives FLAC less to remove. It is still a quarter of today.
+- **The Fix menu.** Today four changes grow the folder to 3.7 to 4.4 times a fresh song. With
+  pruning and FLAC it stays at 1.8 to 2.5 times a fresh FLAC song (the first separation, the
+  parts before the last change and the parts now), whatever the number of changes.
+- **Opening is slower than estimated.** Section 2 estimated +0.2 to 0.4 s; it is +0.1 s on the
+  sparse song and +0.7 s on the dense one (FLAC decodes at roughly 1 to 2 s of CPU per minute of
+  seven parts here). This is the laptop's processor, not the Mac's.
+- **Splitting and changing cost a little more.** Writing FLAC adds 1 to 2 s to a split and
+  about 1 to 3 s to a Fix change. The analysis steps read a little slower too (chords 5.0 → 7.9 s
+  on the dense song), because every step decodes the parts again.
+- **Silent parts become exactly silent.** AAM 0001 has no vocals or piano; the separator still
+  leaves −112 and −106 dBFS of noise in those files, which 16-bit rounds to almost nothing
+  (0.05 and 0.27 MB instead of 43 MB each). Nobody can hear that difference.
+- **Analysis.** Chords and drums are unchanged and the bass tab nearly so. The guitar tab on the
+  sparse song lost 67 notes, so it was checked against the song's own MIDI with
+  `storage_tabs.py` (ukulele, 240 notes; bass, 54 notes):
+
+| AAM 0001, guitar tab | notes | correct | precision | F-score |
+| --- | ---: | ---: | ---: | ---: |
+| Float WAV (as today) | 325 | 240 | 0.74 | 0.85 |
+| Float WAV again (is it repeatable?) | 325 | 240 | 0.74 | 0.85 |
+| Float WAV plus noise of half a 16-bit step | 313 | 240 | 0.77 | 0.87 |
+| 16-bit FLAC (the prototype) | 258 | 240 | **0.93** | **0.96** |
+| 16-bit FLAC with TPDF dither (28.4 MB instead of 20.6 MB) | 312 | 240 | 0.77 | 0.87 |
+
+  Every real note is found in all five; the notes FLAC drops are faint false ones that the tab
+  step picked out of the separator's near-silent noise. The bass tab finds the same 50 of 54
+  notes every time (F-score 0.51 to 0.52). So plain rounding, as on Android, is kept: dither
+  costs 38 % more space and brings the false notes back. On a denser song the tab barely
+  changes (RWC-P001 above).
 
 ### Not measured, and what only the Mac can tell
 
 - **Listening.** Nothing here was listened to. On the Mac, Arthur should open a FLAC song and
   check by ear, with parts muted and soloed, at 1x and at **0.7x keep-pitch** and with a loop:
-  16-bit storage is 63 dB or more under every part on the test songs, which should be
+  16-bit storage is 66 dB or more under every playing part on the prototype's songs, which should be
   inaudible, but the phase vocoder at 0.7x is exactly where a difference would show
   (section 2, "Time-stretch").
 - **Opening on Apple Silicon.** The open time above is the Rust reader on this laptop's
@@ -439,7 +490,7 @@ database (a dense recorded pop song with vocals, research licence, HT Demucs 6).
 - **APFS hard links.** Sharing the original was tested on NTFS (Windows). APFS supports hard
   links the same way, but it was not tried.
 - **The Library's sizes.** Each version of a song counts a shared original in its size, so
-  "Remove it" frees about one original (11 to 20 MB as FLAC) less than the Library says.
+  "Remove it" frees about one original (6 to 27 MB as FLAC here) less than the Library says.
 - **Separating on the Mac.** The extra time to write FLAC is measured here on the laptop's
   processor with 4 threads; the Mac's cores are faster, so it should be less.
 - **An older app.** A FLAC song made by this prototype does not play in v0.4.1 (it reads WAV
