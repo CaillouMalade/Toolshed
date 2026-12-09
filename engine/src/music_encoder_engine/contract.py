@@ -89,6 +89,13 @@ def check_result(result_path: Path, check_files: bool = True) -> list[str]:
     need(audio, "duration_s", NUMBER, "audio")
     sep = need(r, "separator", dict, "") or {}
     need(sep, "name", str, "separator")
+    # 16-bit FLAC at `stem_gain` (prototype, storage.py), else 32-bit float WAV
+    flac = sep.get("format") == "flac"
+    ext, subtype = (".flac", "PCM_16") if flac else (".wav", "FLOAT")
+    if flac and not (isinstance(sep.get("stem_gain"), NUMBER) and 0 < sep["stem_gain"] <= 1):
+        problems.append("separator.stem_gain must be a number in (0, 1] in a FLAC run")
+    if flac and audio.get("sample_format") != "int16":
+        problems.append("audio.sample_format must be int16 in a FLAC run")
     if sep.get("device") not in ("cuda", "mps", "cpu"):
         problems.append("separator.device must be cuda, mps or cpu")
     sources = need(sep, "sources", list, "separator") or []
@@ -103,8 +110,11 @@ def check_result(result_path: Path, check_files: bool = True) -> list[str]:
     if edits and names[: len(sources)] != sources and not set(sources) <= set(names):
         problems.append("after edits, stems must still hold every separator source")
     for e in edits:
+        # previous_stems is null in an edit that can no longer be undone on its own (prototype:
+        # rework.prune_history, "undoable": false)
+        pruned = e.get("previous_stems") is None and e.get("undoable") is False
         for k, kind in (("id", int), ("action", str), ("part", str), ("label", str), ("previous_stems", list)):
-            if not isinstance(e.get(k), kind):
+            if not isinstance(e.get(k), kind) and not (k == "previous_stems" and pruned):
                 problems.append(f"edit {e.get('id')}.{k} missing or wrong type")
         if e.get("action") not in ("redo", "split", "bleed"):
             problems.append(f"edit {e.get('id')}: unknown action {e.get('action')}")
@@ -130,19 +140,20 @@ def check_result(result_path: Path, check_files: bool = True) -> list[str]:
             if len(rng) != 2 or not rng[0] < rng[1] or rng[0] < prev_end:
                 problems.append(f"stem {s.get('name')} bad or overlapping range {rng}")
             prev_end = rng[1] if len(rng) == 2 else prev_end
-        allowed = re.compile(rf"^stems/{re.escape(str(s.get('name')))}(\.e\d+)?\.wav$" if edits
-                             else rf"^stems/{re.escape(str(s.get('name')))}\.wav$")
+        allowed = re.compile(rf"^stems/{re.escape(str(s.get('name')))}(\.e\d+)?\{ext}$" if edits
+                             else rf"^stems/{re.escape(str(s.get('name')))}\{ext}$")
         if not allowed.match(str(s.get("path"))):
-            problems.append(f"stem {s.get('name')} path should be stems/<name>.wav (stems/<name>.e<N>.wav after an edit)")
+            problems.append(f"stem {s.get('name')} path should be stems/<name>{ext} "
+                            f"(stems/<name>.e<N>{ext} after an edit)")
         if check_files:
             wav = out_dir / s.get("path", "")
             if not wav.is_file():
                 problems.append(f"missing stem file {wav}")
             else:
                 info = sf.info(str(wav))
-                if (info.samplerate, info.channels, info.frames, info.subtype) != (sr, channels, num_samples, "FLOAT"):
+                if (info.samplerate, info.channels, info.frames, info.subtype) != (sr, channels, num_samples, subtype):
                     problems.append(f"{wav.name}: {info.samplerate} Hz {info.channels} ch {info.frames} frames "
-                                    f"{info.subtype}, expected {sr} Hz {channels} ch {num_samples} FLOAT")
+                                    f"{info.subtype}, expected {sr} Hz {channels} ch {num_samples} {subtype}")
     all_silent = all(s.get("energy_share") == 0 and s.get("rms_dbfs", 0) <= -120 for s in stems)
     if stems and abs(share_sum - 1) > 0.01 and not all_silent:  # all 0 when every stem is digital silence
         problems.append(f"energy shares sum to {share_sum}")

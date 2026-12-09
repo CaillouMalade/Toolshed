@@ -12,8 +12,13 @@ The rules that make these safe to try (docs/justification/engine.md, section 15)
   lose, and the other way round, cell by cell of the spectrogram (`redistribute`). So a backing
   track made by muting a part never gets louder or quieter as a whole, and nothing disappears.
 - **The first separation is never overwritten.** An edit writes new files
-  (`stems/<part>.e<N>.wav`) and points `result.json` at them; `edits` in `result.json` keeps,
-  for each edit, the stem list as it was before, so `--undo` and `--reset` go back exactly.
+  (`stems/<part>.e<N>.wav`, or `.flac` in a FLAC run: storage.py) and points `result.json` at
+  them; `edits` in `result.json` keeps, for each edit, the stem list as it was before, so
+  `--undo` and `--reset` go back exactly.
+- **Only what undo needs is kept** (prototype, branch proto-storage): the first separation (for
+  `--reset`), the parts now, and the parts before the last change (for one `--undo`). The files
+  of the steps in between are removed and their edits marked `"undoable": false`, so a long
+  session of changes does not pile up a copy of every part at every step (UNDO_STEPS).
 - **Only what changed is computed.** A bleed change is a few seconds of arithmetic on the
   stems; a redo or a split runs one model, on the mix or on one part, never the whole run.
 """
@@ -23,13 +28,12 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 import time
 from pathlib import Path
 
 import numpy as np
 
-from .decode import load_wav, write_wav
+from . import storage
 from .describe import stem_activity, summary
 from .errors import EngineError
 from .progress import Reporter
@@ -46,7 +50,10 @@ MARGIN = 2 * N_FFT
 EPS = 1e-12
 # A part whose samples moved by less than this (-120 dBFS) keeps its file.
 UNCHANGED = 1e-6
-EDIT_FILE = re.compile(r"^(?P<name>.+)\.e(?P<id>\d+)\.wav$")
+EDIT_FILE = storage.EDIT_FILE
+# How many changes can be undone one after the other (their earlier parts stay on disk);
+# `--reset` always works, since the first separation is never removed.
+UNDO_STEPS = 1
 
 
 # ---------- spectral helpers (pure: arrays in, arrays out) ----------
@@ -172,8 +179,22 @@ def _safe_path(run_dir: Path, relative: str) -> Path:
 def _referenced(result: dict) -> set[str]:
     paths = {s["path"] for s in result["stems"]}
     for edit in result.get("edits", []):
-        paths.update(s["path"] for s in edit.get("previous_stems", []))
+        paths.update(s["path"] for s in edit.get("previous_stems") or [])
     return paths
+
+
+def prune_history(result: dict, keep: int = UNDO_STEPS) -> int:
+    """Forget the parts before every change but the first (for `--reset`) and the last `keep`
+    (for `--undo`): their `previous_stems` go and the edit is marked `"undoable": false`, so
+    `remove_orphans` can delete files nothing needs. Returns how many edits were pruned."""
+    edits = result.get("edits") or []
+    pruned = 0
+    for e in edits[1: max(1, len(edits) - keep)]:
+        if e.get("previous_stems") is not None:
+            e["previous_stems"] = None
+            e["undoable"] = False
+            pruned += 1
+    return pruned
 
 
 def remove_orphans(run_dir: Path, result: dict) -> list[str]:
@@ -181,9 +202,9 @@ def remove_orphans(run_dir: Path, result: dict) -> list[str]:
     result.json, or by an undo). Never touches the first separation's files."""
     keep = _referenced(result)
     removed = []
-    for f in sorted((run_dir / "stems").glob("*.e*.wav")):
+    for f in storage.edit_files(run_dir / "stems"):
         rel = f"stems/{f.name}"
-        if EDIT_FILE.match(f.name) and rel not in keep:
+        if rel not in keep:
             try:
                 f.unlink()
                 removed.append(rel)
@@ -195,11 +216,12 @@ def remove_orphans(run_dir: Path, result: dict) -> list[str]:
 def _load_stems(run_dir: Path, result: dict, reporter: Reporter) -> tuple[dict[str, np.ndarray], int]:
     stems: dict[str, np.ndarray] = {}
     sr = int(result["audio"]["sample_rate"])
+    gain = storage.stem_gain(result)
     entries = result["stems"]
     for i, s in enumerate(entries):
         path = _safe_path(run_dir, s["path"])
         try:
-            audio, rate = load_wav(path)
+            audio, rate = storage.read_part(path, gain)
         except Exception as exc:
             raise EngineError(f"cannot read the {s['name']} part ({path.name}): {exc}", "input", "decode") from exc
         if rate != sr:
@@ -211,14 +233,14 @@ def _load_stems(run_dir: Path, result: dict, reporter: Reporter) -> tuple[dict[s
 
 
 def _load_mix(run_dir: Path, result: dict, stems: dict[str, np.ndarray]) -> tuple[np.ndarray, bool]:
-    """The original mix when the run kept it (`mix.wav`, since 2026-12-05), else the sum of
-    the parts. Returns (mix, is_original)."""
+    """The original mix when the run kept it (`mix.wav` since 2026-12-05, `mix.flac` in a FLAC
+    run), else the sum of the parts. Returns (mix, is_original)."""
     n = next(iter(stems.values())).shape[1]
     mix_info = result.get("mix")
     if isinstance(mix_info, dict) and isinstance(mix_info.get("path"), str):
         path = _safe_path(run_dir, mix_info["path"])
         if path.is_file():
-            audio, _ = load_wav(path)
+            audio, _ = storage.read_part(path, storage.mix_gain(result))
             if audio.shape[1] >= n:
                 return audio[:, :n], True
     return np.sum(np.stack(list(stems.values())), axis=0), False
@@ -226,10 +248,8 @@ def _load_mix(run_dir: Path, result: dict, stems: dict[str, np.ndarray]) -> tupl
 
 def next_edit_id(run_dir: Path, result: dict) -> int:
     used = [int(e.get("id", 0)) for e in result.get("edits", [])]
-    for f in (run_dir / "stems").glob("*.e*.wav"):
-        m = EDIT_FILE.match(f.name)
-        if m:
-            used.append(int(m.group("id")))
+    for f in storage.edit_files(run_dir / "stems"):
+        used.append(int(EDIT_FILE.match(f.name).group("id")))
     return max(used, default=0) + 1
 
 
@@ -388,6 +408,9 @@ def rework(run_dir: Path, action: str, reporter: Reporter, part: str | None = No
         if not edits:
             raise EngineError("nothing to undo: these are the parts as first separated", "input", "start")
         target = edits[0] if action == "reset" else edits[-1]
+        if target.get("previous_stems") is None:
+            raise EngineError("this change can no longer be undone on its own (only the last change is "
+                              "kept for undo): go back to the first separation instead", "input", "start")
         result["stems"] = target["previous_stems"]
         result["edits"] = [] if action == "reset" else edits[:-1]
         return _finish(run_dir, result, reporter, t0, recompute=False)
@@ -400,7 +423,8 @@ def rework(run_dir: Path, action: str, reporter: Reporter, part: str | None = No
     # A new amount of bleed for the part whose bleed was just set replaces that setting
     # instead of adding to it: the setting is a position, not a number of nudges.
     replaced = None
-    if action == "bleed" and edits and edits[-1].get("action") == "bleed" and edits[-1].get("part") == part:
+    if (action == "bleed" and edits and edits[-1].get("action") == "bleed" and edits[-1].get("part") == part
+            and edits[-1].get("previous_stems") is not None):
         replaced = edits.pop()
         result["stems"] = replaced["previous_stems"]
     if action == "bleed" and not amount:
@@ -444,15 +468,23 @@ def rework(run_dir: Path, action: str, reporter: Reporter, part: str | None = No
         raise EngineError("this changed nothing audible in the parts", "input", "separate")
 
     edit_id = next_edit_id(run_dir, result)
-    files = []
-    for i, (name, audio) in enumerate(changed.items()):
-        rel = f"stems/{name}.e{edit_id}.wav"
-        try:
-            write_wav(run_dir / rel, np.ascontiguousarray(audio, dtype=np.float32), sr)
-        except Exception as exc:
-            raise EngineError(f"could not write {rel}: {exc}", "io", "write") from exc
-        files.append(rel)
-        reporter.update("write", (i + 1) / len(changed), f"Wrote {rel}")
+    # The run's own format and gain: a float WAV run stays float WAV (storage.py).
+    fmt = storage.run_format(result)
+    ext = storage.suffix(fmt)
+    gain = storage.stem_gain(result) if fmt == storage.FLAC else 1.0
+    files = [f"stems/{name}.e{edit_id}{ext}" for name in changed]
+    count = [0]
+
+    def wrote(path: Path) -> None:
+        count[0] += 1
+        reporter.update("write", count[0] / len(changed), f"Wrote stems/{path.name}")
+
+    try:
+        storage.write_parts([(run_dir / rel, np.ascontiguousarray(audio, dtype=np.float32))
+                             for rel, audio in zip(files, changed.values())], sr, fmt, gain, on_done=wrote)
+    except Exception as exc:
+        raise EngineError(f"could not write the changed parts: {exc}", "io", "write") from exc
+    for rel, (name, audio) in zip(files, changed.items()):
         stems[name] = audio
         entry = next((s for s in result["stems"] if s["name"] == name), None)
         if entry is None:
@@ -475,6 +507,7 @@ def rework(run_dir: Path, action: str, reporter: Reporter, part: str | None = No
         "previous_stems": previous,
     })
     result["edits"] = edits
+    prune_history(result)
     return _finish(run_dir, result, reporter, t0, recompute=True, stems=stems, mix=mix, sr=sr)
 
 

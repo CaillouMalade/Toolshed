@@ -135,7 +135,7 @@ def test_invalid_samples_from_the_separator_are_an_error_not_a_broken_result(mon
         run_process(monkeypatch, tmp_path, NotANumber(), device="cpu")
     assert err.value.error_type == "separation" and "a" in err.value.message
     assert not (tmp_path / "out" / "result.json").exists()
-    assert not list((tmp_path / "out" / "stems").glob("*.wav"))
+    assert not list((tmp_path / "out" / "stems").iterdir())
 
 
 def test_default_model_depends_on_the_device(monkeypatch):
