@@ -2,7 +2,7 @@
 // the tuner also says which string the note is closest to and how far it is from that string.
 // No Web Audio and no React here, so the tests run it as it is.
 
-import { type TunerReading } from "./pitch.ts";
+import { BASS_MIN_HZ, MIN_HZ, type TunerReading } from "./pitch.ts";
 
 export type TuningId = "chromatic" | "guitar" | "drop-d" | "half-down" | "bass";
 
@@ -14,14 +14,16 @@ export interface Tuning {
   strings: number[];
   /** Spelled with flats (E♭ A♭ ...), as players write half-step-down. */
   flats: boolean;
+  /** The lowest frequency the detector looks for: down to a 5-string's B0 only for the bass. */
+  minHz: number;
 }
 
 export const TUNINGS: Tuning[] = [
-  { id: "chromatic", label: "Chromatic", strings: [], flats: false },
-  { id: "guitar", label: "Guitar", strings: [40, 45, 50, 55, 59, 64], flats: false }, // E2 A2 D3 G3 B3 E4
-  { id: "drop-d", label: "Drop D", strings: [38, 45, 50, 55, 59, 64], flats: false }, // D2 A2 D3 G3 B3 E4
-  { id: "half-down", label: "Half-step down", strings: [39, 44, 49, 54, 58, 63], flats: true }, // E♭2 A♭2 D♭3 G♭3 B♭3 E♭4
-  { id: "bass", label: "Bass", strings: [28, 33, 38, 43], flats: false }, // E1 A1 D2 G2
+  { id: "chromatic", label: "Chromatic", strings: [], flats: false, minHz: MIN_HZ },
+  { id: "guitar", label: "Guitar", strings: [40, 45, 50, 55, 59, 64], flats: false, minHz: MIN_HZ }, // E2 A2 D3 G3 B3 E4
+  { id: "drop-d", label: "Drop D", strings: [38, 45, 50, 55, 59, 64], flats: false, minHz: MIN_HZ }, // D2 A2 D3 G3 B3 E4
+  { id: "half-down", label: "Half-step down", strings: [39, 44, 49, 54, 58, 63], flats: true, minHz: MIN_HZ }, // E♭2 A♭2 D♭3 G♭3 B♭3 E♭4
+  { id: "bass", label: "Bass", strings: [28, 33, 38, 43], flats: false, minHz: BASS_MIN_HZ }, // E1 A1 D2 G2; reads a 5-string's B0 too
 ];
 
 export function tuningById(id: string | null | undefined): Tuning {

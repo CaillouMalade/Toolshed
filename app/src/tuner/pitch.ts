@@ -9,10 +9,16 @@ import { FFT } from "../mixer/phaseVocoder.ts";
 // comparison script.
 
 /**
- * The lowest note the tuner looks for: a little under a 5-string bass's low B0 (30.9 Hz; 50
- * cents flat is 30.0). 38 Hz, just under E1, until 2026-12-09.
+ * The lowest note the tuner looks for: a little under a bass's low E1 (41.2 Hz). For
+ * chromatic and the guitar tunings.
  */
-export const MIN_HZ = 29;
+export const MIN_HZ = 38;
+/**
+ * In the Bass tuning: a little under a 5-string's low B0 (30.9 Hz; 50 cents flat is 30.0).
+ * Not for every tuning: with the floor this low, a guitar's E2 and A2 ringing together
+ * (common root A0, 27.5 Hz) read as D1 for a second at 44.1 kHz (2026-12-09).
+ */
+export const BASS_MIN_HZ = 29;
 /** The highest: past the top fret of a guitar's high E string (E6 is 1318.5 Hz). */
 export const MAX_HZ = 1400;
 /** Standard concert pitch. */
@@ -98,8 +104,8 @@ export const YIN_THRESHOLD = 0.15;
  * (the smallest period, so no octave-down mistake), walked to its bottom and refined with a
  * parabola. Null when the block is too short for the lowest note or has no dip at all.
  */
-export function yin(x: ArrayLike<number>, sampleRate: number, threshold = YIN_THRESHOLD): PitchEstimate | null {
-  const tauMax = Math.min(Math.floor(sampleRate / MIN_HZ), Math.floor(x.length / 2));
+export function yin(x: ArrayLike<number>, sampleRate: number, threshold = YIN_THRESHOLD, minHz = MIN_HZ): PitchEstimate | null {
+  const tauMax = Math.min(Math.floor(sampleRate / minHz), Math.floor(x.length / 2));
   const tauMin = Math.max(2, Math.floor(sampleRate / MAX_HZ));
   if (tauMax <= tauMin + 2) return null;
   const w = x.length - tauMax;
@@ -301,9 +307,9 @@ export const REFINE_CUTOFF = 2.5;
  * low-passed just above that first estimate, kept when it is as clear and within REFINE_SEMITONES; then
  * the clearer of the two clarities counts (a bright bass string is clearer once low-passed).
  */
-export function detectPitch(x: Float32Array, sampleRate: number, blockSize: number, cutoff = REFINE_CUTOFF, threshold = YIN_THRESHOLD): PitchEstimate | null {
+export function detectPitch(x: Float32Array, sampleRate: number, blockSize: number, cutoff = REFINE_CUTOFF, threshold = YIN_THRESHOLD, minHz = MIN_HZ): PitchEstimate | null {
   const block = x.subarray(Math.max(0, x.length - blockSize));
-  let first = yin(block, sampleRate, threshold);
+  let first = yin(block, sampleRate, threshold, minHz);
   if (!first) return null;
   // The whole recent sound for this check: twice the block gives twice the frequency resolution,
   // so a partial of the other string 20 Hz from a harmonic does not leak into it.
@@ -319,7 +325,7 @@ export function detectPitch(x: Float32Array, sampleRate: number, blockSize: numb
   const fc = Math.min(first.hz * cutoff, sampleRate * 0.45);
   lowpass(filtered, sampleRate, fc, 0.5412);
   lowpass(filtered, sampleRate, fc, 1.3066);
-  const second = yin(filtered.subarray(Math.max(0, filtered.length - blockSize)), sampleRate, threshold);
+  const second = yin(filtered.subarray(Math.max(0, filtered.length - blockSize)), sampleRate, threshold, minHz);
   // With another string still ringing the filtered block is less clear, and the other note's
   // low partials pull the estimate: keep the first one then.
   if (!second || second.clarity < first.clarity - 0.02 || Math.abs(hzToMidi(second.hz) - hzToMidi(first.hz)) > REFINE_SEMITONES) return first;
@@ -567,7 +573,7 @@ export class PitchTracker {
   /** One block: its estimate (or null), its level, and the time in seconds. */
   push(estimate: PitchEstimate | null, level: number, now: number): TunerReading | null {
     const o = this.o;
-    const heard = estimate !== null && level >= o.minRms && estimate.clarity >= o.minClarity && estimate.hz >= MIN_HZ && estimate.hz <= MAX_HZ && !(o.mainsGate && mainsOf(estimate.hz) !== null);
+    const heard = estimate !== null && level >= o.minRms && estimate.clarity >= o.minClarity && estimate.hz >= BASS_MIN_HZ && estimate.hz <= MAX_HZ && !(o.mainsGate && mainsOf(estimate.hz) !== null);
     if (!heard) {
       if (this.note === null || now - this.lastHeard > o.holdSeconds) {
         this.reset();

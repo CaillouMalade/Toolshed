@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   analysisSizes,
+  BASS_MIN_HZ,
   detectPitch,
   harmonicFactor,
   HOP_SECONDS,
@@ -248,10 +249,17 @@ describe("harder sound (proto-tuner)", () => {
     return out;
   };
 
-  it("reads a 5-string bass's low B0 (30.9 Hz), stiff, within 3 cents", () => {
+  it("reads a 5-string bass's low B0 (30.9 Hz), stiff, within 3 cents, with the Bass tuning's floor", () => {
+    const bass = (x: Float32Array, t: number) => {
+      const end = Math.round(t * SR);
+      return detectPitch(x.subarray(end - BUFFER, end), SR, BLOCK, undefined, undefined, BASS_MIN_HZ);
+    };
     for (const cents of [-40, 0, 25]) {
       const x = pluck(midiToHz(23 + cents / 100), SR, 2, { inharmonicity: 6e-4, pluckAt: 0.15 });
-      for (const t of [0.4, 0.9, 1.5]) expect(Math.abs(centsOff(at(x, t)!.hz, 23 + cents / 100))).toBeLessThan(3);
+      for (const t of [0.4, 0.9, 1.5]) expect(Math.abs(centsOff(bass(x, t)!.hz, 23 + cents / 100))).toBeLessThan(3);
+      // Chromatic and the guitar tunings stop at 38 Hz: B0 is not read there.
+      const plain = at(x, 0.9);
+      expect(plain === null || Math.round(hzToMidi(plain.hz)) !== 23).toBe(true);
     }
   });
 

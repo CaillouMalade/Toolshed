@@ -6,7 +6,7 @@
 // the session (proto-tuner, 2026-12-09).
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { analysisSizes, detectPitch, HOP_SECONDS, HumWatch, mainsNotches, PitchTracker, rms, type TunerReading } from "./pitch";
+import { analysisSizes, detectPitch, HOP_SECONDS, HumWatch, mainsNotches, MIN_HZ, PitchTracker, rms, type TunerReading } from "./pitch";
 
 export type TunerStatus = "off" | "starting" | "on" | "denied" | "no-mic" | "failed";
 
@@ -50,9 +50,10 @@ export interface TunerSession {
 /**
  * Opens the microphone and reads it until `close`. `onStatus` gets "starting", then "on" or the
  * failure; `onReading` gets each block's reading. Closing at any point, even before the
- * microphone answered, leaves no track running and the context closed.
+ * microphone answered, leaves no track running and the context closed. `minHz` is asked on
+ * every block (the tuning can change while it listens).
  */
-export function openTuner(env: TunerEnv, onStatus: (s: TunerStatus) => void, onReading: (r: TunerReading | null) => void): TunerSession {
+export function openTuner(env: TunerEnv, onStatus: (s: TunerStatus) => void, onReading: (r: TunerReading | null) => void, minHz: () => number = () => MIN_HZ): TunerSession {
   let closed = false;
   let stream: MediaStream | null = null;
   let ctx: AudioContext | null = null;
@@ -107,7 +108,7 @@ export function openTuner(env: TunerEnv, onStatus: (s: TunerStatus) => void, onR
       stopTimer = env.every(() => {
         if (closed) return;
         analyser.getFloatTimeDomainData(data);
-        const estimate = detectPitch(data, audio.sampleRate, block);
+        const estimate = detectPitch(data, audio.sampleRate, block, undefined, undefined, minHz());
         const level = rms(data.subarray(buffer - block));
         const mains = hum.push(estimate, level);
         if (mains) {
@@ -150,7 +151,10 @@ const browserEnv = (): TunerEnv => ({
 const sameReading = (a: TunerReading | null, b: TunerReading | null) =>
   a === b || (a !== null && b !== null && a.midi === b.midi && a.cents === b.cents && a.inTune === b.inTune && a.held === b.held);
 
-export function useTuner(): Tuner {
+/** `minHz`: the detector's floor for the tuning chosen (tunings.ts). */
+export function useTuner(minHz = MIN_HZ): Tuner {
+  const floor = useRef(minHz);
+  floor.current = minHz;
   const [status, setStatus] = useState<TunerStatus>("off");
   const [reading, setReading] = useState<TunerReading | null>(null);
   const session = useRef<TunerSession | null>(null);
@@ -183,6 +187,7 @@ export function useTuner(): Tuner {
       (next) => {
         if (active.current === token) setReading((prev) => (sameReading(prev, next) ? prev : next));
       },
+      () => floor.current,
     );
     // A failure before openTuner returned (no microphone API) already cleared the token.
     if (active.current === token) session.current = s;

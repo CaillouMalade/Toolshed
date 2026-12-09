@@ -14,6 +14,7 @@ describe("tunings (proto-tuner)", () => {
       ["Half-step down", "E♭2 A♭2 D♭3 G♭3 B♭3 E♭4"],
       ["Bass", "E1 A1 D2 G2"],
     ]);
+    expect(TUNINGS.filter((t) => t.minHz < 38).map((t) => t.id)).toEqual(["bass"]); // only the bass reaches down to B0
     expect(tuningById("nonsense").id).toBe("chromatic");
     expect(tuningById(null).id).toBe("chromatic");
   });

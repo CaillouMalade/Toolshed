@@ -140,8 +140,8 @@ export function TunerView({ status, reading, mac, onToggle, tuning = TUNINGS[0],
 const isMac = () => typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
 
 export function TunerControl({ playing, onListen }: { playing: boolean; onListen: () => void }) {
-  const tuner = useTuner();
   const [tuning, setTuning] = useState(readTuning);
+  const tuner = useTuner(tuning.minHz);
   const statusRef = useRef(tuner.status);
   statusRef.current = tuner.status;
   const { stop } = tuner;

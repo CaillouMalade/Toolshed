@@ -2,7 +2,7 @@
 // Measures the tuner on generated tones, the way the app runs it: one block every HOP_SECONDS
 // through the detector and the PitchTracker, at 44.1 and 48 kHz. No audio files, no browser.
 //
-//   node scripts/tuner-measure.mjs [--detector yin2|yin|mpm] [--quick] [--json out.json]
+//   node scripts/tuner-measure.mjs [--detector yin2|yin|mpm] [--quick] [--json out.json] [--min-hz 29]
 //
 // Reports, per kind of tone and register: how long after the pluck the reading is right and
 // stays right (the note, and within 2 cents), its bias and worst error over the next 1.5 s, how
@@ -23,10 +23,11 @@ const only = flag("--only"); // "plucks" or "strings": one part of the report
 const timbreOnly = flag("--timbre"); // one kind of tone, e.g. karplus-strong
 const threshold = flag("--threshold") ? Number(flag("--threshold")) : undefined;
 const trackerOptions = flag("--tracker") ? JSON.parse(flag("--tracker")) : {};
+const minHz = flag("--min-hz") ? Number(flag("--min-hz")) : undefined; // 29: the Bass tuning's floor
 
 const DETECTORS = {
-  yin2: (buf, sr, block) => detectPitch(buf, sr, block, undefined, threshold),
-  yin: (buf, sr, block) => yin(buf.subarray(buf.length - block), sr, threshold),
+  yin2: (buf, sr, block) => detectPitch(buf, sr, block, undefined, threshold, minHz),
+  yin: (buf, sr, block) => yin(buf.subarray(buf.length - block), sr, threshold, minHz),
   mpm: (buf, sr, block) => mpm(buf.subarray(buf.length - block), sr),
 };
 const detect = DETECTORS[detectorName];

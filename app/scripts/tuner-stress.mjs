@@ -9,7 +9,7 @@
 // One process, small memory (a few seconds of sound at a time).
 
 import { writeFileSync } from "node:fs";
-import { analysisSizes, detectPitch, HOP_SECONDS, HumWatch, hzToMidi, midiToHz, PitchTracker, removeMains, rms } from "../src/tuner/pitch.ts";
+import { analysisSizes, BASS_MIN_HZ, detectPitch, HOP_SECONDS, HumWatch, hzToMidi, midiToHz, MIN_HZ, PitchTracker, removeMains, rms } from "../src/tuner/pitch.ts";
 import { hum, karplusStrong, mix, pinkNoise, pluck, whiteNoise } from "../src/tuner/tones.ts";
 
 const args = process.argv.slice(2);
@@ -18,6 +18,8 @@ const only = flag("--only")?.split(",") ?? null;
 const debug = args.includes("--debug");
 const jsonOut = flag("--json");
 const RATE = Number(flag("--rate") ?? 48000);
+/** The detector's floor: chromatic and guitar (MIN_HZ) unless given; the low-bass section always uses the Bass tuning's. */
+const FLOOR = Number(flag("--min-hz") ?? MIN_HZ);
 /**
  * --no-notch: without the mains notches the app puts in front of the analyser once it has heard
  * hum on its own; --always-notch: with them from the start; --no-gate: without the tracker's
@@ -68,7 +70,7 @@ function place(x, sr, total) {
 const levelOf = (x, sr) => rms(x.subarray(0, Math.round(sr)));
 
 /** The app's loop. */
-function run(signal, sr) {
+function run(signal, sr, minHz = FLOOR) {
   const { block, buffer } = analysisSizes(sr);
   const hop = Math.round(HOP_SECONDS * sr);
   const tracker = new PitchTracker(trackerOptions);
@@ -80,10 +82,10 @@ function run(signal, sr) {
   for (let end = buffer + hop; end <= padded.length; end += hop) {
     // As in the app: from the moment hum is named, the sound reaching the analyser goes through
     // the notches (from rest), while the older sound in its buffer stays as it was.
-    const mains = NOTCH && !ALWAYS && watch.heard === null ? watch.push(detectPitch(padded.subarray(end - buffer, end), sr, block), rms(padded.subarray(end - block, end))) : null;
+    const mains = NOTCH && !ALWAYS && watch.heard === null ? watch.push(detectPitch(padded.subarray(end - buffer, end), sr, block, undefined, undefined, minHz), rms(padded.subarray(end - block, end))) : null;
     if (mains) removeMains(padded.subarray(end), sr, mains);
     const buf = padded.subarray(end - buffer, end);
-    const raw = detectPitch(buf, sr, block);
+    const raw = detectPitch(buf, sr, block, undefined, undefined, minHz);
     const level = rms(buf.subarray(buffer - block));
     const t = (end - buffer) / sr;
     frames.push({ t, reading: tracker.push(raw, level, t), raw, level });
@@ -162,7 +164,7 @@ const report = {};
 const t0 = Date.now();
 let seed = 1;
 
-console.log(`tuner stress, ${RATE} Hz, mains notches ${ALWAYS ? "always" : NOTCH ? "once hum is heard" : "off"}, mains gate ${trackerOptions.mainsGate === false ? "off" : "on"}. first: median / max ms to the right note; stable: median / p95 / max ms until it stays within ${STABLE_CENTS} c (to 2 s after the pluck).`);
+console.log(`tuner stress, ${RATE} Hz, floor ${FLOOR} Hz, mains notches ${ALWAYS ? "always" : NOTCH ? "once hum is heard" : "off"}, mains gate ${trackerOptions.mainsGate === false ? "off" : "on"}. first: median / max ms to the right note; stable: median / p95 / max ms until it stays within ${STABLE_CENTS} c (to 2 s after the pluck).`);
 
 // ---------- 1. Latency: plain plucks, every string, wide detunes ----------
 if (want("latency")) {
@@ -240,7 +242,7 @@ if (want("hum")) {
 
 // ---------- 4. Low bass: B0 on a 5-string and E1, stiff, weak fundamentals ----------
 if (want("lowbass")) {
-  console.log("\n4. low bass (B0 on a 5-string, E1; stiff strings; fundamental at 1, 0.3 and 0.1 of a plain pluck)");
+  console.log("\n4. low bass, Bass tuning (B0 on a 5-string, E1; stiff strings; fundamental at 1, 0.3 and 0.1 of a plain pluck)");
   report.lowbass = [];
   for (const name of ["B0", "E1"])
     for (const fundamental of [1, 0.3, 0.1]) {
@@ -248,7 +250,7 @@ if (want("lowbass")) {
       for (const B of [STRINGS[name].B, STRINGS[name].B * 2])
         for (const cents of [-40, -15, 0, 15, 40]) {
           const x = tone(name, cents, RATE, 3.5, "pluck", seed++, { inharmonicity: B, fundamental, pluckAt: 0.15, decay: 3 });
-          const frames = run(place(x, RATE, 4), RATE);
+          const frames = run(place(x, RATE, 4), RATE, BASS_MIN_HZ);
           const s = score(frames, STRINGS[name].midi, cents, ONSET + 3);
           if (debug && (s.stable === null || s.wrong)) debugFrames(frames, `${name} f${fundamental} B${B} ${cents}c`, STRINGS[name].midi);
           scores.push(s);
@@ -256,7 +258,7 @@ if (want("lowbass")) {
       report.lowbass.push(row(`${name}, fundamental ${fundamental}`, scores));
     }
   const ks = [];
-  for (const cents of [-30, 0, 30]) ks.push(score(run(place(tone("B0", cents, RATE, 3.5, "karplus-strong", seed++), RATE, 4), RATE), 23, cents, ONSET + 3));
+  for (const cents of [-30, 0, 30]) ks.push(score(run(place(tone("B0", cents, RATE, 3.5, "karplus-strong", seed++), RATE, 4), RATE, BASS_MIN_HZ), 23, cents, ONSET + 3));
   report.lowbass.push(row("B0, karplus-strong", ks));
 }
 
