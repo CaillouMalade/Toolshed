@@ -234,3 +234,24 @@ def test_a_float_original_is_not_shared_with_a_flac_run(runs, tmp_path):
     separate(runs / "wav" / "mix.wav", out)
     r = result_of(out)
     assert r["mix"] == {"path": "mix.flac"} and check_result(out / "result.json") == []
+
+
+def test_pruning_keeps_the_first_separation_and_the_last_steps():
+    def edits(n):
+        return {"edits": [{"id": i + 1, "previous_stems": [{"name": "a", "path": f"stems/a.e{i}.flac"}]}
+                          for i in range(n)]}
+
+    r = edits(4)
+    assert rework.prune_history(r) == 2
+    assert [e["previous_stems"] is None for e in r["edits"]] == [False, True, True, False]
+    assert [e.get("undoable", True) for e in r["edits"]] == [True, False, False, True]
+    r = edits(4)
+    assert rework.prune_history(r, keep=2) == 1
+    r = edits(2)
+    assert rework.prune_history(r) == 0, "two changes: the first's parts are the first separation"
+    old = rework.UNDO_STEPS
+    try:
+        rework.UNDO_STEPS = 10
+        assert rework.prune_history(edits(4)) == 0, "the setting is read when it runs"
+    finally:
+        rework.UNDO_STEPS = old

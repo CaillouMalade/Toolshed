@@ -183,10 +183,11 @@ def _referenced(result: dict) -> set[str]:
     return paths
 
 
-def prune_history(result: dict, keep: int = UNDO_STEPS) -> int:
+def prune_history(result: dict, keep: int | None = None) -> int:
     """Forget the parts before every change but the first (for `--reset`) and the last `keep`
     (for `--undo`): their `previous_stems` go and the edit is marked `"undoable": false`, so
     `remove_orphans` can delete files nothing needs. Returns how many edits were pruned."""
+    keep = UNDO_STEPS if keep is None else keep
     edits = result.get("edits") or []
     pruned = 0
     for e in edits[1: max(1, len(edits) - keep)]:
