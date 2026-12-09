@@ -473,11 +473,42 @@ fn analysis_job(
     }
 }
 
+/// What the desktop's description of a track holds in memory at its fullest, per stereo frame
+/// (its analyses keep several float copies of the track at once): about 1.4 GB more than the
+/// app already used for an 8-minute song on the emulator.
+const DESCRIBE_BYTES_PER_FRAME: u64 = 64;
+/// In the work folder while the description runs: a run Android stopped there (out of memory)
+/// carries on without it rather than being stopped again at the same place.
+const DESCRIBING: &str = "describing";
+
+/// MemAvailable from /proc/meminfo, in bytes.
+fn memory_available() -> Option<u64> {
+    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let line = text.lines().find(|l| l.starts_with("MemAvailable:"))?;
+    let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kb * 1024)
+}
+
 /// The desktop's description of a separated track (pipeline::Describe), or None with the reason
 /// in the activity log: the run is kept without tempo and key.
 fn describe_run(app: &AppHandle, work: &Path, names: &[String], cancel: &AtomicBool) -> Option<serde_json::Value> {
+    let note = |why: String| crate::activity_note(app.clone(), "engine".into(), format!("The track's tempo and key could not be measured: {why}"));
+    let marker = work.join(DESCRIBING);
+    if marker.exists() {
+        note("the app was stopped while measuring them before (the phone may have run out of memory)".into());
+        return None;
+    }
+    let frames = std::fs::metadata(toolshed_sep::chunks::raw_path(work, toolshed_sep::pipeline::RAW_MIX)).map_or(0, |m| m.len() / 8);
+    let needed = frames * DESCRIBE_BYTES_PER_FRAME;
+    if let Some(free) = memory_available().filter(|&free| free < needed) {
+        let mb = |b: u64| (b as f64 / 1e6).round();
+        note(format!("measuring a song this long needs about {} MB of memory, and the phone has {} MB free", mb(needed), mb(free)));
+        return None;
+    }
+    let _ = std::fs::write(&marker, b"");
     let t = std::time::Instant::now();
     let answer = analysis("describe", json!({"work": work.to_string_lossy(), "names": names, "sr": RATE}), cancel);
+    let _ = std::fs::remove_file(&marker);
     let why = match answer {
         Ok(v) if v["ok"] == true => {
             crate::activity_note(app.clone(), "engine".into(), format!("Described the track in {:.1} s", t.elapsed().as_secs_f64()));
@@ -486,7 +517,7 @@ fn describe_run(app: &AppHandle, work: &Path, names: &[String], cancel: &AtomicB
         Ok(v) => v["message"].as_str().unwrap_or("no answer").to_string(),
         Err(e) => e.message,
     };
-    crate::activity_note(app.clone(), "engine".into(), format!("The track's tempo and key could not be measured: {why}"));
+    note(why);
     None
 }
 
@@ -756,10 +787,29 @@ async fn start_run(
     let dir = run_dir.clone();
     let display = name.clone();
     let outcome = run_in(run_dir.clone(), name, on_event, move |cancel, events| separate(&app, source, &display, &dir, cancel, events)).await;
-    if outcome.as_ref().is_err_and(|e| e.kind == ErrorKind::Cancelled) {
+    // A folder that already holds its result is a finished track, whatever went wrong after.
+    if outcome.is_err() && !run_dir.join(RESULT_FILE).is_file() {
+        // Stopped or failed: the file goes back where it was given, as on the desktop where it
+        // never moves, so Try again finds it; the folder goes with its partial parts, which on a
+        // full phone are what took the room.
+        if !is_link {
+            if let Some(kept) = kept_input(&run_dir) {
+                give_back(&kept, &file);
+            }
+        }
         let _ = std::fs::remove_dir_all(&run_dir);
     }
     outcome
+}
+
+/// Move a run's kept input back to where it arrived.
+fn give_back(kept: &Path, to: &Path) {
+    if let Some(parent) = to.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if std::fs::rename(kept, to).is_err() && std::fs::copy(kept, to).is_ok() {
+        let _ = std::fs::remove_file(kept);
+    }
 }
 
 /// Separating again with another model needs the desktop engine (the phone has HT Demucs only).
@@ -893,10 +943,25 @@ fn player_open(app: AppHandle, run_dir: String, title: Option<String>, buckets: 
     let paths: Vec<PathBuf> = result.stems.iter().map(|s| PathBuf::from(&s.path)).collect();
     let original = result.mix.as_ref().map(|m| PathBuf::from(&m.path)).filter(|p| p.is_file());
     let buckets = buckets.unwrap_or(600).clamp(16, 4000);
+    // Each part is decoded whole for its peaks: one thread a part, so a long song opens in the
+    // time of its longest part rather than of all six.
+    let found: Vec<Result<Vec<f32>, AppError>> = std::thread::scope(|scope| {
+        let jobs: Vec<_> = names
+            .iter()
+            .zip(&paths)
+            .map(|(name, path)| {
+                scope.spawn(move || {
+                    toolshed_player::source::peaks(path, buckets).map_err(|e| AppError::new(ErrorKind::Io, format!("reading the {name} part: {e}")))
+                })
+            })
+            .collect();
+        jobs.into_iter()
+            .map(|j| j.join().unwrap_or_else(|_| Err(AppError::new(ErrorKind::Io, "reading a part stopped unexpectedly"))))
+            .collect()
+    });
     let mut peaks = HashMap::new();
-    for (name, path) in names.iter().zip(&paths) {
-        let p = toolshed_player::source::peaks(path, buckets).map_err(|e| AppError::new(ErrorKind::Io, format!("reading the {name} part: {e}")))?;
-        peaks.insert(name.clone(), p);
+    for (name, p) in names.iter().zip(found) {
+        peaks.insert(name.clone(), p?);
     }
     let mut sources = paths.clone();
     sources.extend(original.clone());

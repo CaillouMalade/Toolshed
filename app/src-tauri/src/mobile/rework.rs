@@ -10,6 +10,7 @@
 //! the edit files nothing points to any more are removed, as the engine removes its WAV files.
 //! A change stopped half way leaves result.json as it was; its files go at the next change.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -18,7 +19,7 @@ use serde_json::json;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 use toolshed_sep::decode::RATE;
-use toolshed_sep::flac::{to_i16, write_flac};
+use toolshed_sep::flac::{to_i16, write_flac_blocks};
 
 use super::playalong::decode_parts;
 use super::{analysis_job, dir_id, lock, runs_root, ActiveRun, APP, RUN};
@@ -85,16 +86,38 @@ fn checked(change: &ReworkAction) -> Result<serde_json::Value, AppError> {
     }
 }
 
-fn read_f32(path: &Path) -> Result<Vec<f32>, AppError> {
-    let bytes = std::fs::read(path).map_err(|e| AppError::io("reading a changed part", e))?;
-    Ok(bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
-}
-
 /// Write `path` in one step (a stopped change never leaves it half written).
 fn replace_file(path: &Path, text: &str) -> Result<(), AppError> {
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, text).map_err(|e| AppError::io("writing result.json", e))?;
     std::fs::rename(&tmp, path).map_err(|e| AppError::io("writing result.json", e))
+}
+
+/// What less bleed writes at its fullest, per stereo frame: every part and the original decoded
+/// to raw float for the engine's code (8 bytes a frame each), the changed parts as raw float, and
+/// their FLAC files (16-bit, counted as half once compressed).
+fn bleed_space(frames: u64, parts: u64) -> u64 {
+    frames * (8 * (parts + 1) + 8 * parts + 2 * parts)
+}
+
+/// Fail before decoding anything when the phone has too little room for the change: about
+/// 1.3 GB for a 4-minute song in six parts.
+fn check_room(dir: &Path, result: &serde_json::Value) -> Result<(), AppError> {
+    let frames = result["audio"]["num_samples"].as_u64().unwrap_or(0);
+    let parts = result["stems"].as_array().map_or(0, |s| s.len() as u64);
+    let needed = bleed_space(frames, parts) + (64 << 20);
+    match toolshed_sep::pipeline::free_bytes(dir) {
+        Some(free) if free < needed => {
+            let mb = |b: u64| (b as f64 / 1e6).round();
+            let message = format!(
+                "there is not enough free space: this change needs about {} MB while it is made, and the phone has {} MB free",
+                mb(needed),
+                mb(free)
+            );
+            Err(AppError::new(ErrorKind::EngineFailed, message).with_engine_error_type(Some("io".into())))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// One change, start to end, on this (blocking) thread.
@@ -118,7 +141,12 @@ fn run(app: &AppHandle, dir: &Path, args: serde_json::Value, cancel: &AtomicBool
         .map_err(|e| AppError::new(ErrorKind::BadResult, e.to_string()))?;
     let gain = raw["separator"]["stem_gain"].as_f64().unwrap_or(1.0) as f32;
     // Undo and reset only point result.json elsewhere: nothing to decode.
-    let decoded = if args["action"] == "bleed" { decode_parts(dir, &cache, cancel, true)? } else { Default::default() };
+    let decoded = if args["action"] == "bleed" {
+        check_room(dir, &raw)?;
+        decode_parts(dir, &cache, cancel, true)?
+    } else {
+        Default::default()
+    };
     let pending = cache.join(RESULT_FILE);
     let mut args = args;
     args["run_dir"] = json!(dir.to_string_lossy());
@@ -153,19 +181,31 @@ fn run(app: &AppHandle, dir: &Path, args: serde_json::Value, cancel: &AtomicBool
         let Some(name) = name else {
             return Err(AppError::new(ErrorKind::BadResult, format!("Not a part's file: {rel}")));
         };
-        let samples = read_f32(Path::new(raw_path))?;
-        let ints: Vec<i32> = samples
-            .iter()
-            .map(|v| {
-                let x = v * gain;
+        // Read block by block as the FLAC is encoded: no whole part in memory.
+        let file = std::fs::File::open(raw_path).map_err(|e| AppError::io("reading a changed part", e))?;
+        let mut reader = std::io::BufReader::with_capacity(1 << 20, file);
+        let mut bytes = Vec::new();
+        write_flac_blocks(&dir.join("stems").join(name), RATE, &mut |frames: usize, out: &mut Vec<i32>| {
+            bytes.resize(8 * frames, 0);
+            let mut n = 0;
+            while n < bytes.len() {
+                match reader.read(&mut bytes[n..]) {
+                    Ok(0) => break,
+                    Ok(k) => n += k,
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(e) => return Err(toolshed_sep::SepError::io(format!("reading a changed part: {e}"))),
+                }
+            }
+            for b in bytes[..n - n % 8].chunks_exact(4) {
+                let x = f32::from_le_bytes([b[0], b[1], b[2], b[3]]) * gain;
                 if !(-1.0..32767.0 / 32768.0).contains(&x) {
                     clipped += 1;
                 }
-                to_i16(x)
-            })
-            .collect();
-        drop(samples);
-        write_flac(&dir.join("stems").join(name), &ints, RATE).map_err(|e| AppError::new(ErrorKind::Io, e.to_string()))?;
+                out.push(to_i16(x));
+            }
+            Ok(())
+        })
+        .map_err(|e| AppError::new(ErrorKind::Io, e.to_string()))?;
     }
     if clipped > 0 {
         crate::activity_note(app.clone(), "engine".into(), format!("The change went past full scale in {clipped} samples, which were clipped"));

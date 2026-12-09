@@ -63,21 +63,33 @@ saving the parts 100 s, describing 23 s).
 
 ### Fixed
 
-Status when loop 1 was paused again (2026-12-09, for a reboot): every test passes (the separation
-crate's 20, `phone_result`, and all 691 of the page's), and the release APK builds with all of it.
-Committed: the page's words (4, 6, the Fix panel's hint in 8) and the separation crate (1 and 2
-up to the description, 5, 6, and a run cancelled while it is described now ends as cancelled
-instead of as a finished track). Not committed: the app's own Rust in `src/mobile` (the
-description's memory guard and resume marker in 1, 3, 7, and 8's check and block writing); it
-builds, but 3 and 8 are not yet checked on the emulator.
+Every test passes (the separation crate's 20, `phone_result`, and all 691 of the page's), the
+release APK builds with all of it, and each fix below was checked on the emulator:
 
-Checked on the emulator (a fresh 8:16 copy): saving the parts took 44 s (was 100 s) and the whole
-run 372 s (was 444 s); the app held about 650 MB while saving (was 1.0 to 1.25 GB); tempo and key
-are there. The peak did not come down: 2.81 GB (was 2.77 GB), now while the track is described
-(about 2.4 GB held then). That figure counts the parts' raw files the description maps from
-storage, which Android can drop; how much of it is the description's own memory is still to
-measure, and the guard's 64 bytes a frame may be too low. Opening that track took 5.7 s from the
-tap to the mixer (measured through the test tool, which adds about a second).
+- **The 8:16 song** (a fresh copy): saving the parts took 44 s (was 100 s), the whole run 372 s
+  (was 444 s); the app held about 650 MB while saving (was 1.0 to 1.25 GB); tempo and key are
+  there. The peak is now while the track is described, 2.78 to 2.81 GB, of which 1.25 GB is the
+  parts' raw files mapped from storage (memory Android can drop) and about 1.45 GB the
+  description's own: the guard's 64 bytes a frame (1.4 GB for this song) is about right.
+- **Opening that track** took 5.7 s from the tap to the mixer (through the test tool, which adds
+  about a second).
+- **About 600 MB free:** refused 5 s after picking the song, "this song needs about 1601 MB while it
+  is separated, and the phone has 388 MB free" with the phone's hint; no folder left behind; Try
+  again found the file and gave the same answer.
+- **A file that is not audio:** "No audio could be read from this file" with the phone's hint and
+  "Choose another file" (no Try again, as on the desktop).
+- **Cancel while separating:** the folder and its partial parts are gone, the file is back where
+  it arrived, and the page is back at the start, where the same file can be picked again.
+- **Cancel while describing:** ends as cancelled after 2 s, with no track in the library.
+- **Less bleed with about 900 MB free:** refused at once ("needs about 1338 MB ... 903 MB free"),
+  "Free some space on the phone, then try again. The parts are as they were.", parts untouched.
+  With room, less bleed on the drums of the 4-minute song took 54 s and wrote the changed parts.
+
+Left for loop 2, found while checking: less bleed held 2.66 GB at its peak on the 4-minute song
+(1.7 GB of it the engine's Python holding every part), so an 8-minute song would need about twice
+that; Android's back button on a track's page closes the app instead of going back to the library;
+a track's page opens scrolled where the start page was; a run the earlier build left stopped
+half way for want of space still offers "Carry on".
 
 1. Saving the parts reads each part from its raw file block by block as its FLAC is encoded
    (`flac::write_flac_blocks`), so only the sum of the parts and the mix are whole in memory; the
