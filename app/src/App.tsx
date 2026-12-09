@@ -42,7 +42,7 @@ import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkS
 import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
 import { readLetterShortcuts, readMetronomeDb, readPracticeMemory, writeLetterShortcuts, writeMetronomeDb } from "./prefs";
 import { restoredPosition, runningKept, toPractice, type KeptLoop, type PracticeFile } from "./practiceMemory";
-import { loadPractice, PracticeSaver } from "./practiceStore";
+import { loadPractice, onWindowClosing, PracticeSaver } from "./practiceStore";
 import { isMac, stepZoom, zoomKey } from "./zoom";
 import { clampMetronomeDb, initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
@@ -345,7 +345,11 @@ export function App() {
   }, [practiceDir]);
   const { playing } = player;
   useEffect(() => {
-    if (practiceDir && !playing) setPausedAt(playerRef.current.playhead.get());
+    if (!practiceDir || playing) return;
+    const ph = playerRef.current.playhead;
+    setPausedAt(ph.get());
+    // A jump while paused (a seek, back to the start) is where the track now waits.
+    return ph.subscribe(setPausedAt);
   }, [practiceDir, playing]);
   useEffect(() => {
     if (!practiceDir || practiceFor !== practiceDir) return;
@@ -353,21 +357,15 @@ export function App() {
     practiceNow.current = file;
     saverRef.current!.change(file);
   }, [practiceDir, practiceFor, state.mixer, pausedAt]);
-  // The window closing: written at once.
+  // The window closing: written first, with where the playhead is.
   useEffect(() => {
     if (!practiceOn) return;
-    const write = () => {
+    return onWindowClosing(() => {
       const last = practiceNow.current;
-      if (!last) return;
+      if (!last) return Promise.resolve();
       saverRef.current!.change({ ...last, position_s: playerRef.current.playhead.get() });
-      saverRef.current!.flush();
-    };
-    window.addEventListener("pagehide", write);
-    window.addEventListener("beforeunload", write);
-    return () => {
-      window.removeEventListener("pagehide", write);
-      window.removeEventListener("beforeunload", write);
-    };
+      return saverRef.current!.flush();
+    });
   }, [practiceOn]);
   /** Keep the loop from A to B (Keep, K), and show it in "Play a part on repeat". */
   const keepLoopNow = useCallback(() => {

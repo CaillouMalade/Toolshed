@@ -353,6 +353,97 @@ pub fn save_practice(run_dir: &Path, file: &serde_json::Value) -> Result<(), App
     write_atomically(&run_dir.join(PRACTICE_FILE), &bytes)
 }
 
+/// The page's last write before the window closes. The page writes asynchronously (a command), so
+/// once the window is gone it is too late: with practice memory on, the page asks to be told
+/// first (`practice_watch_close`), the close waits for its `practice_flushed`, at most
+/// FLUSH_WAIT. With the flag off nothing asks, and closing is as before. macOS's Quit (Cmd+Q)
+/// ends the app without asking anyone, so it is not held here.
+pub const FLUSH_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+/// The event the page writes on.
+pub const FLUSH_EVENT: &str = "practice-flush";
+
+/// What was held: closing a window (its label) or the app exiting (its code).
+#[derive(Debug, Clone, PartialEq)]
+pub enum HeldClose {
+    Window(String),
+    Exit(i32),
+}
+
+#[derive(Debug, Default)]
+struct Gate {
+    watched: bool,
+    held: Option<HeldClose>,
+    done: bool,
+}
+
+/// Whether a close may go now (pure, so it is tested without a window).
+#[derive(Debug, Default)]
+pub struct CloseGate(Mutex<Gate>);
+
+impl CloseGate {
+    pub fn watch(&self) {
+        self.0.lock().unwrap().watched = true;
+    }
+
+    /// A close or an exit was asked for: true when it must wait for the page (and it is held).
+    /// Not watched, already written, or asked again while waiting: it goes.
+    pub fn hold(&self, what: HeldClose) -> bool {
+        let mut g = self.0.lock().unwrap();
+        if !g.watched || g.done || g.held.is_some() {
+            return false;
+        }
+        g.held = Some(what);
+        true
+    }
+
+    /// The page has written (or it took too long): what to close now, once.
+    pub fn release(&self) -> Option<HeldClose> {
+        let mut g = self.0.lock().unwrap();
+        if g.done {
+            return None;
+        }
+        g.done = true;
+        g.held.take()
+    }
+}
+
+/// Called for a close or an exit request: true when it was held (the caller prevents it).
+pub fn hold_close(app: &tauri::AppHandle, what: HeldClose) -> bool {
+    use tauri::{Emitter, Manager};
+    let Some(gate) = app.try_state::<CloseGate>() else {
+        return false;
+    };
+    if !gate.hold(what) {
+        return false;
+    }
+    if app.emit(FLUSH_EVENT, ()).is_err() {
+        // Nobody to tell: let it go now.
+        finish_close(app);
+        return true;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(FLUSH_WAIT);
+        finish_close(&app);
+    });
+    true
+}
+
+fn finish_close(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let Some(held) = app.try_state::<CloseGate>().and_then(|g| g.release()) else {
+        return;
+    };
+    match held {
+        HeldClose::Window(label) => {
+            if let Some(w) = app.get_webview_window(&label) {
+                let _ = w.close();
+            }
+        }
+        HeldClose::Exit(code) => app.exit(code),
+    }
+}
+
 /// "Artist - Title" (or en dash) in a file name, the way many files are named.
 pub fn split_artist_title(name: &str) -> Option<(String, String)> {
     for sep in [" - ", " – ", " — "] {
@@ -678,6 +769,18 @@ pub fn practice_save(app: tauri::AppHandle, run_dir: String, file: serde_json::V
     save_practice(&dir, &file)
 }
 
+/// Practice memory is on: tell the page before the window closes (see CloseGate).
+#[tauri::command]
+pub fn practice_watch_close(gate: tauri::State<'_, CloseGate>) {
+    gate.watch();
+}
+
+/// The page has written how the track was left: the held close goes on.
+#[tauri::command]
+pub fn practice_flushed(app: tauri::AppHandle) {
+    finish_close(&app);
+}
+
 /// Stop the play-along job in progress; false when there is none.
 #[tauri::command]
 pub fn playalong_cancel(state: tauri::State<'_, PlayAlongState>) -> bool {
@@ -838,6 +941,25 @@ mod tests {
         assert!(saved(&root.join("20261209-000000-generated").join("..").join("..").join("elsewhere")).is_err());
         assert!(!outside.join(PRACTICE_FILE).exists());
         assert!(!run.join("stems").join(PRACTICE_FILE).exists());
+    }
+
+    #[test]
+    fn a_close_waits_for_the_page_only_when_it_asked_and_only_once() {
+        let gate = CloseGate::default();
+        // Flag off: nobody watches, every close goes at once.
+        assert!(!gate.hold(HeldClose::Window("main".into())));
+        assert_eq!(gate.release(), None);
+        let gate = CloseGate::default();
+        gate.watch();
+        assert!(gate.hold(HeldClose::Window("main".into())));
+        // Asked again while waiting (a second click on the close button): it goes.
+        assert!(!gate.hold(HeldClose::Exit(0)));
+        // The page wrote: the window closes, once; the timer finding it done does nothing.
+        assert_eq!(gate.release(), Some(HeldClose::Window("main".into())));
+        assert_eq!(gate.release(), None);
+        // The close that follows, and the app's exit after it, are not held again.
+        assert!(!gate.hold(HeldClose::Window("main".into())));
+        assert!(!gate.hold(HeldClose::Exit(0)));
     }
 
     #[test]

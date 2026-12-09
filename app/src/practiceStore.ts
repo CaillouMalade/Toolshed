@@ -5,6 +5,7 @@
 // With the flag off (prefs.ts) nothing is read and nothing is written.
 
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { inTauri } from "./api";
 import { readPracticeMemory } from "./prefs";
 import { validPractice, type PracticeFile } from "./practiceMemory";
@@ -77,6 +78,45 @@ export async function savePractice(runDir: string, file: PracticeFile): Promise<
   }
 }
 
+/** The event the desktop app sends before its window closes (playalong.rs, FLUSH_EVENT). */
+export const FLUSH_EVENT = "practice-flush";
+
+/**
+ * Run `write` when the window is about to close. In the desktop app the write is a command,
+ * which the page cannot finish once the window is gone: the app is asked to wait for it
+ * (`practice_watch_close`), says when (FLUSH_EVENT) and is told when it is done
+ * (`practice_flushed`). In the browser preview the storage write is immediate, on the page's own
+ * events. Returns the clean-up.
+ */
+export function onWindowClosing(write: () => Promise<unknown>): () => void {
+  if (usesRunFolder()) {
+    let gone = false;
+    let stop: (() => void) | null = null;
+    void invoke("practice_watch_close").catch(() => {});
+    listen(FLUSH_EVENT, async () => {
+      try {
+        await write();
+      } finally {
+        await invoke("practice_flushed").catch(() => {});
+      }
+    }).then(
+      (unlisten) => (gone ? unlisten() : (stop = unlisten)),
+      () => {},
+    );
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }
+  const now = () => void write();
+  window.addEventListener("pagehide", now);
+  window.addEventListener("beforeunload", now);
+  return () => {
+    window.removeEventListener("pagehide", now);
+    window.removeEventListener("beforeunload", now);
+  };
+}
+
 /** Half a second after the last change. */
 export const SAVE_DELAY_MS = 500;
 
@@ -99,7 +139,7 @@ export class PracticeSaver {
 
   /** Start on a track: `loaded` is the file as it was read (nothing to write until it differs). */
   begin(runDir: string, loaded: PracticeFile | null): void {
-    this.flush();
+    void this.flush();
     this.runDir = runDir;
     this.written = loaded ? JSON.stringify(loaded) : "";
   }
@@ -117,22 +157,25 @@ export class PracticeSaver {
     this.timer = setTimeout(() => this.flush(), this.delayMs);
   }
 
-  /** Write now what is waiting, if anything. */
-  flush(): void {
+  /** Write now what is waiting, if anything; resolves once it is written. */
+  flush(): Promise<void> {
     this.cancel();
     const file = this.waiting;
     this.waiting = null;
-    if (!file || this.runDir === null) return;
+    if (!file || this.runDir === null) return Promise.resolve();
     const text = JSON.stringify(file);
-    if (text === this.written) return;
+    if (text === this.written) return Promise.resolve();
     this.written = text;
-    void this.save(this.runDir, file);
+    return Promise.resolve(this.save(this.runDir, file)).then(
+      () => {},
+      () => {},
+    );
   }
 
   /** Leave the track: write what is waiting, then nothing more until the next `begin`. */
   end(last?: PracticeFile): void {
     if (last) this.change(last);
-    this.flush();
+    void this.flush();
     this.runDir = null;
     this.written = "";
   }

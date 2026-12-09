@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NO_LOOP } from "./mixer/practice";
 import { toPractice, type PracticeMixer } from "./practiceMemory";
-import { loadPractice, practiceKey, PracticeSaver, savePractice, SAVE_DELAY_MS, usesRunFolder } from "./practiceStore";
+import { FLUSH_EVENT, loadPractice, onWindowClosing, practiceKey, PracticeSaver, savePractice, SAVE_DELAY_MS, usesRunFolder } from "./practiceStore";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class {} }));
+const listen = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/event", () => ({ listen }));
 
 /** A web view's storage, in memory; `refuse` makes every call throw (private profile, full disk). */
 function fakeStorage(refuse = false) {
@@ -45,6 +47,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   invoke.mockReset();
+  listen.mockReset();
 });
 
 describe("where the file is kept (step 1: the web view's storage)", () => {
@@ -230,5 +233,78 @@ describe("in the desktop app: practice.json in the run folder, through the comma
     expect(await loadPractice("/runs/one")).toEqual({ status: "none" });
     expect(await savePractice("/runs/one", file)).toBe(false);
     expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("the window closing", () => {
+  it("in the desktop app: asks to be told, writes on the app's event, then lets the window go", async () => {
+    vi.stubGlobal("window", { localStorage: storage, __TAURI_INTERNALS__: {} });
+    invoke.mockResolvedValue(null);
+    let handler: (() => Promise<void>) | null = null;
+    const unlisten = vi.fn();
+    listen.mockImplementation(async (name: string, h: () => Promise<void>) => {
+      expect(name).toBe(FLUSH_EVENT);
+      handler = h;
+      return unlisten;
+    });
+    const order: string[] = [];
+    const stop = onWindowClosing(async () => {
+      await Promise.resolve();
+      order.push("written");
+    });
+    await Promise.resolve();
+    expect(invoke).toHaveBeenCalledWith("practice_watch_close");
+    invoke.mockImplementation(async (cmd: string) => void order.push(cmd));
+    await handler!();
+    // The app is told only once the write is done.
+    expect(order).toEqual(["written", "practice_flushed"]);
+    stop();
+    expect(unlisten).toHaveBeenCalled();
+  });
+
+  it("tells the app even when the write fails, so the window still closes", async () => {
+    vi.stubGlobal("window", { localStorage: storage, __TAURI_INTERNALS__: {} });
+    invoke.mockResolvedValue(null);
+    let handler: (() => Promise<void>) | null = null;
+    listen.mockImplementation(async (_: string, h: () => Promise<void>) => ((handler = h), () => {}));
+    onWindowClosing(() => Promise.reject(new Error("disk full")));
+    await Promise.resolve();
+    await handler!().catch(() => {});
+    expect(invoke).toHaveBeenLastCalledWith("practice_flushed");
+  });
+
+  it("in the browser preview: the page's own events, no command", () => {
+    const events = new Map<string, () => void>();
+    vi.stubGlobal("window", {
+      localStorage: storage,
+      __TAURI_INTERNALS__: {},
+      __musicEncoderPreview: {},
+      addEventListener: (k: string, f: () => void) => events.set(k, f),
+      removeEventListener: (k: string) => events.delete(k),
+    });
+    const write = vi.fn(() => Promise.resolve());
+    const stop = onWindowClosing(write);
+    expect([...events.keys()].sort()).toEqual(["beforeunload", "pagehide"]);
+    events.get("pagehide")!();
+    expect(write).toHaveBeenCalledTimes(1);
+    stop();
+    expect(events.size).toBe(0);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(listen).not.toHaveBeenCalled();
+  });
+
+  it("flush resolves once the file is written", async () => {
+    let done!: () => void;
+    const saver = new PracticeSaver(() => new Promise<void>((r) => (done = r)));
+    saver.begin("/runs/one", null);
+    saver.change(toPractice(mixer({ transpose: 1 }), 0));
+    let resolved = false;
+    const flushed = saver.flush().then(() => (resolved = true));
+    await Promise.resolve();
+    expect(resolved).toBe(false);
+    done();
+    await flushed;
+    expect(resolved).toBe(true);
+    await expect(saver.flush()).resolves.toBeUndefined();
   });
 });

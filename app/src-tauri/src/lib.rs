@@ -928,6 +928,7 @@ pub fn run() {
         .manage(RunState::default())
         .manage(ExportState::default())
         .manage(playalong::PlayAlongState::default())
+        .manage(playalong::CloseGate::default())
         .manage(SetupState::default())
         .setup(|app| {
             // The activity log lives next to the settings file (the same folder in every build).
@@ -955,6 +956,12 @@ pub fn run() {
         })
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::Destroyed => kill_running_engine(window.app_handle()),
+            // Practice memory (a prototype, only when the page asked): the page writes first.
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                if playalong::hold_close(window.app_handle(), playalong::HeldClose::Window(window.label().to_string())) {
+                    api.prevent_close();
+                }
+            }
             // The system switched between light and dark: the page follows by itself
             // (design/night.css), the window behind it here.
             tauri::WindowEvent::ThemeChanged(theme) => {
@@ -993,6 +1000,8 @@ pub fn run() {
             playalong::chord_edits_save,
             playalong::practice_load,
             playalong::practice_save,
+            playalong::practice_watch_close,
+            playalong::practice_flushed,
             playalong::speech_model_ready,
             setup_status,
             setup_start,
@@ -1006,10 +1015,14 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while running the Toolshed app")
-        .run(|app, event| {
-            if matches!(event, tauri::RunEvent::Exit) {
-                kill_running_engine(app);
+        .run(|app, event| match event {
+            tauri::RunEvent::Exit => kill_running_engine(app),
+            tauri::RunEvent::ExitRequested { code, api, .. } => {
+                if playalong::hold_close(app, playalong::HeldClose::Exit(code.unwrap_or(0))) {
+                    api.prevent_exit();
+                }
             }
+            _ => {}
         });
 }
 
