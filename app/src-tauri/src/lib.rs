@@ -614,7 +614,7 @@ fn cancel_run(state: State<'_, RunState>) -> bool {
     }
 }
 
-/// A stem ready for playback (toolshed-pcm): read, its waveform measured, and converted to
+/// A stem ready for playback (toolshed-pcm): read (WAV or FLAC, at the track's level), its waveform measured, and converted to
 /// `target_rate` (the audio device's rate) when that differs from the file's. `buckets` peaks
 /// are measured on the file as read. Only files inside the runs folder are served.
 #[tauri::command]
@@ -624,7 +624,9 @@ async fn read_stem_pcm(app: AppHandle, path: String, target_rate: Option<u32>, b
     let bytes = tokio::fs::read(&file).await.map_err(|e| AppError::io("reading a stem", e))?;
     let buckets = buckets.unwrap_or(0).min(100_000) as usize;
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let out = tokio::task::spawn_blocking(move || toolshed_pcm::prepare(&bytes, target_rate, buckets))
+    // 16-bit FLAC parts are stored at the run's gain (storage prototype): played at the track's level.
+    let unscale = 1.0 / contract::stored_gain(&file);
+    let out = tokio::task::spawn_blocking(move || toolshed_pcm::prepare_scaled(&bytes, target_rate, buckets, unscale))
         .await
         .map_err(|e| AppError::new(ErrorKind::Io, format!("reading {name}: {e}")))?
         .map_err(|e| AppError::new(ErrorKind::InvalidInput, format!("{name}: {e}")))?;

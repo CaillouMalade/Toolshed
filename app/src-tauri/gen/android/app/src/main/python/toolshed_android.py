@@ -166,7 +166,11 @@ class _Events:
 class _Decoded:
     """While a job runs: the phone's parts are FLAC, which nothing here decodes. `decoded` maps
     each one to its samples, decoded by the Rust core into raw interleaved float32 stereo at the
-    track's level, which soundfile reads in their place."""
+    track's level, which soundfile reads in their place.
+
+    The engine reads a part through `storage.read_part(path, gain)`, which divides out the run's
+    `separator.stem_gain`; the Rust core has already done that, so for the job `read_part` reads
+    the decoded samples as they are (a view of the mapped file, no copy)."""
 
     def __init__(self, args: dict):
         # Real paths: the engine may resolve the run folder (rework.py), and on Android
@@ -182,16 +186,30 @@ class _Decoded:
             raise RuntimeError(f"Error opening {path!r}: not decoded for this job")
         return np.memmap(raw, dtype="<f4", mode="r").reshape(-1, 2), self.rate
 
-    def __enter__(self):
+    @staticmethod
+    def read_part(path, gain: float = 1.0):
+        """storage.read_part on the phone: (channels, samples) at the track's level, whatever
+        `gain` says, since the Rust core decoded the part with its gain undone."""
         import phone_compat.soundfile as psf
 
+        data, rate = psf.read(str(path), dtype="float32", always_2d=True)
+        return data.T, int(rate)
+
+    def __enter__(self):
+        import phone_compat.soundfile as psf
+        from music_encoder_engine import storage
+
         psf.native_decoder = self.read
+        self._read_part = storage.read_part
+        storage.read_part = self.read_part
         return self
 
     def __exit__(self, *exc):
         import phone_compat.soundfile as psf
+        from music_encoder_engine import storage
 
         psf.native_decoder = None
+        storage.read_part = self._read_part
 
 
 def _chord_model_input(args: dict, job: str, progress) -> dict:
@@ -367,19 +385,18 @@ def _rework(args: dict, job: str, progress) -> dict:
     computes over phone_compat.torch, put in place of PyTorch for this job only.
 
     The phone keeps parts as FLAC, which only the Rust core writes. So where the engine writes
-    an edit's part (`stems/<part>.e<N>.wav`), its samples go to the app's cache as raw float32
-    (`written`); and the result.json it writes goes to `pending`, its edit files named `.flac`.
+    an edit's part (`stems/<part>.e<N>.flac` in a FLAC run, `storage.write_parts`), its samples
+    go to the app's cache as raw float32 (`written`); and the result.json it writes goes to
+    `pending`, its edit files named `.flac`.
     The Rust core encodes the parts, then puts the result.json in place and removes the files
     nothing points to any more, which the engine would do for its WAV files."""
     import sys
 
     import numpy as np
-    from music_encoder_engine import rework
+    from music_encoder_engine import rework, storage
     from music_encoder_engine.errors import EngineError
     from music_encoder_engine.progress import Reporter
     from phone_compat import torch as phone_torch
-
-    import phone_compat.soundfile as psf
 
     events = _Events(job, progress)
     reporter = Reporter(events, True)
@@ -387,12 +404,6 @@ def _rework(args: dict, job: str, progress) -> dict:
     written: list[dict] = []
     # The parts less bleed computed, each already in its raw file (compute_bleed below).
     made: dict[str, Path] = {}
-
-    def load_mapped(path):
-        """The engine's load_wav without its copy: a part stays mapped from the raw file the
-        Rust core decoded (memory Android can take back), not read into the app's own."""
-        data, rate = psf.read(str(path), dtype="float32", always_2d=True)
-        return data.T, int(rate)
 
     def compute_bleed(stems: dict, part: str, amount: float) -> dict:
         """The engine's compute_bleed (rework.cellwise, then each part plus its change), each
@@ -430,10 +441,13 @@ def _rework(args: dict, job: str, progress) -> dict:
             f.flush()
         return {name: files[name][:n].T for name in names}
 
-    def write_raw(path, audio, sample_rate) -> None:
-        stem = Path(path).name[: -len(".wav")]
+    def write_raw(path, audio) -> None:
+        # stems/<part>.e<N>.flac (a phone run) or .wav (a run in float WAV): the phone writes FLAC.
         m = rework.EDIT_FILE.match(Path(path).name)
-        done = made.get(m.group("name")) if m else None
+        if m is None:
+            raise EngineError(f"not an edit's file: {Path(path).name}", "internal", "write")
+        stem = f"{m.group('name')}.e{m.group('id')}"
+        done = made.get(m.group("name"))
         if done is not None:
             # Already in its raw file: the Rust core reads it from there.
             written.append({"file": f"stems/{stem}.flac", "raw": str(done)})
@@ -444,16 +458,28 @@ def _rework(args: dict, job: str, progress) -> dict:
                 np.ascontiguousarray(audio[:, start:start + _BLEED_BLOCK].T, dtype="<f4").tofile(f)
         written.append({"file": f"stems/{stem}.flac", "raw": str(raw)})
 
+    def write_parts(jobs, sample_rate, fmt, gain, on_done=None) -> int:
+        """storage.write_parts on the phone: each part to its raw file; the Rust core encodes
+        the FLAC at the run's `stem_gain` (mobile/rework.rs) and counts what clips."""
+        for path, audio in jobs:
+            write_raw(path, audio)
+            if on_done:
+                on_done(path)
+        return 0
+
     def flac(rel: str) -> str:
         name = rel.rsplit("/", 1)[-1]
-        return rel[: -len(".wav")] + ".flac" if rel.startswith("stems/") and rework.EDIT_FILE.match(name) else rel
+        if rel.startswith("stems/") and name.endswith(".wav") and rework.EDIT_FILE.match(name):
+            return rel[: -len(".wav")] + ".flac"
+        return rel
 
     def write_pending(run_dir, result: dict) -> None:
         for s in result["stems"]:
             s["path"] = flac(s["path"])
         for e in result.get("edits", []):
             e["files"] = [flac(f) for f in e.get("files", [])]
-            for s in e.get("previous_stems", []):
+            # None once the change can no longer be undone on its own (rework.prune_history)
+            for s in e.get("previous_stems") or []:
                 s["path"] = flac(s["path"])
         text = json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False)
         Path(args["pending"]).write_text(text, encoding="utf-8")
@@ -467,9 +493,9 @@ def _rework(args: dict, job: str, progress) -> dict:
         return max(used, default=0) + 1
 
     restore = [(rework, name, getattr(rework, name)) for name in
-               ("write_wav", "_write_result", "next_edit_id", "remove_orphans", "load_wav", "compute_bleed")]
-    rework.write_wav = write_raw
-    rework.load_wav = load_mapped
+               ("_write_result", "next_edit_id", "remove_orphans", "compute_bleed")]
+    restore.append((storage, "write_parts", storage.write_parts))
+    storage.write_parts = write_parts
     rework.compute_bleed = compute_bleed
     rework._write_result = write_pending
     rework.next_edit_id = next_edit_id

@@ -64,6 +64,8 @@ describe("the words", () => {
     expect(currentBleed([edit({ amount: -0.5 })], "bass")).toBe(-0.5);
     expect(currentBleed([edit({ amount: -0.5 })], "drums")).toBe(0);
     expect(currentBleed([edit({ amount: -0.5 }), edit({ id: 2, action: "redo", model: "htdemucs_ft" })], "bass")).toBe(0);
+    // storage prototype: a change whose earlier parts were removed is built on, not replaced
+    expect(currentBleed([edit({ amount: -0.5, undoable: false })], "bass")).toBe(0);
   });
 
   it("says a bleed amount in words", () => {
@@ -158,8 +160,10 @@ describe("the engine's progress in plain words", () => {
     expect(progressWords(list, "Wrote stems/vocals.wav")).toBe("saved the vocals");
     expect(progressWords(list, "Wrote stems/other.wav")).toBe("saved Other");
     expect(progressWords(list, "Wrote mix.wav")).toBe("saved the mix");
-    // The phone's FLAC parts and its own words for reading the file.
+    // FLAC parts (the phone's, and the desktop's since the storage prototype), a change's file,
+    // and the phone's own words for reading the file.
     expect(progressWords(list, "Wrote stems/vocals.flac")).toBe("saved the vocals");
+    expect(progressWords(list, "Wrote stems/vocals.e3.flac")).toBe("saved the vocals");
     expect(progressWords(list, "Wrote mix.flac")).toBe("saved the mix");
     expect(progressWords(list, "Reading the file")).toBe("");
     expect(progressWords(list, "Separating (cpu): chunk 34/85")).toBe("on the processor: 34 of 85 pieces");

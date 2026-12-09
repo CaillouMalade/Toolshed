@@ -2110,6 +2110,7 @@ name = "music-encoder"
 version = "0.4.1"
 dependencies = [
  "dunce",
+ "flacenc",
  "libc",
  "serde",
  "serde_json",
@@ -4182,7 +4183,9 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 name = "toolshed-pcm"
 version = "0.3.1"
 dependencies = [
+ "flacenc",
  "serde_json",
+ "symphonia",
 ]
 
 [[package]]

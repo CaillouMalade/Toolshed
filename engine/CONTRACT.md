@@ -247,6 +247,24 @@ If the process dies without either line (killed, crash), treat it as an error.
   fetched twice. Named by `mix.path` in `result.json`; runs made before that date have neither.
 - After a [`rework`](#rework), changed parts live in new files `stems/<name>.e<N>.wav` and
   `result.json` points at them; the first separation's `stems/<name>.wav` stay as they were.
+- **16-bit FLAC (prototype, branch `proto-storage` only, 2026-12-09; not in any release).** New
+  runs keep every file above as 16-bit FLAC instead: `mix.flac`, `stems/<name>.flac`,
+  `stems/<name>.e<N>.flac`, as the Android build does. One gain for the whole run,
+  `separator.stem_gain` (0 < gain <= 1), scales every part and the original so the loudest
+  sample fits under full scale (0.999); a reader divides it back out to get the track's level.
+  `separator.format` is `"flac"` and `audio.sample_format` `"int16"` in such a run. `mix.gain`,
+  when present, is the original's own gain (an original shared with the run it was separated
+  again from, see below); otherwise the original shares `stem_gain`. Runs without
+  `separator.format` are float WAV as above and keep working; a rework writes the run's own
+  format. `MUSIC_ENCODER_STEM_FORMAT=wav` makes new runs float WAV again. `schema_version`
+  stays 1 in the prototype: an app from before it lists such a run but cannot play it, so
+  this needs a version bump before it ships (docs/ideas/STORAGE.md, "Prototype").
+- **A shared original (prototype).** When the input of `process` is the original another run
+  kept (its `mix.path`, next to its `result.json`: "Try the other model"), the engine undoes
+  that run's gain when it decodes it, and a FLAC original is hard-linked into the new run
+  instead of written again: `mix` is then `{"path": "mix.flac", "gain": g, "shared_with":
+  "<the other run's folder>"}`. Each folder stays complete: deleting either run leaves the
+  other's file in place (a copy is made where the file system cannot link).
 - `playalong/chords.json` (engine 0.4.0 on): once `result.json` is written, `process` runs
   [`chords`](#play-along) on the run, still inside the `describe` stage ("Finding the chords"),
   so the chords are there when the track opens. It writes the same files as the `chords`
@@ -400,7 +418,7 @@ Rules every action keeps (reasons in `docs/justification/engine.md`, section 15)
 - **The parts add up to what they added up to before** (to float precision): whatever one part
   gains, the others lose, cell by cell, in proportion to their energy in that cell.
 - **Nothing is overwritten.** Changed parts are written to `stems/<name>.e<N>.wav` (`N` = the
-  edit's id); `result.json` is replaced in one step (written to `result.json.tmp`, then
+  edit's id; `.flac` at the run's `stem_gain` in a FLAC run); `result.json` is replaced in one step (written to `result.json.tmp`, then
   renamed), so a rework that is stopped leaves the run as it was. Edit files nothing points to
   (from a stopped rework, an undo or a replaced bleed setting) are deleted at the next rework.
 - The original is `mix.wav` when the run has one; otherwise the sum of the parts stands in.
@@ -424,7 +442,15 @@ again, because energy shares are relative), `description.summary` rewritten from
  "previous_stems": [{"name": "drums", "path": "stems/drums.wav", "...": "the stems entries before this change"}]}
 ```
 
-`label` is safe to display; `previous_stems` is what `--undo` restores. `first_download` (since
+`label` is safe to display; `previous_stems` is what `--undo` restores.
+
+**Only what undo needs (prototype, branch `proto-storage`, 2026-12-09).** After each change the
+engine keeps the files of the first separation (for `--reset`), of the parts before the last
+change (for one `--undo`) and of the parts now. Every edit in between loses its
+`previous_stems` (`null`) and gets `"undoable": false`; the files only it pointed to are
+deleted. `--undo` on such an edit is an `input` error ("go back to the first separation
+instead"), and a new bleed amount for its part is added on top instead of replacing it. The app
+hides "Undo the last change" when the last edit has `"undoable": false`. `first_download` (since
 cycle 4; absent before) is `true` when the change downloaded its model's weights first, so
 `seconds` includes the download. `model` is `null` and
 `amount` a number for `bleed`.

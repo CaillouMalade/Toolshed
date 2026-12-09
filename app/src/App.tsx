@@ -36,7 +36,7 @@ import { errorMessage, explainError } from "./errors";
 import { phaseChange } from "./runAnnounce";
 import { ENGINE_START_S, estimateChange, estimateRun, estimateWording, likelyDevice, ownTiming } from "./estimate";
 import { modelName, type ReworkChange } from "./fixes";
-import { entryLabel, entryMeta } from "./library";
+import { entryLabel, entryMeta, formatBytes } from "./library";
 import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
 import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
@@ -177,6 +177,11 @@ export function App() {
   const [library, setLibrary] = useState<LibraryState>({ status: "loading" });
   // A library track that could not be opened (its folder was removed outside the app...).
   const [libraryProblem, setLibraryProblem] = useState<string | null>(null);
+  /**
+   * The track a "Try the other model" run was separated from (storage prototype): offered for
+   * removal once the new version is open, so a try does not quietly keep two copies of the song.
+   */
+  const [previousVersion, setPreviousVersion] = useState<string | null>(null);
   // Focus the card's main button when a lookup started from the keyboard or a paste ends.
   const [focusCard, setFocusCard] = useState(false);
   const lookupSeq = useRef(0);
@@ -396,6 +401,7 @@ export function App() {
     busyRef.current = true;
     resumedRun.current = opts.resume ?? null;
     setLibraryProblem(null);
+    setPreviousVersion(null);
     setCancelling(false);
     setLinkDialogOpen(false);
     setFixMode(null);
@@ -414,6 +420,7 @@ export function App() {
         ? await separateAgainApi(opts.fromRun, opts.model ?? null, onMessage)
         : await startRun(input, onMessage, opts.isLink ? opts.label : null, opts.isLink ? opts.meta : null, opts.model ?? null);
       dispatch({ type: "run_succeeded", outcome });
+      if (opts.fromRun) setPreviousVersion(opts.fromRun);
     } catch (err) {
       dispatch({ type: "run_failed", error: toAppError(err) });
     } finally {
@@ -771,6 +778,7 @@ export function App() {
   // ---------- how long things take (estimate.ts) ----------
   const entries = library.status === "ready" ? library.library.entries : [];
   const modelList = models.status === "ready" ? models.list : null;
+  const previousEntry = previousVersion ? (entries.find((e) => e.id === previousVersion) ?? null) : null;
   const device = likelyDevice(status?.extra_args ?? [], entries, modelList?.default ?? null, modelList?.accelerator ?? null);
   /** The model a new run will use: the one asked for, else Settings', else the engine's default, else the latest run's. */
   const nextModel = (asked: string | null) =>
@@ -967,6 +975,28 @@ export function App() {
           <div className="sketch alert alert-warning" role="alert">
             <Icon name="warning" />
             <p>{libraryProblem}</p>
+          </div>
+        )}
+        {previousEntry && state.phase === "ready" && currentRunId() !== previousEntry.id && (
+          <div className="sketch alert alert-info" role="status" data-testid="previous-version">
+            <Icon name="info" />
+            <p>
+              The first version ({modelList ? modelName(modelList, previousEntry.model) : previousEntry.model}, {formatBytes(previousEntry.bytes)}) is
+              still in the Library.{" "}
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  setPreviousVersion(null);
+                  deleteRuns([previousEntry.id]).catch((e) => setLibraryProblem(errorMessage(e)));
+                }}
+              >
+                Remove it
+              </button>{" "}
+              <button type="button" className="link" onClick={() => setPreviousVersion(null)}>
+                Keep both
+              </button>
+            </p>
           </div>
         )}
         {state.warnings.map((w) => (

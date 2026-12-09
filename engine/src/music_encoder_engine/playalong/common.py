@@ -117,12 +117,13 @@ def load_mono(run: Run, names: list[str], sr: int = ANALYSIS_SR) -> np.ndarray:
     """The sum of the named stems, as one mono signal at `sr`."""
     import librosa
 
-    from ..decode import load_wav
+    from ..storage import read_part, stem_gain
 
     total: np.ndarray | None = None
     native_sr = None
+    gain = stem_gain(run.result)  # 16-bit FLAC parts are stored at the run's gain (storage.py)
     for name in names:
-        audio, native_sr = load_wav(run.stem_path(name))
+        audio, native_sr = read_part(run.stem_path(name), gain)
         mono = audio.mean(axis=0)
         if total is None:
             total = mono.astype(np.float32)

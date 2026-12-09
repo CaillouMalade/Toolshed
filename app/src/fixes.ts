@@ -160,7 +160,11 @@ function sameSet(a: string[], b: string[]): boolean {
 /** The bleed setting in force for `part`: the amount of its last change if that was a bleed change, else 0. */
 export function currentBleed(edits: EditInfo[], part: string): number {
   const last = edits[edits.length - 1];
-  return last && last.action === "bleed" && last.part === part && typeof last.amount === "number" ? last.amount : 0;
+  // A change that can no longer be undone on its own (storage prototype) is not replaced by the
+  // next setting but built on, so the setting starts again from there.
+  return last && last.action === "bleed" && last.part === part && last.undoable !== false && typeof last.amount === "number"
+    ? last.amount
+    : 0;
 }
 
 /** Words for a bleed amount: "As separated", "Less bleed, 50 %", "More complete, 25 %". */
@@ -298,8 +302,9 @@ export function progressWords(models: ModelList | null, message: string): string
   if ((m = message.match(/^Separating on (\w+)$/))) return `on ${device(m[1])}`;
   // The stage already says "Reading the audio"; the tool it uses is not the musician's business.
   if (message === "Reading input with ffmpeg" || message === "Reading the file") return "";
-  // The phone keeps its parts as FLAC.
-  if ((m = message.match(/^Wrote stems\/(.+)\.(?:wav|flac)$/))) return `saved ${partWords(m[1])}`;
+  // Float WAV, or 16-bit FLAC (the phone's parts, and the desktop's since the storage prototype);
+  // a change's files end in `.e<N>`.
+  if ((m = message.match(/^Wrote stems\/(.+?)(?:\.e\d+)?\.(?:wav|flac)$/))) return `saved ${partWords(m[1])}`;
   if (/^Wrote [^/\s]*mix\.(?:wav|flac)$/.test(message)) return "saved the mix";
   let text = message.replace(/^Separating \((\w+)\): /, (_, d: string) => `on ${device(d)}: `);
   text = text.replace(/\bchunk (\d+)\/(\d+)/g, "$1 of $2 pieces");

@@ -225,11 +225,19 @@ def test_the_lyrics_through_the_bridge_are_the_desktops(tmp_path, monkeypatch):
     assert ly.load_whisper.__name__ == "load_whisper"  # the desktop's again
 
 
+# The gain a phone run's FLAC parts are stored at (sep/pipeline.rs); the Rust core undoes it when
+# it decodes them, so the engine must not divide it out again (storage.read_part on the phone).
+PHONE_GAIN = 0.8
+
+
 def phone_copy(run: Path, path: Path) -> tuple[Path, dict]:
     """`run` copied as the phone keeps it: its parts and its original as FLAC the engine cannot
-    read here, and their samples as raw float32, as the Rust core decodes them."""
+    read here (`separator.format` "flac" at a `stem_gain`, as sep/pipeline.rs writes), and their
+    samples as raw float32 at the track's level, as the Rust core decodes them."""
     shutil.copytree(run, path)
     result = json.loads((path / "result.json").read_text(encoding="utf-8"))
+    result["separator"].update({"format": "flac", "stem_gain": PHONE_GAIN})
+    result["audio"]["sample_format"] = "int16"
     decoded = {}
     for entry in [*result["stems"], result["mix"]]:
         audio, rate = sf.read(path / entry["path"], dtype="float32", always_2d=True)
@@ -255,9 +263,12 @@ def rust_commit(run: Path, out: dict, args: dict) -> dict:
 
 def comparable(result: dict) -> dict:
     """result.json without what differs between two runs of the same change: the time it took,
-    and the edit files' format."""
+    and the files' format (the phone's FLAC at its gain, the desktop test run's float WAV)."""
     text = json.dumps(result).replace(".wav", ".flac")
     out = json.loads(text)
+    for key in ("format", "stem_gain"):
+        out["separator"].pop(key, None)
+    out["audio"].pop("sample_format", None)
     for e in out.get("edits", []):
         e["seconds"] = None
     return out

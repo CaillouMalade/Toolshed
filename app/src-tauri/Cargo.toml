@@ -44,6 +44,8 @@ toolshed-player = { path = "player" }
 tempfile = "3"
 # The phone's result.json is read by the desktop's contract (tests/phone_result.rs).
 toolshed-sep = { path = "sep" }
+# Only to make FLAC parts in the export test (Apache-2.0; also toolshed-pcm's test writer).
+flacenc = { version = "0.5", default-features = false }
 
 [workspace]
 members = ["pcm", "player", "sep"]

@@ -1,5 +1,9 @@
-//! Stems for playback: read a WAV, convert it to the audio device's rate, and hand the samples
-//! to the webview ready to copy into an AudioBuffer (`read_stem_pcm`).
+//! Stems for playback: read a WAV or a FLAC file, convert it to the audio device's rate, and hand
+//! the samples to the webview ready to copy into an AudioBuffer (`read_stem_pcm`).
+//!
+//! FLAC (prototype, branch proto-storage): runs keep 16-bit FLAC parts stored at one gain per run
+//! (`separator.stem_gain` in result.json); `prepare_scaled` undoes it, so the samples and the
+//! waveform are at the track's level whatever the file format.
 //!
 //! Why here and not in the webview: the browser's own conversion (an AudioBufferSourceNode
 //! playing a 44.1 kHz buffer on a 48 kHz device) is linear interpolation, which mirrors the top
@@ -96,6 +100,108 @@ pub fn parse_wav(bytes: &[u8]) -> Result<Pcm, String> {
         o = body + size + (size % 2);
     }
     Err("WAV file has no data chunk".into())
+}
+
+/// Read a FLAC file (any bit depth, any number of channels) with Symphonia: samples as f32 at
+/// full scale 1 (a 16-bit sample is divided by 32768).
+pub fn parse_flac(bytes: &[u8]) -> Result<Pcm, String> {
+    use symphonia::core::codecs::audio::AudioDecoderOptions;
+    use symphonia::core::errors::Error as SymError;
+    use symphonia::core::formats::probe::Hint;
+    use symphonia::core::formats::{FormatOptions, TrackType};
+    use symphonia::core::io::MediaSourceStream;
+    use symphonia::core::meta::MetadataOptions;
+
+    let mut hint = Hint::new();
+    hint.with_extension("flac");
+    let mss = MediaSourceStream::new(Box::new(std::io::Cursor::new(bytes.to_vec())), Default::default());
+    let mut format = symphonia::default::get_probe()
+        .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
+        .map_err(|e| format!("not a FLAC file ({e})"))?;
+    let track = format.default_track(TrackType::Audio).ok_or("FLAC file with no audio")?;
+    let params = track.codec_params.as_ref().and_then(|p| p.audio()).ok_or("FLAC file with no audio")?.clone();
+    let rate = params.sample_rate.ok_or("FLAC file with no sample rate")?;
+    let nch = params.channels.as_ref().map_or(0, |c| c.count());
+    if nch == 0 || rate == 0 {
+        return Err("FLAC file with no channels or no sample rate".into());
+    }
+    let frames = track.num_frames.unwrap_or(0) as usize;
+    let track_id = track.id;
+    let mut decoder = symphonia::default::get_codecs()
+        .make_audio_decoder(&params, &AudioDecoderOptions::default())
+        .map_err(|e| format!("FLAC decoder: {e}"))?;
+    let mut channels = vec![Vec::with_capacity(frames); nch];
+    let mut interleaved: Vec<f32> = Vec::new();
+    loop {
+        let packet = match format.next_packet() {
+            Ok(Some(p)) => p,
+            Ok(None) => break,
+            Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+            Err(e) => return Err(format!("reading FLAC: {e}")),
+        };
+        if packet.track_id != track_id {
+            continue;
+        }
+        let buf = decoder.decode(&packet).map_err(|e| format!("decoding FLAC: {e}"))?;
+        let ch = buf.spec().channels().count();
+        if ch != nch {
+            return Err("FLAC file whose channel count changes".into());
+        }
+        interleaved.resize(buf.samples_interleaved(), 0.0);
+        buf.copy_to_slice_interleaved(&mut interleaved);
+        for frame in interleaved.chunks_exact(nch) {
+            for (c, v) in frame.iter().enumerate() {
+                channels[c].push(*v);
+            }
+        }
+    }
+    Ok(Pcm { sample_rate: rate, channels })
+}
+
+/// A WAV or a FLAC file, told apart by its first bytes.
+pub fn parse_audio(bytes: &[u8]) -> Result<Pcm, String> {
+    if bytes.starts_with(b"fLaC") {
+        parse_flac(bytes)
+    } else {
+        parse_wav(bytes)
+    }
+}
+
+/// Multiply every sample by `factor` (undoes a run's `stem_gain` with `1 / stem_gain`).
+pub fn scale(pcm: &mut Pcm, factor: f32) {
+    if factor != 1.0 {
+        for c in &mut pcm.channels {
+            for v in c.iter_mut() {
+                *v *= factor;
+            }
+        }
+    }
+}
+
+/// A 32-bit float WAV file (WAVE_FORMAT_IEEE_FLOAT), as the engine's float parts are.
+pub fn float_wav(pcm: &Pcm) -> Vec<u8> {
+    let nch = pcm.channels.len();
+    let frames = pcm.frames();
+    let data_len = frames * nch * 4;
+    let mut out = Vec::with_capacity(44 + data_len);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&((36 + data_len) as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&3u16.to_le_bytes());
+    out.extend_from_slice(&(nch as u16).to_le_bytes());
+    out.extend_from_slice(&pcm.sample_rate.to_le_bytes());
+    out.extend_from_slice(&(pcm.sample_rate * nch as u32 * 4).to_le_bytes());
+    out.extend_from_slice(&((nch * 4) as u16).to_le_bytes());
+    out.extend_from_slice(&32u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&(data_len as u32).to_le_bytes());
+    for i in 0..frames {
+        for c in &pcm.channels {
+            out.extend_from_slice(&c[i].to_le_bytes());
+        }
+    }
+    out
 }
 
 /// A rate converter: L/M is to/from in lowest terms; `table` holds L rows of `taps`
@@ -271,7 +377,14 @@ pub fn encode(pcm: &Pcm, source_rate: u32, peaks: &[f32]) -> Vec<u8> {
 
 /// Read, measure and convert one stem file: the whole of `read_stem_pcm` but the file access.
 pub fn prepare(bytes: &[u8], target_rate: Option<u32>, buckets: usize) -> Result<Vec<u8>, String> {
-    let pcm = parse_wav(bytes)?;
+    prepare_scaled(bytes, target_rate, buckets, 1.0)
+}
+
+/// `prepare`, with every sample multiplied by `unscale` first (1 / the run's `stem_gain`), so the
+/// samples and the waveform are at the track's level.
+pub fn prepare_scaled(bytes: &[u8], target_rate: Option<u32>, buckets: usize, unscale: f32) -> Result<Vec<u8>, String> {
+    let mut pcm = parse_audio(bytes)?;
+    scale(&mut pcm, unscale);
     let source_rate = pcm.sample_rate;
     let peaks = peaks(&pcm.channels, buckets);
     let pcm = match target_rate {
@@ -345,10 +458,55 @@ mod tests {
         assert!((pcm.channels[0][1] + 0.5).abs() < 1e-4);
     }
 
+    /// A 16-bit FLAC file of interleaved stereo samples, as the Android build writes them
+    /// (`sep/src/flac.rs`; libsndfile's FLAC, which the engine uses, reads the same way).
+    fn flac_16(left: &[i32], right: &[i32], rate: u32) -> Vec<u8> {
+        use flacenc::bitsink::ByteSink;
+        use flacenc::component::BitRepr;
+        use flacenc::error::Verify;
+        let interleaved: Vec<i32> = left.iter().zip(right).flat_map(|(l, r)| [*l, *r]).collect();
+        let config = flacenc::config::Encoder::default().into_verified().unwrap();
+        let source = flacenc::source::MemSource::from_samples(&interleaved, 2, 16, rate as usize);
+        let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size).unwrap();
+        let mut sink = ByteSink::new();
+        stream.write(&mut sink).unwrap();
+        let mut bytes = sink.into_inner();
+        let (min, max) = bytes[8..12].split_at_mut(2); // min block size = max (see flac.rs)
+        min.copy_from_slice(max);
+        bytes
+    }
+
+    #[test]
+    fn reads_16_bit_flac_exactly_and_undoes_the_runs_gain() {
+        let n = 4096 * 3 + 77; // a short last block
+        let left: Vec<i32> = (0..n).map(|i| ((i as f32 * 0.013).sin() * 30000.0) as i32).collect();
+        let right: Vec<i32> = left.iter().map(|v| -v / 2).collect();
+        let bytes = flac_16(&left, &right, 44_100);
+        let pcm = parse_audio(&bytes).unwrap();
+        assert_eq!((pcm.sample_rate, pcm.channels.len(), pcm.frames()), (44_100, 2, n));
+        assert!(pcm.channels[0].iter().zip(&left).all(|(a, b)| *a == *b as f32 / 32768.0));
+        assert!(pcm.channels[1].iter().zip(&right).all(|(a, b)| *a == *b as f32 / 32768.0));
+        // prepare_scaled: header, then peaks and samples at the track's level.
+        let gain = 0.8f32;
+        let out = prepare_scaled(&bytes, None, 4, 1.0 / gain).unwrap();
+        let f = |o: usize| f32::from_le_bytes(out[o..o + 4].try_into().unwrap());
+        let peak = left.iter().map(|v| v.abs()).max().unwrap() as f32 / 32768.0 / gain;
+        assert!((0..4).map(|k| f(HEADER_BYTES + 4 * k)).fold(0.0, f32::max) - peak < 1e-6);
+        let first = HEADER_BYTES + 16;
+        assert!((f(first + 4 * 100) - left[100] as f32 / 32768.0 / gain).abs() < 1e-7);
+    }
+
+    #[test]
+    fn a_float_wav_written_here_reads_back_exactly() {
+        let pcm = Pcm { sample_rate: 44_100, channels: vec![vec![0.25, -1.5, 0.0], vec![1.0, 0.5, -0.125]] };
+        assert_eq!(parse_audio(&float_wav(&pcm)).unwrap(), pcm);
+    }
+
     #[test]
     fn refuses_what_is_not_a_wav() {
         assert!(parse_wav(b"not a wav file at all").is_err());
         assert!(parse_wav(b"RIFF\0\0\0\0WAVE").is_err());
+        assert!(parse_audio(b"fLaC and then nothing a decoder can read").is_err());
     }
 
     #[test]

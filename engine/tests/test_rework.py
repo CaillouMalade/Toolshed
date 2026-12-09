@@ -62,12 +62,26 @@ def fakes(monkeypatch):
 
 @pytest.fixture(scope="module")
 def first_run(tmp_path_factory):
-    """One `process` run, copied fresh for every test (separating takes a few seconds)."""
+    """One `process` run, copied fresh for every test (separating takes a few seconds). A float
+    WAV run, as every run was before the FLAC prototype (storage.py): these tests check that such
+    runs keep working exactly as before; test_storage.py does the same for FLAC runs."""
+    import os
+
+    from music_encoder_engine import storage
+
     root = tmp_path_factory.mktemp("rework")
     band = synth.band_mix(8.0, 44100)
     wav = write_test_wav(root / "band.wav", synth.to_stereo(sum(band.values())))
     out = root / "run"
-    pipeline.process(wav, out, "cpu", "hpss-baseline", Reporter(io.StringIO(), True))
+    before = os.environ.get(storage.FORMAT_ENV)
+    os.environ[storage.FORMAT_ENV] = "wav"
+    try:
+        pipeline.process(wav, out, "cpu", "hpss-baseline", Reporter(io.StringIO(), True))
+    finally:
+        if before is None:
+            del os.environ[storage.FORMAT_ENV]
+        else:
+            os.environ[storage.FORMAT_ENV] = before
     return out
 
 

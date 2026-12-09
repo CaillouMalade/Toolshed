@@ -506,13 +506,13 @@
       "flags": [
         "weak copyleft: MPL-2.0"
       ],
-      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player; desktop, storage prototype: toolshed-pcm reads 16-bit FLAC parts with Symphonia's FLAC reader only). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
     },
     "crate:symphonia-bundle-flac": {
       "flags": [
         "weak copyleft: MPL-2.0"
       ],
-      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player; desktop, storage prototype: toolshed-pcm reads 16-bit FLAC parts with Symphonia's FLAC reader only). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
     },
     "crate:symphonia-bundle-mp3": {
       "flags": [
@@ -548,13 +548,13 @@
       "flags": [
         "weak copyleft: MPL-2.0"
       ],
-      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player; desktop, storage prototype: toolshed-pcm reads 16-bit FLAC parts with Symphonia's FLAC reader only). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
     },
     "crate:symphonia-core": {
       "flags": [
         "weak copyleft: MPL-2.0"
       ],
-      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player; desktop, storage prototype: toolshed-pcm reads 16-bit FLAC parts with Symphonia's FLAC reader only). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
     },
     "crate:symphonia-format-isomp4": {
       "flags": [
@@ -584,7 +584,7 @@
       "flags": [
         "weak copyleft: MPL-2.0"
       ],
-      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+      "note": "Mozilla Public License 2.0, used unmodified (Android build: Symphonia reads audio files in toolshed-sep and toolshed-player; desktop, storage prototype: toolshed-pcm reads 16-bit FLAC parts with Symphonia's FLAC reader only). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
     }
   }
 }

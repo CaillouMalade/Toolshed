@@ -130,6 +130,9 @@ export interface EditInfo {
   /** The parts this change wrote. */
   changed: string[];
   seconds?: number | null;
+  /** False once the parts from before this change were removed (storage prototype: only the
+   * last change can be undone on its own; going back to the first separation always works). */
+  undoable?: boolean;
 }
 
 /** Messages streamed from the Rust core over the run's Tauri channel. */

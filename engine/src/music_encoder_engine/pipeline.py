@@ -1,4 +1,4 @@
-"""[fetch ->] decode -> separate -> write stems and mix.wav -> describe -> result.json -> chords.
+"""[fetch ->] decode -> separate -> write stems and mix -> describe -> result.json -> chords.
 
 `fetch` only runs when the input is a link (links/fetch.py): the audio is downloaded into a
 temporary folder, decoded, and deleted as soon as it has been decoded, whatever happens next."""
@@ -15,8 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__
-from .decode import CHANNELS, decode_to_wav, load_wav, probe, write_wav
+from . import __version__, storage
+from .decode import CHANNELS, decode_to_wav, load_wav, probe
 from .describe import describe, warm_up
 from .errors import EngineError
 from .links.urls import looks_like_link, normalize
@@ -26,7 +26,7 @@ from .separation import (CPU_DEFAULT_MODEL, DEFAULT_MODEL, Separator, cuda_avail
 
 log = logging.getLogger(__name__)
 SCHEMA_VERSION = 1
-MIX_FILE = "mix.wav"
+MIX_NAME = "mix"  # mix.flac, or mix.wav for float WAV runs (storage.py)
 
 
 def resolve_device(requested: str) -> str:
@@ -171,10 +171,15 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
         t = time.perf_counter()
         reporter.update("decode", 0.0, "Reading input with ffmpeg")
         info = probe(input_path)
+        # Separating again from the original an earlier run kept: that file is stored at the
+        # earlier run's gain (storage.py), which is undone here, and it is shared, not copied.
+        kept = None if is_link else storage.kept_original_of(input_path)
         with tempfile.TemporaryDirectory(prefix="music-encoder-") as tmp:
             wav_path = Path(tmp) / "mix.wav"
             decode_to_wav(input_path, wav_path, separator.sample_rate, CHANNELS, info.channels)
             mix, sr = load_wav(wav_path)
+        if kept is not None and storage.mix_gain(kept[1]) != 1.0:
+            mix *= np.float32(1.0 / storage.mix_gain(kept[1]))
     if mix.shape[1] == 0:
         raise EngineError("the input's audio stream is empty", "decode", "decode")
     duration = mix.shape[1] / sr
@@ -228,21 +233,44 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
     timings["separate_s"] = time.perf_counter() - t
     reporter.update("separate", 1.0, "Separation finished")
 
-    # 4. write stems
+    # 4. write stems, and the original next to them (storage.py: 16-bit FLAC at one gain for
+    # the whole run, or 32-bit float WAV). The app plays the original to compare a part with the
+    # track, and `rework` separates it again without fetching or decoding anything.
     t = time.perf_counter()
-    for i, name in enumerate(separator.sources):
-        try:
-            write_wav(stems_dir / f"{name}.wav", stems[name], sr)
-        except Exception as exc:
-            raise EngineError(f"could not write stem {name}: {exc}", "io", "write") from exc
-        reporter.update("write", (i + 1) / (len(separator.sources) + 1), f"Wrote stems/{name}.wav")
-    # The decoded original, kept next to the parts: the app plays it to compare a part with the
-    # track (A/B), and `rework` separates it again without fetching or decoding anything.
+    fmt = storage.new_run_format()
+    ext = storage.suffix(fmt)
+    mix_file = MIX_NAME + ext
+    # An original shared with the run it came from keeps its own gain; nothing else is written.
+    share = (kept is not None and fmt == storage.FLAC and input_path.suffix.lower() == ext
+             and storage.run_format(kept[1]) == fmt and info.sample_rate == sr and info.channels == CHANNELS)
+    gain = storage.gain_for(mix, *(stems[name] for name in separator.sources)) if fmt == storage.FLAC else 1.0
+    done = [0]
+    total_files = len(separator.sources) + 1
+
+    def wrote(path: Path) -> None:
+        done[0] += 1
+        rel = path.relative_to(out_dir).as_posix()
+        reporter.update("write", min(done[0] / total_files, 0.99), f"Wrote {rel}")
+
+    jobs = [(stems_dir / f"{name}{ext}", stems[name]) for name in separator.sources]
+    if not share:
+        jobs.append((out_dir / mix_file, mix))
     try:
-        write_wav(out_dir / MIX_FILE, mix, sr)
+        clipped = storage.write_parts(jobs, sr, fmt, gain, on_done=wrote)
     except Exception as exc:
-        raise EngineError(f"could not write {MIX_FILE}: {exc}", "io", "write") from exc
-    reporter.update("write", 1.0, f"Wrote {MIX_FILE}")
+        raise EngineError(f"could not write the parts: {exc}", "io", "write") from exc
+    mix_info: dict = {"path": mix_file}
+    if share:
+        try:
+            how = storage.link_or_copy(input_path, out_dir / mix_file)
+        except OSError as exc:
+            raise EngineError(f"could not write {mix_file}: {exc}", "io", "write") from exc
+        mix_info["gain"] = storage.mix_gain(kept[1])
+        mix_info["shared_with"] = kept[0].name
+        log.info("original %s from %s (%s)", how, kept[0].name, mix_file)
+    if clipped:
+        log.warning("%d samples clipped while writing the parts", clipped)
+    reporter.update("write", 1.0, f"Wrote {mix_file}")
     timings["write_s"] = time.perf_counter() - t
 
     # 5. describe
@@ -255,7 +283,7 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
 
     timings["total_s"] = time.perf_counter() - t_start
     for stem in activity:
-        stem["path"] = f"stems/{stem['name']}.wav"
+        stem["path"] = f"stems/{stem['name']}{ext}"
     result = {
         "schema_version": SCHEMA_VERSION,
         "engine": {"name": "music-encoder-engine", "version": __version__},
@@ -267,11 +295,13 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
             "original_channels": info.channels,
             **({"link": link} if link else {}),
         },
-        "audio": {"sample_rate": sr, "channels": int(mix.shape[0]), "sample_format": "float32",
+        "audio": {"sample_rate": sr, "channels": int(mix.shape[0]),
+                  "sample_format": "int16" if fmt == storage.FLAC else "float32",
                   "duration_s": round(duration, 2), "num_samples": int(mix.shape[1])},
-        "mix": {"path": MIX_FILE},
+        "mix": mix_info,
         "separator": {"name": separator.name, "device": device, **separator.info(),
-                      "sources": separator.sources, "first_download": first_download},
+                      "sources": separator.sources, "first_download": first_download,
+                      **({"stem_gain": gain, "format": fmt} if fmt == storage.FLAC else {})},
         "stems": [{k: s[k] for k in ("name", "path", "present", "energy_share", "rms_dbfs",
                                      "active_seconds", "active_ranges")} for s in activity],
         "description": description,
