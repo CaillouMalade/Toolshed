@@ -15,12 +15,16 @@ import { seekKeyTarget, SKIP_SECONDS } from "../mixer/shortcuts";
 import { usePlayheadFrame, usePlayheadValue, type Playhead } from "../playhead";
 import type { Action, MixerState } from "../state";
 import type { Player } from "../usePlayer";
+import { canKeep, type KeptLoop } from "../practiceMemory";
 import { Icon } from "./Icon";
 
 interface Props {
   player: Pick<Player, "playing" | "playhead" | "duration" | "toggle" | "seek" | "skip" | "stop">;
   mixer: Pick<MixerState, "speed" | "loop">;
   dispatch: Dispatch<Action>;
+  /** Practice memory (a prototype behind a flag): the track's kept loops, and Keep. Absent, the
+   * bar is v0.4.1's. */
+  keep?: { loops: readonly KeptLoop[]; onKeep: () => void };
 }
 
 /**
@@ -44,7 +48,7 @@ function SpeedSaid({ speed }: { speed: number }) {
   );
 }
 
-export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch }: Props) {
+export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch, keep }: Props) {
   const { a, b, on } = mixer.loop;
   const loopReady = a !== null && b !== null;
   const slowest = mixer.speed <= MIN_SPEED + 1e-9;
@@ -158,6 +162,19 @@ export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch }: Pr
           >
             <Icon name="close" size={16} />
           </button>
+          {/* Kept in the layout when there is nothing to keep, so the seek line keeps its width. */}
+          {keep && (
+            <button
+              type="button"
+              className="btn btn-sm loop-point pb-keep"
+              title="Keep this loop (K)"
+              data-testid="pb-keep"
+              style={canKeep(keep.loops, mixer.loop) ? undefined : { visibility: "hidden" }}
+              onClick={keep.onKeep}
+            >
+              Keep
+            </button>
+          )}
         </div>
 
       </div>

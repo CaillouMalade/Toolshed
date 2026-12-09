@@ -3,6 +3,7 @@ import { initialState, reducer, type Action, type AppState } from "./state";
 import { sampleResult } from "./test/fixtures";
 import { isAudible } from "./mixer/gains";
 import { libraryEntry } from "./test/linkFixtures";
+import type { PracticeFile } from "./practiceMemory";
 
 const apply = (actions: Action[], from: AppState = initialState) => actions.reduce(reducer, from);
 const ev = (stage: string, percent: number, message = "") => ({ type: "engine_event" as const, event: { event: "progress" as const, stage, percent, message } });
@@ -370,5 +371,79 @@ describe("looping a section", () => {
     expect(s.mixer.loop).toEqual({ a: 10, b: 20, on: false });
     s = reducer(s, { type: "loop_region", start: 30, end: 40, duration: 183.42 });
     expect(s.mixer.loop).toEqual({ a: 30, b: 40, on: true });
+  });
+});
+
+describe("practice memory (prototype)", () => {
+  const D = 183.42;
+  const ready = (run = "d") =>
+    apply([
+      { type: "run_requested", inputPath: "x" },
+      { type: "run_succeeded", outcome: { run_dir: run, result: sampleResult() } },
+      { type: "audio_loaded" },
+    ]);
+  const practice = (over: Partial<PracticeFile> = {}): PracticeFile => ({
+    schema_version: 1,
+    kind: "practice",
+    speed: 0.7,
+    keep_pitch: true,
+    transpose: -2,
+    channels: [{ name: "bass", volume_db: -6, muted: true, solo: false }],
+    loop: { a: 72.4, b: 84.1 },
+    position_s: 72.4,
+    loops: [{ start: 72.4, end: 84.1, speed: 0.7 }],
+    ...over,
+  });
+  const loopAB = (a: number, b: number): Action[] => [
+    { type: "set_loop_point", which: "a", time: a, duration: D },
+    { type: "set_loop_point", which: "b", time: b, duration: D },
+  ];
+
+  it("a track's file restores its mixer: its own speed, A and B with the loop off, its kept loops", () => {
+    const s = reducer(ready(), { type: "practice_restored", practice: practice(), duration: D });
+    expect(s.mixer.speed).toBe(0.7);
+    expect(s.mixer.transpose).toBe(-2);
+    expect(s.mixer.loop).toEqual({ a: 72.4, b: 84.1, on: false });
+    expect(s.mixer.channels.find((c) => c.name === "bass")).toEqual({ name: "bass", volumeDb: -6, muted: true, solo: false });
+    expect(s.mixer.channels.find((c) => c.name === "drums")).toEqual({ name: "drums", volumeDb: 0, muted: false, solo: false });
+    expect(s.mixer.keptLoops).toEqual([{ start: 72.4, end: 84.1, speed: 0.7 }]);
+    // Only over the mixer: not while a track is still loading.
+    const loading = apply([{ type: "run_requested", inputPath: "x" }, { type: "run_succeeded", outcome: { run_dir: "d", result: sampleResult() } }]);
+    expect(reducer(loading, { type: "practice_restored", practice: practice(), duration: D })).toBe(loading);
+  });
+
+  it("keeps the loop at the speed now, and removes it", () => {
+    let s = apply([...loopAB(10, 20), { type: "set_speed", speed: 0.8 }, { type: "keep_loop" }], ready());
+    expect(s.mixer.keptLoops).toEqual([{ start: 10, end: 20, speed: 0.8 }]);
+    s = apply([...loopAB(5, 8), { type: "keep_loop" }], s);
+    expect(s.mixer.keptLoops?.map((l) => l.start)).toEqual([5, 10]);
+    s = reducer(s, { type: "remove_kept_loop", index: 0 });
+    expect(s.mixer.keptLoops).toEqual([{ start: 10, end: 20, speed: 0.8 }]);
+    expect(reducer(s, { type: "remove_kept_loop", index: 5 })).toBe(s);
+    // Nothing to keep without A and B.
+    const none = ready();
+    expect(reducer(none, { type: "keep_loop" })).toBe(none);
+  });
+
+  it("a speed change while a kept loop runs is written to it; not when another loop runs", () => {
+    let s = apply([...loopAB(10, 20), { type: "keep_loop" }], ready());
+    expect(s.mixer.loop.on).toBe(true);
+    s = apply([{ type: "step_speed", delta: -1 }, { type: "step_speed", delta: -1 }], s);
+    expect(s.mixer.keptLoops).toEqual([{ start: 10, end: 20, speed: 0.9 }]);
+    s = reducer(s, { type: "set_speed", speed: 0.6 });
+    expect(s.mixer.keptLoops?.[0].speed).toBe(0.6);
+    // Loop off: the kept loop keeps its speed.
+    s = apply([{ type: "toggle_loop" }, { type: "set_speed", speed: 1 }], s);
+    expect(s.mixer.keptLoops?.[0].speed).toBe(0.6);
+    // Another loop running: the same.
+    s = apply([...loopAB(40, 50), { type: "set_speed", speed: 0.5 }], s);
+    expect(s.mixer.keptLoops?.[0].speed).toBe(0.6);
+  });
+
+  it("a new track starts with no kept loops", () => {
+    const s = apply([...loopAB(10, 20), { type: "keep_loop" }], ready());
+    expect(reducer(s, { type: "run_requested", inputPath: "y" }).mixer.keptLoops).toBeUndefined();
+    expect(reducer(s, { type: "reset" }).mixer.keptLoops).toBeUndefined();
+    expect(reducer(s, { type: "library_opened", outcome: { run_dir: "e", result: sampleResult() }, entry: libraryEntry(), inputPath: "z", label: null }).mixer.keptLoops).toBeUndefined();
   });
 });

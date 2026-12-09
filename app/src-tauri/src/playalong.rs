@@ -257,6 +257,194 @@ pub fn save_chord_edits(run_dir: &Path, edits: &serde_json::Value) -> Result<(),
     write_atomically(&run_dir.join(FOLDER).join(CHORD_EDITS_FILE), &bytes)
 }
 
+// ---------- Practice memory (a prototype behind a flag in the app) ----------
+
+/// How the track was left: mix, speed, transpose, loop, position and kept loops (app
+/// `practiceMemory.ts`). In the run folder itself, so it goes with the track when the track is
+/// deleted. Written by the app, never by the engine.
+pub const PRACTICE_FILE: &str = "practice.json";
+const MAX_PRACTICE_BYTES: usize = 64 * 1024;
+const MAX_KEPT_LOOPS: usize = 12;
+const MAX_PARTS: usize = 64;
+
+/// What `practice_load` found: no file, a file the app can use, or one it cannot (never
+/// written over, never deleted).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+pub enum PracticeLoad {
+    None,
+    Ok { file: serde_json::Value },
+    Invalid,
+}
+
+fn finite(v: Option<&serde_json::Value>) -> Option<f64> {
+    v.and_then(|x| x.as_f64()).filter(|x| x.is_finite())
+}
+
+fn time(v: Option<&serde_json::Value>) -> bool {
+    finite(v).is_some_and(|t| t >= 0.0)
+}
+
+/// The file as the app writes it: schema 1, kind "practice", values in the app's own ranges
+/// (speed 0.5 to 1.5, transpose -12 to 12, volume -40 to +6 dB), at most twelve kept loops.
+pub fn valid_practice(v: &serde_json::Value) -> bool {
+    let speed_ok = |x: Option<&serde_json::Value>| finite(x).is_some_and(|s| (0.5..=1.5).contains(&s));
+    let header = v.get("schema_version").and_then(|x| x.as_u64()) == Some(1)
+        && v.get("kind").and_then(|x| x.as_str()) == Some("practice")
+        && speed_ok(v.get("speed"))
+        && v.get("keep_pitch").is_some_and(|x| x.is_boolean())
+        && v.get("transpose").and_then(|x| x.as_i64()).is_some_and(|t| (-12..=12).contains(&t))
+        && time(v.get("position_s"));
+    let channels_ok = v.get("channels").and_then(|x| x.as_array()).is_some_and(|cs| {
+        cs.len() <= MAX_PARTS
+            && cs.iter().all(|c| {
+                c.get("name").and_then(|x| x.as_str()).is_some_and(|n| !n.is_empty() && n.len() <= 64)
+                    && finite(c.get("volume_db")).is_some_and(|db| (-40.0..=6.0).contains(&db))
+                    && c.get("muted").is_some_and(|x| x.is_boolean())
+                    && c.get("solo").is_some_and(|x| x.is_boolean())
+            })
+    });
+    let point = |x: Option<&serde_json::Value>| x.is_some_and(|p| p.is_null() || time(Some(p)));
+    let loop_ok = match v.get("loop") {
+        Some(serde_json::Value::Null) => true,
+        Some(l) => l.is_object() && point(l.get("a")) && point(l.get("b")),
+        None => false,
+    };
+    let loops_ok = v.get("loops").and_then(|x| x.as_array()).is_some_and(|ls| {
+        ls.len() <= MAX_KEPT_LOOPS
+            && ls.iter().all(|l| {
+                matches!((finite(l.get("start")), finite(l.get("end"))), (Some(a), Some(b)) if a >= 0.0 && b > a) && speed_ok(l.get("speed"))
+            })
+    });
+    header && channels_ok && loop_ok && loops_ok
+}
+
+/// Read the track's practice file.
+pub fn load_practice(run_dir: &Path) -> PracticeLoad {
+    let path = run_dir.join(PRACTICE_FILE);
+    let Ok(meta) = std::fs::metadata(&path) else {
+        return PracticeLoad::None;
+    };
+    if !meta.is_file() || meta.len() > MAX_PRACTICE_BYTES as u64 {
+        return PracticeLoad::Invalid;
+    }
+    let Ok(bytes) = std::fs::read(&path) else {
+        return PracticeLoad::Invalid;
+    };
+    match serde_json::from_slice::<serde_json::Value>(&bytes) {
+        Ok(file) if valid_practice(&file) => PracticeLoad::Ok { file },
+        _ => PracticeLoad::Invalid,
+    }
+}
+
+/// Write the track's practice file (a temporary file, then a rename). Refused when the file is
+/// not in the expected form, or when the one there cannot be read (a newer version's, say):
+/// that one is left as it is.
+pub fn save_practice(run_dir: &Path, file: &serde_json::Value) -> Result<(), AppError> {
+    if !valid_practice(file) {
+        return Err(AppError::new(ErrorKind::InvalidInput, "This practice file cannot be saved: it is not in the expected form."));
+    }
+    if load_practice(run_dir) == PracticeLoad::Invalid {
+        return Err(AppError::new(ErrorKind::InvalidInput, "The track's practice file is not one this version can read; it was left as it is."));
+    }
+    let bytes = serde_json::to_vec(file).map_err(|e| AppError::new(ErrorKind::InvalidInput, e.to_string()))?;
+    if bytes.len() > MAX_PRACTICE_BYTES {
+        return Err(AppError::new(ErrorKind::InvalidInput, "The practice file is too large to save."));
+    }
+    write_atomically(&run_dir.join(PRACTICE_FILE), &bytes)
+}
+
+/// The page's last write before the window closes. The page writes asynchronously (a command), so
+/// once the window is gone it is too late: with practice memory on, the page asks to be told
+/// first (`practice_watch_close`), the close waits for its `practice_flushed`, at most
+/// FLUSH_WAIT. With the flag off nothing asks, and closing is as before. macOS's Quit (Cmd+Q)
+/// ends the app without asking anyone, so it is not held here.
+pub const FLUSH_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+/// The event the page writes on.
+pub const FLUSH_EVENT: &str = "practice-flush";
+
+/// What was held: closing a window (its label) or the app exiting (its code).
+#[derive(Debug, Clone, PartialEq)]
+pub enum HeldClose {
+    Window(String),
+    Exit(i32),
+}
+
+#[derive(Debug, Default)]
+struct Gate {
+    watched: bool,
+    held: Option<HeldClose>,
+    done: bool,
+}
+
+/// Whether a close may go now (pure, so it is tested without a window).
+#[derive(Debug, Default)]
+pub struct CloseGate(Mutex<Gate>);
+
+impl CloseGate {
+    pub fn watch(&self) {
+        self.0.lock().unwrap().watched = true;
+    }
+
+    /// A close or an exit was asked for: true when it must wait for the page (and it is held).
+    /// Not watched, already written, or asked again while waiting: it goes.
+    pub fn hold(&self, what: HeldClose) -> bool {
+        let mut g = self.0.lock().unwrap();
+        if !g.watched || g.done || g.held.is_some() {
+            return false;
+        }
+        g.held = Some(what);
+        true
+    }
+
+    /// The page has written (or it took too long): what to close now, once.
+    pub fn release(&self) -> Option<HeldClose> {
+        let mut g = self.0.lock().unwrap();
+        if g.done {
+            return None;
+        }
+        g.done = true;
+        g.held.take()
+    }
+}
+
+/// Called for a close or an exit request: true when it was held (the caller prevents it).
+pub fn hold_close(app: &tauri::AppHandle, what: HeldClose) -> bool {
+    use tauri::{Emitter, Manager};
+    let Some(gate) = app.try_state::<CloseGate>() else {
+        return false;
+    };
+    if !gate.hold(what) {
+        return false;
+    }
+    if app.emit(FLUSH_EVENT, ()).is_err() {
+        // Nobody to tell: let it go now.
+        finish_close(app);
+        return true;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(FLUSH_WAIT);
+        finish_close(&app);
+    });
+    true
+}
+
+fn finish_close(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let Some(held) = app.try_state::<CloseGate>().and_then(|g| g.release()) else {
+        return;
+    };
+    match held {
+        HeldClose::Window(label) => {
+            if let Some(w) = app.get_webview_window(&label) {
+                let _ = w.close();
+            }
+        }
+        HeldClose::Exit(code) => app.exit(code),
+    }
+}
+
 /// "Artist - Title" (or en dash) in a file name, the way many files are named.
 pub fn split_artist_title(name: &str) -> Option<(String, String)> {
     for sep in [" - ", " – ", " — "] {
@@ -575,6 +763,32 @@ pub fn chord_edits_save(app: tauri::AppHandle, run_dir: String, edits: serde_jso
     save_chord_edits(&dir, &edits)
 }
 
+/// How the track in `run_dir` was left (`practice.json`).
+#[tauri::command(async)]
+pub fn practice_load(app: tauri::AppHandle, run_dir: String) -> Result<PracticeLoad, AppError> {
+    let dir = checked_run_dir(&crate::runs_root(&app)?, Path::new(&run_dir))?;
+    Ok(load_practice(&dir))
+}
+
+/// Keep how the track in `run_dir` is left (`practice.json`).
+#[tauri::command(async)]
+pub fn practice_save(app: tauri::AppHandle, run_dir: String, file: serde_json::Value) -> Result<(), AppError> {
+    let dir = checked_run_dir(&crate::runs_root(&app)?, Path::new(&run_dir))?;
+    save_practice(&dir, &file)
+}
+
+/// Practice memory is on: tell the page before the window closes (see CloseGate).
+#[tauri::command]
+pub fn practice_watch_close(gate: tauri::State<'_, CloseGate>) {
+    gate.watch();
+}
+
+/// The page has written how the track was left: the held close goes on.
+#[tauri::command]
+pub fn practice_flushed(app: tauri::AppHandle) {
+    finish_close(&app);
+}
+
 /// Stop the play-along job in progress; false when there is none.
 #[cfg(not(target_os = "android"))]
 #[tauri::command]
@@ -642,6 +856,126 @@ mod tests {
         assert_eq!(args[2], "--sheet");
         assert!(args[3].ends_with(SHEET_TEXT_FILE) && args.last().unwrap() == "--json");
         std::fs::remove_dir_all(&run).unwrap();
+    }
+
+    fn practice(over: serde_json::Value) -> serde_json::Value {
+        let mut v = serde_json::json!({"schema_version": 1, "kind": "practice", "speed": 0.7, "keep_pitch": true, "transpose": -2,
+            "channels": [{"name": "guitar", "volume_db": 0.0, "muted": true, "solo": false}],
+            "loop": {"a": 72.4, "b": 84.1}, "position_s": 72.4, "loops": [{"start": 72.4, "end": 84.1, "speed": 0.7}]});
+        for (k, x) in over.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v
+    }
+
+    #[test]
+    fn practice_files_are_checked_saved_and_read_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let run = tmp.path().join("run");
+        finished_run(&run);
+        assert_eq!(load_practice(&run), PracticeLoad::None);
+        let good = practice(serde_json::json!({}));
+        save_practice(&run, &good).unwrap();
+        assert_eq!(load_practice(&run), PracticeLoad::Ok { file: good.clone() });
+        assert!(run.join(PRACTICE_FILE).is_file());
+        assert!(!run.join(format!(".{PRACTICE_FILE}.part")).exists(), "the temporary file is renamed");
+        // A, B or both unset, no loop at all, no kept loops: all fine.
+        for ok in [
+            serde_json::json!({"loop": null, "loops": []}),
+            serde_json::json!({"loop": {"a": 3.0, "b": null}}),
+            serde_json::json!({"speed": 1.5, "transpose": 12, "position_s": 0}),
+        ] {
+            let v = practice(ok);
+            save_practice(&run, &v).unwrap();
+            assert_eq!(load_practice(&run), PracticeLoad::Ok { file: v });
+        }
+        // What the app never writes is refused, and the file there stays as it was.
+        let twelve: Vec<_> = (0..13).map(|i| serde_json::json!({"start": i as f64, "end": i as f64 + 0.5, "speed": 1.0})).collect();
+        save_practice(&run, &good).unwrap();
+        for bad in [
+            serde_json::json!({"schema_version": 2}),
+            serde_json::json!({"kind": "chord_edits"}),
+            serde_json::json!({"speed": 9}),
+            serde_json::json!({"transpose": 2.5}),
+            serde_json::json!({"position_s": -1}),
+            serde_json::json!({"channels": [{"name": "guitar", "volume_db": 99, "muted": true, "solo": false}]}),
+            serde_json::json!({"channels": [{"name": "", "volume_db": 0, "muted": true, "solo": false}]}),
+            serde_json::json!({"loop": {"a": -3}}),
+            serde_json::json!({"loops": [{"start": 9.0, "end": 2.0, "speed": 1.0}]}),
+            serde_json::json!({"loops": twelve}),
+        ] {
+            let v = practice(bad);
+            assert!(save_practice(&run, &v).is_err(), "{v}");
+            assert_eq!(load_practice(&run), PracticeLoad::Ok { file: good.clone() });
+        }
+        assert!(save_practice(&run, &serde_json::json!(null)).is_err());
+    }
+
+    #[test]
+    fn a_practice_file_it_cannot_read_is_ignored_and_never_written_over() {
+        let tmp = tempfile::tempdir().unwrap();
+        let run = tmp.path().join("run");
+        finished_run(&run);
+        let good = practice(serde_json::json!({}));
+        let newer = serde_json::to_string(&practice(serde_json::json!({"schema_version": 2}))).unwrap();
+        let cut = serde_json::to_string(&good).unwrap();
+        let cut = &cut[..cut.len() / 2];
+        for text in ["", cut, newer.as_str(), "{\"kind\": \"practice\"}", "[]"] {
+            std::fs::write(run.join(PRACTICE_FILE), text).unwrap();
+            assert_eq!(load_practice(&run), PracticeLoad::Invalid, "{text}");
+            assert!(save_practice(&run, &good).is_err());
+            assert_eq!(std::fs::read_to_string(run.join(PRACTICE_FILE)).unwrap(), text, "left as it was");
+        }
+        std::fs::write(run.join(PRACTICE_FILE), vec![b' '; MAX_PRACTICE_BYTES + 1]).unwrap();
+        assert_eq!(load_practice(&run), PracticeLoad::Invalid);
+        // A folder where the file should be.
+        std::fs::remove_file(run.join(PRACTICE_FILE)).unwrap();
+        std::fs::create_dir(run.join(PRACTICE_FILE)).unwrap();
+        assert_eq!(load_practice(&run), PracticeLoad::Invalid);
+        assert!(save_practice(&run, &good).is_err());
+    }
+
+    #[test]
+    fn practice_files_only_inside_the_library() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("runs");
+        let run = root.join("20261209-000000-generated");
+        finished_run(&run);
+        let outside = tmp.path().join("elsewhere");
+        finished_run(&outside);
+        let saved = |dir: &Path| checked_run_dir(&root, dir).and_then(|d| save_practice(&d, &practice(serde_json::json!({}))));
+        assert!(saved(&run).is_ok());
+        assert!(saved(&outside).is_err());
+        assert!(saved(&run.join("stems")).is_err());
+        assert!(saved(&root.join("20261209-000000-generated").join("..").join("..").join("elsewhere")).is_err());
+        assert!(!outside.join(PRACTICE_FILE).exists());
+        assert!(!run.join("stems").join(PRACTICE_FILE).exists());
+    }
+
+    #[test]
+    fn a_close_waits_for_the_page_only_when_it_asked_and_only_once() {
+        let gate = CloseGate::default();
+        // Flag off: nobody watches, every close goes at once.
+        assert!(!gate.hold(HeldClose::Window("main".into())));
+        assert_eq!(gate.release(), None);
+        let gate = CloseGate::default();
+        gate.watch();
+        assert!(gate.hold(HeldClose::Window("main".into())));
+        // Asked again while waiting (a second click on the close button): it goes.
+        assert!(!gate.hold(HeldClose::Exit(0)));
+        // The page wrote: the window closes, once; the timer finding it done does nothing.
+        assert_eq!(gate.release(), Some(HeldClose::Window("main".into())));
+        assert_eq!(gate.release(), None);
+        // The close that follows, and the app's exit after it, are not held again.
+        assert!(!gate.hold(HeldClose::Window("main".into())));
+        assert!(!gate.hold(HeldClose::Exit(0)));
+    }
+
+    #[test]
+    fn the_load_answer_is_what_the_app_reads() {
+        assert_eq!(serde_json::to_value(PracticeLoad::None).unwrap(), serde_json::json!({"status": "none"}));
+        assert_eq!(serde_json::to_value(PracticeLoad::Invalid).unwrap(), serde_json::json!({"status": "invalid"}));
+        assert_eq!(serde_json::to_value(PracticeLoad::Ok { file: serde_json::json!({"k": 1}) }).unwrap(), serde_json::json!({"status": "ok", "file": {"k": 1}}));
     }
 
     #[test]

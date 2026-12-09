@@ -9,6 +9,7 @@ import { isAudible } from "./mixer/gains";
 import { ChannelState, clampDb, clampSpeed, SPEED_STEP } from "./mixer/gains";
 import { clampSemitones, NO_LOOP, setLoopPoint, toggleLoop, type LoopState } from "./mixer/practice";
 import type { ReworkChange } from "./fixes";
+import { applyPractice, keepLoop, removeKeptLoop, runningKept, type KeptLoop, type PracticeFile } from "./practiceMemory";
 
 /** The metronome slider's ends (audioEngine.ts METRONOME_MIN_DB, METRONOME_MAX_DB). */
 export const METRONOME_DB_RANGE = { min: -30, max: 12 } as const;
@@ -65,6 +66,9 @@ export interface MixerState {
   metronomeDb: number;
   /** What plays: the parts as mixed, or the original track (the A/B). Belongs to the track. */
   listen: "parts" | "original";
+  /** Loops kept in "Play a part on repeat" (practice memory, a prototype behind a flag); belongs
+   * to the track, absent for a new one. */
+  keptLoops?: KeptLoop[];
 }
 
 export interface AppState {
@@ -131,7 +135,12 @@ export type Action =
   | { type: "rework_failed"; error: AppError }
   | { type: "rework_dismissed" }
   /** A part the engine did not find, shown and heard anyway (this session only; Fix menu). */
-  | { type: "show_missing_part"; name: string };
+  | { type: "show_missing_part"; name: string }
+  /** The track's practice file, read when it opened (practiceMemory.ts). */
+  | { type: "practice_restored"; practice: PracticeFile; duration: number }
+  /** Keep the loop from A to B, at the speed now. */
+  | { type: "keep_loop" }
+  | { type: "remove_kept_loop"; index: number };
 
 const emptyProgress: Progress = { stage: "start", percent: 0, message: "", stages: [], durationS: null };
 
@@ -370,11 +379,11 @@ export function reducer(state: AppState, action: Action): AppState {
     }
 
     case "set_speed":
-      return { ...state, mixer: { ...state.mixer, speed: clampSpeed(action.speed) } };
+      return withSpeed({ ...state, mixer: { ...state.mixer, speed: clampSpeed(action.speed) } });
 
     case "step_speed": {
       const speed = clampSpeed(Math.round((state.mixer.speed + action.delta * SPEED_STEP) / SPEED_STEP) * SPEED_STEP);
-      return speed === state.mixer.speed ? state : withMixer(state, { speed });
+      return speed === state.mixer.speed ? state : withSpeed(withMixer(state, { speed }));
     }
 
     case "set_keep_pitch":
@@ -443,5 +452,29 @@ export function reducer(state: AppState, action: Action): AppState {
       const stems = state.result.stems.map((st) => (st.name === action.name ? { ...st, present: true } : st));
       return { ...state, result: { ...state.result, stems }, mixer: { ...state.mixer, focused: action.name } };
     }
+
+    case "practice_restored":
+      if (state.phase !== "ready") return state;
+      return { ...state, mixer: applyPractice(action.practice, state.mixer, action.duration) };
+
+    case "keep_loop": {
+      const { loop, speed } = state.mixer;
+      if (loop.a === null || loop.b === null) return state;
+      return withMixer(state, { keptLoops: keepLoop(state.mixer.keptLoops ?? [], { start: loop.a, end: loop.b, speed }) });
+    }
+
+    case "remove_kept_loop": {
+      const kept = state.mixer.keptLoops ?? [];
+      if (action.index < 0 || action.index >= kept.length) return state;
+      return withMixer(state, { keptLoops: removeKeptLoop(kept, action.index) });
+    }
   }
+}
+
+/** A speed change while a kept loop is the one playing is that loop's speed from now on. */
+function withSpeed(state: AppState): AppState {
+  const kept = state.mixer.keptLoops;
+  const at = runningKept(kept, state.mixer.loop);
+  if (!kept || at < 0 || kept[at].speed === state.mixer.speed) return state;
+  return withMixer(state, { keptLoops: kept.map((l, i) => (i === at ? { ...l, speed: state.mixer.speed } : l)) });
 }

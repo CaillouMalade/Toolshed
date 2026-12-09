@@ -40,7 +40,9 @@ import { entryLabel, entryMeta, formatBytes } from "./library";
 import { linkFromText } from "./links";
 import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkState";
 import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
-import { readLetterShortcuts, readMetronomeDb, writeLetterShortcuts, writeMetronomeDb } from "./prefs";
+import { readLetterShortcuts, readMetronomeDb, readPracticeMemory, writeLetterShortcuts, writeMetronomeDb } from "./prefs";
+import { restoredPosition, runningKept, toPractice, type KeptLoop, type PracticeFile } from "./practiceMemory";
+import { loadPractice, onWindowClosing, PracticeSaver } from "./practiceStore";
 import { isMac, stepZoom, zoomKey } from "./zoom";
 import { clampMetronomeDb, initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
@@ -324,6 +326,95 @@ export function App() {
     heading?.focus(ANDROID ? { preventScroll: true } : undefined);
     setRunAnnounce(heading && change.sayWithFocus !== undefined ? change.sayWithFocus : change.say);
   }, [state.phase, state.error, state.inputLabel, state.inputPath, state.result, state.fromLibrary]);
+
+  // Practice memory (a prototype, off unless readPracticeMemory()): a track reopens as it was
+  // left, and loops can be kept. Nothing here runs with the flag off.
+  const [practiceOn] = useState(readPracticeMemory);
+  const saverRef = useRef<PracticeSaver | null>(null);
+  saverRef.current ??= new PracticeSaver();
+  /** The track whose file has been read: saving starts only after that. */
+  const [practiceFor, setPracticeFor] = useState<string | null>(null);
+  /** Where the playhead was at the last pause (the position is never saved while playing). */
+  const [pausedAt, setPausedAt] = useState(0);
+  /** The file as it would be now, for leaving the track and closing the window. */
+  const practiceNow = useRef<PracticeFile | null>(null);
+  const practiceDir = practiceOn && state.phase === "ready" ? state.runDir : null;
+  useEffect(() => {
+    if (!practiceDir) return;
+    const saver = saverRef.current!;
+    let live = true;
+    void loadPractice(practiceDir).then((got) => {
+      if (!live) return;
+      const p = playerRef.current;
+      let at = 0;
+      if (got.status === "ok") {
+        dispatch({ type: "practice_restored", practice: got.file, duration: p.duration });
+        at = restoredPosition(got.file, p.duration);
+        p.restore?.(at);
+      }
+      setPausedAt(at);
+      // A file this app cannot read is left as it is: nothing is written over it.
+      if (got.status !== "invalid") saver.begin(practiceDir, got.status === "ok" ? got.file : null);
+      setPracticeFor(practiceDir);
+    });
+    return () => {
+      live = false;
+      // Leaving the track: what changed is written now, with where the playhead is.
+      const last = practiceNow.current;
+      saver.end(last ? { ...last, position_s: playerRef.current.playhead.get() } : undefined);
+      practiceNow.current = null;
+      setPracticeFor(null);
+    };
+  }, [practiceDir]);
+  const { playing } = player;
+  useEffect(() => {
+    if (!practiceDir || playing) return;
+    const ph = playerRef.current.playhead;
+    setPausedAt(ph.get());
+    // A jump while paused (a seek, back to the start) is where the track now waits.
+    return ph.subscribe(setPausedAt);
+  }, [practiceDir, playing]);
+  useEffect(() => {
+    if (!practiceDir || practiceFor !== practiceDir) return;
+    const file = toPractice(state.mixer, pausedAt);
+    practiceNow.current = file;
+    saverRef.current!.change(file);
+  }, [practiceDir, practiceFor, state.mixer, pausedAt]);
+  // The window closing: written first, with where the playhead is.
+  useEffect(() => {
+    if (!practiceOn) return;
+    return onWindowClosing(() => {
+      const last = practiceNow.current;
+      if (!last) return Promise.resolve();
+      saverRef.current!.change({ ...last, position_s: playerRef.current.playhead.get() });
+      return saverRef.current!.flush();
+    });
+  }, [practiceOn]);
+  /** Keep the loop from A to B (Keep, K), and show it in "Play a part on repeat". */
+  const keepLoopNow = useCallback(() => {
+    const { loop } = stateRef.current.mixer;
+    if (loop.a === null || loop.b === null) return;
+    dispatch({ type: "keep_loop" });
+    openRepeat(true);
+  }, [openRepeat]);
+  /** A kept loop's button: loop it at its own speed (again: stop looping). */
+  const loopKept = useCallback(
+    (l: KeptLoop) => {
+      const { mixer } = stateRef.current;
+      const running = mixer.keptLoops?.[runningKept(mixer.keptLoops, mixer.loop)];
+      const stopping = running !== undefined && running.start === l.start && running.end === l.end;
+      loopSection(l.start, l.end);
+      if (!stopping) dispatch({ type: "set_speed", speed: l.speed });
+    },
+    [loopSection],
+  );
+  const removeKept = useCallback((index: number) => dispatch({ type: "remove_kept_loop", index }), []);
+  const keptLoops = state.mixer.keptLoops;
+  const keepBar = useMemo(() => (practiceOn ? { loops: keptLoops ?? [], onKeep: keepLoopNow } : undefined), [practiceOn, keptLoops, keepLoopNow]);
+  const keptCard = useMemo(
+    () => (practiceOn ? { loops: keptLoops ?? [], onLoop: loopKept, onRemove: removeKept } : undefined),
+    [practiceOn, keptLoops, loopKept, removeKept],
+  );
 
   // A change to the parts runs the engine too: one engine run at a time.
   const busy = state.phase === "running" || state.phase === "loading_audio" || state.rework.status === "running";
@@ -695,6 +786,7 @@ export function App() {
       }, {
         letters: letterShortcuts,
         outsideMixer: outsideMixer(target),
+        keep: practiceOn,
       });
       if (!shortcut) return;
       e.preventDefault();
@@ -726,11 +818,13 @@ export function App() {
           return dispatch({ type: "toggle_loop" });
         case "toggle_original":
           return dispatch({ type: "set_listen", listen: stateRef.current.mixer.listen === "original" ? "parts" : "original" });
+        case "keep_loop":
+          return keepLoopNow();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.phase, dialogOpen, letterShortcuts]);
+  }, [state.phase, dialogOpen, letterShortcuts, practiceOn, keepLoopNow]);
 
   // The export dialog belongs to the loaded track: close it when the track goes away.
   useEffect(() => {
@@ -1111,7 +1205,7 @@ export function App() {
                 pitchCorrectionAvailable={pitchCorrectionAvailable}
                 hasBeats={beats !== null}
               />
-              <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} />
+              <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} kept={keptCard} />
             </div>
             <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} originalButton={ANDROID} fix={fixContext} />
             {state.runDir && (
@@ -1153,7 +1247,7 @@ export function App() {
         )}
       </main>
 
-      {state.phase === "ready" && state.result && <PlayerBar player={player} mixer={state.mixer} dispatch={dispatch} />}
+      {state.phase === "ready" && state.result && <PlayerBar player={player} mixer={state.mixer} dispatch={dispatch} keep={keepBar} />}
 
       {dragging && state.phase !== "idle" && (
         <div className="drop-overlay" aria-hidden>

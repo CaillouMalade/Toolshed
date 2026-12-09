@@ -10,6 +10,7 @@
 //   S            hear the highlighted part alone, and everything again (a double-click on the chip)
 //   [ ]  L       set the loop's start / end, loop on or off
 //   O            hear the original track instead of the parts, and back (the A/B)
+//   K            keep the loop (practice memory, a prototype: only with `keep: true`)
 //
 // A shortcut never steals a key from a control that needs it: typing in a text field, Space on a
 // button or checkbox reached with the keyboard, arrows on a slider or a list. A button that was
@@ -30,7 +31,8 @@ export type Shortcut =
   | "loop_a"
   | "loop_b"
   | "toggle_loop"
-  | "toggle_original";
+  | "toggle_original"
+  | "keep_loop";
 
 /** Seconds the arrow keys and the player's -10 s and +10 s buttons move. */
 export const SKIP_SECONDS = 10;
@@ -61,6 +63,9 @@ export const SHORTCUT_HELP: { keys: string; action: string }[] = [
   { keys: "O", action: "original / parts" },
 ];
 
+/** K, listed only when practice memory is on. */
+export const KEEP_HELP = { keys: "K", action: "keep the loop" };
+
 /** Input types that do not take typed text (so letter shortcuts still work on them). */
 const NON_TEXT_INPUTS = new Set(["range", "checkbox", "radio", "button", "submit", "reset", "color", "file", "image"]);
 
@@ -85,7 +90,7 @@ function focusKind(target: KeyPress["target"]): Focus {
 
 const SYMBOLS = ["m", "s", "l", "o", "[", "]", "-", "+", "="];
 
-export function shortcutFor(press: KeyPress, opts: { letters?: boolean; outsideMixer?: boolean } = {}): Shortcut | null {
+export function shortcutFor(press: KeyPress, opts: { letters?: boolean; outsideMixer?: boolean; keep?: boolean } = {}): Shortcut | null {
   const letters = opts.letters ?? true;
   const focus = focusKind(press.target);
   if (focus === "text") return null;
@@ -110,7 +115,7 @@ export function shortcutFor(press: KeyPress, opts: { letters?: boolean; outsideM
     if (opts.outsideMixer || focus === "slider" || focus === "toggle") return null;
     return key === "ArrowUp" ? "row_up" : "row_down";
   }
-  if (!letters && SYMBOLS.includes(key)) return null;
+  if (!letters && (SYMBOLS.includes(key) || key === "k")) return null;
   if (key === "-") return "slower";
   if (key === "+" || key === "=") return "faster";
   if (press.repeat) return null;
@@ -120,6 +125,7 @@ export function shortcutFor(press: KeyPress, opts: { letters?: boolean; outsideM
   if (key === "o") return "toggle_original";
   if (key === "[") return "loop_a";
   if (key === "]") return "loop_b";
+  if (key === "k" && opts.keep) return "keep_loop";
   return null;
 }
 
