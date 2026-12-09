@@ -203,7 +203,7 @@ export function App() {
     if (own && own.length > 1) return own;
     return chords && chords.beats.length > 1 ? chords.beats : null;
   }, [state.result, chords]);
-  // Prototype PROTO_COUNTIN (off unless built with VITE_PROTO_COUNTIN=1): A and B snap to the
+  // Prototype PROTO_COUNTIN (off unless built with VITE_PROTO_COUNTIN=1, as the beta is): A and B snap to the
   // beats, and the Count-in box counts a bar's worth of beats (3 or 4 from the time signature,
   // else 4) before play. With the flag off, nothing here changes anything. On the phone the
   // points snap too, but there is no Count-in box: the count-in is the desktop's Web Audio

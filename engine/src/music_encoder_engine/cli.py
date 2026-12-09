@@ -7,7 +7,7 @@
     music-encoder-engine resolve <link> [--json] [--no-thumbnails]
     music-encoder-engine search <artist or title> [--json] [--limit N] [--no-thumbnails]
     music-encoder-engine version [--json]
-    music-encoder-engine chords <run-dir> [--sheet FILE] [--model none|chordnet] [--v3] [--json]
+    music-encoder-engine chords <run-dir> [--sheet FILE] [--model none|chordnet] [--v3|--no-v3] [--json]
     music-encoder-engine tab <run-dir> --part guitar|bass [--json]
     music-encoder-engine lyrics <run-dir> [--artist A] [--title T] [--source auto|lrclib|transcribe] [--device ...] [--json]
 
@@ -97,8 +97,9 @@ def add_playalong_commands(sub) -> None:
     c.add_argument("--model", choices=["none", "chordnet"], default="none",
                    help="chordnet: also listen with a learned chord model (27.5 MB download on first use; "
                         "personal use only, see THIRD_PARTY_NOTICES.md)")
-    c.add_argument("--v3", action="store_true",
-                   help="chords v3 (prototype): hear the chord without the bass, the bass only for the root")
+    c.add_argument("--v3", action=argparse.BooleanOptionalAction, default=None,
+                   help="chords v3 (prototype, on unless MUSIC_ENCODER_CHORDS_V3=0): hear the chord without "
+                        "the bass, the bass only for the root; --no-v3 gives chords v2")
     c.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
     t = sub.add_parser("tab", help="a draft tab of the guitar or bass part of a separated track")
     t.add_argument("run_dir", type=Path, help="a folder `process` has finished")

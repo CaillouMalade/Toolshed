@@ -122,7 +122,7 @@ def test_a_bass_that_moves_no_longer_becomes_the_chords(tmp_path, style, seed):
     assert v3 > 0.9
     assert chords_found(out) <= 1.2 * len(song.chords)
 
-    old = json.loads(ch.run_chords(run, reporter()).read_text(encoding="utf-8"))  # v2, the default
+    old = json.loads(ch.run_chords(run, reporter(), v3=False).read_text(encoding="utf-8"))  # v2 (--no-v3)
     assert "harmony_without_bass" not in old and "bass_trust" not in old
     assert v3 > accuracy(song, old) + 0.15
     assert chords_found(old) > chords_found(out)
@@ -132,7 +132,7 @@ def test_a_walking_jazz_line_under_seventh_chords(tmp_path):
     song = ts.walking_song(3, duration=24.0, style="walk")
     run = ts.write_run(song, tmp_path / "run")
     out = json.loads(ch.run_chords(run, reporter(), v3=True).read_text(encoding="utf-8"))
-    old = json.loads(ch.run_chords(run, reporter()).read_text(encoding="utf-8"))  # v2, the default
+    old = json.loads(ch.run_chords(run, reporter(), v3=False).read_text(encoding="utf-8"))  # v2 (--no-v3)
     assert accuracy(song, out) > accuracy(song, old) + 0.15
     assert chords_found(out) < 0.6 * chords_found(old)  # v2 changed chord with the bass
 

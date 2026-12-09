@@ -1,7 +1,8 @@
 """Chords v3 behind its flag (docs/ideas/CHORDS_PROTOTYPE.md).
 
-Off (the default), `chords` must write what chords v2 wrote, byte for byte: the reference is a
-frozen copy of v0.4.1's chords.py (`chords_v2_reference.py`). On (`chords --v3`), the file says
+Off (`chords --no-v3`, MUSIC_ENCODER_CHORDS_V3=0; the default until 0.5.0-beta.1), `chords` must
+write what chords v2 wrote, byte for byte: the reference is a frozen copy of v0.4.1's chords.py
+(`chords_v2_reference.py`). On (the default since 0.5.0-beta.1, or `chords --v3`), the file says
 so. Stored results from both versions must mix: a song found with v2 and found again with v3,
 with the user's fixes and a pasted sheet beside it.
 
@@ -51,6 +52,7 @@ def test_off_is_v2_byte_for_byte(tmp_path, monkeypatch, name):
     run = ts.write_run(songs()[name], tmp_path / "run")
     monkeypatch.setattr(v2, "time", FROZEN_CLOCK)
     monkeypatch.setattr(ch, "time", FROZEN_CLOCK)
+    monkeypatch.setattr(ch, "HEAR_WITHOUT_BASS", False)  # as with MUSIC_ENCODER_CHORDS_V3=0
     runs = {k: Path(shutil.copytree(run, tmp_path / k)) for k in ("v2", "default", "off")}
     v2.run_chords(runs["v2"], reporter())
     ch.run_chords(runs["default"], reporter())
@@ -66,14 +68,17 @@ def test_off_is_v2_byte_for_byte(tmp_path, monkeypatch, name):
 def test_the_command_line_switch(tmp_path, monkeypatch):
     run = ts.write_run(ts.walking_song(1, duration=16.0, style="arp"), tmp_path / "run")
     monkeypatch.setattr(ch, "time", FROZEN_CLOCK)
-    assert cli.main(["chords", str(run)]) == 0
+    assert cli.main(["chords", str(run), "--no-v3"]) == 0
     off = (run / "playalong" / "chords.json").read_bytes()
     assert json.loads(off)["method"] == "chroma-templates-hmm/2"
     assert cli.main(["chords", str(run), "--v3"]) == 0
-    on = json.loads((run / "playalong" / "chords.json").read_bytes())
-    assert on["method"] == "chroma-templates-hmm/3"
-    assert on["harmony_without_bass"] is True and on["bass_trust"] == ch.MIN_TRUST
-    assert cli.main(["chords", str(run)]) == 0  # and back: the same file as the first time
+    on = (run / "playalong" / "chords.json").read_bytes()
+    assert json.loads(on)["method"] == "chroma-templates-hmm/3"
+    assert json.loads(on)["harmony_without_bass"] is True and json.loads(on)["bass_trust"] == ch.MIN_TRUST
+    monkeypatch.setattr(ch, "HEAR_WITHOUT_BASS", True)  # the default since 0.5.0-beta.1
+    assert cli.main(["chords", str(run)]) == 0
+    assert (run / "playalong" / "chords.json").read_bytes() == on
+    assert cli.main(["chords", str(run), "--no-v3"]) == 0  # and back: the same file as the first time
     assert (run / "playalong" / "chords.json").read_bytes() == off
 
 
@@ -109,8 +114,8 @@ def test_old_and_new_results_mix(tmp_path):
     assert sections["kind"] == "sections"
     # The new line still covers the song from start to end, so an edit at 2 to 4 s replaces part of it.
     assert new["chords"][0]["start"] <= 2.0 and new["chords"][-1]["end"] >= 4.0
-    # Found again with the flag off: v2's file again.
-    ch.run_chords(run, reporter())
+    # Found again with the flag off (--no-v3): v2's file again.
+    ch.run_chords(run, reporter(), v3=False)
     again = json.loads((pa / "chords.json").read_text(encoding="utf-8"))
     assert again["chords"] == old["chords"] and "bass_trust" not in again
 
@@ -143,24 +148,30 @@ def test_v3_with_the_chord_model_and_never_a_download_unasked(tmp_path, monkeypa
 
 # --- the switch itself, without audio (fast; `pytest tests/test_chords_flag.py -k switch`) -------
 
-def test_the_switch_is_off_by_default():
+def test_the_switch_is_on_by_default_and_the_environment_turns_it_off():
+    """On since 0.5.0-beta.1 (it was off in the prototype); MUSIC_ENCODER_CHORDS_V3=0 is the way
+    back to v2 for every run, `chords --no-v3` for one."""
     import inspect
 
-    assert ch.HEAR_WITHOUT_BASS is False
+    assert ch.v3_by_default({}) is True
+    for off in ("0", "off", "false", " NO "):
+        assert ch.v3_by_default({ch.V3_ENV: off}) is False, off
+    assert ch.v3_by_default({ch.V3_ENV: "1"}) is True
     assert inspect.signature(ch.run_chords).parameters["v3"].default is None  # None: the module's default
     assert ch.METHOD == "chroma-templates-hmm/2" and ch.METHOD_V3 == "chroma-templates-hmm/3"
 
 
 def test_the_switch_on_the_command_line_parser():
     parser = cli.build_parser(with_models=False)
-    assert parser.parse_args(["chords", "runs/x"]).v3 is False
+    assert parser.parse_args(["chords", "runs/x"]).v3 is None  # the engine's default (on)
     assert parser.parse_args(["chords", "runs/x", "--v3"]).v3 is True
+    assert parser.parse_args(["chords", "runs/x", "--no-v3"]).v3 is False
     both = parser.parse_args(["chords", "runs/x", "--v3", "--model", "chordnet", "--json"])
     assert both.v3 is True and both.model == "chordnet" and both.json is True
     assert parser.parse_args(["tab", "runs/x", "--part", "bass"]).command == "tab"  # other commands untouched
 
 
-@pytest.mark.parametrize("argv, v3", [([], False), (["--v3"], True)])
+@pytest.mark.parametrize("argv, v3", [([], None), (["--v3"], True), (["--no-v3"], False)])
 def test_the_switch_reaches_the_engine(tmp_path, monkeypatch, argv, v3):
     seen = {}
 

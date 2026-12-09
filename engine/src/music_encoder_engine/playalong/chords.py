@@ -2,7 +2,8 @@
 
 1. The harmonic parts (every stem but drums and vocals) are summed: drums smear the pitch
    picture and a sung melody adds notes that are not in the chord. With chords v3 (`v3`, a
-   prototype, off by default: `chords --v3`; off, the output is v2's byte for byte) the chord
+   prototype, on by default since 0.5.0-beta.1; `chords --no-v3` or MUSIC_ENCODER_CHORDS_V3=0
+   turn it off, and off the output is v2's byte for byte) the chord
    is heard WITHOUT the bass when the run has a bass stem and another harmonic part: a bass
    that walks, runs or spells out the chord put a new note in the picture on every beat, and
    the chords followed it (engine.md section 25). The bass is then used for the root only, as
@@ -39,6 +40,7 @@ named constant measured on the chord benchmark (eval/eval_chords.py, engine.md s
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,7 +52,7 @@ from ..errors import EngineError
 from . import common, sections
 
 METHOD = "chroma-templates-hmm/2"  # the default, chords v2
-METHOD_V3 = "chroma-templates-hmm/3"  # with `v3` (prototype, off by default)
+METHOD_V3 = "chroma-templates-hmm/3"  # with `v3` (prototype, on by default since 0.5.0-beta.1)
 VOCABULARY = "major-minor-seventh"
 HOP = 512
 BINS_PER_OCTAVE = 36
@@ -68,7 +70,17 @@ BASS_F0_BINS = 2 * BINS_PER_OCTAVE + 24  # fundamentals looked for from C1 to G#
 MOBILITY_LOW, MOBILITY_HIGH = 0.25, 0.8  # share of beats whose bass note changes: holding .. walking
 MIN_TRUST = 0.2  # the bass bonus of a walking bass, as a share of the full one
 RELATIVE_SHARE = 0.3  # share of a chord's bass on the note below for C to become Am7
-HEAR_WITHOUT_BASS = False  # v3 is a prototype: off unless asked for (`chords --v3`); off gives v2 byte for byte
+V3_ENV = "MUSIC_ENCODER_CHORDS_V3"
+
+
+def v3_by_default(env: dict | None = None) -> bool:
+    """Chords v3 unless MUSIC_ENCODER_CHORDS_V3=0 (on since 0.5.0-beta.1; it was a prototype
+    behind `chords --v3`). `chords --v3` and `--no-v3` decide for one run."""
+    value = (os.environ if env is None else env).get(V3_ENV, "1")
+    return value.strip().lower() not in ("0", "off", "false", "no")
+
+
+HEAR_WITHOUT_BASS = v3_by_default()  # off gives v2 byte for byte
 KEY_BONUS = 0.03  # added to the score of a chord diatonic to the key (0.06 in v0.3)
 CHANGE_PENALTY = 0.12  # cost of changing chord between two beats, in score units
 SEVENTH_MARGIN = 0.08  # a seventh's template must beat the triad's by this much over the chord
@@ -506,7 +518,8 @@ def run_chords(run_dir: Path, reporter: common.PlayAlongReporter, model: str = "
                v3: bool | None = None) -> Path:
     """chords.json for a finished run. `model` "chordnet" adds the optional learned model
     (downloaded on first use; chordmodel.py). `v3` hears the chord without the bass (chords v3,
-    a prototype; `None` takes HEAR_WITHOUT_BASS, off): off, the file is v2's byte for byte."""
+    a prototype; `None` takes HEAR_WITHOUT_BASS, on unless MUSIC_ENCODER_CHORDS_V3=0): off, the
+    file is v2's byte for byte."""
     v3 = HEAR_WITHOUT_BASS if v3 is None else bool(v3)
     t0 = time.perf_counter()
     reporter.update("start", 0, "Finding the chords")

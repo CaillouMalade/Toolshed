@@ -65,8 +65,9 @@ const PRACTICE_MEMORY = "musicEncoder.practiceMemory";
 
 /**
  * Pick up where you left off (a prototype, off by default): a track reopens as it was left and
- * loops can be kept. On when the build was made with VITE_PRACTICE_MEMORY=1, or when this
- * storage holds musicEncoder.practiceMemory = "on". Every part of the feature asks here.
+ * loops can be kept. On when the build was made with VITE_PRACTICE_MEMORY=1 (the beta's builds
+ * are: vite.config.ts), or when this storage holds musicEncoder.practiceMemory = "on". Every
+ * part of the feature asks here.
  */
 export function readPracticeMemory(): boolean {
   if (import.meta.env?.VITE_PRACTICE_MEMORY === "1") return true;
