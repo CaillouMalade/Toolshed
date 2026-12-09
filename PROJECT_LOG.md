@@ -2019,3 +2019,49 @@ docs/justification/engine.md section 25 has the details.
   without the bass; BS-RoFormer separations of the new sets not run; the machine rules held
   the separations to one song at a time behind a 12 GB gate (two features workers were killed
   when another session's emulator was running, and were rerun).
+
+## 2026-12-09: v0.5.0-beta.1, the Android work and four prototypes in one beta (branch `nightly`)
+
+Arthur asked for everything from today in one pre-release, desktop and Android together. On top
+of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `--no-ff`:
+`proto-storage`, `proto-chords`, `proto-practice`, `proto-countin`. Release notes draft:
+`docs/releases/v0.5.0-beta.1.md`.
+
+- **Storage against Android.** Both sides keep parts as 16-bit FLAC at one
+  `separator.stem_gain`. Text conflicts (fixes.ts, Cargo.toml/lock, the licence list, this log)
+  were merged keeping both. The real break was silent: the phone's Python bridge patched
+  `rework.write_wav`/`load_wav`, which storage.py replaced, and `load_mono` would have divided
+  the gain out a second time on the phone (the Rust core already undoes it). The bridge now
+  patches `storage.read_part` and `storage.write_parts`; the phone test fixture is a real phone
+  run (format flac, gain 0.8) so a double division fails the tests.
+- **Practice memory on the phone**: `practice_load`/`practice_save` registered in the phone's
+  commands over its own library, and `restore` on the native player. Count-in is desktop only
+  (it lives in the Web Audio engine); beat-snapped A and B work on both.
+- **On by default, off switches kept**: chords v3 (`MUSIC_ENCODER_CHORDS_V3=0`, `chords
+  --no-v3`); practice memory and count-in (`vite.config.ts` sets `VITE_PRACTICE_MEMORY=1` and
+  `VITE_PROTO_COUNTIN=1` for dev and builds; `=0` turns one off; tests unchanged); FLAC for new
+  songs (`MUSIC_ENCODER_STEM_FORMAT=wav`).
+- **v0.4.1's library is safe**: the bundle identifier stays `dev.musicencoder.app`, so the beta
+  replaces v0.4.1 and keeps its tracks. Old songs are never converted (a change to one is written
+  as float WAV), and the one-step undo prunes FLAC runs only, so an old song keeps the
+  `previous_stems` lists v0.4.1's undo reads. Songs made by the beta do not play in v0.4.1.
+- **Version** 0.5.0-beta.1 everywhere (engine 0.5.0b1); Android versionCode 4901 (preview 4001,
+  a final 0.5.0 would be 5000). `release.yml`: a tag with a hyphen drafts a pre-release with
+  `--latest=false`; plain tags unchanged.
+- **Verified on Windows**: `tsc` clean; vitest 771 passed, 1 skipped; engine pytest 411 passed
+  (full suite); `cargo test --workspace`: desktop 114 + 1, toolshed-pcm 10, toolshed-player 42
+  (3 ignored), toolshed-sep 20. NSIS installer built (`Toolshed_0.5.0-beta.1_x64-setup.exe`,
+  2.6 MB). The built app, on a scratch library (`MUSIC_ENCODER_DATA_DIR`) with a generated
+  float WAV track and a FLAC one: both open and play, Keep and Count-in show, the activity log
+  says "Toolshed 0.5.0-beta.1 started", the WAV track stays WAV, and the FLAC track reopens
+  where it was paused (0:04). The real library was not touched.
+- **Verified on Android** (an emulator, Fold 7 cover-screen profile): `cargo build` for the phone
+  (it caught the desktop and phone `practice_load` clashing, now desktop-only by `cfg`); release
+  APK signed with the preview's key (same certificate digest as android-v0.1.0's build),
+  versionCode 4901 / versionName 0.5.0-beta.1. Installed with `adb install -r` over the preview
+  build: it kept the 5 tracks in the library, opens one and plays it, writes `practice.json`
+  when paused (at 9.3 s), and after the app was restarted the track reopened at 0:09 and played
+  on from there.
+- **Not verified**: anything on a Mac (listening to FLAC parts at 0.7x, open time, APFS hard
+  links, count-in timing, the .dmg over v0.4.1); chords v3 by ear; the beta's engine update
+  path on a machine with v0.4.1's engine installed.
