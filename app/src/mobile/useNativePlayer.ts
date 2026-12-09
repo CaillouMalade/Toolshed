@@ -242,6 +242,19 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, bea
     [open, dispatch, playhead],
   );
 
+  // Practice memory: the track reopens where it was left, paused, as the desktop's restoreAt
+  // (usePlayer.ts) does: not while it plays, and without turning a kept loop off.
+  const restore = useCallback(
+    (seconds: number) => {
+      if (!open || last.current.playing || !Number.isFinite(seconds) || seconds <= 0) return;
+      const t = Math.min(seconds, Math.max(0, live.current.duration - 0.05));
+      last.current = { ...last.current, position: t, at: performance.now() };
+      playhead.set(t);
+      void native.seek(t);
+    },
+    [open, playhead],
+  );
+
   const skip = useCallback(
     (delta: number) => seek(Math.min(Math.max(0, playhead.get() + delta), Math.max(0, live.current.duration - 0.05))),
     [seek, playhead],
@@ -285,10 +298,11 @@ export function useNativePlayer(state: AppState, dispatch: Dispatch<Action>, bea
       seek,
       skip,
       stop,
+      restore,
       audioForExport,
       saveMix,
       cancelSaveMix,
     }),
-    [playing, duration, peaks, hasOriginal, open, result, playhead, toggle, seek, skip, stop, audioForExport, saveMix, cancelSaveMix],
+    [playing, duration, peaks, hasOriginal, open, result, playhead, toggle, seek, skip, stop, restore, audioForExport, saveMix, cancelSaveMix],
   );
 }

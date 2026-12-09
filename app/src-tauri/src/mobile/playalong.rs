@@ -418,6 +418,22 @@ pub fn chord_edits_save(app: AppHandle, run_dir: String, edits: serde_json::Valu
     playalong::save_chord_edits(&dir, &edits)
 }
 
+/// Practice memory on the phone: how the track in `run_dir` was left (`practice.json`), as the
+/// desktop's `practice_load`, in the phone's library. The page also saves half a second after
+/// each change, so the phone needs no hold on closing (the desktop's practice_watch_close).
+#[tauri::command(async)]
+pub fn practice_load(app: AppHandle, run_dir: String) -> Result<playalong::PracticeLoad, AppError> {
+    let dir = checked_run_dir(&runs_root(&app)?, Path::new(&run_dir))?;
+    Ok(playalong::load_practice(&dir))
+}
+
+/// Keep how the track in `run_dir` is left (`practice.json`), as the desktop's `practice_save`.
+#[tauri::command(async)]
+pub fn practice_save(app: AppHandle, run_dir: String, file: serde_json::Value) -> Result<(), AppError> {
+    let dir = checked_run_dir(&runs_root(&app)?, Path::new(&run_dir))?;
+    playalong::save_practice(&dir, &file)
+}
+
 #[tauri::command]
 pub fn playalong_cancel() -> bool {
     let busy = BUSY.load(Ordering::SeqCst);
