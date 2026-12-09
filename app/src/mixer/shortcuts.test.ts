@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { outsideMixer, seekKeyTarget, shortcutFor, SKIP_SECONDS, type KeyPress } from "./shortcuts";
+import { KEEP_HELP, outsideMixer, seekKeyTarget, SHORTCUT_HELP, shortcutFor, SKIP_SECONDS, type KeyPress } from "./shortcuts";
 
 const on = (tagName: string, type?: string) => ({ tagName, type });
 const press = (key: string, extra: Partial<KeyPress> = {}): KeyPress => ({ key, code: key === " " ? "Space" : undefined, ...extra });
@@ -112,5 +112,22 @@ describe("arrow keys on the focused seek line", () => {
 
   it("leave Home, End and the other keys to the slider", () => {
     for (const key of ["Home", "End", "PageUp", " ", "a"]) expect(seekKeyTarget(key, 30, 180)).toBeNull();
+  });
+});
+
+describe("K keeps the loop (practice memory, a prototype)", () => {
+  it("does nothing unless practice memory is on", () => {
+    expect(shortcutFor(press("k"))).toBeNull();
+    expect(shortcutFor(press("k"), { keep: false })).toBeNull();
+    expect(SHORTCUT_HELP).not.toContainEqual(KEEP_HELP);
+  });
+
+  it("keeps the loop when it is on, as the other letters: not when typing, repeated or turned off", () => {
+    expect(shortcutFor(press("k"), { keep: true })).toBe("keep_loop");
+    expect(shortcutFor(press("K"), { keep: true })).toBe("keep_loop");
+    expect(shortcutFor(press("k", { target: on("INPUT", "text") }), { keep: true })).toBeNull();
+    expect(shortcutFor(press("k", { repeat: true }), { keep: true })).toBeNull();
+    expect(shortcutFor(press("k", { metaKey: true }), { keep: true })).toBeNull();
+    expect(shortcutFor(press("k"), { keep: true, letters: false })).toBeNull();
   });
 });

@@ -107,3 +107,28 @@ describe("speed presets (v0.4)", () => {
     expect(html).not.toContain('aria-checked="true"');
   });
 });
+
+describe("Keep (practice memory, a prototype)", () => {
+  const D = 183.42;
+  const ab = (a: number, b: number): Action[] => [
+    { type: "set_loop_point", which: "a", time: a, duration: D },
+    { type: "set_loop_point", which: "b", time: b, duration: D },
+  ];
+  const withKeep = (s: AppState) =>
+    renderToStaticMarkup(<PlayerBar player={player} mixer={s.mixer} dispatch={() => {}} keep={{ loops: s.mixer.keptLoops ?? [], onKeep: () => {} }} />);
+
+  it("is absent with the flag off, even with A and B set", () => {
+    expect(render(ready(ab(10, 20)))).not.toContain("Keep");
+  });
+
+  it("is absent with only A set, present with A and B, absent once that loop is kept", () => {
+    expect(withKeep(ready([ab(10, 20)[0]]))).not.toContain("Keep");
+    const html = withKeep(ready(ab(10, 20)));
+    expect(html).toContain('<button type="button" class="btn btn-sm loop-point pb-keep" title="Keep this loop (K)" data-testid="pb-keep">Keep</button>');
+    // In the loop group, last, so nothing before it moves.
+    expect(html.indexOf("pb-keep")).toBeGreaterThan(html.indexOf("pb-loop-clear"));
+    expect(withKeep(ready([...ab(10, 20), { type: "keep_loop" }]))).not.toContain("pb-keep");
+    // Another loop on the same track can be kept.
+    expect(withKeep(ready([...ab(10, 20), { type: "keep_loop" }, ...ab(30, 40)]))).toContain("pb-keep");
+  });
+});

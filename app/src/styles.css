@@ -3597,6 +3597,11 @@ main > .setup-done {
   margin-block: var(--space-2) 0;
 }
 
+/* Practice memory (prototype): the kept loops, the same pills as the sections, after them. */
+.repeat-kept {
+  margin-block-start: var(--space-2);
+}
+
 /* The (i) note (InfoTip.tsx): moved from playalong.css in v0.4.1, used beyond Play along. */
 .info-tip {
   position: relative;

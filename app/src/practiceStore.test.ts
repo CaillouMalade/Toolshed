@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NO_LOOP } from "./mixer/practice";
+import { toPractice, type PracticeMixer } from "./practiceMemory";
+import { loadPractice, practiceKey, PracticeSaver, savePractice, SAVE_DELAY_MS } from "./practiceStore";
+
+/** A web view's storage, in memory; `refuse` makes every call throw (private profile, full disk). */
+function fakeStorage(refuse = false) {
+  const data = new Map<string, string>();
+  const calls = { get: 0, set: 0, remove: 0 };
+  const no = () => {
+    throw new Error("SecurityError");
+  };
+  return {
+    data,
+    calls,
+    getItem: (k: string) => (calls.get++, refuse ? no() : (data.get(k) ?? null)),
+    setItem: (k: string, v: string) => (calls.set++, refuse ? no() : void data.set(k, v)),
+    removeItem: (k: string) => (calls.remove++, refuse ? no() : void data.delete(k)),
+  };
+}
+
+const mixer = (over: Partial<PracticeMixer> = {}): PracticeMixer => ({
+  channels: [
+    { name: "drums", volumeDb: 0, muted: false, solo: false },
+    { name: "guitar", volumeDb: 0, muted: false, solo: false },
+  ],
+  speed: 1,
+  keepPitch: true,
+  transpose: 0,
+  loop: NO_LOOP,
+  ...over,
+});
+
+let storage: ReturnType<typeof fakeStorage>;
+const flagOn = () => storage.data.set("musicEncoder.practiceMemory", "on");
+
+beforeEach(() => {
+  storage = fakeStorage();
+  vi.stubGlobal("window", { localStorage: storage });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("where the file is kept (step 1: the web view's storage)", () => {
+  it("one key per track, the run folder's name, whatever the separators", () => {
+    expect(practiceKey("C:\\Music\\runs\\20261209-abc")).toBe("musicEncoder.practice.20261209-abc");
+    expect(practiceKey("/Users/x/Library/runs/20261209-abc/")).toBe("musicEncoder.practice.20261209-abc");
+    expect(practiceKey("/a/one")).not.toBe(practiceKey("/a/two"));
+  });
+
+  it("saves and reads back", async () => {
+    flagOn();
+    const file = toPractice(mixer({ speed: 0.7 }), 12);
+    expect(await savePractice("/runs/one", file)).toBe(true);
+    expect(await loadPractice("/runs/one")).toEqual({ status: "ok", file });
+    expect(await loadPractice("/runs/two")).toEqual({ status: "none" });
+  });
+
+  it("a file it cannot read is reported, and left where it is", async () => {
+    flagOn();
+    storage.data.set(practiceKey("/runs/one"), '{"schema_version":1,"kind":"pra');
+    expect(await loadPractice("/runs/one")).toEqual({ status: "invalid" });
+    expect(storage.data.get(practiceKey("/runs/one"))).toBe('{"schema_version":1,"kind":"pra');
+    expect(storage.calls.remove).toBe(0);
+  });
+
+  it("storage that throws: nothing read, nothing kept, nothing thrown", async () => {
+    storage = fakeStorage(true);
+    vi.stubGlobal("window", { localStorage: storage });
+    vi.stubEnv("VITE_PRACTICE_MEMORY", "1");
+    try {
+      await expect(loadPractice("/runs/one")).resolves.toEqual({ status: "none" });
+      await expect(savePractice("/runs/one", toPractice(mixer(), 0))).resolves.toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("the flag off: nothing read, nothing written", async () => {
+    const before = { ...storage.calls };
+    expect(await loadPractice("/runs/one")).toEqual({ status: "none" });
+    expect(await savePractice("/runs/one", toPractice(mixer(), 0))).toBe(false);
+    // The only reads are of the flag itself.
+    expect(storage.calls.set).toBe(before.set);
+    expect([...storage.data.keys()]).toEqual([]);
+  });
+});
+
+describe("when it is saved (measurement 3, fake timers)", () => {
+  const saving = () => {
+    vi.useFakeTimers();
+    const saves: string[] = [];
+    const saver = new PracticeSaver((_, file) => saves.push(JSON.stringify(file)));
+    return { saver, saves };
+  };
+
+  it("60 seconds of playback without a click: no save", () => {
+    const { saver, saves } = saving();
+    const m = mixer({ speed: 0.7 });
+    saver.begin("/runs/one", toPractice(m, 30));
+    // The app re-renders while it plays (the play button, the sections); the file it would
+    // write keeps the position of the last pause, so it does not change.
+    for (let frame = 0; frame < 60 * 60; frame++) {
+      saver.change(toPractice(m, 30));
+      vi.advanceTimersByTime(1000 / 60);
+    }
+    console.log(`saves during 60 s of playback: ${saves.length}`);
+    expect(saves).toHaveLength(0);
+  });
+
+  it("one drag of a volume slider: one save, half a second after it ends", () => {
+    const { saver, saves } = saving();
+    saver.begin("/runs/one", null);
+    // A drag from 0 to -20 dB over a second, an input event every 16 ms.
+    for (let i = 0; i <= 60; i++) {
+      const db = -Math.round((i / 60) * 200) / 10;
+      saver.change(toPractice(mixer({ channels: [{ name: "drums", volumeDb: db, muted: false, solo: false }] }), 0));
+      vi.advanceTimersByTime(16);
+    }
+    expect(saves).toHaveLength(0);
+    vi.advanceTimersByTime(SAVE_DELAY_MS);
+    console.log(`saves for one slider drag: ${saves.length}`);
+    expect(saves).toHaveLength(1);
+    expect(JSON.parse(saves[0]).channels[0].volume_db).toBe(-20);
+    vi.advanceTimersByTime(10_000);
+    expect(saves).toHaveLength(1);
+  });
+
+  it("leaving the track: one save at once, with where the playhead is", () => {
+    const { saver, saves } = saving();
+    const m = mixer({ speed: 0.7 });
+    saver.begin("/runs/one", toPractice(m, 30));
+    saver.end(toPractice(m, 95.5));
+    console.log(`saves on leaving: ${saves.length}`);
+    expect(saves).toHaveLength(1);
+    expect(JSON.parse(saves[0]).position_s).toBe(95.5);
+    // Nothing after it, even for a late change.
+    saver.change(toPractice(m, 1));
+    vi.advanceTimersByTime(10_000);
+    expect(saves).toHaveLength(1);
+  });
+
+  it("leaving with nothing changed writes nothing; a change undone before the delay writes nothing", () => {
+    const { saver, saves } = saving();
+    const m = mixer();
+    saver.begin("/runs/one", toPractice(m, 0));
+    saver.change(toPractice(mixer({ transpose: 2 }), 0));
+    saver.change(toPractice(m, 0));
+    vi.advanceTimersByTime(SAVE_DELAY_MS * 2);
+    saver.end(toPractice(m, 0));
+    expect(saves).toHaveLength(0);
+  });
+
+  it("a change waiting when another track opens goes to its own track", () => {
+    vi.useFakeTimers();
+    const saves: [string, number][] = [];
+    const saver = new PracticeSaver((dir, file) => saves.push([dir, file.transpose]));
+    saver.begin("/runs/one", null);
+    saver.change(toPractice(mixer({ transpose: 3 }), 0));
+    saver.begin("/runs/two", null);
+    vi.advanceTimersByTime(SAVE_DELAY_MS * 2);
+    expect(saves).toEqual([["/runs/one", 3]]);
+  });
+
+  it("before a track is begun (a file it cannot read), nothing is ever written", () => {
+    const { saver, saves } = saving();
+    saver.change(toPractice(mixer({ transpose: 3 }), 0));
+    saver.end(toPractice(mixer({ transpose: 4 }), 10));
+    vi.advanceTimersByTime(SAVE_DELAY_MS * 2);
+    expect(saves).toHaveLength(0);
+  });
+});

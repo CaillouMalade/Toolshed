@@ -38,6 +38,8 @@ export interface Player {
   /** Jump by `seconds` (negative: back), within the track. */
   skip: (seconds: number) => void;
   stop: () => void;
+  /** Practice memory: put the playhead where the track was left, paused (nothing plays). */
+  restore?: (seconds: number) => void;
   /** The parts' samples at the files' own rate and that rate, for the offline export; null until the mixer is ready. */
   audioForExport: () => Promise<{ stems: StemAudio[]; sampleRate: number } | null>;
 }
@@ -77,6 +79,18 @@ export function silentPart(stem: Pick<StemInfo, "present" | "energy_share">): bo
 /** The parts read for playback: all but the silent ones (all of them when every one is silent). */
 export function playedStems<S extends Pick<StemInfo, "present" | "energy_share">>(stems: readonly S[]): S[] {
   return stems.every(silentPart) ? [...stems] : stems.filter((s) => !silentPart(s));
+}
+
+/**
+ * Practice memory: move a track that just opened to where it was left, without playing it. Not
+ * while it plays (the listener pressed play first: their choice wins). Returns where it went, or
+ * null when it did not move.
+ */
+export function restoreAt(engine: { playing: boolean; duration: number; seek(s: number): unknown } | null, seconds: number): number | null {
+  if (!engine || engine.playing || !Number.isFinite(seconds) || seconds <= 0) return null;
+  const at = Math.min(seconds, Math.max(0, engine.duration - 0.05));
+  void engine.seek(at);
+  return at;
 }
 
 /** What the slot needs of an engine: to stop it for good. */
@@ -471,6 +485,14 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
     activityNote("playback", `Stop${was ? "" : " (was paused)"}, back to ${clock(start)}`);
   }, [playhead, engineRef]);
 
+  const restore = useCallback(
+    (seconds: number) => {
+      const at = restoreAt(engineRef.current, seconds);
+      if (at !== null) playhead.set(at);
+    },
+    [playhead, engineRef],
+  );
+
   const audioForExport = useCallback(async () => {
     const engine = engineRef.current;
     const stems = result?.stems;
@@ -484,7 +506,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
 
   const hasOriginal = !!mixPath;
   return useMemo(
-    () => ({ playing, duration, peaks, pitchCorrectionAvailable: pitchOk, hasOriginal, loaded, playhead, cue, toggle, seek, skip, stop, audioForExport }),
-    [playing, duration, peaks, pitchOk, hasOriginal, loaded, playhead, cue, toggle, seek, skip, stop, audioForExport],
+    () => ({ playing, duration, peaks, pitchCorrectionAvailable: pitchOk, hasOriginal, loaded, playhead, cue, toggle, seek, skip, stop, restore, audioForExport }),
+    [playing, duration, peaks, pitchOk, hasOriginal, loaded, playhead, cue, toggle, seek, skip, stop, restore, audioForExport],
   );
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EngineSlot, keepsEngine, playedStems, releaseReason, SILENT_PART_SHARE, silentPart } from "./usePlayer";
+import { EngineSlot, keepsEngine, playedStems, releaseReason, restoreAt, SILENT_PART_SHARE, silentPart } from "./usePlayer";
 import { AudioEngine } from "./mixer/audioEngine";
 import { initialState, reducer, type Action, type AppState } from "./state";
 import { sampleResult } from "./test/fixtures";
@@ -152,5 +152,46 @@ describe("every way out of a track leaves the mixer's phase", () => {
     expect(releaseReason("running")).toBe("a new separation started");
     expect(releaseReason("idle")).toBe("back to the start screen");
     expect(releaseReason("error")).toBe("an error replaced the track");
+  });
+});
+
+describe("a track reopened where it was left (practice memory, a prototype)", () => {
+  const engine = (playing = false) => {
+    const calls: string[] = [];
+    return { calls, playing, duration: 183.42, seek: (s: number) => calls.push(`seek ${s}`), play: () => calls.push("play") };
+  };
+
+  it("applies the restored position, and nothing plays", () => {
+    const e = engine();
+    expect(restoreAt(e, 72.4)).toBe(72.4);
+    expect(e.calls).toEqual(["seek 72.4"]);
+    expect(e.playing).toBe(false);
+  });
+
+  it("stays inside the track; does nothing at 0, without an engine, or once it plays", () => {
+    const e = engine();
+    expect(restoreAt(e, 999)).toBeCloseTo(183.37);
+    expect(restoreAt(engine(), 0)).toBeNull();
+    expect(restoreAt(null, 10)).toBeNull();
+    const playing = engine(true);
+    expect(restoreAt(playing, 10)).toBeNull();
+    expect(playing.calls).toEqual([]);
+  });
+
+  it("works on the real engine: paused, at the position, no source started", async () => {
+    vi.stubGlobal("AudioContext", FakeContext);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const e = await AudioEngine.create();
+      e.addStem("drums", ramp());
+      expect(restoreAt(e, 4.5)).toBe(4.5);
+      await Promise.resolve();
+      expect(e.playing).toBe(false);
+      expect(e.position).toBeCloseTo(4.5);
+      await e.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
   });
 });
