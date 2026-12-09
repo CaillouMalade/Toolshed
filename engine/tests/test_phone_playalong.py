@@ -268,6 +268,9 @@ def test_less_bleed_undo_and_reset_through_the_bridge_are_the_desktops(song, tmp
     from music_encoder_engine.progress import Reporter
 
     monkeypatch.setattr(decode, "sf", psf)
+    # The phone computes less bleed in smaller blocks (the same sums: rework.cellwise): the
+    # desktop's here uses the same blocks, so only the two STFTs' rounding tells them apart.
+    monkeypatch.setattr(rework, "BLOCK", toolshed_android._BLEED_BLOCK)
     desk = ts.write_run(song, tmp_path / "desk", bleed=0.1)
     result = json.loads((desk / "result.json").read_text(encoding="utf-8"))
     parts = [decode.load_wav(desk / s["path"])[0] for s in result["stems"]]

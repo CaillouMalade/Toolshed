@@ -91,7 +91,9 @@ export function TimeLeft({
 
 export function ProgressPanel({ inputPath, inputLabel, isLink, progress, onCancel, cancelling, estimate, models = null }: Props) {
   const pct = Math.round(progress.percent);
-  const words = progress.message ? progressWords(models, progress.message) : "";
+  const said = progress.message ? progressWords(models, progress.message) : "";
+  // Not the stage's own name again ("Loading the model - Loading the model").
+  const words = said === stageLabel(progress.stage) ? "" : said;
   // When the separation started, for the time left from its pace.
   const separationStart = useRef<number | null>(null);
   if (progress.stage === "separate" && separationStart.current === null) separationStart.current = Date.now();

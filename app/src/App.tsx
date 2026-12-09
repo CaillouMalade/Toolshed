@@ -45,6 +45,7 @@ import { isMac, stepZoom, zoomKey } from "./zoom";
 import { clampMetronomeDb, initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
 import { androidBridge, isAndroidApp, onAndroidEvent } from "./mobile/android";
+import { closeTop, useBackButton, useOverlayOpen } from "./mobile/back";
 import { resumable as resumableRuns, resumeRun as resumeRunApi, type Resumable } from "./mobile/nativeApi";
 import { useNativePlayer } from "./mobile/useNativePlayer";
 import { TEST_HOOKS } from "./testHooks";
@@ -271,7 +272,9 @@ export function App() {
     [tauri, commandKey, status],
   );
   useEffect(() => {
-    const when = whenToListModels({ phase: state.phase, engineFound: status?.found === true, panelOpen: settingsOpen || fixMode === "bigger" || fixMode === "smaller" });
+    // The phone lists its models without starting Python: at once, so a run started in the first
+    // seconds names its model too ("HT Demucs 6 is ready", not "htdemucs_6s ready").
+    const when = ANDROID ? "now" : whenToListModels({ phase: state.phase, engineFound: status?.found === true, panelOpen: settingsOpen || fixMode === "bigger" || fixMode === "smaller" });
     if (when === "now") loadModels();
     if (when !== "later") return;
     const t = window.setTimeout(() => loadModels(), MODELS_AFTER_LAUNCH_MS);
@@ -281,6 +284,8 @@ export function App() {
   // When the engine said how long the track is: the time left counts from there.
   const runStartedAt = useRef<number | null>(null);
   const runModel = useRef<string | null>(null);
+  /** Android: the stopped run this one carried on, so Try again carries it on again. */
+  const resumedRun = useRef<string | null>(null);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -310,7 +315,8 @@ export function App() {
     if (!change) return;
     const active = document.activeElement;
     const heading = !active || active === document.body ? document.getElementById(change.focus) : null;
-    heading?.focus();
+    // On a phone the heading (the mixer's) is half way down the page: the screen starts at its top.
+    heading?.focus(ANDROID ? { preventScroll: true } : undefined);
     setRunAnnounce(heading && change.sayWithFocus !== undefined ? change.sayWithFocus : change.say);
   }, [state.phase, state.error, state.inputLabel, state.inputPath, state.result, state.fromLibrary]);
 
@@ -318,6 +324,30 @@ export function App() {
   const busy = state.phase === "running" || state.phase === "loading_audio" || state.rework.status === "running";
   const busyRef = useRef(busy);
   busyRef.current = busy;
+
+  // Android's back button (mobile/back.ts): an open menu or dialog first, then a track's page
+  // (or an error) goes back to the start screen, at its library. Nothing to go back from: the
+  // page does not listen, and the shell puts the app away (MainActivity.kt).
+  const overlayOpen = useOverlayOpen(ANDROID);
+  const backToLibrary = useRef(false);
+  useBackButton(ANDROID && (overlayOpen || state.phase === "ready" || state.phase === "error"), () => {
+    if (closeTop() || busyRef.current) return;
+    const phase = stateRef.current.phase;
+    if (phase !== "ready" && phase !== "error") return;
+    backToLibrary.current = true;
+    dispatch({ type: "reset" });
+  });
+  // On a phone each screen starts at its top, wherever the last one was scrolled to; back from a
+  // track, the start screen shows its library.
+  useEffect(() => {
+    if (!ANDROID) return;
+    if (state.phase === "idle" && backToLibrary.current) {
+      backToLibrary.current = false;
+      document.querySelector(".library-card")?.scrollIntoView({ block: "start" });
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }, [state.phase]);
 
   /** Open a finished run from the library. `inputPath`: the file or link as given now (a file may have moved). */
   const openEntry = useCallback(
@@ -364,6 +394,7 @@ export function App() {
       if (hit && (chosenModel === null || chosenModel === hit.model)) return openEntry(hit, input);
     }
     busyRef.current = true;
+    resumedRun.current = opts.resume ?? null;
     setLibraryProblem(null);
     setCancelling(false);
     setLinkDialogOpen(false);
@@ -888,7 +919,8 @@ export function App() {
             Toolshed
           </h1>
           {state.inputPath && (
-            <span className="current-file" title={state.inputPath}>
+            // The phone's path is the app's own copy, which means nothing to whoever hears it read.
+            <span className="current-file" title={ANDROID ? undefined : state.inputPath}>
               {state.inputLabel ?? baseName(state.inputPath)}
             </span>
           )}
@@ -991,9 +1023,22 @@ export function App() {
               <div key={r.id} className="sketch alert alert-warning resume-note" role="status">
                 <Icon name="warning" />
                 <p>“{r.title}” stopped half way.</p>
-                <button type="button" className="btn btn-sm" onClick={() => void processInput(r.title, { label: r.title, resume: r.id, force: true })}>
-                  Carry on
-                </button>
+                <span className="resume-actions">
+                  <button type="button" className="btn btn-sm" onClick={() => void processInput(r.title, { label: r.title, resume: r.id, force: true })}>
+                    Carry on
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    aria-label={`Remove “${r.title}”`}
+                    onClick={() => {
+                      setResumables((all) => all.filter((x) => x.id !== r.id));
+                      deleteRuns([r.id]).catch(() => resumableRuns().then(setResumables, () => {}));
+                    }}
+                  >
+                    Remove
+                  </button>
+                </span>
               </div>
             ))}
             <DropZone
@@ -1066,6 +1111,7 @@ export function App() {
                       isLink: state.inputIsLink,
                       meta: state.inputIsLink ? chosenMeta(link) : null,
                       force: true,
+                      resume: resumedRun.current,
                     })
                 : null
             }
