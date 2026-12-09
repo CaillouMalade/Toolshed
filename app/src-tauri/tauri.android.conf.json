@@ -17,7 +17,8 @@
       "engine-bundle/": null
     },
     "android": {
-      "minSdkVersion": 26
+      "minSdkVersion": 26,
+      "versionCode": 4901
     }
   }
 }
