@@ -102,6 +102,9 @@ describe("the words", () => {
     expect(reworkErrorView({ kind: "engine_failed", message: "x", engine_error_type: "separation" }).hint).toMatch(/lighter model/);
     expect(reworkErrorView({ kind: "busy", message: "x" }).title).toBe("Another track is being separated");
     expect(reworkErrorView({ kind: "engine_failed", message: "x" }).hint).toBe("Try again. The parts are as they were.");
+    const full = { kind: "engine_failed", message: "x", engine_error_type: "io" } as const;
+    expect(reworkErrorView(full, false).hint).toMatch(/disk space/);
+    expect(reworkErrorView(full, true).hint).toBe("Free some space on the phone, then try again. The parts are as they were.");
   });
 });
 
@@ -155,6 +158,11 @@ describe("the engine's progress in plain words", () => {
     expect(progressWords(list, "Wrote stems/vocals.wav")).toBe("saved the vocals");
     expect(progressWords(list, "Wrote stems/other.wav")).toBe("saved Other");
     expect(progressWords(list, "Wrote mix.wav")).toBe("saved the mix");
+    // The phone's FLAC parts and its own words for reading the file.
+    expect(progressWords(list, "Wrote stems/vocals.flac")).toBe("saved the vocals");
+    expect(progressWords(list, "Wrote mix.flac")).toBe("saved the mix");
+    expect(progressWords(list, "Reading the file")).toBe("");
+    expect(progressWords(list, "Separating (cpu): chunk 34/85")).toBe("on the processor: 34 of 85 pieces");
   });
   it("keeps what it does not know, with ids still replaced, and works without a model list", () => {
     expect(progressWords(list, "No CUDA graphics card for this run: using htdemucs_6s, because bs_roformer_sw is very slow on a processor")).toBe(

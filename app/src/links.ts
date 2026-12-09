@@ -76,8 +76,12 @@ const LINK_ERRORS: Record<string, { title: string; hint: string; retry: boolean 
   },
 };
 
-export function linkErrorView(error: AppError): { title: string; hint: string; retry: boolean } | null {
+/** The phone's yt-dlp comes with the app: a newer app is what updates it. */
+const PHONE_SITE_CHANGED_HINT = "Sites change often; a newer version of the app usually fixes this.";
+
+export function linkErrorView(error: AppError, phone = false): { title: string; hint: string; retry: boolean } | null {
   const isLinkError = error.reason || error.engine_error_type === "network" || error.engine_error_type === "source";
   if (!isLinkError) return null;
-  return LINK_ERRORS[error.reason ?? ""] ?? (error.engine_error_type === "network" ? LINK_ERRORS.network : LINK_ERRORS.site_changed);
+  const view = LINK_ERRORS[error.reason ?? ""] ?? (error.engine_error_type === "network" ? LINK_ERRORS.network : LINK_ERRORS.site_changed);
+  return phone && view === LINK_ERRORS.site_changed ? { ...view, hint: PHONE_SITE_CHANGED_HINT } : view;
 }

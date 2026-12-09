@@ -42,6 +42,20 @@ describe("explainError", () => {
     expect(explainError(err("engine_failed", "boom", "quota")).title).toBe("The engine stopped unexpectedly");
   });
 
+  it("speaks of the phone on the phone, never of ffmpeg, a graphics card or engine options", () => {
+    const phone = (type: string) => explainError(err("engine_failed", "x", type), true);
+    for (const type of ["decode", "model", "separation", "io"]) {
+      expect(phone(type).hint).not.toMatch(/ffmpeg|graphics card|--device|Settings|disk/);
+      expect(phone(type).showSettings).toBe(false);
+      expect(phone(type).title).toBe(explainError(err("engine_failed", "x", type), false).title);
+    }
+    expect(phone("decode").canRetry).toBe(false);
+    expect(phone("io").hint).toMatch(/space on the phone/);
+    expect(explainError(err("io"), true).hint).toBe("Check the free space on the phone, then try again.");
+    const changed = explainError({ kind: "engine_failed", message: "x", engine_error_type: "source" }, true);
+    expect(changed.hint).not.toMatch(/yt-dlp|README/);
+  });
+
   it("does not offer a retry for a file that cannot be used", () => {
     expect(explainError(err("invalid_input"))).toMatchObject({ canRetry: false, showSettings: false });
   });

@@ -151,3 +151,5 @@ The Android build is GPL-3.0. Checked when each piece arrives; nothing here bund
 | ChordMini ChordNet 2E1D (code and weights) | MIT; trained partly on audio and labels not licensed for commercial use, so personal use only, as on the desktop | the network exported without its weights (`sep/export/export_chordnet.py`); the checkpoint is downloaded on first use from a pinned revision and checked against its SHA-256 |
 | ONNX Runtime (through the `ort` crate) | MIT (`ort`: MIT or Apache-2.0) | already used by the separation |
 | Basic Pitch v0.4.0 (code and `nmp.onnx`) | Apache-2.0, compatible with GPL-3.0 | the engine's vendored decoder with its LICENSE and NOTICE, packed in the app; the model downloaded on first use from the pinned commit and checked against its SHA-256 |
+| flacenc 0.5 with its `par` feature, and crossbeam-channel 0.5 | flacenc: Apache-2.0; crossbeam-channel: MIT or Apache-2.0 | the parts' FLAC frames encoded on several threads (quality loop 1) |
+| libc 0.2 | MIT or Apache-2.0 | `statvfs`, for the free space a run needs (quality loop 1) |

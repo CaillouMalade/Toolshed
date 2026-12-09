@@ -13,11 +13,16 @@ license = "MIT"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-31", "load-dynamic"] }
 realfft = "3"
 symphonia = { version = "0.6", default-features = false, features = ["aac", "isomp4", "mp3", "flac", "ogg", "vorbis", "wav", "pcm", "mkv", "alac", "aiff"] }
-flacenc = { version = "0.5", default-features = false }
+# par: a part's frames are encoded on several threads (crossbeam-channel, MIT or Apache-2.0).
+flacenc = { version = "0.5", default-features = false, features = ["par"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 toolshed-pcm = { path = "../pcm" }
+
+[target.'cfg(unix)'.dependencies]
+# statvfs: the free space a run needs is checked before it starts (pipeline::check_space).
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

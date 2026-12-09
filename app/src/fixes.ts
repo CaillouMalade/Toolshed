@@ -4,6 +4,7 @@
 
 import type { AppError, EditInfo, EngineModel, ModelList } from "./contract";
 import { deviceWords, stemLabel } from "./describe";
+import { isAndroidApp } from "./mobile/android";
 
 /** A change the user asks for (src-tauri `ReworkAction`). */
 export type ReworkChange =
@@ -247,7 +248,7 @@ export function doneWords(change: ReworkChange, models: ModelList | null, added?
  * exactly as they were (the engine writes the new result only once everything worked), so the
  * words say so.
  */
-export function reworkErrorView(error: AppError): { title: string; hint: string } {
+export function reworkErrorView(error: AppError, phone: boolean = isAndroidApp()): { title: string; hint: string } {
   const unchanged = "The parts are as they were.";
   if (error.kind === "busy") return { title: "Another track is being separated", hint: `Wait for it to finish, then try again. ${unchanged}` };
   if (error.kind === "engine_not_found" || error.kind === "spawn_failed") {
@@ -266,7 +267,10 @@ export function reworkErrorView(error: AppError): { title: string; hint: string 
         hint: `If the graphics card ran out of memory, close other programs that use it and try again, or pick a lighter model. ${unchanged}`,
       };
     case "io":
-      return { title: "The new parts could not be saved", hint: `Check the free disk space and try again. ${unchanged}` };
+      return {
+        title: "The new parts could not be saved",
+        hint: `${phone ? "Free some space on the phone, then try again." : "Check the free disk space and try again."} ${unchanged}`,
+      };
     case "input":
       return { title: "This change cannot be made", hint: `Pick another model or another part, then try again. ${unchanged}` };
     default:
@@ -293,9 +297,10 @@ export function progressWords(models: ModelList | null, message: string): string
   if ((m = message.match(/^(\S+) ready$/)) && ids.has(m[1])) return `${model(m[1])} is ready`;
   if ((m = message.match(/^Separating on (\w+)$/))) return `on ${device(m[1])}`;
   // The stage already says "Reading the audio"; the tool it uses is not the musician's business.
-  if (message === "Reading input with ffmpeg") return "";
-  if ((m = message.match(/^Wrote stems\/(.+)\.wav$/))) return `saved ${partWords(m[1])}`;
-  if (/^Wrote [^/\s]*mix\.wav$/.test(message)) return "saved the mix";
+  if (message === "Reading input with ffmpeg" || message === "Reading the file") return "";
+  // The phone keeps its parts as FLAC.
+  if ((m = message.match(/^Wrote stems\/(.+)\.(?:wav|flac)$/))) return `saved ${partWords(m[1])}`;
+  if (/^Wrote [^/\s]*mix\.(?:wav|flac)$/.test(message)) return "saved the mix";
   let text = message.replace(/^Separating \((\w+)\): /, (_, d: string) => `on ${device(d)}: `);
   text = text.replace(/\bchunk (\d+)\/(\d+)/g, "$1 of $2 pieces");
   text = text.replace(/\((\d+)\/(\d+)\)/g, "($1 of $2)");

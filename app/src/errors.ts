@@ -4,6 +4,7 @@
 
 import type { AppError } from "./contract";
 import { linkErrorView } from "./links";
+import { isAndroidApp } from "./mobile/android";
 
 export interface ErrorView {
   title: string;
@@ -52,7 +53,18 @@ const ENGINE_ERRORS: Record<string, { title: string; hint: string; settings?: bo
   },
 };
 
-export function explainError(error: AppError): ErrorView {
+/**
+ * The phone's words where the desktop's point at what a phone does not have (ffmpeg, a graphics
+ * card, the engine options in Settings): same titles, a hint about the phone.
+ */
+const PHONE_ENGINE_HINTS: Record<string, string> = {
+  decode: "The file may have no audio track, or use a format the phone cannot read. Try another file.",
+  model: "The first run downloads the model: check the internet connection and try again.",
+  separation: "The phone may have run out of memory: close other apps, then try again.",
+  io: "Free some space on the phone (a 4-minute song needs about 800 MB while it is separated), then try again.",
+};
+
+export function explainError(error: AppError, phone: boolean = isAndroidApp()): ErrorView {
   const base = { canRetry: true, showSettings: false };
   switch (error.kind) {
     case "engine_not_found":
@@ -70,9 +82,11 @@ export function explainError(error: AppError): ErrorView {
         showSettings: true,
       };
     case "engine_failed": {
-      const link = linkErrorView(error);
+      const link = linkErrorView(error, phone);
       if (link) return { title: link.title, hint: link.hint, canRetry: link.retry, showSettings: false };
       const known = error.engine_error_type ? ENGINE_ERRORS[error.engine_error_type] : undefined;
+      const phoneHint = phone && error.engine_error_type ? PHONE_ENGINE_HINTS[error.engine_error_type] : undefined;
+      if (known && phoneHint) return { title: known.title, hint: phoneHint, canRetry: known.retry ?? true, showSettings: false };
       if (known) return { title: known.title, hint: known.hint, canRetry: known.retry ?? true, showSettings: known.settings ?? false };
       if (/exit code 2/.test(error.message)) {
         return {
@@ -108,7 +122,9 @@ export function explainError(error: AppError): ErrorView {
       return {
         ...base,
         title: "A file could not be read or written",
-        hint: "Check the free disk space and that the file is not open in another program, then try again.",
+        hint: phone
+          ? "Check the free space on the phone, then try again."
+          : "Check the free disk space and that the file is not open in another program, then try again.",
       };
     default:
       return { ...base, title: "Something went wrong", hint: null };

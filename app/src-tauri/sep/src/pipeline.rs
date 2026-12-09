@@ -10,7 +10,7 @@
 //! run keeps the levels measured here and says nothing of tempo or key.
 
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 use crate::activity::{stem_activity, HopEnergy};
 use crate::chunks::{self, Hooks};
 use crate::decode::{decode_file, RATE};
-use crate::flac::{to_i16, write_flac};
+use crate::flac::{to_i16, write_flac_blocks};
 use crate::model::WindowModel;
 use crate::{Event, SepError};
 
@@ -83,6 +83,59 @@ fn summary(duration: f64, names: &[String], acts: &[crate::activity::Activity]) 
     text
 }
 
+/// Bytes free to this app where `dir` is, when the system says (statvfs; not on Windows, where
+/// the laptop's tests run).
+#[cfg(unix)]
+pub fn free_bytes(dir: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+    // SAFETY: statvfs fills the zeroed struct it is given; the path is a valid C string.
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(path.as_ptr(), &mut st) } != 0 {
+        return None;
+    }
+    Some((st.f_bavail as u64).saturating_mul(st.f_frsize as u64))
+}
+
+#[cfg(not(unix))]
+pub fn free_bytes(_dir: &Path) -> Option<u64> {
+    None
+}
+
+/// What a run of `frames` stereo frames and `parts` parts writes at its fullest, just before the
+/// work folder goes: each part and the mix as raw float (8 bytes a frame), and the 16-bit FLAC
+/// parts and mix (4 bytes a frame before compression, which takes a part to a third or less:
+/// counted as half).
+pub fn space_needed(frames: u64, parts: u64) -> u64 {
+    let raw = 8 * frames * (parts + 1);
+    let flac = 4 * frames * (parts + 1) / 2;
+    raw + flac
+}
+
+/// Fail at the start, not minutes in, when the phone has too little room for this run. A run
+/// carried on from its checkpoint counts what its work folder already holds.
+fn check_space(run_dir: &Path, work: &Path, frames: u64, parts: u64) -> Result<(), SepError> {
+    let Some(free) = free_bytes(run_dir) else { return Ok(()) };
+    let held: u64 = fs::read_dir(work)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.metadata().ok())
+        .map(|m| m.len())
+        .sum();
+    let margin = 64 << 20;
+    let needed = space_needed(frames, parts).saturating_sub(held) + margin;
+    if free < needed {
+        let mb = |b: u64| (b as f64 / 1e6).round();
+        return Err(SepError::io(format!(
+            "there is not enough free space: this song needs about {} MB while it is separated, and the phone has {} MB free",
+            mb(needed),
+            mb(free)
+        )));
+    }
+    Ok(())
+}
+
 fn snr_db(signal: f64, noise: f64) -> f64 {
     if noise <= 0.0 {
         return 200.0;
@@ -102,16 +155,16 @@ pub fn process(
     emit: &dyn Fn(Event),
 ) -> Result<PathBuf, SepError> {
     let t0 = Instant::now();
-    emit(Event::progress("start", 0.0, "Starting"));
+    emit(Event::progress("start", 0.0, &format!("Processing {display_input}")));
     emit(Event::progress("decode", 0.0, "Reading the file"));
-    let decoded = decode_file(input)?;
+    let mut decoded = decode_file(input)?;
     let length = decoded.left.len();
     let duration = length as f64 / RATE as f64;
     if duration < 1.0 {
         return Err(SepError::input("the track is shorter than a second"));
     }
     let decode_s = t0.elapsed().as_secs_f64();
-    let mut ev = Event::progress("decode", 5.0, &format!("Read {}", clock(duration)));
+    let mut ev = Event::progress("decode", 5.0, &format!("Decoded {duration:.1} s of audio"));
     ev.duration_s = Some(duration);
     emit(ev);
 
@@ -120,13 +173,14 @@ pub fn process(
     let (mut model, report) = load()?;
     let names: Vec<String> = model.sources().to_vec();
     let load_s = t1.elapsed().as_secs_f64();
-    emit(Event::progress("load_model", 10.0, "Model ready"));
+    emit(Event::progress("load_model", 10.0, &format!("{} ready", report.name)));
 
     let t2 = Instant::now();
     let work = run_dir.join(WORK_DIR);
+    check_space(run_dir, &work, length as u64, names.len() as u64)?;
     let progress = |done: usize, all: usize| {
         (hooks.progress)(done, all);
-        emit(Event::progress("separate", 10.0 + 75.0 * done as f64 / all as f64, &format!("Part {done} of {all}")));
+        emit(Event::progress("separate", 10.0 + 75.0 * done as f64 / all as f64, &format!("Separating (cpu): chunk {done}/{all}")));
     };
     let inner = Hooks { progress: &progress, cancel: hooks.cancel, pace: hooks.pace };
     chunks::separate_to_raw(model.as_mut(), &decoded.left, &decoded.right, &work, &inner)?;
@@ -136,7 +190,7 @@ pub fn process(
     // Write: the gain that keeps every part under full scale, then each part to 16-bit FLAC,
     // measured on the way, and the sum of the written parts against the mix.
     let t3 = Instant::now();
-    emit(Event::progress("write", 85.0, "Writing the parts"));
+    emit(Event::progress("separate", 85.0, "Separation finished"));
     let io = |what: &str, e: std::io::Error| SepError::io(format!("{what}: {e}"));
     let mut peak = 0.0f32;
     for name in &names {
@@ -158,36 +212,45 @@ pub fn process(
     let gain = if peak > HEADROOM { HEADROOM / peak } else { 1.0 };
     let stems_dir = run_dir.join("stems");
     fs::create_dir_all(&stems_dir).map_err(|e| io("creating the parts folder", e))?;
+    // Each part is read from its raw file as it is encoded, a block at a time: only the sum of
+    // the parts (for the check against the mix) and the mix itself are whole in memory.
     let mut sum = vec![0.0f32; 2 * length];
     let mut energies = Vec::new();
-    let mut ints: Vec<i32> = Vec::with_capacity(2 * length);
-    let (mut pl, mut pr) = (Vec::with_capacity(length), Vec::with_capacity(length));
     for (k, name) in names.iter().enumerate() {
-        let bytes = fs::read(chunks::raw_path(&work, name)).map_err(|e| io("reading a part", e))?;
-        ints.clear();
-        pl.clear();
-        pr.clear();
-        for (i, b) in bytes.chunks_exact(4).enumerate() {
-            let q = to_i16(f32::from_le_bytes([b[0], b[1], b[2], b[3]]) * gain);
-            ints.push(q);
-            let v = q as f32 / 32768.0 / gain; // what playback hears, at the track's level
-            sum[i] += v;
-            if i % 2 == 0 { pl.push(v) } else { pr.push(v) }
-        }
-        drop(bytes);
+        let file = fs::File::open(chunks::raw_path(&work, name)).map_err(|e| io("reading a part", e))?;
+        let mut reader = std::io::BufReader::with_capacity(1 << 20, file);
         let mut e = HopEnergy::new(RATE);
-        e.push(&pl, &pr);
+        let (mut bytes, mut pl, mut pr) = (Vec::new(), Vec::new(), Vec::new());
+        let mut at = 0usize; // interleaved samples so far
+        write_flac_blocks(&stems_dir.join(format!("{name}.flac")), RATE, &mut |frames: usize, out: &mut Vec<i32>| {
+            bytes.resize(8 * frames.min(length - at / 2), 0);
+            reader.read_exact(&mut bytes).map_err(|e| io("reading a part", e))?;
+            pl.clear();
+            pr.clear();
+            for (j, b) in bytes.chunks_exact(4).enumerate() {
+                let q = to_i16(f32::from_le_bytes([b[0], b[1], b[2], b[3]]) * gain);
+                out.push(q);
+                let v = q as f32 / 32768.0 / gain; // what playback hears, at the track's level
+                sum[at + j] += v;
+                if j % 2 == 0 { pl.push(v) } else { pr.push(v) }
+            }
+            at += bytes.len() / 4;
+            e.push(&pl, &pr);
+            Ok(())
+        })?;
         energies.push(e);
-        write_flac(&stems_dir.join(format!("{name}.flac")), &ints, RATE)?;
-        emit(Event::progress("write", 85.0 + 5.0 * (k + 1) as f64 / (names.len() + 1) as f64, &format!("Wrote {name}")));
+        emit(Event::progress("write", 85.0 + 5.0 * (k + 1) as f64 / (names.len() + 1) as f64, &format!("Wrote stems/{name}.flac")));
     }
-    ints.clear();
-    for (l, r) in decoded.left.iter().zip(&decoded.right) {
-        ints.push(to_i16(l * gain));
-        ints.push(to_i16(r * gain));
-    }
-    write_flac(&run_dir.join(MIX_FILE), &ints, RATE)?;
-    drop(ints);
+    let mut at = 0usize; // frames so far
+    write_flac_blocks(&run_dir.join(MIX_FILE), RATE, &mut |frames: usize, out: &mut Vec<i32>| {
+        let end = (at + frames).min(length);
+        for (l, r) in decoded.left[at..end].iter().zip(&decoded.right[at..end]) {
+            out.push(to_i16(l * gain));
+            out.push(to_i16(r * gain));
+        }
+        at = end;
+        Ok(())
+    })?;
     emit(Event::progress("write", 90.0, &format!("Wrote {MIX_FILE}")));
     let (mut sig, mut noise) = (0.0f64, 0.0f64);
     for i in 0..length {
@@ -208,12 +271,17 @@ pub fn process(
     let described = match describe {
         Some(describe) => {
             emit(Event::progress("describe", 90.0, "Measuring tempo, key, loudness and parts"));
-            let mut raw = Vec::with_capacity(8 * length);
+            let what = "writing the mix for the description";
+            let file = fs::File::create(chunks::raw_path(&work, RAW_MIX)).map_err(|e| io(what, e))?;
+            let mut raw = std::io::BufWriter::with_capacity(1 << 20, file);
             for (l, r) in decoded.left.iter().zip(&decoded.right) {
-                raw.extend_from_slice(&l.to_le_bytes());
-                raw.extend_from_slice(&r.to_le_bytes());
+                raw.write_all(&l.to_le_bytes()).and_then(|_| raw.write_all(&r.to_le_bytes())).map_err(|e| io(what, e))?;
             }
-            fs::write(chunks::raw_path(&work, RAW_MIX), raw).map_err(|e| io("writing the mix for the description", e))?;
+            raw.flush().map_err(|e| io(what, e))?;
+            drop(raw);
+            // The description reads the mix from that file: its copy here goes first.
+            decoded.left = Vec::new();
+            decoded.right = Vec::new();
             describe(&work, &names).filter(|v| v["description"].is_object() && v["stems"].as_array().is_some_and(|s| s.len() == names.len()))
         }
         None => None,
@@ -290,6 +358,14 @@ mod tests {
     use crate::decode::write_wav_f32;
     use std::sync::atomic::AtomicBool;
     use std::sync::Mutex;
+
+    #[test]
+    fn the_space_a_run_needs_grows_with_the_song() {
+        // A 4-minute song in six parts: about 770 MB at its fullest (the hint on the phone says 800).
+        let four_minutes = space_needed(44_100 * 240, 6);
+        assert!((700_000_000..850_000_000).contains(&four_minutes), "{four_minutes}");
+        assert_eq!(space_needed(44_100 * 480, 6), 2 * four_minutes);
+    }
 
     #[test]
     fn a_generated_track_becomes_a_run_folder_the_contract_accepts() {
