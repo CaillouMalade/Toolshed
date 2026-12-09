@@ -349,3 +349,102 @@ idea 6 for a while, because at about 95 MB a song, a 20 GB library already holds
   (section 2).
 - The 4-minute numbers for each format are the measured shares applied to 593 MB, except where
   the table says they come from the Android measurement.
+
+## 6. Prototype (2026-12-09, branch `proto-storage`, never merged)
+
+Ideas 6, 1, 2 and 3 above, built and measured. The branch starts from v0.4.1 (`main` at
+f76b621) and stays a research branch: nothing of it is in the desktop app.
+
+### What the prototype changes
+
+**16-bit FLAC with one gain per song (idea 6).** The engine now writes every new run's parts,
+its original and every rework edit as 16-bit FLAC (`mix.flac`, `stems/<part>.flac`,
+`stems/<part>.e<N>.flac`), through the `soundfile` it already had (libsndfile 1.2.2, nothing
+new to install). One gain for the whole run brings the loudest sample of any part or of the
+original to 0.999 when something is louder than full scale; it is stored as
+`separator.stem_gain` in `result.json`, next to `"format": "flac"`, exactly as the Android build
+writes its runs. Everything that reads a part divides the gain back out, so it all works at
+the track's level as before:
+
+- the app's player (`read_stem_pcm`, now reading FLAC with Symphonia 0.6.1, the Android build's
+  reader, FLAC only) and its waveforms;
+- "Export the parts", which decodes a FLAC part and writes the same 32-bit float WAV as before;
+- every analysis (chords, tabs, drums, lyrics, sections all read through `load_mono`);
+- the Fix menu's reworks, which also write their changed parts in the run's own format and gain.
+
+Old songs are untouched: a run without `separator.format` is float WAV, opens, plays, exports
+and changes as before (a change to it writes float WAV again). `MUSIC_ENCODER_STEM_FORMAT=wav`
+makes new runs float WAV, for measuring and as a way back.
+
+**The Fix menu keeps one version (ideas 1, 2 and 3).**
+
+- *Undo needs only one step.* After each change the engine keeps the first separation (for
+  "Back to the first separation"), the parts before the last change (for "Undo the last
+  change") and the parts now. The changes in between keep their line in "Changes made" but lose
+  their files (`"undoable": false`). The visible difference: Undo goes back one change; to go
+  further, "Back to the first separation". The app hides the Undo button when the last change
+  can no longer be undone on its own. This is a behaviour change Arthur should agree to
+  (`rework.UNDO_STEPS` is one number to change).
+- *One original per song.* "Try the bigger/smaller model" separates again from the original
+  the first version kept. That FLAC file is now hard-linked into the new version instead of
+  being written a second time (`mix.gain` keeps its own gain; deleting either version leaves
+  the other one whole).
+- *One version after a try.* Once the new version is open, a line under the header says the
+  first version is still in the Library, with its size, and offers "Remove it" or "Keep both".
+  Nothing is deleted unless Arthur clicks.
+
+### Reproduce
+
+```sh
+PYTHONPATH=engine/src <engine python> engine/scripts/storage_measure.py --work <scratch> \
+  --run <a finished float WAV run> [--run ...] --analysis --rework --out results.json
+cargo run -p toolshed-pcm --release --example open_time -- 48000 <1/stem_gain or 1> <files...>
+```
+
+`storage_measure.py` never writes into the run folders it is given; it copies them, converts the
+copy exactly as the engine now writes a run, and measures both. `open_time` is the app's
+`read_stem_pcm` minus Tauri: read the file, decode, undo the gain, 600 waveform peaks, convert
+to the device's rate, three files at a time as `usePlayer.ts` does.
+
+### Measured (not measured yet)
+
+On this Windows laptop, with `storage_measure.py` and `open_time` (above), on two songs
+already separated here that never leave the machine: Tiny AAM 0001 (CC BY 4.0, a sparse
+multitrack song mixed from samples, BS-RoFormer SW) and RWC-P001 from the RWC Popular Music
+database (a dense recorded pop song with vocals, research licence, HT Demucs 6).
+
+| | AAM 0001 | RWC-P001 |
+| --- | ---: | ---: |
+| Length | | |
+| One song today (float WAV) | | |
+| One song with the prototype (16-bit FLAC) | | |
+| Writing the FLAC files (4 threads; 1 thread) | | |
+| Opening the song in `read_stem_pcm` (float WAV → FLAC) | | |
+| The parts' distance from float (SNR, worst part) | | |
+| The parts' sum against the original (float, FLAC) | | |
+| Chords | | |
+| Guitar and bass tabs, drum sheet | | |
+| Four changes in the Fix menu: today, with pruning, with pruning and FLAC | | |
+
+### Not measured, and what only the Mac can tell
+
+- **Listening.** Nothing here was listened to. On the Mac, Arthur should open a FLAC song and
+  check by ear, with parts muted and soloed, at 1x and at **0.7x keep-pitch** and with a loop:
+  16-bit storage is 63 dB or more under every part on the test songs, which should be
+  inaudible, but the phase vocoder at 0.7x is exactly where a difference would show
+  (section 2, "Time-stretch").
+- **Opening on Apple Silicon.** The open time above is the Rust reader on this laptop's
+  processor, not the app on the Mac, and not with WKWebView's copy into Web Audio (which does
+  not depend on the format).
+- **APFS hard links.** Sharing the original was tested on NTFS (Windows). APFS supports hard
+  links the same way, but it was not tried.
+- **The Library's sizes.** Each version of a song counts a shared original in its size, so
+  "Remove it" frees about one original (11 to 20 MB as FLAC) less than the Library says.
+- **Separating on the Mac.** The extra time to write FLAC is measured here on the laptop's
+  processor with 4 threads; the Mac's cores are faster, so it should be less.
+- **An older app.** A FLAC song made by this prototype does not play in v0.4.1 (it reads WAV
+  only), though it is listed. Shipping this needs `schema_version` 2 and a "Compact the
+  library" step for old songs (idea 6, not built).
+- **Clipping after a change.** A "more complete" bleed change can make one part louder than it
+  was at separation; at the run's gain a sample above full scale is clipped and logged. Not
+  seen in the tests; not measured on real songs.
