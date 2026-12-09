@@ -728,7 +728,9 @@ each edit replaces that line between `start` and `end`, later edits over earlier
 and `quality` `null` with `label` `"N"`: no chord there).
 
 **Chords v3** (branch `chords-v3`, after engine 0.4.1; additive, schema stays 1). Nothing a
-reader does changes; `chords.json` gains two fields:
+reader does changes. Since the prototype (branch `proto-chords`, 2026-12-09) v3 is off unless
+asked for (`chords <run> --v3`); off, `chords.json` is v2's byte for byte (method
+`"chroma-templates-hmm/2"`, neither field below). With `--v3`, `chords.json` gains two fields:
 
 - `method` is `"chroma-templates-hmm/3"` (with `"+chordnet"` when the chord model was used).
 - `harmony_without_bass` (boolean): the chord was heard from the harmonic stems without the

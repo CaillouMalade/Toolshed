@@ -1,7 +1,8 @@
 """`chords`: the chords of a finished run, one per beat at most, with chroma templates and an HMM.
 
 1. The harmonic parts (every stem but drums and vocals) are summed: drums smear the pitch
-   picture and a sung melody adds notes that are not in the chord. Since chords v3 the chord
+   picture and a sung melody adds notes that are not in the chord. With chords v3 (`v3`, a
+   prototype, off by default: `chords --v3`; off, the output is v2's byte for byte) the chord
    is heard WITHOUT the bass when the run has a bass stem and another harmonic part: a bass
    that walks, runs or spells out the chord put a new note in the picture on every beat, and
    the chords followed it (engine.md section 25). The bass is then used for the root only, as
@@ -48,7 +49,8 @@ from ..describe import PITCH_CLASSES
 from ..errors import EngineError
 from . import common, sections
 
-METHOD = "chroma-templates-hmm/3"
+METHOD = "chroma-templates-hmm/2"  # the default, chords v2
+METHOD_V3 = "chroma-templates-hmm/3"  # with `v3` (prototype, off by default)
 VOCABULARY = "major-minor-seventh"
 HOP = 512
 BINS_PER_OCTAVE = 36
@@ -66,7 +68,7 @@ BASS_F0_BINS = 2 * BINS_PER_OCTAVE + 24  # fundamentals looked for from C1 to G#
 MOBILITY_LOW, MOBILITY_HIGH = 0.25, 0.8  # share of beats whose bass note changes: holding .. walking
 MIN_TRUST = 0.2  # the bass bonus of a walking bass, as a share of the full one
 RELATIVE_SHARE = 0.3  # share of a chord's bass on the note below for C to become Am7
-HEAR_WITHOUT_BASS = True  # v3; False gives v2's picture (the benchmark's A/B, the tests)
+HEAR_WITHOUT_BASS = False  # v3 is a prototype: off unless asked for (`chords --v3`); off gives v2 byte for byte
 KEY_BONUS = 0.03  # added to the score of a chord diatonic to the key (0.06 in v0.3)
 CHANGE_PENALTY = 0.12  # cost of changing chord between two beats, in score units
 SEVENTH_MARGIN = 0.08  # a seventh's template must beat the triad's by this much over the chord
@@ -500,9 +502,12 @@ def choose_key(run: common.Run, recognise_with) -> tuple[list[dict], dict | None
 MODELS = ("none", "chordnet")
 
 
-def run_chords(run_dir: Path, reporter: common.PlayAlongReporter, model: str = "none") -> Path:
+def run_chords(run_dir: Path, reporter: common.PlayAlongReporter, model: str = "none",
+               v3: bool | None = None) -> Path:
     """chords.json for a finished run. `model` "chordnet" adds the optional learned model
-    (downloaded on first use; chordmodel.py)."""
+    (downloaded on first use; chordmodel.py). `v3` hears the chord without the bass (chords v3,
+    a prototype; `None` takes HEAR_WITHOUT_BASS, off): off, the file is v2's byte for byte."""
+    v3 = HEAR_WITHOUT_BASS if v3 is None else bool(v3)
     t0 = time.perf_counter()
     reporter.update("start", 0, "Finding the chords")
     if model not in MODELS:
@@ -521,8 +526,8 @@ def run_chords(run_dir: Path, reporter: common.PlayAlongReporter, model: str = "
     if not np.isfinite(duration) or duration <= 0:
         raise EngineError("the track has no length", "input", "analyse")
     reporter.update("analyse", 0.25, f"Listening to the harmony ({', '.join(stems)})")
-    feats = extract(run, stems, beats, duration, without_bass=HEAR_WITHOUT_BASS)
-    edges = frame_edges(extended_beats(beats, duration) if HEAR_WITHOUT_BASS else beats, duration)
+    feats = extract(run, stems, beats, duration, without_bass=v3)
+    edges = frame_edges(extended_beats(beats, duration) if v3 else beats, duration)
     chroma, level, bass = feats.per_frame(edges)
     bass_weight, bass_tones, notes, trust = BASS_WEIGHT, (1.0, 0.0, 0.0), None, None
     if feats.harmony is not None:
@@ -544,13 +549,16 @@ def run_chords(run_dir: Path, reporter: common.PlayAlongReporter, model: str = "
                                                                     bass_weight=bass_weight, bass_tones=bass_tones,
                                                                     bass_notes=notes))
     payload = common.header("chords") | {
-        "method": METHOD + ("+chordnet" if model_info else ""),
+        "method": (METHOD_V3 if v3 else METHOD) + ("+chordnet" if model_info else ""),
         "model": model_info,
         "vocabulary": VOCABULARY,
         "stems": stems,
         "bass_stem": "bass" if bass is not None else None,
-        "harmony_without_bass": feats.harmony is not None,
-        "bass_trust": None if trust is None else round(trust, 2),
+    }
+    if v3:  # v2's file has neither field (CONTRACT.md, chords v3)
+        payload |= {"harmony_without_bass": feats.harmony is not None,
+                    "bass_trust": None if trust is None else round(trust, 2)}
+    payload |= {
         "tuning_cents": round(100 * feats.tuning, 1),
         "key": {k: key[k] for k in ("tonic", "mode", "label")} if key else None,
         "key_source": key_source,
