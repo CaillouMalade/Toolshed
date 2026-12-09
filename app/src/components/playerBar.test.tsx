@@ -121,14 +121,17 @@ describe("Keep (practice memory, a prototype)", () => {
     expect(render(ready(ab(10, 20)))).not.toContain("Keep");
   });
 
-  it("is absent with only A set, present with A and B, absent once that loop is kept", () => {
-    expect(withKeep(ready([ab(10, 20)[0]]))).not.toContain("Keep");
+  it("is hidden with only A set, shown with A and B, hidden once that loop is kept; its place is kept", () => {
+    const shown = '<button type="button" class="btn btn-sm loop-point pb-keep" title="Keep this loop (K)" data-testid="pb-keep">Keep</button>';
+    const hidden = '<button type="button" class="btn btn-sm loop-point pb-keep" title="Keep this loop (K)" data-testid="pb-keep" style="visibility:hidden">Keep</button>';
+    expect(withKeep(ready())).toContain(hidden);
+    expect(withKeep(ready([ab(10, 20)[0]]))).toContain(hidden);
     const html = withKeep(ready(ab(10, 20)));
-    expect(html).toContain('<button type="button" class="btn btn-sm loop-point pb-keep" title="Keep this loop (K)" data-testid="pb-keep">Keep</button>');
+    expect(html).toContain(shown);
     // In the loop group, last, so nothing before it moves.
     expect(html.indexOf("pb-keep")).toBeGreaterThan(html.indexOf("pb-loop-clear"));
-    expect(withKeep(ready([...ab(10, 20), { type: "keep_loop" }]))).not.toContain("pb-keep");
+    expect(withKeep(ready([...ab(10, 20), { type: "keep_loop" }]))).toContain(hidden);
     // Another loop on the same track can be kept.
-    expect(withKeep(ready([...ab(10, 20), { type: "keep_loop" }, ...ab(30, 40)]))).toContain("pb-keep");
+    expect(withKeep(ready([...ab(10, 20), { type: "keep_loop" }, ...ab(30, 40)]))).toContain(shown);
   });
 });

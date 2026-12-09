@@ -162,8 +162,16 @@ export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch, keep
           >
             <Icon name="close" size={16} />
           </button>
-          {keep && canKeep(keep.loops, mixer.loop) && (
-            <button type="button" className="btn btn-sm loop-point pb-keep" title="Keep this loop (K)" data-testid="pb-keep" onClick={keep.onKeep}>
+          {/* Kept in the layout when there is nothing to keep, so the seek line keeps its width. */}
+          {keep && (
+            <button
+              type="button"
+              className="btn btn-sm loop-point pb-keep"
+              title="Keep this loop (K)"
+              data-testid="pb-keep"
+              style={canKeep(keep.loops, mixer.loop) ? undefined : { visibility: "hidden" }}
+              onClick={keep.onKeep}
+            >
               Keep
             </button>
           )}
