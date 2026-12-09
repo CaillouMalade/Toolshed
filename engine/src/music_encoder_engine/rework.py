@@ -15,10 +15,12 @@ The rules that make these safe to try (docs/justification/engine.md, section 15)
   (`stems/<part>.e<N>.wav`, or `.flac` in a FLAC run: storage.py) and points `result.json` at
   them; `edits` in `result.json` keeps, for each edit, the stem list as it was before, so
   `--undo` and `--reset` go back exactly.
-- **Only what undo needs is kept** (prototype, branch proto-storage): the first separation (for
-  `--reset`), the parts now, and the parts before the last change (for one `--undo`). The files
-  of the steps in between are removed and their edits marked `"undoable": false`, so a long
-  session of changes does not pile up a copy of every part at every step (UNDO_STEPS).
+- **Only what undo needs is kept** (prototype, branch proto-storage), in a FLAC run: the first
+  separation (for `--reset`), the parts now, and the parts before the last change (for one
+  `--undo`). The files of the steps in between are removed and their edits marked
+  `"undoable": false`, so a long session of changes does not pile up a copy of every part at
+  every step (UNDO_STEPS). A float WAV run (every song made before 0.5.0-beta.1) keeps every
+  step, as v0.4.1 did, so v0.4.1 can still open and undo it.
 - **Only what changed is computed.** A bleed change is a few seconds of arithmetic on the
   stems; a redo or a split runs one model, on the mix or on one part, never the whole run.
 """
@@ -510,7 +512,10 @@ def rework(run_dir: Path, action: str, reporter: Reporter, part: str | None = No
         "previous_stems": previous,
     })
     result["edits"] = edits
-    prune_history(result)
+    # Only in a FLAC run, which v0.4.1 cannot open anyway: an older song keeps its whole history,
+    # exactly as v0.4.1 writes it (no null previous_stems it would not understand).
+    if storage.run_format(result) == storage.FLAC:
+        prune_history(result)
     return _finish(run_dir, result, reporter, t0, recompute=True, stems=stems, mix=mix, sr=sr)
 
 

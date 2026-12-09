@@ -211,6 +211,27 @@ def test_a_float_wav_run_stays_float_wav_when_changed(runs, tmp_path):
 
 
 @needs_ffmpeg
+def test_a_float_wav_run_keeps_every_undo_step_as_v041_did(runs, tmp_path):
+    """A song from v0.4.1 changed in the beta: nothing is pruned, so v0.4.1 can still open it and
+    undo every change (its rework reads previous_stems as a list, never null)."""
+    old = tmp_path / "old"
+    shutil.copytree(runs / "wav", old)
+    first = result_of(old)["stems"]
+    do(old, "bleed", part="drums", amount=-0.5)
+    after_one = result_of(old)["stems"]
+    do(old, "bleed", part="bass", amount=-0.5)
+    r = do(old, "bleed", part="other", amount=0.5)
+    assert all(isinstance(e["previous_stems"], list) and "undoable" not in e for e in r["edits"])
+    assert all((old / f).is_file() for e in r["edits"] for f in e["files"])
+    assert check_result(old / "result.json") == []
+    do(old, "undo")
+    r = do(old, "undo")
+    assert r["stems"] == after_one
+    r = do(old, "undo")
+    assert r["stems"] == first and r["edits"] == []
+
+
+@needs_ffmpeg
 def test_separating_again_shares_the_original_and_undoes_its_gain(run, tmp_path):
     first = result_of(run)
     second = tmp_path / "second"
