@@ -1,14 +1,19 @@
 [package]
 name = "toolshed-pcm"
 version = "0.3.1"
-description = "Toolshed: read a stem WAV and convert it to the audio device's sample rate"
+description = "Toolshed: read a stem (WAV or FLAC) and convert it to the audio device's sample rate"
 edition = "2021"
 rust-version = "1.80"
 publish = false
 license = "MIT"
 
 [dependencies]
+# FLAC parts (prototype, branch proto-storage): the same reader and version as the Android build
+# (MPL-2.0, used unmodified; reviewed there on 2026-12-08). Only the FLAC reader is compiled in.
+symphonia = { version = "0.6", default-features = false, features = ["flac"] }
 
 [dev-dependencies]
 # Only to read the golden samples shared with the TypeScript resampler (already in the app's lock file).
 serde_json = "1"
+# Only to make FLAC files in the tests (Apache-2.0, the Android build's writer).
+flacenc = { version = "0.5", default-features = false }

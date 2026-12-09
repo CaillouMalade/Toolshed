@@ -224,6 +224,14 @@ pub struct EditInfo {
     pub changed: Vec<String>,
     #[serde(default)]
     pub seconds: Option<f64>,
+    /// False once the files from before this change were removed (storage prototype: only the
+    /// last change can be undone on its own; going back to the first separation always works).
+    #[serde(default = "yes")]
+    pub undoable: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 // ---------- `models --json` ----------
@@ -374,6 +382,25 @@ pub fn load_result(json: &str, run_dir: &Path) -> Result<EngineResult, AppError>
     Ok(result)
 }
 
+/// The gain a file of a finished run is stored at (storage prototype, engine/storage.py): 16-bit
+/// FLAC parts are scaled by `separator.stem_gain`, the kept original by `mix.gain` when it has its
+/// own (shared with an earlier version of the song) or else the same. Reading divides it back out.
+/// 1 for float WAV runs, runs made before, and anything that cannot be read: the run folder is
+/// the file's folder (the original) or the one above it (the parts).
+pub fn stored_gain(file: &Path) -> f32 {
+    let positive = |v: &serde_json::Value| v.as_f64().filter(|g| *g > 0.0 && g.is_finite());
+    for run_dir in file.ancestors().skip(1).take(2) {
+        let Ok(text) = std::fs::read_to_string(run_dir.join("result.json")) else { continue };
+        let Ok(raw) = serde_json::from_str::<serde_json::Value>(&text) else { return 1.0 };
+        let stems = positive(&raw["separator"]["stem_gain"]).unwrap_or(1.0);
+        let is_mix = file.parent() == Some(run_dir)
+            && raw["mix"]["path"].as_str().and_then(|p| Path::new(p).file_name()) == file.file_name();
+        let gain = if is_mix { positive(&raw["mix"]["gain"]).unwrap_or(stems) } else { stems };
+        return gain as f32;
+    }
+    1.0
+}
+
 /// Join a contract-relative path (forward slashes) onto `run_dir`, refusing
 /// absolute paths and `..` so a bad result.json cannot point outside the run.
 pub fn resolve_stem_path(run_dir: &Path, relative: &str) -> Result<PathBuf, AppError> {
@@ -399,6 +426,33 @@ pub fn resolve_stem_path(run_dir: &Path, relative: &str) -> Result<PathBuf, AppE
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_gain_of_a_runs_file_comes_from_its_result() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = dir.path();
+        std::fs::create_dir_all(run.join("stems")).unwrap();
+        let write = |json: &str| std::fs::write(run.join("result.json"), json).unwrap();
+        write(r#"{"separator": {"stem_gain": 0.8, "format": "flac"}, "mix": {"path": "mix.flac"}}"#);
+        assert_eq!(stored_gain(&run.join("stems").join("drums.flac")), 0.8);
+        assert_eq!(stored_gain(&run.join("mix.flac")), 0.8, "the original shares the parts' gain");
+        write(r#"{"separator": {"stem_gain": 0.8}, "mix": {"path": "mix.flac", "gain": 0.5}}"#);
+        assert_eq!(stored_gain(&run.join("mix.flac")), 0.5, "unless it has its own");
+        assert_eq!(stored_gain(&run.join("stems").join("mix.flac")), 0.8, "a part is never the original");
+        write(r#"{"separator": {}, "mix": {"path": "mix.wav"}}"#);
+        assert_eq!(stored_gain(&run.join("stems").join("drums.wav")), 1.0, "float WAV runs");
+        write(r#"{"separator": {"stem_gain": -2}}"#);
+        assert_eq!(stored_gain(&run.join("stems").join("drums.flac")), 1.0);
+        assert_eq!(stored_gain(&dir.path().join("elsewhere").join("x").join("y.flac")), 1.0);
+    }
+
+    #[test]
+    fn an_edit_is_undoable_unless_it_says_otherwise() {
+        let e: EditInfo = serde_json::from_str(r#"{"id": 1, "action": "bleed", "part": "drums"}"#).unwrap();
+        assert!(e.undoable);
+        let e: EditInfo = serde_json::from_str(r#"{"id": 2, "action": "bleed", "part": "bass", "undoable": false}"#).unwrap();
+        assert!(!e.undoable);
+    }
 
     #[test]
     fn parses_progress_event() {

@@ -145,6 +145,8 @@ pub fn with_wav_extension(path: PathBuf) -> PathBuf {
 /// Copy stem files into `folder` as `<base>-<stem name>.wav`. Existing files
 /// are never overwritten (a numbered name is used instead). If one copy fails,
 /// the copies already made by this call are removed and the error is returned.
+/// A FLAC part (storage prototype) is decoded and written as 32-bit float WAV at the track's
+/// level, so the export is the same WAV as before whatever the run keeps on disk.
 pub fn copy_stems(sources: &[(String, PathBuf)], folder: &Path, base: &str) -> Result<Vec<PathBuf>, AppError> {
     if sources.is_empty() {
         return Err(AppError::new(ErrorKind::InvalidInput, "No part was selected for export."));
@@ -155,7 +157,7 @@ pub fn copy_stems(sources: &[(String, PathBuf)], folder: &Path, base: &str) -> R
     let mut written: Vec<PathBuf> = Vec::with_capacity(sources.len());
     for (name, source) in sources {
         let dest = unique_path(folder, &safe_wav_name(&format!("{base}-{name}")));
-        if let Err(e) = std::fs::copy(source, &dest) {
+        if let Err(e) = copy_as_wav(source, &dest) {
             let _ = std::fs::remove_file(&dest);
             for done in &written {
                 let _ = std::fs::remove_file(done);
@@ -165,6 +167,19 @@ pub fn copy_stems(sources: &[(String, PathBuf)], folder: &Path, base: &str) -> R
         written.push(dest);
     }
     Ok(written)
+}
+
+/// A float WAV part is copied bit for bit; a FLAC part is decoded, its gain undone, and written
+/// as 32-bit float WAV.
+fn copy_as_wav(source: &Path, dest: &Path) -> std::io::Result<()> {
+    let flac = source.extension().is_some_and(|e| e.eq_ignore_ascii_case("flac"));
+    if !flac {
+        return std::fs::copy(source, dest).map(|_| ());
+    }
+    let bytes = std::fs::read(source)?;
+    let mut pcm = toolshed_pcm::parse_audio(&bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    toolshed_pcm::scale(&mut pcm, 1.0 / crate::contract::stored_gain(source));
+    std::fs::write(dest, toolshed_pcm::float_wav(&pcm))
 }
 
 #[cfg(test)]
@@ -264,6 +279,36 @@ mod tests {
         assert_eq!(std::fs::read(out.join("song-drums.wav")).unwrap(), b"mine", "existing file untouched");
         assert_eq!(std::fs::read(&files[0]).unwrap(), b"DRUMS");
         assert_eq!(std::fs::read(&files[1]).unwrap(), b"BASS");
+    }
+
+    #[test]
+    fn a_flac_part_is_exported_as_float_wav_at_the_tracks_level() {
+        use flacenc::bitsink::ByteSink;
+        use flacenc::component::BitRepr;
+        use flacenc::error::Verify;
+        let dir = tempfile::tempdir().unwrap();
+        let run = dir.path().join("run");
+        let out = dir.path().join("out");
+        std::fs::create_dir_all(run.join("stems")).unwrap();
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(run.join("result.json"), r#"{"separator": {"stem_gain": 0.5, "format": "flac"}}"#).unwrap();
+        let samples: Vec<i32> = (0..2 * 5000).map(|i| ((i as f32 * 0.01).sin() * 16000.0) as i32).collect();
+        let config = flacenc::config::Encoder::default().into_verified().unwrap();
+        let source = flacenc::source::MemSource::from_samples(&samples, 2, 16, 44_100);
+        let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size).unwrap();
+        let mut sink = ByteSink::new();
+        stream.write(&mut sink).unwrap();
+        let mut bytes = sink.into_inner();
+        let (min, max) = bytes[8..12].split_at_mut(2);
+        min.copy_from_slice(max);
+        std::fs::write(run.join("stems").join("bass.flac"), bytes).unwrap();
+        let files = copy_stems(&[("bass".to_string(), run.join("stems").join("bass.flac"))], &out, "song").unwrap();
+        assert_eq!(files, vec![out.join("song-bass.wav")]);
+        let pcm = toolshed_pcm::parse_wav(&std::fs::read(&files[0]).unwrap()).unwrap();
+        assert_eq!((pcm.sample_rate, pcm.channels.len(), pcm.frames()), (44_100, 2, 5000));
+        for (i, v) in pcm.channels[0].iter().enumerate() {
+            assert_eq!(*v, samples[2 * i] as f32 / 32768.0 / 0.5, "sample {i}");
+        }
     }
 
     #[test]
