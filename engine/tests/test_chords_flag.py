@@ -139,3 +139,55 @@ def test_v3_with_the_chord_model_and_never_a_download_unasked(tmp_path, monkeypa
     assert out["method"] == "chroma-templates-hmm/3+chordnet" and out["model"]["name"] == cm.NAME
     assert out["harmony_without_bass"] is True
     assert [c["label"] for c in out["chords"]] == [c["label"] for c in plain["chords"]]  # a flat model changes nothing
+
+
+# --- the switch itself, without audio (fast; `pytest tests/test_chords_flag.py -k switch`) -------
+
+def test_the_switch_is_off_by_default():
+    import inspect
+
+    assert ch.HEAR_WITHOUT_BASS is False
+    assert inspect.signature(ch.run_chords).parameters["v3"].default is None  # None: the module's default
+    assert ch.METHOD == "chroma-templates-hmm/2" and ch.METHOD_V3 == "chroma-templates-hmm/3"
+
+
+def test_the_switch_on_the_command_line_parser():
+    parser = cli.build_parser(with_models=False)
+    assert parser.parse_args(["chords", "runs/x"]).v3 is False
+    assert parser.parse_args(["chords", "runs/x", "--v3"]).v3 is True
+    both = parser.parse_args(["chords", "runs/x", "--v3", "--model", "chordnet", "--json"])
+    assert both.v3 is True and both.model == "chordnet" and both.json is True
+    assert parser.parse_args(["tab", "runs/x", "--part", "bass"]).command == "tab"  # other commands untouched
+
+
+@pytest.mark.parametrize("argv, v3", [([], False), (["--v3"], True)])
+def test_the_switch_reaches_the_engine(tmp_path, monkeypatch, argv, v3):
+    seen = {}
+
+    def fake_run_chords(run_dir, reporter, model="none", v3=None):
+        seen.update(run_dir=run_dir, model=model, v3=v3)
+        path = tmp_path / "chords.json"
+        path.write_text("{}", encoding="utf-8")
+        return path
+
+    monkeypatch.setattr(ch, "run_chords", fake_run_chords)
+    assert cli.main(["chords", str(tmp_path), *argv]) == 0
+    assert seen == {"run_dir": tmp_path, "model": "none", "v3": v3}
+
+
+def test_a_pasted_sheet_ignores_the_switch(tmp_path, monkeypatch):
+    """`chords --sheet` lines a sheet up with the song; v3 is about recognising, not lining up."""
+    from music_encoder_engine.playalong import sheet
+
+    seen = {}
+
+    def fake_run_sheet(run_dir, text, reporter):
+        seen["sheet"] = text
+        path = tmp_path / "chord-sheet.json"
+        path.write_text("{}", encoding="utf-8")
+        return path
+
+    monkeypatch.setattr(sheet, "run_sheet", fake_run_sheet)
+    monkeypatch.setattr(ch, "run_chords", lambda *a, **k: pytest.fail("the recogniser ran for a sheet"))
+    assert cli.main(["chords", str(tmp_path), "--sheet", str(tmp_path / "s.txt"), "--v3"]) == 0
+    assert seen["sheet"] == tmp_path / "s.txt"
