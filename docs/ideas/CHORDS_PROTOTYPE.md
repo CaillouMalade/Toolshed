@@ -29,51 +29,51 @@ v2; only an explicit `chords --v3` uses v3.
 "tiny and trivial" this prototype allows, so it was left out. To try v3 in the app today, run the
 command line on a song's folder and reopen the song (below).
 
-## Numbers
+## Numbers (measured 2026-12-09, full run)
 
-### Measured in this prototype: partial, 20 songs (2026-12-09)
+Every song of the chords v3 benchmark went through the real command in a fresh process, three
+times: `chords <run>` (switch off), `chords <run> --v3` (on), and `chords <run> --v3 --model
+chordnet` (on, with the chord model). That is 376 songs and 1,128 runs, none failed, on the
+Windows build laptop (2 songs at a time, every math thread, 50 minutes). Results:
+`engine/eval/results/chords-prototype-2026-12-09.json`; script: `engine/eval/chords_prototype.py`.
+Songs are named "song 001" and so on, never by title.
 
-The full run (376 songs, the switch off, on, and on with the chord model) waited all night for
-memory: the build laptop had about 7 GB free of 36 GB, and the machine rules need 12 GB for a
-heavy job. So a subset ran as a light job instead: **10 of the 100 real songs and 10 of the 60
-walking-bass songs**, both separated by HT Demucs as in the app, the first ten of each set in
-file order. It ran on one worker with one math thread, which keeps each song under half a gigabyte.
-Each song went through the real command (`chords <run>` and `chords <run> --v3`) in a fresh
-process. Results: `engine/eval/results/chords-prototype-subset-2026-12-09.json`; script:
-`engine/eval/chords_prototype.py`. Songs are named "song 001" and so on, never by title.
+Right chord (majmin, pooled over each set):
 
-| | switch off (v2) | switch on (v3) |
-|---|---|---|
-| real songs, right chord (majmin, pooled, 10 songs) | 73.0 % | **79.7 %** |
-| real songs, right root | 77.2 % | 79.4 % |
-| real songs, sevenths | 48.9 % | 60.9 % |
-| walking-bass songs, right chord (10 songs) | 75.8 % | **87.1 %** |
-| time per real song, whole command (median) | 4.25 s | 5.12 s (+0.87 s) |
-| of which the engine's own analysis (median) | 2.99 s | 3.81 s (+0.82 s) |
-| time per walking-bass take (about 30 s of music) | 2.65 s | 2.92 s |
-| peak memory per real song (working set, median / max) | 388 / 494 MB | 508 / 630 MB |
-| peak commit per real song (median) | 368 MB | 490 MB |
-
-- **The switch off gives v2's earlier scores on 20 of 20 songs, and the switch on gives v3's
-  research scores on 20 of 20** (`same_as_earlier` in the results). The research numbers below
-  were therefore made by the same code that the switch now turns on.
-- The times are single-threaded and include the command's imports. With every math thread, as in
-  the app, the research run measured 2.3 s → 3.5 s per real song (two songs at a time).
-- Not measured here: the chord model with v3 (`--v3 --model chordnet`). It needs PyTorch, about
-  1.7 GB per song, and the memory guard stopped it on a smoke test. The 370 other songs and the
-  true-stem walking-bass set were not measured either.
-
-### From the chords v3 research (full sets, same code, `chords-v3` branch, 2026-12-08)
-
-| | v2 | v3 | v3 + chord model |
+| set | switch off (v2) | switch on (v3) | on + chord model |
 |---|---|---|---|
-| 100 real songs (RWC Popular, separated), right chord | 73.3 % | 78.1 % | 82.1 % |
-| 60 walking-bass songs, separated | 75.9 % | 86.1 % | 84.6 % |
-| 180 walking-bass songs, true parts (the research lab, not the command) | 58.7 % | 86.2 % | 84.4 % |
-| time per real song (median, all threads, 2 at a time) | 2.3 s | 3.5 s | 5.0 s |
+| 100 real songs (RWC Popular, separated by HT Demucs as in the app) | 73.3 % | **78.1 %** | 82.1 % |
+| 60 walking-bass songs, separated | 75.9 % | **86.1 %** | 84.6 % |
+| 180 walking-bass songs, true parts | 58.7 % | **85.9 %** | 84.4 % |
+| 36 generated walking-bass songs, separated | 61.9 % | 65.0 % | 71.4 % |
 
-The walking-bass "59 % to 86 %" is the true-parts set (engine.md 25.3). Through the app's
-separation the bass leaks into the other parts, v2 follows it less, and the gain is 76 % → 86 %.
+On the 100 real songs the right root goes 75.6 % → 77.9 % (82.1 % with the model), and the
+sevenths 50.5 % → 59.6 % (62.8 %).
+
+Cost per real song (median of 100; the whole command including its imports, then the engine's
+own analysis; peak memory of the whole process):
+
+| | switch off | switch on | on + chord model |
+|---|---|---|---|
+| time, whole command | 4.6 s | 5.9 s (+1.3 s) | 9.7 s |
+| of which the analysis | 3.4 s | 4.6 s (+1.3 s) | 8.4 s |
+| peak memory, working set (median / max) | 419 / 589 MB | 543 / 744 MB | 1,054 / 1,255 MB |
+| peak commit (median) | 1.36 GB | 1.48 GB | 2.28 GB |
+
+On the walking-bass takes (about 30 s of music each) v3 adds about 0.1 s. Most of the commit is
+reserved by NumPy and SciPy for their threads at import. The times ran two songs at a time while
+other jobs were running on the laptop, so they are a little high.
+
+- **The switch off gives exactly v2's earlier scores on all 196 songs measured before, and on
+  gives exactly v3's research scores on the same 196, with and without the chord model**
+  (`same_as_earlier` in the results). The prototype behaves as the research did.
+- A light 20-song subset ran first, on one worker with one math thread, while the laptop was
+  short of memory (`chords-prototype-subset-2026-12-09.json`): the same direction (real songs
+  73.0 % → 79.7 %, walking bass 75.8 % → 87.1 %, +0.9 s, +120 MB).
+- The walking-bass "59 % to 86 %" of the research is the true-parts set. Through the app's
+  separation the bass leaks into the other parts, v2 follows it less, and the gain is 76 % → 86 %.
+- With the chord model, v3 is better on real songs but slightly worse on walking bass lines than
+  v3 alone, and about twice as slow.
 
 ## The optional chord model
 
@@ -142,9 +142,9 @@ What would change:
    frame by frame, and the engine's Python averages them over v3's beat grid.
 
 Cost on a phone (estimated, not measured): v3 adds one full constant-Q picture (the parts without
-the bass), one octave more for the bass, and the bass level. On the desktop that is +0.8 s of
-the engine's analysis per real song with one math thread (3.0 s → 3.8 s, +27 %), +1.2 s with
-every thread (2.3 s → 3.5 s, +52 %), and +120 MB at the peak (388 → 508 MB). The phone's
+the bass), one octave more for the bass, and the bass level. On the desktop that is +1.3 s of
+the engine's analysis per real song (3.4 s → 4.6 s, +38 %; +27 % with one math thread) and
+about +125 MB at the peak (419 → 543 MB). The phone's
 stand-in computes the constant-Q in NumPy with dense filters, so the cost should be in the same
 proportion or a little higher: if a phone takes T seconds for the chords today, expect 1.3 to
 1.5 × T, and some 100 to 150 MB more at the peak for a 4-minute song. Both are estimates. Nobody
@@ -173,15 +173,12 @@ Verified on the Windows build laptop (2026-12-09):
 - 131 engine tests pass: the switch, chords v3, the chord sheet, play along, sections. The
   audio-free tests of the switch run alone with
   `pytest tests/test_chords_flag.py -k switch`.
-- Through the real command on 20 separated songs: the switch off scores exactly as v2 did, and on
-  exactly as v3 did. The accuracy, time and memory are in the table above.
+- Through the real command on all 376 benchmark songs, off, on and on with the chord model: the
+  accuracy, time and memory are in the tables above. On the 196 songs measured before, each
+  setting scores exactly as before.
 
 Not verified:
 
-- **The full measurement** (376 songs, and v3 with the chord model): the laptop had too little
-  free memory all night. The waiting script is still set up to run it as soon as 12 GB are free
-  (`--workers 2`, every math thread). Its results would go to
-  `engine/eval/results/chords-prototype-2026-12-09.json`.
 - The `process` command-line tests (`tests/test_cli.py`): the memory guard stopped them while
   they separated a test song, before they reached the chords. `process` still finds the chords
   with v2 (the default), so nothing in them changed, but they did not run to the end here.
@@ -205,6 +202,6 @@ All of these run in a checkout of the `proto-chords` branch (the switch exists n
 3. **Time and memory on the Mac**, if he wants the numbers there: with the benchmark songs in
    `~/.cache/music-encoder-eval`,
    `uv run --group eval python eval/chords_prototype.py --configs off on on+model --out eval/results/chords-prototype-mac-<date>.json`
-   (the full 376-song run that could not start here).
+   (about 50 minutes here; the Windows numbers are above).
 4. **The decision:** keep v3 behind the command switch, give it a quiet switch in the Chords
    card, or turn it on by default (then `process` should use it too).
