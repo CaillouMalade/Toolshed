@@ -26,6 +26,11 @@ named by their place in the set ("song 001"), never by title or file name.
 
 `--expect off=<results.json> ...` also counts the songs whose scores are the same as in an
 earlier results file of eval_chords.py (the flag off should give v2's numbers again).
+
+On a machine short of memory, `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1` with `--workers 1`
+keeps each song's process under about half a gigabyte of commit (NumPy and SciPy otherwise
+commit some 0.5 GB each for their threads at import); the times are then single-threaded,
+recorded as `math_threads`.
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ import argparse
 import contextlib
 import io
 import json
+import os
 import statistics
 import sys
 import time
@@ -181,6 +187,7 @@ def main() -> int:
             summary[c]["same_as_earlier"] = matches([r for r in rows if r["config"] == c], Path(expect[c]))
     anonymise(rows)
     out = {"date": time.strftime("%Y-%m-%d"), "machine": sys.platform, "workers": a.workers,
+           "math_threads": os.environ.get("OPENBLAS_NUM_THREADS"), "limit_per_set": a.limit,
            "configs": {c: CONFIGS[c] for c in a.configs}, "wall_s": round(time.perf_counter() - t0, 1),
            "summary": summary, "items": rows}
     print(f"{'config':9} {'set':28} {'n':>4} {'majmin':>7} {'root':>6} {'7ths':>6} {'wall s':>7} {'peak MB':>8}")

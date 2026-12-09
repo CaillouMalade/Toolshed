@@ -1,0 +1,1986 @@
+{
+ "date": "2026-12-09",
+ "machine": "win32",
+ "workers": 1,
+ "math_threads": "1",
+ "limit_per_set": 10,
+ "configs": {
+  "off": [],
+  "on": [
+   "--v3"
+  ]
+ },
+ "wall_s": 178.1,
+ "summary": {
+  "off": {
+   "rwc-htdemucs_6s": {
+    "items": 10,
+    "root": {
+     "pooled": 0.7716,
+     "median": 0.8199,
+     "seconds": 2288.1
+    },
+    "majmin": {
+     "pooled": 0.7295,
+     "median": 0.7668,
+     "seconds": 2146.0
+    },
+    "thirds": {
+     "pooled": 0.722,
+     "median": 0.7679,
+     "seconds": 2288.1
+    },
+    "sevenths": {
+     "pooled": 0.4891,
+     "median": 0.559,
+     "seconds": 2095.2
+    },
+    "mirex": {
+     "pooled": 0.7155,
+     "median": 0.7238,
+     "seconds": 2251.6
+    },
+    "seg": {
+     "median": 0.8197
+    },
+    "wall_s": {
+     "median": 4.25,
+     "mean": 4.43,
+     "max": 6.17
+    },
+    "analyse_s": {
+     "median": 2.99,
+     "mean": 3.2,
+     "max": 4.82
+    },
+    "peak_mb": {
+     "median": 387.5,
+     "mean": 400.3,
+     "max": 494
+    },
+    "peak_commit_mb": {
+     "median": 368.0,
+     "mean": 381.1,
+     "max": 475
+    }
+   },
+   "gs-walk-htdemucs_6s": {
+    "items": 10,
+    "root": {
+     "pooled": 0.7234,
+     "median": 0.8109,
+     "seconds": 285.4
+    },
+    "majmin": {
+     "pooled": 0.7577,
+     "median": 0.8201,
+     "seconds": 207.8
+    },
+    "thirds": {
+     "pooled": 0.6962,
+     "median": 0.7469,
+     "seconds": 285.4
+    },
+    "sevenths": {
+     "pooled": 0.4347,
+     "median": 0.3612,
+     "seconds": 206.3
+    },
+    "mirex": {
+     "pooled": 0.6103,
+     "median": 0.6297,
+     "seconds": 279.9
+    },
+    "seg": {
+     "median": 0.8255
+    },
+    "wall_s": {
+     "median": 2.65,
+     "mean": 2.68,
+     "max": 2.97
+    },
+    "analyse_s": {
+     "median": 1.42,
+     "mean": 1.41,
+     "max": 1.61
+    },
+    "peak_mb": {
+     "median": 193.5,
+     "mean": 193.6,
+     "max": 215
+    },
+    "peak_commit_mb": {
+     "median": 175.5,
+     "mean": 174.9,
+     "max": 197
+    }
+   },
+   "gs-walk-htdemucs_6s/BN": {
+    "items": 2,
+    "root": {
+     "pooled": 0.6063,
+     "median": 0.6027,
+     "seconds": 45.5
+    },
+    "majmin": {
+     "pooled": 0.6605,
+     "median": 0.6377,
+     "seconds": 22.3
+    },
+    "thirds": {
+     "pooled": 0.6063,
+     "median": 0.6027,
+     "seconds": 45.5
+    },
+    "sevenths": {
+     "pooled": 0.1343,
+     "median": 0.1357,
+     "seconds": 20.9
+    },
+    "mirex": {
+     "pooled": 0.4186,
+     "median": 0.4193,
+     "seconds": 44.0
+    },
+    "seg": {
+     "median": 0.6532
+    }
+   },
+   "gs-walk-htdemucs_6s/Funk": {
+    "items": 2,
+    "root": {
+     "pooled": 0.5936,
+     "median": 0.5631,
+     "seconds": 57.5
+    },
+    "majmin": {
+     "pooled": 0.5937,
+     "median": 0.6151,
+     "seconds": 39.2
+    },
+    "thirds": {
+     "pooled": 0.5494,
+     "median": 0.5215,
+     "seconds": 57.5
+    },
+    "sevenths": {
+     "pooled": 0.2901,
+     "median": 0.2912,
+     "seconds": 39.2
+    },
+    "mirex": {
+     "pooled": 0.5099,
+     "median": 0.4973,
+     "seconds": 53.5
+    },
+    "seg": {
+     "median": 0.594
+    }
+   },
+   "gs-walk-htdemucs_6s/Jazz": {
+    "items": 2,
+    "root": {
+     "pooled": 0.68,
+     "median": 0.6746,
+     "seconds": 42.7
+    },
+    "majmin": {
+     "pooled": 0.7848,
+     "median": 0.768,
+     "seconds": 35.7
+    },
+    "thirds": {
+     "pooled": 0.6565,
+     "median": 0.6502,
+     "seconds": 42.7
+    },
+    "sevenths": {
+     "pooled": 0.2829,
+     "median": 0.299,
+     "seconds": 35.7
+    },
+    "mirex": {
+     "pooled": 0.7016,
+     "median": 0.6971,
+     "seconds": 42.7
+    },
+    "seg": {
+     "median": 0.7311
+    }
+   },
+   "gs-walk-htdemucs_6s/Rock": {
+    "items": 2,
+    "root": {
+     "pooled": 0.8815,
+     "median": 0.905,
+     "seconds": 67.3
+    },
+    "majmin": {
+     "pooled": 0.9061,
+     "median": 0.9195,
+     "seconds": 54.2
+    },
+    "thirds": {
+     "pooled": 0.8187,
+     "median": 0.8582,
+     "seconds": 67.3
+    },
+    "sevenths": {
+     "pooled": 0.5755,
+     "median": 0.5865,
+     "seconds": 54.2
+    },
+    "mirex": {
+     "pooled": 0.7765,
+     "median": 0.806,
+     "seconds": 67.3
+    },
+    "seg": {
+     "median": 0.905
+    }
+   },
+   "gs-walk-htdemucs_6s/SS": {
+    "items": 2,
+    "root": {
+     "pooled": 0.7786,
+     "median": 0.7241,
+     "seconds": 72.4
+    },
+    "majmin": {
+     "pooled": 0.7506,
+     "median": 0.7342,
+     "seconds": 56.4
+    },
+    "thirds": {
+     "pooled": 0.7786,
+     "median": 0.7241,
+     "seconds": 72.4
+    },
+    "sevenths": {
+     "pooled": 0.6073,
+     "median": 0.5995,
+     "seconds": 56.4
+    },
+    "mirex": {
+     "pooled": 0.5927,
+     "median": 0.5699,
+     "seconds": 72.4
+    },
+    "seg": {
+     "median": 0.713
+    }
+   },
+   "same_as_earlier": {
+    "file": "chords-v2-separated.json",
+    "compared": 20,
+    "same": 20
+   }
+  },
+  "on": {
+   "rwc-htdemucs_6s": {
+    "items": 10,
+    "root": {
+     "pooled": 0.7943,
+     "median": 0.8729,
+     "seconds": 2288.1
+    },
+    "majmin": {
+     "pooled": 0.7968,
+     "median": 0.8718,
+     "seconds": 2146.0
+    },
+    "thirds": {
+     "pooled": 0.778,
+     "median": 0.8528,
+     "seconds": 2288.1
+    },
+    "sevenths": {
+     "pooled": 0.6085,
+     "median": 0.6388,
+     "seconds": 2095.2
+    },
+    "mirex": {
+     "pooled": 0.7925,
+     "median": 0.8341,
+     "seconds": 2251.6
+    },
+    "seg": {
+     "median": 0.8551
+    },
+    "wall_s": {
+     "median": 5.12,
+     "mean": 5.1,
+     "max": 5.73
+    },
+    "analyse_s": {
+     "median": 3.81,
+     "mean": 3.89,
+     "max": 4.6
+    },
+    "peak_mb": {
+     "median": 508.0,
+     "mean": 522.7,
+     "max": 630
+    },
+    "peak_commit_mb": {
+     "median": 490.0,
+     "mean": 505.2,
+     "max": 613
+    }
+   },
+   "gs-walk-htdemucs_6s": {
+    "items": 10,
+    "root": {
+     "pooled": 0.8304,
+     "median": 0.8056,
+     "seconds": 285.4
+    },
+    "majmin": {
+     "pooled": 0.8712,
+     "median": 0.8858,
+     "seconds": 207.8
+    },
+    "thirds": {
+     "pooled": 0.7926,
+     "median": 0.7649,
+     "seconds": 285.4
+    },
+    "sevenths": {
+     "pooled": 0.5733,
+     "median": 0.4701,
+     "seconds": 206.3
+    },
+    "mirex": {
+     "pooled": 0.7377,
+     "median": 0.7314,
+     "seconds": 279.9
+    },
+    "seg": {
+     "median": 0.8525
+    },
+    "wall_s": {
+     "median": 2.92,
+     "mean": 2.91,
+     "max": 3.34
+    },
+    "analyse_s": {
+     "median": 1.54,
+     "mean": 1.55,
+     "max": 2.0
+    },
+    "peak_mb": {
+     "median": 201.0,
+     "mean": 202.4,
+     "max": 243
+    },
+    "peak_commit_mb": {
+     "median": 182.5,
+     "mean": 183.9,
+     "max": 225
+    }
+   },
+   "gs-walk-htdemucs_6s/BN": {
+    "items": 2,
+    "root": {
+     "pooled": 0.6718,
+     "median": 0.6702,
+     "seconds": 45.5
+    },
+    "majmin": {
+     "pooled": 0.6929,
+     "median": 0.672,
+     "seconds": 22.3
+    },
+    "thirds": {
+     "pooled": 0.6485,
+     "median": 0.6473,
+     "seconds": 45.5
+    },
+    "sevenths": {
+     "pooled": 0.3332,
+     "median": 0.3101,
+     "seconds": 20.9
+    },
+    "mirex": {
+     "pooled": 0.6293,
+     "median": 0.6309,
+     "seconds": 44.0
+    },
+    "seg": {
+     "median": 0.8317
+    }
+   },
+   "gs-walk-htdemucs_6s/Funk": {
+    "items": 2,
+    "root": {
+     "pooled": 0.7768,
+     "median": 0.7717,
+     "seconds": 57.5
+    },
+    "majmin": {
+     "pooled": 0.8075,
+     "median": 0.8143,
+     "seconds": 39.2
+    },
+    "thirds": {
+     "pooled": 0.7047,
+     "median": 0.6983,
+     "seconds": 57.5
+    },
+    "sevenths": {
+     "pooled": 0.3286,
+     "median": 0.327,
+     "seconds": 39.2
+    },
+    "mirex": {
+     "pooled": 0.706,
+     "median": 0.7049,
+     "seconds": 53.5
+    },
+    "seg": {
+     "median": 0.8128
+    }
+   },
+   "gs-walk-htdemucs_6s/Jazz": {
+    "items": 2,
+    "root": {
+     "pooled": 0.6703,
+     "median": 0.6652,
+     "seconds": 42.7
+    },
+    "majmin": {
+     "pooled": 0.7732,
+     "median": 0.7578,
+     "seconds": 35.7
+    },
+    "thirds": {
+     "pooled": 0.6468,
+     "median": 0.6408,
+     "seconds": 42.7
+    },
+    "sevenths": {
+     "pooled": 0.2713,
+     "median": 0.2888,
+     "seconds": 35.7
+    },
+    "mirex": {
+     "pooled": 0.6919,
+     "median": 0.6877,
+     "seconds": 42.7
+    },
+    "seg": {
+     "median": 0.7311
+    }
+   },
+   "gs-walk-htdemucs_6s/Rock": {
+    "items": 2,
+    "root": {
+     "pooled": 0.911,
+     "median": 0.9269,
+     "seconds": 67.3
+    },
+    "majmin": {
+     "pooled": 0.9283,
+     "median": 0.9373,
+     "seconds": 54.2
+    },
+    "thirds": {
+     "pooled": 0.8428,
+     "median": 0.8761,
+     "seconds": 67.3
+    },
+    "sevenths": {
+     "pooled": 0.7538,
+     "median": 0.7291,
+     "seconds": 54.2
+    },
+    "mirex": {
+     "pooled": 0.7894,
+     "median": 0.8156,
+     "seconds": 67.3
+    },
+    "seg": {
+     "median": 0.9269
+    }
+   },
+   "gs-walk-htdemucs_6s/SS": {
+    "items": 2,
+    "root": {
+     "pooled": 0.9919,
+     "median": 0.9924,
+     "seconds": 72.4
+    },
+    "majmin": {
+     "pooled": 0.9932,
+     "median": 0.9933,
+     "seconds": 56.4
+    },
+    "thirds": {
+     "pooled": 0.9919,
+     "median": 0.9924,
+     "seconds": 72.4
+    },
+    "sevenths": {
+     "pooled": 0.8499,
+     "median": 0.8586,
+     "seconds": 56.4
+    },
+    "mirex": {
+     "pooled": 0.8061,
+     "median": 0.8381,
+     "seconds": 72.4
+    },
+    "seg": {
+     "median": 0.9924
+    }
+   },
+   "same_as_earlier": {
+    "file": "chords-v3-separated.json",
+    "compared": 20,
+    "same": 20
+   }
+  }
+ },
+ "items": [
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 001",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 2.44,
+   "analyse_s": 1.22,
+   "peak_mb": 193,
+   "peak_commit_mb": 175,
+   "scores": {
+    "root": [
+     8.8653488372093,
+     22.324399999999972
+    ],
+    "majmin": [
+     4.6613488372092995,
+     9.30114418604648
+    ],
+    "thirds": [
+     8.8653488372093,
+     22.324399999999972
+    ],
+    "sevenths": [
+     1.3820000000000014,
+     9.30114418604648
+    ],
+    "mirex": [
+     8.349348837209302,
+     22.324399999999972
+    ],
+    "seg": 0.4355772159610122
+   },
+   "segments": 28,
+   "style": "BN"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 002",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 2.6,
+   "analyse_s": 1.37,
+   "peak_mb": 194,
+   "peak_commit_mb": 176,
+   "scores": {
+    "root": [
+     18.69489156626506,
+     23.129999999999995
+    ],
+    "majmin": [
+     10.073795180722891,
+     13.009518072289152
+    ],
+    "thirds": [
+     18.69489156626506,
+     23.129999999999995
+    ],
+    "sevenths": [
+     1.4203975903614445,
+     11.563734939759032
+    ],
+    "mirex": [
+     10.073795180722891,
+     21.684216867469875
+    ],
+    "seg": 0.8707598226889401
+   },
+   "segments": 21,
+   "style": "BN"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 003",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 2.43,
+   "analyse_s": 1.27,
+   "peak_mb": 196,
+   "peak_commit_mb": 177,
+   "scores": {
+    "root": [
+     7.896999999999999,
+     25.25840000000005
+    ],
+    "majmin": [
+     6.840000000000001,
+     21.04787368421058
+    ],
+    "thirds": [
+     7.374,
+     25.25840000000005
+    ],
+    "sevenths": [
+     5.817000000000001,
+     21.04787368421058
+    ],
+    "mirex": [
+     6.840000000000001,
+     25.25840000000005
+    ],
+    "seg": 0.3733098900292878
+   },
+   "segments": 24,
+   "style": "Funk"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 004",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 2.71,
+   "analyse_s": 1.47,
+   "peak_mb": 190,
+   "peak_commit_mb": 171,
+   "scores": {
+    "root": [
+     26.24535294117647,
+     32.26320000000009
+    ],
+    "majmin": [
+     16.43089915966387,
+     18.15126050420168
+    ],
+    "thirds": [
+     24.228546218487395,
+     32.26320000000009
+    ],
+    "sevenths": [
+     5.554613445378151,
+     18.15126050420168
+    ],
+    "mirex": [
+     20.436546218487397,
+     28.235294117647054
+    ],
+    "seg": 0.8146164290308855
+   },
+   "segments": 12,
+   "style": "Funk"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 005",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 2.69,
+   "analyse_s": 1.45,
+   "peak_mb": 184,
+   "peak_commit_mb": 165,
+   "scores": {
+    "root": [
+     18.080430769230766,
+     22.147199999999998
+    ],
+    "majmin": [
+     18.080430769230766,
+     20.30104615384615
+    ],
+    "thirds": [
+     18.080430769230766,
+     22.147199999999998
+    ],
+    "sevenths": [
+     3.6856615384615345,
+     20.30104615384615
+    ],
+    "mirex": [
+     18.080430769230766,
+     22.147199999999998
+    ],
+    "seg": 0.8547341980371889
+   },
+   "segments": 7,
+   "style": "Jazz"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 006",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 2.52,
+   "analyse_s": 1.25,
+   "peak_mb": 184,
+   "peak_commit_mb": 165,
+   "scores": {
+    "root": [
+     10.939705882352941,
+     20.53200000000004
+    ],
+    "majmin": [
+     9.937818181818182,
+     15.398310160427846
+    ],
+    "thirds": [
+     9.937818181818182,
+     20.53200000000004
+    ],
+    "sevenths": [
+     6.41235294117647,
+     15.398310160427846
+    ],
+    "mirex": [
+     11.86277540106952,
+     20.53200000000004
+    ],
+    "seg": 0.6075566404235576
+   },
+   "segments": 8,
+   "style": "Jazz"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 007",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 2.97,
+   "analyse_s": 1.52,
+   "peak_mb": 185,
+   "peak_commit_mb": 166,
+   "scores": {
+    "root": [
+     21.55966153846154,
+     22.1472
+    ],
+    "majmin": [
+     19.758123076923077,
+     20.301046153846155
+    ],
+    "thirds": [
+     21.55966153846154,
+     22.1472
+    ],
+    "sevenths": [
+     12.804123076923078,
+     20.301046153846155
+    ],
+    "mirex": [
+     19.758123076923077,
+     22.1472
+    ],
+    "seg": 0.9734712080290755
+   },
+   "segments": 6,
+   "style": "Rock"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 008",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 2.93,
+   "analyse_s": 1.61,
+   "peak_mb": 215,
+   "peak_commit_mb": 197,
+   "scores": {
+    "root": [
+     37.784705882352945,
+     45.17319999999999
+    ],
+    "majmin": [
+     29.33370588235294,
+     33.87908235294117
+    ],
+    "thirds": [
+     33.55870588235295,
+     45.17319999999999
+    ],
+    "sevenths": [
+     18.374000000000002,
+     33.87908235294117
+    ],
+    "mirex": [
+     32.51470588235294,
+     45.17319999999999
+    ],
+    "seg": 0.8364407631594165
+   },
+   "segments": 33,
+   "style": "Rock"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 009",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 2.87,
+   "analyse_s": 1.55,
+   "peak_mb": 200,
+   "peak_commit_mb": 181,
+   "scores": {
+    "root": [
+     13.192999999999998,
+     28.80000000000001
+    ],
+    "majmin": [
+     12.588999999999999,
+     26.400000000000013
+    ],
+    "thirds": [
+     13.192999999999998,
+     28.80000000000001
+    ],
+    "sevenths": [
+     12.588999999999999,
+     26.400000000000013
+    ],
+    "mirex": [
+     13.192999999999998,
+     28.80000000000001
+    ],
+    "seg": 0.43590277777777764
+   },
+   "segments": 30,
+   "style": "SS"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 010",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 2.6,
+   "analyse_s": 1.38,
+   "peak_mb": 195,
+   "peak_commit_mb": 176,
+   "scores": {
+    "root": [
+     43.199927272727294,
+     43.62920000000003
+    ],
+    "majmin": [
+     29.738563636363654,
+     29.992836363636393
+    ],
+    "thirds": [
+     43.199927272727294,
+     43.62920000000003
+    ],
+    "sevenths": [
+     21.660018181818202,
+     29.992836363636393
+    ],
+    "mirex": [
+     29.738563636363654,
+     43.62920000000003
+    ],
+    "seg": 0.9901608847452454
+   },
+   "segments": 14,
+   "style": "SS"
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 001",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 6.17,
+   "analyse_s": 4.82,
+   "peak_mb": 375,
+   "peak_commit_mb": 355,
+   "scores": {
+    "root": [
+     186.57200000000006,
+     209.21299999999997
+    ],
+    "majmin": [
+     166.53400000000005,
+     197.812
+    ],
+    "thirds": [
+     176.00800000000004,
+     209.21299999999997
+    ],
+    "sevenths": [
+     113.047,
+     186.55100000000002
+    ],
+    "mirex": [
+     170.56700000000006,
+     207.15500000000003
+    ],
+    "seg": 0.8888118807148698
+   },
+   "segments": 124,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 002",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 4.02,
+   "analyse_s": 2.78,
+   "peak_mb": 392,
+   "peak_commit_mb": 373,
+   "scores": {
+    "root": [
+     131.97800000000007,
+     222.707
+    ],
+    "majmin": [
+     121.33200000000005,
+     209.70399999999998
+    ],
+    "thirds": [
+     122.52800000000005,
+     222.707
+    ],
+    "sevenths": [
+     66.79900000000004,
+     200.08999999999997
+    ],
+    "mirex": [
+     126.25500000000002,
+     214.476
+    ],
+    "seg": 0.8187484003646051
+   },
+   "segments": 128,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 003",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 3.79,
+   "analyse_s": 2.59,
+   "peak_mb": 355,
+   "peak_commit_mb": 336,
+   "scores": {
+    "root": [
+     135.25399999999996,
+     195.36
+    ],
+    "majmin": [
+     123.27499999999993,
+     192.289
+    ],
+    "thirds": [
+     125.50999999999993,
+     195.36
+    ],
+    "sevenths": [
+     105.54199999999999,
+     190.63
+    ],
+    "mirex": [
+     126.36799999999997,
+     195.36
+    ],
+    "seg": 0.8205876330876327
+   },
+   "segments": 180,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 004",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 4.21,
+   "analyse_s": 3.02,
+   "peak_mb": 419,
+   "peak_commit_mb": 400,
+   "scores": {
+    "root": [
+     151.91100000000006,
+     242.507
+    ],
+    "majmin": [
+     112.22800000000007,
+     192.137
+    ],
+    "thirds": [
+     141.81000000000006,
+     242.507
+    ],
+    "sevenths": [
+     29.829000000000008,
+     189.33900000000003
+    ],
+    "mirex": [
+     137.11500000000007,
+     231.553
+    ],
+    "seg": 0.6973489425047528
+   },
+   "segments": 204,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 005",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 4.28,
+   "analyse_s": 3.11,
+   "peak_mb": 399,
+   "peak_commit_mb": 380,
+   "scores": {
+    "root": [
+     196.08699999999993,
+     228.10700000000003
+    ],
+    "majmin": [
+     163.04499999999993,
+     205.79199999999997
+    ],
+    "thirds": [
+     178.28999999999994,
+     228.10700000000003
+    ],
+    "sevenths": [
+     148.46099999999993,
+     200.91500000000002
+    ],
+    "mirex": [
+     163.49799999999993,
+     212.884
+    ],
+    "seg": 0.8613896110158829
+   },
+   "segments": 150,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 006",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 4.28,
+   "analyse_s": 2.95,
+   "peak_mb": 370,
+   "peak_commit_mb": 351,
+   "scores": {
+    "root": [
+     135.502,
+     206.573
+    ],
+    "majmin": [
+     132.43,
+     206.573
+    ],
+    "thirds": [
+     132.43,
+     206.573
+    ],
+    "sevenths": [
+     40.68399999999997,
+     203.578
+    ],
+    "mirex": [
+     138.89800000000002,
+     206.573
+    ],
+    "seg": 0.6926994331301766
+   },
+   "segments": 106,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 007",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 5.0,
+   "analyse_s": 3.75,
+   "peak_mb": 494,
+   "peak_commit_mb": 475,
+   "scores": {
+    "root": [
+     253.05300000000005,
+     298.68
+    ],
+    "majmin": [
+     226.15900000000002,
+     284.962
+    ],
+    "thirds": [
+     232.04,
+     298.68
+    ],
+    "sevenths": [
+     79.89500000000001,
+     269.0210000000001
+    ],
+    "mirex": [
+     226.17000000000002,
+     298.68
+    ],
+    "seg": 0.9410807553234232
+   },
+   "segments": 147,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 008",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 3.77,
+   "analyse_s": 2.57,
+   "peak_mb": 351,
+   "peak_commit_mb": 332,
+   "scores": {
+    "root": [
+     158.57899999999995,
+     192.187
+    ],
+    "majmin": [
+     132.67699999999996,
+     178.99600000000004
+    ],
+    "thirds": [
+     145.85399999999993,
+     192.187
+    ],
+    "sevenths": [
+     101.00199999999995,
+     178.99600000000004
+    ],
+    "mirex": [
+     132.67699999999996,
+     192.187
+    ],
+    "seg": 0.8129634158397806
+   },
+   "segments": 96,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 009",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 4.69,
+   "analyse_s": 3.55,
+   "peak_mb": 465,
+   "peak_commit_mb": 446,
+   "scores": {
+    "root": [
+     225.6810000000001,
+     277.04
+    ],
+    "majmin": [
+     216.88900000000012,
+     265.87700000000007
+    ],
+    "thirds": [
+     222.77800000000013,
+     277.04
+    ],
+    "sevenths": [
+     201.35200000000012,
+     264.1700000000001
+    ],
+    "mirex": [
+     218.60700000000014,
+     277.04
+    ],
+    "seg": 0.7736211377418423
+   },
+   "segments": 149,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 010",
+   "config": "off",
+   "method": "chroma-templates-hmm/2",
+   "bass_trust": null,
+   "wall_s": 4.08,
+   "analyse_s": 2.89,
+   "peak_mb": 383,
+   "peak_commit_mb": 363,
+   "scores": {
+    "root": [
+     190.864,
+     215.693
+    ],
+    "majmin": [
+     170.93599999999998,
+     211.86700000000002
+    ],
+    "thirds": [
+     174.762,
+     215.693
+    ],
+    "sevenths": [
+     138.068,
+     211.86700000000002
+    ],
+    "mirex": [
+     170.93599999999998,
+     215.693
+    ],
+    "seg": 0.9193946952381393
+   },
+   "segments": 68,
+   "style": null
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 001",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.2,
+   "wall_s": 3.04,
+   "analyse_s": 1.67,
+   "peak_mb": 207,
+   "peak_commit_mb": 189,
+   "scores": {
+    "root": [
+     12.982046511627905,
+     22.32439999999997
+    ],
+    "majmin": [
+     5.0812558139534865,
+     9.30114418604648
+    ],
+    "thirds": [
+     12.982046511627905,
+     22.32439999999997
+    ],
+    "sevenths": [
+     0.8961860465116285,
+     9.30114418604648
+    ],
+    "mirex": [
+     11.610209302325583,
+     22.32439999999997
+    ],
+    "seg": 0.8131971983517474
+   },
+   "segments": 9,
+   "style": "BN"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 002",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.2,
+   "wall_s": 2.92,
+   "analyse_s": 1.7,
+   "peak_mb": 208,
+   "peak_commit_mb": 190,
+   "scores": {
+    "root": [
+     17.554506024096383,
+     23.129999999999995
+    ],
+    "majmin": [
+     10.378626506024094,
+     13.00951807228915
+    ],
+    "thirds": [
+     16.49580722891566,
+     23.129999999999995
+    ],
+    "sevenths": [
+     6.05679518072289,
+     11.563734939759032
+    ],
+    "mirex": [
+     16.08277108433735,
+     21.684216867469875
+    ],
+    "seg": 0.8502487251209769
+   },
+   "segments": 19,
+   "style": "BN"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 003",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.2,
+   "wall_s": 3.06,
+   "analyse_s": 1.56,
+   "peak_mb": 213,
+   "peak_commit_mb": 194,
+   "scores": {
+    "root": [
+     18.436926315789524,
+     25.25840000000005
+    ],
+    "majmin": [
+     15.224347368421103,
+     21.04787368421058
+    ],
+    "thirds": [
+     16.308242105263208,
+     25.25840000000005
+    ],
+    "sevenths": [
+     7.326,
+     21.04787368421058
+    ],
+    "mirex": [
+     17.32961052631584,
+     25.25840000000005
+    ],
+    "seg": 0.8109206400538772
+   },
+   "segments": 8,
+   "style": "Funk"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 004",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": null,
+   "wall_s": 2.73,
+   "analyse_s": 1.39,
+   "peak_mb": 190,
+   "peak_commit_mb": 171,
+   "scores": {
+    "root": [
+     26.24535294117647,
+     32.26320000000009
+    ],
+    "majmin": [
+     16.43089915966387,
+     18.15126050420168
+    ],
+    "thirds": [
+     24.228546218487395,
+     32.26320000000009
+    ],
+    "sevenths": [
+     5.554613445378151,
+     18.15126050420168
+    ],
+    "mirex": [
+     20.436546218487397,
+     28.235294117647054
+    ],
+    "seg": 0.8146164290308855
+   },
+   "segments": 12,
+   "style": "Funk"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 005",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": null,
+   "wall_s": 2.68,
+   "analyse_s": 1.36,
+   "peak_mb": 184,
+   "peak_commit_mb": 165,
+   "scores": {
+    "root": [
+     17.66623076923077,
+     22.147199999999998
+    ],
+    "majmin": [
+     17.66623076923077,
+     20.30104615384615
+    ],
+    "thirds": [
+     17.66623076923077,
+     22.147199999999998
+    ],
+    "sevenths": [
+     3.271461538461537,
+     20.30104615384615
+    ],
+    "mirex": [
+     17.66623076923077,
+     22.147199999999998
+    ],
+    "seg": 0.8547341980371889
+   },
+   "segments": 8,
+   "style": "Jazz"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 006",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": null,
+   "wall_s": 2.51,
+   "analyse_s": 1.17,
+   "peak_mb": 183,
+   "peak_commit_mb": 164,
+   "scores": {
+    "root": [
+     10.939705882352941,
+     20.53200000000004
+    ],
+    "majmin": [
+     9.937818181818182,
+     15.398310160427846
+    ],
+    "thirds": [
+     9.937818181818182,
+     20.53200000000004
+    ],
+    "sevenths": [
+     6.41235294117647,
+     15.398310160427846
+    ],
+    "mirex": [
+     11.86277540106952,
+     20.53200000000004
+    ],
+    "seg": 0.6075566404235576
+   },
+   "segments": 8,
+   "style": "Jazz"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 007",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": null,
+   "wall_s": 2.7,
+   "analyse_s": 1.35,
+   "peak_mb": 184,
+   "peak_commit_mb": 166,
+   "scores": {
+    "root": [
+     21.55966153846154,
+     22.1472
+    ],
+    "majmin": [
+     19.758123076923077,
+     20.301046153846155
+    ],
+    "thirds": [
+     21.55966153846154,
+     22.1472
+    ],
+    "sevenths": [
+     12.804123076923078,
+     20.301046153846155
+    ],
+    "mirex": [
+     19.758123076923077,
+     22.1472
+    ],
+    "seg": 0.9734712080290755
+   },
+   "segments": 6,
+   "style": "Rock"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 008",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.92,
+   "wall_s": 3.34,
+   "analyse_s": 2.0,
+   "peak_mb": 243,
+   "peak_commit_mb": 225,
+   "scores": {
+    "root": [
+     39.770941176470586,
+     45.173199999999994
+    ],
+    "majmin": [
+     30.536470588235286,
+     33.87908235294117
+    ],
+    "thirds": [
+     35.180529411764695,
+     45.173199999999994
+    ],
+    "sevenths": [
+     28.035705882352936,
+     33.87908235294117
+    ],
+    "mirex": [
+     33.38588235294117,
+     45.173199999999994
+    ],
+    "seg": 0.8804100921889657
+   },
+   "segments": 18,
+   "style": "Rock"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 009",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.2,
+   "wall_s": 3.25,
+   "analyse_s": 1.77,
+   "peak_mb": 217,
+   "peak_commit_mb": 199,
+   "scores": {
+    "root": [
+     28.645000000000007,
+     28.80000000000001
+    ],
+    "majmin": [
+     26.271000000000008,
+     26.400000000000013
+    ],
+    "thirds": [
+     28.645000000000007,
+     28.80000000000001
+    ],
+    "sevenths": [
+     26.271000000000008,
+     26.400000000000013
+    ],
+    "mirex": [
+     28.645000000000007,
+     28.80000000000001
+    ],
+    "seg": 0.9946180555555554
+   },
+   "segments": 6,
+   "style": "SS"
+  },
+  {
+   "set": "gs-walk-htdemucs_6s",
+   "item": "song 010",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": null,
+   "wall_s": 2.91,
+   "analyse_s": 1.51,
+   "peak_mb": 195,
+   "peak_commit_mb": 176,
+   "scores": {
+    "root": [
+     43.199927272727294,
+     43.62920000000003
+    ],
+    "majmin": [
+     29.738563636363654,
+     29.992836363636393
+    ],
+    "thirds": [
+     43.199927272727294,
+     43.62920000000003
+    ],
+    "sevenths": [
+     21.660018181818202,
+     29.992836363636393
+    ],
+    "mirex": [
+     29.738563636363654,
+     43.62920000000003
+    ],
+    "seg": 0.9901608847452454
+   },
+   "segments": 14,
+   "style": "SS"
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 001",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.79,
+   "wall_s": 5.04,
+   "analyse_s": 3.8,
+   "peak_mb": 493,
+   "peak_commit_mb": 475,
+   "scores": {
+    "root": [
+     183.99200000000002,
+     209.213
+    ],
+    "majmin": [
+     174.28300000000002,
+     197.81200000000004
+    ],
+    "thirds": [
+     178.31500000000003,
+     209.213
+    ],
+    "sevenths": [
+     147.80100000000007,
+     186.55100000000002
+    ],
+    "mirex": [
+     176.94600000000003,
+     207.155
+    ],
+    "seg": 0.909451133533767
+   },
+   "segments": 128,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 002",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.42,
+   "wall_s": 5.19,
+   "analyse_s": 3.83,
+   "peak_mb": 514,
+   "peak_commit_mb": 496,
+   "scores": {
+    "root": [
+     152.93399999999997,
+     222.707
+    ],
+    "majmin": [
+     143.98399999999998,
+     209.70399999999998
+    ],
+    "thirds": [
+     145.19199999999995,
+     222.707
+    ],
+    "sevenths": [
+     72.21300000000006,
+     200.09
+    ],
+    "mirex": [
+     160.94799999999992,
+     214.476
+    ],
+    "seg": 0.8447242340833474
+   },
+   "segments": 99,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 003",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.38,
+   "wall_s": 4.98,
+   "analyse_s": 3.7,
+   "peak_mb": 471,
+   "peak_commit_mb": 453,
+   "scores": {
+    "root": [
+     136.55099999999996,
+     195.36
+    ],
+    "majmin": [
+     133.75899999999996,
+     192.289
+    ],
+    "thirds": [
+     135.99399999999994,
+     195.36
+    ],
+    "sevenths": [
+     113.98899999999992,
+     190.63
+    ],
+    "mirex": [
+     139.327,
+     195.36
+    ],
+    "seg": 0.8314547502047498
+   },
+   "segments": 138,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 004",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.63,
+   "wall_s": 5.19,
+   "analyse_s": 3.94,
+   "peak_mb": 543,
+   "peak_commit_mb": 525,
+   "scores": {
+    "root": [
+     145.95600000000002,
+     242.507
+    ],
+    "majmin": [
+     119.55400000000002,
+     192.137
+    ],
+    "thirds": [
+     138.309,
+     242.507
+    ],
+    "sevenths": [
+     59.88000000000005,
+     189.33900000000003
+    ],
+    "mirex": [
+     156.93699999999995,
+     231.553
+    ],
+    "seg": 0.70647857587616
+   },
+   "segments": 175,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 005",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.54,
+   "wall_s": 4.84,
+   "analyse_s": 3.68,
+   "peak_mb": 522,
+   "peak_commit_mb": 505,
+   "scores": {
+    "root": [
+     214.89999999999998,
+     228.107
+    ],
+    "majmin": [
+     189.564,
+     205.79199999999997
+    ],
+    "thirds": [
+     209.256,
+     228.107
+    ],
+    "sevenths": [
+     178.533,
+     200.91500000000002
+    ],
+    "mirex": [
+     190.017,
+     212.88400000000001
+    ],
+    "seg": 0.9220497398150866
+   },
+   "segments": 123,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 006",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.57,
+   "wall_s": 4.54,
+   "analyse_s": 3.38,
+   "peak_mb": 488,
+   "peak_commit_mb": 471,
+   "scores": {
+    "root": [
+     118.05400000000009,
+     206.573
+    ],
+    "majmin": [
+     118.05400000000009,
+     206.573
+    ],
+    "thirds": [
+     118.05400000000009,
+     206.573
+    ],
+    "sevenths": [
+     85.81000000000003,
+     203.578
+    ],
+    "mirex": [
+     123.89600000000007,
+     206.573
+    ],
+    "seg": 0.7694229158699348
+   },
+   "segments": 79,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 007",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.82,
+   "wall_s": 5.73,
+   "analyse_s": 4.6,
+   "peak_mb": 630,
+   "peak_commit_mb": 613,
+   "scores": {
+    "root": [
+     258.744,
+     298.68
+    ],
+    "majmin": [
+     249.46800000000002,
+     284.962
+    ],
+    "thirds": [
+     254.855,
+     298.68
+    ],
+    "sevenths": [
+     115.68900000000002,
+     269.0210000000001
+    ],
+    "mirex": [
+     254.86599999999999,
+     298.68
+    ],
+    "seg": 0.9578344716753716
+   },
+   "segments": 138,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 008",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.7,
+   "wall_s": 4.44,
+   "analyse_s": 3.32,
+   "peak_mb": 467,
+   "peak_commit_mb": 450,
+   "scores": {
+    "root": [
+     170.28499999999997,
+     192.187
+    ],
+    "majmin": [
+     156.594,
+     178.99600000000004
+    ],
+    "thirds": [
+     169.771,
+     192.187
+    ],
+    "sevenths": [
+     121.65199999999997,
+     178.99600000000004
+    ],
+    "mirex": [
+     156.594,
+     192.187
+    ],
+    "seg": 0.8653863164522053
+   },
+   "segments": 89,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 009",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 0.81,
+   "wall_s": 5.57,
+   "analyse_s": 4.43,
+   "peak_mb": 597,
+   "peak_commit_mb": 580,
+   "scores": {
+    "root": [
+     243.74100000000016,
+     277.04
+    ],
+    "majmin": [
+     240.72400000000016,
+     265.87700000000007
+    ],
+    "thirds": [
+     242.43100000000015,
+     277.04
+    ],
+    "sevenths": [
+     228.15300000000013,
+     264.1700000000001
+    ],
+    "mirex": [
+     240.74700000000016,
+     277.04
+    ],
+    "seg": 0.8421780248339594
+   },
+   "segments": 105,
+   "style": null
+  },
+  {
+   "set": "rwc-htdemucs_6s",
+   "item": "song 010",
+   "config": "on",
+   "method": "chroma-templates-hmm/3",
+   "bass_trust": 1.0,
+   "wall_s": 5.48,
+   "analyse_s": 4.26,
+   "peak_mb": 502,
+   "peak_commit_mb": 484,
+   "scores": {
+    "root": [
+     192.23,
+     215.69299999999998
+    ],
+    "majmin": [
+     184.05999999999995,
+     211.86699999999996
+    ],
+    "thirds": [
+     187.886,
+     215.69299999999998
+    ],
+    "sevenths": [
+     151.216,
+     211.86699999999996
+    ],
+    "mirex": [
+     184.05999999999997,
+     215.69299999999998
+    ],
+    "seg": 0.925727770488611
+   },
+   "segments": 69,
+   "style": null
+  }
+ ]
+}
