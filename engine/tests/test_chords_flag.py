@@ -113,3 +113,29 @@ def test_old_and_new_results_mix(tmp_path):
     ch.run_chords(run, reporter())
     again = json.loads((pa / "chords.json").read_text(encoding="utf-8"))
     assert again["chords"] == old["chords"] and "bass_trust" not in again
+
+
+def test_v3_with_the_chord_model_and_never_a_download_unasked(tmp_path, monkeypatch):
+    """v3 never fetches the chord model by itself; asked for, the model's scores are added to
+    v3's as to v2's (method .../3+chordnet). The model is stubbed: no download in tests."""
+    import numpy as np
+
+    from music_encoder_engine.playalong import chordmodel as cm
+    from music_encoder_engine.playalong.vendor import chordnet as cn
+
+    run = ts.write_run(ts.walking_song(5, duration=16.0, style="fifths"), tmp_path / "run")
+
+    def no_download(progress=None):
+        raise AssertionError("the chord model was loaded without being asked for")
+
+    monkeypatch.setattr(cm, "load", no_download)
+    plain = json.loads(ch.run_chords(run, reporter(), v3=True).read_text(encoding="utf-8"))
+    assert plain["model"] is None and plain["method"] == "chroma-templates-hmm/3"
+    monkeypatch.setattr(cm, "load", lambda progress=None: (None, 0.0, 1.0))
+    monkeypatch.setattr(cm, "frame_probabilities",
+                        lambda y, model, mean, std: (np.full((int(len(y) / 2048) + 1, cn.N_INDEX + 1), 1 / 170), 2048 / 22050))
+    out = json.loads(ch.run_chords(run, reporter(), model="chordnet", v3=True).read_text(encoding="utf-8"))
+    assert checks.check_chords(out) == []
+    assert out["method"] == "chroma-templates-hmm/3+chordnet" and out["model"]["name"] == cm.NAME
+    assert out["harmony_without_bass"] is True
+    assert [c["label"] for c in out["chords"]] == [c["label"] for c in plain["chords"]]  # a flat model changes nothing
