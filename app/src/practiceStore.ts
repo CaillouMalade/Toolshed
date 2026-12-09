@@ -1,8 +1,11 @@
-// Where a track's practice file is kept (practiceMemory.ts says what is in it). Step 1 of the
-// prototype keeps it in the web view's storage, keyed by the run folder's name as the capo is
-// (playalong/capo.ts); step 2 can move it into the run folder behind these same two functions.
+// Where a track's practice file is kept (practiceMemory.ts says what is in it). In the desktop
+// app: `practice.json` in the run folder, through the practice_load and practice_save commands
+// (playalong.rs), so it goes with the track. In the browser preview, which has no run folders:
+// the web view's storage, keyed by the run folder's name as the capo is (playalong/capo.ts).
 // With the flag off (prefs.ts) nothing is read and nothing is written.
 
+import { invoke } from "@tauri-apps/api/core";
+import { inTauri } from "./api";
 import { readPracticeMemory } from "./prefs";
 import { validPractice, type PracticeFile } from "./practiceMemory";
 
@@ -19,8 +22,27 @@ export function practiceKey(runDir: string): string {
   return `musicEncoder.practice.${id}`;
 }
 
+/** The desktop app's commands, rather than the web view's storage (the browser preview mocks
+ * the Tauri internals but has no run folders: it marks itself with `__musicEncoderPreview`). */
+export function usesRunFolder(): boolean {
+  return inTauri() && !("__musicEncoderPreview" in window);
+}
+
+type CommandLoad = { status: "none" } | { status: "ok"; file: unknown } | { status: "invalid" };
+
 export async function loadPractice(runDir: string): Promise<PracticeLoad> {
   if (!readPracticeMemory()) return { status: "none" };
+  if (usesRunFolder()) {
+    try {
+      const got = await invoke<CommandLoad>("practice_load", { runDir });
+      if (got.status !== "ok") return got.status === "none" ? { status: "none" } : { status: "invalid" };
+      const file = validPractice(got.file);
+      return file ? { status: "ok", file } : { status: "invalid" };
+    } catch {
+      // Not read (the folder is gone, the command refused it): nothing is written this visit.
+      return { status: "invalid" };
+    }
+  }
   let text: string | null;
   try {
     text = window.localStorage.getItem(practiceKey(runDir));
@@ -39,6 +61,14 @@ export async function loadPractice(runDir: string): Promise<PracticeLoad> {
 /** Write the file; false when it could not be kept (storage full or refused). */
 export async function savePractice(runDir: string, file: PracticeFile): Promise<boolean> {
   if (!readPracticeMemory()) return false;
+  if (usesRunFolder()) {
+    try {
+      await invoke("practice_save", { runDir, file });
+      return true;
+    } catch {
+      return false;
+    }
+  }
   try {
     window.localStorage.setItem(practiceKey(runDir), JSON.stringify(file));
     return true;

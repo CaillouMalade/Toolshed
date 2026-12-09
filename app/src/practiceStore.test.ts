@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NO_LOOP } from "./mixer/practice";
 import { toPractice, type PracticeMixer } from "./practiceMemory";
-import { loadPractice, practiceKey, PracticeSaver, savePractice, SAVE_DELAY_MS } from "./practiceStore";
+import { loadPractice, practiceKey, PracticeSaver, savePractice, SAVE_DELAY_MS, usesRunFolder } from "./practiceStore";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class {} }));
 
 /** A web view's storage, in memory; `refuse` makes every call throw (private profile, full disk). */
 function fakeStorage(refuse = false) {
@@ -41,6 +44,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  invoke.mockReset();
 });
 
 describe("where the file is kept (step 1: the web view's storage)", () => {
@@ -170,5 +174,61 @@ describe("when it is saved (measurement 3, fake timers)", () => {
     saver.end(toPractice(mixer({ transpose: 4 }), 10));
     vi.advanceTimersByTime(SAVE_DELAY_MS * 2);
     expect(saves).toHaveLength(0);
+  });
+});
+
+describe("in the desktop app: practice.json in the run folder, through the commands (step 2)", () => {
+  const desktop = (extra: Record<string, unknown> = {}) => vi.stubGlobal("window", { localStorage: storage, __TAURI_INTERNALS__: {}, ...extra });
+  const file = toPractice(mixer({ speed: 0.7 }), 12);
+
+  it("reads and writes through practice_load and practice_save, not the web view's storage", async () => {
+    desktop();
+    flagOn();
+    expect(usesRunFolder()).toBe(true);
+    invoke.mockResolvedValueOnce({ status: "ok", file });
+    expect(await loadPractice("/runs/one")).toEqual({ status: "ok", file });
+    invoke.mockResolvedValueOnce(null);
+    expect(await savePractice("/runs/one", file)).toBe(true);
+    expect(invoke.mock.calls).toEqual([
+      ["practice_load", { runDir: "/runs/one" }],
+      ["practice_save", { runDir: "/runs/one", file }],
+    ]);
+    expect([...storage.data.keys()]).toEqual(["musicEncoder.practiceMemory"]);
+  });
+
+  it("passes on none and invalid; a file the command read but the app cannot use is invalid", async () => {
+    desktop();
+    flagOn();
+    invoke.mockResolvedValueOnce({ status: "none" });
+    expect(await loadPractice("/runs/one")).toEqual({ status: "none" });
+    invoke.mockResolvedValueOnce({ status: "invalid" });
+    expect(await loadPractice("/runs/one")).toEqual({ status: "invalid" });
+    invoke.mockResolvedValueOnce({ status: "ok", file: { ...file, kind: "other" } });
+    expect(await loadPractice("/runs/one")).toEqual({ status: "invalid" });
+  });
+
+  it("a command that fails: the load counts as invalid (nothing written this visit), the save as not kept", async () => {
+    desktop();
+    flagOn();
+    invoke.mockRejectedValueOnce({ kind: "invalid_input", message: "Not a track in the library" });
+    expect(await loadPractice("/runs/one")).toEqual({ status: "invalid" });
+    invoke.mockRejectedValueOnce({ kind: "io", message: "disk full" });
+    expect(await savePractice("/runs/one", file)).toBe(false);
+  });
+
+  it("the browser preview, which mocks the Tauri internals, keeps using the web view's storage", async () => {
+    desktop({ __musicEncoderPreview: {} });
+    flagOn();
+    expect(usesRunFolder()).toBe(false);
+    expect(await savePractice("/runs/one", file)).toBe(true);
+    expect(await loadPractice("/runs/one")).toEqual({ status: "ok", file });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("the flag off: no command is called", async () => {
+    desktop();
+    expect(await loadPractice("/runs/one")).toEqual({ status: "none" });
+    expect(await savePractice("/runs/one", file)).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
   });
 });
