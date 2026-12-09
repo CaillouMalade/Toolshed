@@ -61,7 +61,8 @@ def test_a_youtube_link_is_fetched_then_separated_and_the_fetched_file_deleted(t
     # The downloaded audio is gone; the stems stay in the run folder.
     (_, fetched), = yt.downloaded
     assert not fetched.exists() and not fetched.parent.exists()
-    assert sorted(p.name for p in (tmp_path / "out" / "stems").iterdir()) == ["bass.wav", "drums.wav", "other.wav"]
+    # 16-bit FLAC parts, as every new run since the storage prototype (storage.py)
+    assert sorted(p.name for p in (tmp_path / "out" / "stems").iterdir()) == ["bass.flac", "drums.flac", "other.flac"]
 
 
 @needs_ffmpeg
