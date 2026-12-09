@@ -1,10 +1,22 @@
 """Chord accuracy benchmark: the app's own `chords` command against annotated songs, scored with
 mir_eval (the MIREX chord metrics).
 
-    uv run --group eval python eval/eval_chords.py prepare  [--sets ...] [--workers 2]
-    uv run --group eval python eval/eval_chords.py sep --sets rwc-htdemucs_6s [--min-free-gb 12]
+    uv run --group eval python eval/eval_chords.py stream   --sets rwc-htdemucs_6s [--method engine] \
+        [--variants '[{"label": "v3", "options": {"v3": true}}]'] [--out eval/results/chords-<date>.json]
+    uv run --group eval python eval/eval_chords.py prepare  --sets gs --limit 3
+    uv run --group eval python eval/eval_chords.py sep      --sets rwc-htdemucs_6s --limit 3 [--min-free-gb 12]
     uv run --group eval python eval/eval_chords.py run      [--sets ...] [--method engine] \
         [--out eval/results/chords-<date>.json] [--workers 2]
+
+Disk (since 2026-12-09, when the work folder had grown to 173 GB of WAV stems): `stream` is
+the way to measure a whole set. It takes one song at a time: builds its run folder (separating
+it when the set is separated), scores it, appends the scores to `<out>.partial.jsonl`, then
+deletes that song's audio (`drop_audio`: the stems, the mix and the generated parts; the JSON
+and .npz files stay). `prepare` and `sep` write audio and keep it, so they refuse more than
+MAX_AUDIO_ITEMS songs; `run` scores run folders that still have their stems. Before anything
+writes audio, `disk_guard` stops the script when the disk has less than MIN_FREE_DISK_GB free
+or `$MUSIC_ENCODER_EVAL/work` holds more than MAX_WORK_GB. A separated song is written straight
+into its run folder under work/chords-bench (no second copy of its stems).
 
 Everything heavy lives outside the repository, under `$MUSIC_ENCODER_EVAL` (default
 `~/.cache/music-encoder-eval`): the downloaded datasets and the run folders this script builds.
@@ -70,6 +82,51 @@ import numpy as np
 ROOT = Path(os.environ.get("MUSIC_ENCODER_EVAL", Path.home() / ".cache" / "music-encoder-eval"))
 WORK = ROOT / "work" / "chords-bench"
 SR = 44100
+MIN_FREE_DISK_GB = 50.0  # no audio is written with less free on the disk holding ROOT
+MAX_WORK_GB = 10.0  # ... or with more than this under ROOT/work
+MAX_AUDIO_ITEMS = 3  # songs `prepare` and `sep` may leave with their audio on disk
+AUDIO_SUFFIXES = (".wav", ".flac", ".mp3")
+
+
+class DiskGuardError(RuntimeError):
+    """Not enough disk to write audio: the run stops (it is not one song's failure)."""
+
+
+def dir_size_gb(path: Path) -> float:
+    if not path.exists():
+        return 0.0
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / 2**30
+
+
+def free_disk_gb(path: Path) -> float:
+    while not path.exists() and path != path.parent:
+        path = path.parent
+    return shutil.disk_usage(path).free / 2**30
+
+
+def disk_guard(what: str) -> None:
+    """Raise DiskGuardError before `what` writes audio, when the disk is short or work/ too big."""
+    free, work = free_disk_gb(ROOT), dir_size_gb(ROOT / "work")
+    if free < MIN_FREE_DISK_GB:
+        raise DiskGuardError(f"{what}: {free:.1f} GB free on the disk, under {MIN_FREE_DISK_GB:.0f} GB; nothing written")
+    if work > MAX_WORK_GB:
+        raise DiskGuardError(f"{what}: {ROOT / 'work'} holds {work:.1f} GB, over {MAX_WORK_GB:.0f} GB; nothing written")
+
+
+def has_audio(run: Path) -> bool:
+    return (run / "stems").is_dir() and any(f.suffix in AUDIO_SUFFIXES for f in (run / "stems").iterdir())
+
+
+def drop_audio(path: Path) -> float:
+    """Delete the audio files in a run folder (or one audio file) the eval made; the JSON and
+    .npz files stay. Returns the GB freed."""
+    files = [path] if path.is_file() else (list(path.rglob("*")) if path.is_dir() else [])
+    freed = 0
+    for f in files:
+        if f.is_file() and f.suffix.lower() in AUDIO_SUFFIXES:
+            freed += f.stat().st_size
+            f.unlink()
+    return freed / 2**30
 METRICS = ("root", "majmin", "thirds", "sevenths", "mirex")
 SYN_SONGS = 12
 
@@ -160,6 +217,8 @@ def write_run(run: Path, stems: dict[str, np.ndarray], name: str, separator: str
     from music_encoder_engine.decode import write_wav
     from music_encoder_engine.describe import describe
 
+    disk_guard(f"writing {run.name}")
+
     n = max(len(x) for x in stems.values())
     stems = {k: np.pad(v, (0, n - len(v))).astype(np.float32) for k, v in stems.items()}
     mix = sum(stems.values())
@@ -207,7 +266,7 @@ def gs_rows(annotation: dict) -> list[dict]:
 
 def prepare_gs(take: str) -> None:
     run = WORK / "gs" / take
-    if (run / "reference.json").is_file():
+    if (run / "reference.json").is_file() and has_audio(run):
         return
     j = json.loads((ROOT / "guitarset" / "annotation" / f"{take}.jams").read_text(encoding="utf-8"))
     chords = [a for a in j["annotations"] if a["namespace"] == "chord"]
@@ -245,7 +304,7 @@ def prepare_gs_walk(take: str) -> None:
     from music_encoder_engine.playalong import testsignals as ts
 
     run = WORK / "gs-walk" / take
-    if (run / "reference.json").is_file():
+    if (run / "reference.json").is_file() and has_audio(run):
         return
     prepare_gs(take)
     ref = json.loads((WORK / "gs" / take / "reference.json").read_text(encoding="utf-8"))
@@ -422,45 +481,75 @@ def free_commit_gb() -> float:
     return st.avail_page / 2 ** 30
 
 
-def separate(base: str, item: str, model: str, min_free_gb: float = 0.0, gate_cmd: str | None = None) -> None:
-    """The app's real separation of one song, into work/<base>-<model>/<item>: `process` on
-    the song's file (rwc) or on the sum of the true stems (the generated sets), so the parts
-    carry the bleed a user's track has. One song at a time; waits while memory is short."""
+def legacy_separation(name: str, item: str) -> Path:
+    """Where `separate` wrote before 2026-12-09 (then copied into work/chords-bench)."""
+    return ROOT / "work" / name / item
+
+
+def adopt_legacy(name: str, item: str) -> None:
+    """Move (never copy) a separation left at its old place into its run folder."""
+    old, run = legacy_separation(name, item), WORK / name / item
+    if (old / "result.json").is_file() and not (run / "result.json").is_file():
+        run.parent.mkdir(parents=True, exist_ok=True)
+        if run.exists():
+            shutil.rmtree(run)
+        shutil.move(str(old), str(run))
+
+
+def separate(base: str, item: str, model: str, min_free_gb: float = 0.0, gate_cmd: str | None = None) -> Path:
+    """The app's real separation of one song, straight into its run folder
+    work/chords-bench/<base>-<model>/<item>: `process` on the song's file (rwc) or on the sum of
+    the true stems (the generated sets), so the parts carry the bleed a user's track has. The mix
+    made for a generated song is temporary and deleted at once; so is `process`'s own mix.wav.
+    One song at a time; waits while memory is short; stops when the disk is (disk_guard).
+    Returns the temporary audio still to delete once the song is scored (the base run)."""
     import subprocess
 
     from music_encoder_engine.decode import load_wav, write_wav
 
-    out = ROOT / "work" / f"{base}-{model}" / item
-    if (out / "result.json").is_file():
-        return
+    out = WORK / f"{base}-{model}" / item
+    adopt_legacy(f"{base}-{model}", item)
+    base_run = WORK / base / item
+    if (out / "result.json").is_file() and has_audio(out):
+        return base_run
+    disk_guard(f"separating {item}")
+    mix = None
     if base == "rwc":
-        mix = ROOT / "rwc" / "audio" / f"{item}.wav"
+        song = ROOT / "rwc" / "audio" / f"{item}.wav"
     else:
         mix = ROOT / "work" / f"{base}-mix" / f"{item}.wav"
         if not mix.is_file():
             total = None
-            for f in sorted((WORK / base / item / "stems").glob("*.wav")):
+            for f in sorted((base_run / "stems").glob("*.wav")):
                 audio, sr = load_wav(f)
                 total = audio if total is None else total + audio
+            if total is None:
+                raise FileNotFoundError(f"{base_run} has no stems to mix (prepare {base} first)")
             mix.parent.mkdir(parents=True, exist_ok=True)
             write_wav(mix, total, sr)
+        song = mix
     while free_commit_gb() < min_free_gb or (gate_cmd and subprocess.run(gate_cmd, shell=True).returncode != 0):
         time.sleep(30)
-    subprocess.run([sys.executable, "-m", "music_encoder_engine", "process", str(mix), "--model", model,
-                    "--out", str(out)], check=True, stdout=subprocess.DEVNULL)
+    disk_guard(f"separating {item}")
+    try:
+        subprocess.run([sys.executable, "-m", "music_encoder_engine", "process", str(song), "--model", model,
+                        "--out", str(out)], check=True, stdout=subprocess.DEVNULL)
+    finally:
+        if mix is not None:
+            drop_audio(mix)
+        drop_audio(out / "mix.wav")
+    return base_run
 
 
 def prepare_separated(base: str, item: str, model: str) -> None:
-    """The run folder `separate` made, with the reference of the song it came from."""
+    """The run folder `separate` made, with the reference of the song it came from (written
+    beside the stems; nothing is copied)."""
     run = WORK / f"{base}-{model}" / item
+    adopt_legacy(f"{base}-{model}", item)
     if (run / "reference.json").is_file():
         return
-    src = ROOT / "work" / f"{base}-{model}" / item
-    if not (src / "result.json").is_file():
-        raise FileNotFoundError(f"{src} has no separation yet (the `sep` action)")
-    if run.exists():
-        shutil.rmtree(run)
-    shutil.copytree(src, run, ignore=shutil.ignore_patterns("mix.wav", "playalong"))
+    if not (run / "result.json").is_file():
+        raise FileNotFoundError(f"{run} has no separation yet (the `stream` or `sep` action)")
     ref = rwc_reference(item) if base == "rwc" else json.loads((WORK / base / item / "reference.json").read_text(encoding="utf-8"))
     (run / "reference.json").write_text(json.dumps(ref), encoding="utf-8")
 
@@ -506,7 +595,7 @@ def prepare_aam(track: str, source: str) -> None:
     `process` wrote for the mix, under work/aam-<model>/<id>)."""
     name = "aam" if source == "reference" else f"aam-{source}"
     run = WORK / name / track
-    if (run / "reference.json").is_file():
+    if (run / "reference.json").is_file() and (source != "reference" or has_audio(run)):
         return
     if source == "reference":
         groups: dict[str, np.ndarray] = {}
@@ -522,12 +611,10 @@ def prepare_aam(track: str, source: str) -> None:
                 groups[stem] = y
         write_run(run, groups, f"aam/{track}")
     else:
-        src = ROOT / "work" / f"aam-{source}" / track
-        if not (src / "result.json").is_file():
-            raise FileNotFoundError(f"{src} has no separation yet (section 24)")
-        if run.exists():
-            shutil.rmtree(run)
-        shutil.copytree(src, run, ignore=shutil.ignore_patterns("mix.wav", "playalong"))
+        adopt_legacy(name, track)  # `process` of the mix, moved into place (never copied)
+        if not (run / "result.json").is_file():
+            raise FileNotFoundError(f"{run} has no separation yet (section 24)")
+        drop_audio(run / "mix.wav")
     (run / "reference.json").write_text(json.dumps(aam_reference(track)), encoding="utf-8")
 
 
@@ -537,7 +624,7 @@ def prepare_syn(kind: str, seed: int) -> None:
     from music_encoder_engine.playalong import testsignals as ts
 
     run = WORK / f"syn-{kind}" / f"{seed:03d}"
-    if (run / "reference.json").is_file():
+    if (run / "reference.json").is_file() and has_audio(run):
         return
     if kind == "power":
         song = ts.power_song(seed + 300, duration=40.0)
@@ -559,7 +646,7 @@ def prepare_syn_walk(seed: int) -> None:
     from music_encoder_engine.playalong import testsignals as ts
 
     run = WORK / "syn-walk" / f"{seed:03d}"
-    if (run / "reference.json").is_file():
+    if (run / "reference.json").is_file() and has_audio(run):
         return
     style = SYN_WALK[seed % len(SYN_WALK)]
     song = ts.walking_song(seed + 400, duration=40.0, style=style)
@@ -697,13 +784,50 @@ def evaluate(set_name: str, run_dir: str, method: str, options: dict, reference:
             "style": ref.get("style"), "segments": len(est)}
 
 
+def stream(set_names: list[str], method: str, variants: list[dict], reference: str, limit: int | None,
+           out: Path | None, min_free_gb: float, gate_cmd: str | None) -> list[dict]:
+    """One song at a time: build (and separate) its run folder, score every variant, append the
+    rows to `<out>.partial.jsonl`, then delete the song's audio before the next one."""
+    partial = (out or Path("chords-stream.json")).with_suffix(".partial.jsonl")
+    rows: list[dict] = []
+    for s in set_names:
+        for kind, args in SETS[s]()[:limit]:
+            run = item_dir(s, args)
+            temporary = [run]
+            try:
+                if kind == "separated":
+                    base, item, model = args
+                    if base == "syn-walk":
+                        prepare_syn_walk(int(item))
+                    elif base == "gs-walk":
+                        prepare_gs_walk(item)
+                        temporary.append(WORK / "gs" / item)
+                    temporary.append(separate(base, item, model, min_free_gb, gate_cmd))
+                PREPARE[kind](*args)
+                for v in variants:
+                    row = evaluate(s, str(run), method, v["options"], reference) | {"variant": v["label"]}
+                    rows.append(row)
+                    with partial.open("a", encoding="utf-8") as fh:
+                        fh.write(json.dumps(row) + "\n")
+            except DiskGuardError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - report and go on
+                print("FAILED", s, run.name, repr(exc), file=sys.stderr, flush=True)
+            finally:
+                freed = sum(drop_audio(t) for t in temporary)
+            print(f"{s} {run.name}: scored, {freed:.2f} GB of audio deleted", file=sys.stderr, flush=True)
+    return rows
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("action", choices=["prepare", "run", "sep"])
+    p.add_argument("action", choices=["prepare", "run", "sep", "stream"])
     p.add_argument("--sets", nargs="+", default=["gs", "aam", "aam-htdemucs_6s", "aam-bs_roformer_sw",
                                                  "syn-rich", "syn-detuned", "syn-power"])
     p.add_argument("--method", default="engine", choices=sorted(METHODS))
     p.add_argument("--options", default="{}", help="JSON keyword arguments for the method")
+    p.add_argument("--variants", default=None,
+                   help='stream: a JSON list of {"label", "options"}, each scored on every song')
     p.add_argument("--reference", default="chords", help="which reference: chords, or leadsheet (gs)")
     p.add_argument("--workers", type=int, default=2)
     p.add_argument("--limit", type=int, default=None)
@@ -715,12 +839,38 @@ def main() -> int:
                    help="sep: a shell command run before each song, again every 30 s until it exits 0 "
                         "(a machine's own check that no other heavy job runs)")
     a = p.parse_args()
+    if a.action in ("prepare", "sep"):
+        n = sum(len(SETS[s]()[: a.limit]) for s in a.sets)
+        if n > MAX_AUDIO_ITEMS:
+            print(f"{a.action} keeps the audio of {n} songs; at most {MAX_AUDIO_ITEMS} (--limit), "
+                  "or use `stream`, which deletes each song's audio once it is scored", file=sys.stderr)
+            return 2
+    if a.action == "stream":
+        variants = json.loads(a.variants) if a.variants else [{"label": a.label, "options": json.loads(a.options)}]
+        t0 = time.perf_counter()
+        try:
+            rows = stream(a.sets, a.method, variants, a.reference, a.limit, a.out, a.min_free_gb, a.gate_cmd)
+        except DiskGuardError as exc:
+            print("STOPPED", exc, file=sys.stderr)
+            return 3
+        by = {f"{v['label']}/{s}" if len(variants) > 1 else s:
+              summarise([r for r in rows if r["set"] == s and r["variant"] == v["label"]])
+              for v in variants for s in a.sets}
+        result = {"label": a.label, "method": a.method, "variants": variants, "reference": a.reference,
+                  "wall_s": round(time.perf_counter() - t0, 1), "sets": by, "items": rows}
+        if a.out:
+            a.out.parent.mkdir(parents=True, exist_ok=True)
+            a.out.write_text(json.dumps(result, indent=1), encoding="utf-8")
+        return 0
     if a.action == "sep":
         for s in a.sets:
             for i, (_, (base, item, model)) in enumerate(SETS[s]()[: a.limit]):
                 t0 = time.perf_counter()
                 try:
                     separate(base, item, model, a.min_free_gb, a.gate_cmd)
+                except DiskGuardError as exc:
+                    print("STOPPED", exc, file=sys.stderr)
+                    return 3
                 except Exception as exc:  # noqa: BLE001 - report and go on
                     print("FAILED", s, item, repr(exc), file=sys.stderr, flush=True)
                 print(f"{s} {i + 1} {item} {time.perf_counter() - t0:.0f} s", file=sys.stderr, flush=True)
