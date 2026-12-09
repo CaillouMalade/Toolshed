@@ -118,3 +118,57 @@ half way for want of space still offers "Carry on".
 8. Less bleed checks the free space first (116 bytes a frame plus 64 MB), with the Fix panel's
    hint "Free some space on the phone, then try again. The parts are as they were.", and writes
    each changed part's FLAC from its raw file block by block.
+
+## Loop 2 (2026-12-09)
+
+The four left from loop 1, then another look for what would annoy someone using a phone.
+
+### Found, by impact
+
+1. **Less bleed on a long song.** It held 2.66 GB at its peak on the 4-minute song, 1.7 GB of it
+   the engine's Python holding every part, the original and the changed parts as whole arrays: an
+   8-minute song would have needed about twice that, more than many phones give an app.
+2. **Android's back button closed the app.** On a track's page, in the Fix menu or in Settings, it
+   left the app; at the start screen it finished it, and with it a separation running at the time.
+3. **A track's page opened half way down.** Focusing its title for screen readers scrolled the
+   page to where the title was, and the page kept the start screen's scroll position.
+4. **A run left stopped half way could only be carried on.** The banner offered "Carry on" and
+   nothing else, so a run the earlier build left when it ran out of space stayed there, taking its
+   room, until it could carry on. (With room made, it does carry on: from its checkpoint, in 4.6
+   minutes.) A carried-on run that was then stopped stayed in the banner as well.
+5. **The first run after opening the app named its model "htdemucs_6s".** The page asked Python for
+   the models' names only once a run had started, so a run started at once showed the raw id.
+6. **The header's song name had the file's full path as its tooltip**, a folder deep in the app's
+   storage (found in the code).
+7. **"Loading the model - Loading the model".** The progress line named the stage, then the
+   message, which on the phone is the stage's own name.
+
+### Fixed
+
+1. Less bleed works through each part in blocks of 6 s (2^18 frames, with the engine's margin on
+   each side, so the sums are the engine's: `rework.cellwise`). The parts are read from their
+   raw files as mapped memory, not copied, and each changed part is written straight to a raw
+   file on storage, which its FLAC is then encoded from. Its progress goes part by part, block
+   by block. On the 8:16 song: 116 s, the app's own memory at most 471 MB (it was 1.7 GB on the
+   4-minute song); the mapped files peak at 2 GB of the page cache, which Android can write out
+   and drop when it needs the room (the available memory stayed above 2.2 GB throughout).
+2. The back button goes back: it closes an open menu or dialog first (the Fix menu, Settings), then
+   leaves a track's page (or an error) for the start screen, scrolled to the library, and stops the
+   music. With nothing to go back from, the app is put away rather than closed, so a separation
+   carries on (`MainActivity.kt`); the same during a separation.
+3. A track's page opens at its top; going back shows the library.
+4. The banner offers "Remove" beside "Carry on": the run's folder and partial parts are deleted.
+   A carried-on run that is stopped is removed as a new run is; one that fails again (no room yet)
+   stays, and Try again carries it on rather than starting over.
+5. The page asks for the models' names as soon as it opens.
+6. No tooltip on the phone; the desktop keeps it.
+7. A message that is the stage's own name is not shown again (desktop as well).
+
+Checked on the emulator (the Fold 7's outer screen): back from a track's page, from the Fix menu
+and from Settings; back at the start screen and during a separation (the app is put away, the same
+process carries on and the separation writes its checkpoint); a track's page opening at its top
+after the start screen was scrolled; less bleed on the 8:16 song, timed with the app's memory read
+every 2 s; the earlier build's leftover carried on to the end; a separation force-stopped half way
+shows "stopped half way" with Carry on and Remove side by side, and Remove takes away the banner and
+the folder (the library back to its size before); Cancel removes its run; the first run after
+opening the app says "HT Demucs 6 is ready". The repeated stage name is checked by a test only.

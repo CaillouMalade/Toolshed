@@ -55,3 +55,20 @@ html.android .topbar-actions {
     grid-template-columns: clamp(330px, 44vw, 380px) minmax(0, 1fr);
   }
 }
+
+/* A separation Android stopped half way: its words, then Carry on and Remove, which go under the
+   words when the screen is too narrow for all three on one line. */
+html.android .resume-note {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+html.android .resume-note p {
+  flex: 1 1 12em;
+}
+
+html.android .resume-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}

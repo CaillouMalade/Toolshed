@@ -858,7 +858,13 @@ async fn mobile_resume_run(app: AppHandle, id: String, on_event: Channel<RunMess
     let name = library::read_track_info(&run_dir).and_then(|i| i.title).unwrap_or_else(|| id.clone());
     let dir = run_dir.clone();
     let display = name.clone();
-    run_in(run_dir, name, on_event, move |cancel, events| separate(&app, Source::File(input), &display, &dir, cancel, events)).await
+    let outcome = run_in(run_dir.clone(), name, on_event, move |cancel, events| separate(&app, Source::File(input), &display, &dir, cancel, events)).await;
+    // Stopped by the user this time: gone, as a new run that is stopped. A run that failed (no
+    // room yet, say) stays, for Try again or the start screen's Carry on, or its Remove.
+    if outcome.as_ref().is_err_and(|e| e.kind == ErrorKind::Cancelled) && !run_dir.join(RESULT_FILE).is_file() {
+        let _ = std::fs::remove_dir_all(&run_dir);
+    }
+    outcome
 }
 
 #[tauri::command]

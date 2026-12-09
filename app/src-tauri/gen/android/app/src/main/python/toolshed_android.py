@@ -356,6 +356,9 @@ def _playalong(args: dict, job: str, progress) -> dict:
 
 # An edit's part on the phone: the desktop's `stems/<part>.e<N>.wav`, kept as 16-bit FLAC.
 _PHONE_EDIT_FILE = re.compile(r"^(?P<name>.+)\.e(?P<id>\d+)\.flac$")
+# Less bleed's block on the phone: 6 s of audio, a quarter of the desktop's (rework.BLOCK), so the
+# spectrograms of six parts take about 250 MB at once instead of 1 GB. A multiple of rework.HOP.
+_BLEED_BLOCK = 1 << 18
 
 
 def _rework(args: dict, job: str, progress) -> dict:
@@ -376,15 +379,69 @@ def _rework(args: dict, job: str, progress) -> dict:
     from music_encoder_engine.progress import Reporter
     from phone_compat import torch as phone_torch
 
+    import phone_compat.soundfile as psf
+
     events = _Events(job, progress)
     reporter = Reporter(events, True)
     out = Path(args["out"])
     written: list[dict] = []
+    # The parts less bleed computed, each already in its raw file (compute_bleed below).
+    made: dict[str, Path] = {}
+
+    def load_mapped(path):
+        """The engine's load_wav without its copy: a part stays mapped from the raw file the
+        Rust core decoded (memory Android can take back), not read into the app's own."""
+        data, rate = psf.read(str(path), dtype="float32", always_2d=True)
+        return data.T, int(rate)
+
+    def compute_bleed(stems: dict, part: str, amount: float) -> dict:
+        """The engine's compute_bleed (rework.cellwise, then each part plus its change), each
+        part written block by block into a raw file as it is computed: the memory it takes is
+        one block's, whatever the song's length (the desktop's holds every part three times
+        over: 1.7 GB for a 4-minute song). The same sums, in smaller blocks."""
+        import torch
+
+        names = list(stems)
+        p = names.index(part)
+        signals = [stems[name] for name in names]
+        channels, n = signals[0].shape
+        window = torch.hann_window(rework.N_FFT)
+        files = {}
+        for name in names:
+            made[name] = out / f"bleed-{name}.f32"
+            files[name] = np.memmap(made[name], dtype="<f4", mode="w+", shape=(max(n, 1), channels))
+        for start in range(0, n, _BLEED_BLOCK):
+            stop = min(n, start + _BLEED_BLOCK)
+            lo, hi = max(0, start - rework.MARGIN), min(n, stop + rework.MARGIN)
+            width = max(hi - lo, rework.N_FFT)
+            block = np.zeros((len(signals), channels, width), dtype=np.float32)
+            for i, s in enumerate(signals):
+                block[i, :, : hi - lo] = s[:, lo:hi]
+            spec = torch.stft(torch.from_numpy(block.reshape(-1, width)), rework.N_FFT, rework.HOP, window=window, return_complex=True)
+            spec = spec.reshape(len(signals), channels, *spec.shape[-2:])
+            deltas = rework.bleed_deltas(spec, p, amount)
+            back = torch.istft(deltas.reshape(-1, *spec.shape[-2:]), rework.N_FFT, rework.HOP, window=window, length=width)
+            back = np.asarray(back, dtype=np.float32).reshape(len(signals), channels, width)
+            for i, name in enumerate(names):
+                files[name][start:stop] = (signals[i][:, start:stop] + back[i, :, start - lo: stop - lo]).T
+            # Progress, and a cancel heard within a block.
+            reporter.update("separate", stop / n, f"Moving the bleed of the {part}")
+        for f in files.values():
+            f.flush()
+        return {name: files[name][:n].T for name in names}
 
     def write_raw(path, audio, sample_rate) -> None:
         stem = Path(path).name[: -len(".wav")]
+        m = rework.EDIT_FILE.match(Path(path).name)
+        done = made.get(m.group("name")) if m else None
+        if done is not None:
+            # Already in its raw file: the Rust core reads it from there.
+            written.append({"file": f"stems/{stem}.flac", "raw": str(done)})
+            return
         raw = out / f"{stem}.f32"
-        np.ascontiguousarray(np.asarray(audio, dtype=np.float32).T).astype("<f4", copy=False).tofile(raw)
+        with open(raw, "wb") as f:
+            for start in range(0, audio.shape[1], _BLEED_BLOCK):
+                np.ascontiguousarray(audio[:, start:start + _BLEED_BLOCK].T, dtype="<f4").tofile(f)
         written.append({"file": f"stems/{stem}.flac", "raw": str(raw)})
 
     def flac(rel: str) -> str:
@@ -409,8 +466,11 @@ def _rework(args: dict, job: str, progress) -> dict:
                 used.append(int(m.group("id")))
         return max(used, default=0) + 1
 
-    restore = [(rework, name, getattr(rework, name)) for name in ("write_wav", "_write_result", "next_edit_id", "remove_orphans")]
+    restore = [(rework, name, getattr(rework, name)) for name in
+               ("write_wav", "_write_result", "next_edit_id", "remove_orphans", "load_wav", "compute_bleed")]
     rework.write_wav = write_raw
+    rework.load_wav = load_mapped
+    rework.compute_bleed = compute_bleed
     rework._write_result = write_pending
     rework.next_edit_id = next_edit_id
     rework.remove_orphans = lambda run_dir, result: []  # the Rust core does it, once result.json is in place

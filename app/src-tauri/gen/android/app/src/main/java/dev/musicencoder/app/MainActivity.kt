@@ -13,6 +13,7 @@ import android.os.Looper
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
@@ -45,6 +46,14 @@ class MainActivity : TauriActivity() {
     }
     AppCompatDelegate.setDefaultNightMode(nightModeFor(saved))
     enableEdgeToEdge()
+    // Back with nothing on the page to go back from puts the app away rather than closing it:
+    // closed, the app's process ends, and with it a separation or the music. Added first, so the
+    // page's own back (Tauri's back-button event, src/mobile/back.ts) comes before it.
+    onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        moveTaskToBack(true)
+      }
+    })
     super.onCreate(savedInstanceState)
     // The page stays clear of the status bar, the navigation bar and the cover screen's camera.
     val content = findViewById<View>(android.R.id.content)
