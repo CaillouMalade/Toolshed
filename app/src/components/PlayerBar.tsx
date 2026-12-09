@@ -21,6 +21,8 @@ interface Props {
   player: Pick<Player, "playing" | "playhead" | "duration" | "toggle" | "seek" | "skip" | "stop">;
   mixer: Pick<MixerState, "speed" | "loop">;
   dispatch: Dispatch<Action>;
+  /** Prototype PROTO_COUNTIN: the beats A and B snap to (null or absent: no snapping, as released). */
+  snapBeats?: readonly number[] | null;
 }
 
 /**
@@ -44,13 +46,13 @@ function SpeedSaid({ speed }: { speed: number }) {
   );
 }
 
-export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch }: Props) {
+export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch, snapBeats }: Props) {
   const { a, b, on } = mixer.loop;
   const loopReady = a !== null && b !== null;
   const slowest = mixer.speed <= MIN_SPEED + 1e-9;
   const fastest = mixer.speed >= MAX_SPEED - 1e-9;
   const setPoint = (which: "a" | "b") =>
-    dispatch({ type: "set_loop_point", which, time: player.playhead.get(), duration: player.duration });
+    dispatch({ type: "set_loop_point", which, time: player.playhead.get(), duration: player.duration, ...(snapBeats ? { beats: snapBeats } : {}) });
 
   return (
     <div className="player-bar" role="region" aria-label="Player" data-testid="player-bar">

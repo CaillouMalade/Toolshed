@@ -152,8 +152,9 @@ function clock(seconds: number): string {
 /**
  * `beats`: the track's beat times for the metronome (the description's, else the chords'), or
  * null when none are known.
+ * `countInBeats` (prototype PROTO_COUNTIN): clicks before the music when play is pressed; 0 = none.
  */
-export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: readonly number[] | null = null): Player {
+export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: readonly number[] | null = null, countInBeats = 0): Player {
   const slotRef = useRef<EngineSlot | null>(null);
   slotRef.current ??= new EngineSlot((why, wasPlaying) =>
     activityNote("playback", `Track closed (${why})${wasPlaying ? " while playing" : ""}: its audio stopped and released`),
@@ -358,6 +359,9 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
   useEffect(() => {
     engineRef.current?.setMetronomeVolume(metronomeDb);
   }, [metronomeDb, hasMixer, engineRef]);
+  useEffect(() => {
+    engineRef.current?.setCountIn(countInBeats);
+  }, [countInBeats, hasMixer, engineRef]);
 
   // The original: read the first time it is asked for (most sessions never ask), then kept.
   // Until it is in, the parts stand in for it at full volume.

@@ -7,7 +7,7 @@ import { SUPPORTED_SCHEMA_VERSION } from "./contract";
 import { applyPreset, PRESETS, toggleHeard, type PresetId } from "./mixer/backing";
 import { isAudible } from "./mixer/gains";
 import { ChannelState, clampDb, clampSpeed, SPEED_STEP } from "./mixer/gains";
-import { clampSemitones, NO_LOOP, setLoopPoint, toggleLoop, type LoopState } from "./mixer/practice";
+import { clampSemitones, NO_LOOP, setLoopPoint, snapToBeat, toggleLoop, type LoopState } from "./mixer/practice";
 import type { ReworkChange } from "./fixes";
 
 /** The metronome slider's ends (audioEngine.ts METRONOME_MIN_DB, METRONOME_MAX_DB). */
@@ -108,7 +108,8 @@ export type Action =
   | { type: "toggle_heard"; name: string }
   | { type: "apply_preset"; id: PresetId }
   | { type: "set_transpose"; semitones: number }
-  | { type: "set_loop_point"; which: "a" | "b"; time: number; duration: number }
+  /** `beats` (prototype PROTO_COUNTIN only): the point snaps to a beat within a fifth of a beat of it. */
+  | { type: "set_loop_point"; which: "a" | "b"; time: number; duration: number; beats?: readonly number[] | null }
   | { type: "toggle_loop" }
   /** Loop a whole region (a section of the song); the same region again turns the loop off. */
   | { type: "loop_region"; start: number; end: number; duration: number }
@@ -331,7 +332,9 @@ export function reducer(state: AppState, action: Action): AppState {
       return withMixer(state, { transpose: clampSemitones(action.semitones) });
 
     case "set_loop_point":
-      return withMixer(state, { loop: setLoopPoint(state.mixer.loop, action.which, action.time, action.duration) });
+      return withMixer(state, {
+        loop: setLoopPoint(state.mixer.loop, action.which, action.beats ? snapToBeat(action.time, action.beats) : action.time, action.duration),
+      });
 
     case "toggle_loop":
       return withMixer(state, { loop: toggleLoop(state.mixer.loop) });
