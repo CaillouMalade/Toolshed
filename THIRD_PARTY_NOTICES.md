@@ -183,6 +183,8 @@ from PyTorch's index during the setup, only when the user picks the NVIDIA versi
 | Rust crates used directly: `serde`, `serde_json`, `thiserror`, `libc`, `tempfile`, `sha2` (checks the setup's downloads), `windows-sys` (free disk space on Windows) | MIT or Apache-2.0 |
 | `tokio`, `which` | MIT |
 | `dunce` | CC0-1.0, MIT-0 or Apache-2.0 |
+| Symphonia's FLAC reader (`symphonia`, `symphonia-bundle-flac`, `-common`, `-core`, `-metadata` 0.6.1; storage prototype, branch `proto-storage` only: reads 16-bit FLAC parts in `toolshed-pcm`) | **MPL-2.0**, used unmodified; source on crates.io and github.com/pdeljanov/Symphonia. The same crates and version the Android build uses |
+| Test only (not in the app): `flacenc` 0.5 (writes FLAC files in the Rust tests) | Apache-2.0 |
 | Build and test tools only (not in the app): Vite, Vitest, `@vitejs/plugin-react` (MIT), TypeScript (Apache-2.0) | |
 
 **The full list ships with the app (since 2026-12-05, cycle 5).** The release build runs

@@ -373,6 +373,36 @@
           "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
         }
       ]
+    },
+    "crate:symphonia": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (storage prototype, branch proto-storage: toolshed-pcm reads 16-bit FLAC parts with Symphonia's FLAC reader only; the same crates and version the Android build reviewed on 2026-12-08). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-bundle-flac": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (storage prototype, branch proto-storage: toolshed-pcm reads 16-bit FLAC parts with Symphonia's FLAC reader only; the same crates and version the Android build reviewed on 2026-12-08). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-common": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (storage prototype, branch proto-storage: toolshed-pcm reads 16-bit FLAC parts with Symphonia's FLAC reader only; the same crates and version the Android build reviewed on 2026-12-08). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-core": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (storage prototype, branch proto-storage: toolshed-pcm reads 16-bit FLAC parts with Symphonia's FLAC reader only; the same crates and version the Android build reviewed on 2026-12-08). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
+    },
+    "crate:symphonia-metadata": {
+      "flags": [
+        "weak copyleft: MPL-2.0"
+      ],
+      "note": "Mozilla Public License 2.0, used unmodified (storage prototype, branch proto-storage: toolshed-pcm reads 16-bit FLAC parts with Symphonia's FLAC reader only; the same crates and version the Android build reviewed on 2026-12-08). Source: this crate's version on crates.io and github.com/pdeljanov/Symphonia. The licence text is in the package."
     }
   }
 }
