@@ -91,12 +91,12 @@ describe("the words on the phone", () => {
   async function render(androidShell: boolean) {
     vi.stubGlobal("window", androidShell ? { ToolshedAndroid: { ready: () => "[]" } } : {});
     const { AppearanceField, InterfaceSizeField } = await import("../components/Panels");
-    const { PracticeCard } = await import("../components/PracticeCard");
+    const { UtilitiesCard } = await import("../components/UtilitiesCard");
     return renderToStaticMarkup(
       <>
         <AppearanceField value="system" onChange={() => {}} />
         <InterfaceSizeField value={1} onChange={() => {}} />
-        <PracticeCard mixer={initialState.mixer} dispatch={() => {}} pitchCorrectionAvailable hasBeats={false} />
+        <UtilitiesCard mixer={initialState.mixer} dispatch={() => {}} pitchCorrectionAvailable hasBeats={false} playing={false} onListen={() => {}} />
       </>,
     );
   }

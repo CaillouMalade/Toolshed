@@ -1,4 +1,4 @@
-// "Play a part on repeat" (v0.4.1): the song's sections, under Practice in the left column,
+// "Play a part on repeat" (v0.4.1): the song's sections, under Utilities (Practice until v0.4.1) in the left column,
 // folded behind one button. Open, it shows the same section pills Play along showed above the
 // chords until v0.4.0: a click plays from a section, its loop button repeats it (the player
 // bar's A-B loop, so [ ] and L keep working on it). Whether it is open is kept for the session.

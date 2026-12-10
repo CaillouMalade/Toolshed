@@ -1,0 +1,170 @@
+// The Tuner in the Utilities card (v0.4.2): a box that turns the microphone on, and under it the
+// nearest note, a needle from flat to sharp, and the cents. A = 440 Hz, bass and guitar range
+// (pitch.ts). Ticking it pauses playback; pressing play turns it off. While it listens, a select
+// beside the box picks chromatic or a tuning (proto-tuner, tunings.ts): then a row of the
+// tuning's strings lights the nearest one, and the cents and the needle are against that string.
+
+import { useEffect, useRef, useState } from "react";
+import { type TunerReading } from "../tuner/pitch";
+import { nearestString, readTuning, spell, TUNINGS, tuningById, writeTuning, type StringReading, type Tuning } from "../tuner/tunings";
+import { useTuner, type TunerStatus } from "../tuner/useTuner";
+import { Icon } from "./Icon";
+import { Notice } from "./Panels";
+
+/** "+3", "−12", "0": the cents as shown, with a real minus sign. */
+export function formatCents(cents: number): string {
+  if (cents > 0) return `+${cents}`;
+  if (cents < 0) return `−${-cents}`;
+  return "0";
+}
+
+/** The plain error under the box, or null. */
+export function tunerError(status: TunerStatus, mac: boolean): string | null {
+  if (status === "denied")
+    return mac
+      ? "No microphone access. Allow Toolshed in System Settings > Privacy & Security > Microphone."
+      : "No microphone access. Allow it in Windows Settings > Privacy & security > Microphone.";
+  if (status === "no-mic") return "No microphone found.";
+  if (status === "failed") return "The microphone could not start.";
+  return null;
+}
+
+const spoken = (name: string) => name.replace("♯", " sharp").replace("♭", " flat");
+
+/** What a screen reader hears: the note and which way it is out, not every cent; in a tuning, the string first. */
+export function spokenReading(r: TunerReading | null, tuning: Tuning = TUNINGS[0], string: StringReading | null = null): string {
+  if (!r) return "Listening";
+  const n = spell(r.midi, tuning.flats);
+  const note = `${spoken(n.name)}${n.octave}`;
+  if (string) {
+    const s = spell(string.midi, tuning.flats);
+    const head = `${spoken(s.name)}${s.octave} string, ${note}`;
+    if (string.inTune) return `${head}, in tune`;
+    return `${head}, ${string.cents < 0 ? "flat" : "sharp"}`;
+  }
+  if (r.inTune) return `${note}, in tune`;
+  return `${note}, ${r.cents < 0 ? "flat" : "sharp"}`;
+}
+
+export function TunerReadout({ reading, tuning = TUNINGS[0] }: { reading: TunerReading | null; tuning?: Tuning }) {
+  const string = reading ? nearestString(tuning, reading) : null;
+  // In a tuning: against the nearest string, the needle pinned at the end past 50 cents.
+  const cents = string ? string.cents : (reading?.cents ?? 0);
+  const inTune = string ? string.inTune : (reading?.inTune ?? false);
+  const state = reading === null ? "listening" : inTune ? "in-tune" : "out";
+  const note = reading ? spell(reading.midi, tuning.flats) : null;
+  return (
+    <div className="tuner-readout" data-state={state} data-held={reading?.held || undefined} data-testid="tuner-readout">
+      <span className="tuner-note" aria-hidden>
+        {note ? (
+          <>
+            {note.name}
+            <span className="tuner-octave">{note.octave}</span>
+          </>
+        ) : (
+          "–"
+        )}
+      </span>
+      <span className="tuner-cents" aria-hidden>
+        {reading && (
+          <>
+            {inTune && <Icon name="tick" size={20} className="tuner-tick" />}
+            <span className="tuner-cents-value">{formatCents(cents)}</span> <span className="soft unit">cents</span>
+          </>
+        )}
+      </span>
+      <span className="tuner-meter" aria-hidden>
+        <span className="tuner-sign">{"♭"}</span>
+        <span className="tuner-scale">
+          <span className="tuner-band" />
+          {reading && <span className="tuner-needle" style={{ left: `${50 + Math.max(-50, Math.min(50, cents))}%` }} />}
+        </span>
+        <span className="tuner-sign">{"♯"}</span>
+      </span>
+      {tuning.strings.length > 0 && (
+        <span className="tuner-strings" aria-hidden data-testid="tuner-strings">
+          {tuning.strings.map((m, i) => (
+            <span key={i} className="tuner-string" data-on={string?.index === i || undefined}>
+              {spell(m, tuning.flats).name}
+            </span>
+          ))}
+        </span>
+      )}
+      <span className="visually-hidden" role="status">
+        {spokenReading(reading, tuning, string)}
+      </span>
+    </div>
+  );
+}
+
+interface ViewProps {
+  status: TunerStatus;
+  reading: TunerReading | null;
+  mac: boolean;
+  onToggle: (on: boolean) => void;
+  tuning?: Tuning;
+  onTuning?: (tuning: Tuning) => void;
+}
+
+/** The box (and, while it listens, the tuning beside it), the readout, and the error if the microphone would not start. */
+export function TunerView({ status, reading, mac, onToggle, tuning = TUNINGS[0], onTuning = () => {} }: ViewProps) {
+  const listening = status === "on" || status === "starting";
+  const error = tunerError(status, mac);
+  return (
+    <div className="practice-group tuner" data-testid="tuner">
+      <span className="tuner-head">
+        <label className="check">
+          <input type="checkbox" checked={listening} onChange={(e) => onToggle(e.target.checked)} data-testid="tuner-toggle" />
+          Tuner
+        </label>
+        {listening && (
+          <select className="select select-sm" aria-label="Tuning" value={tuning.id} onChange={(e) => onTuning(tuningById(e.target.value))} data-testid="tuner-tuning">
+            {TUNINGS.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        )}
+      </span>
+      {listening && <TunerReadout reading={reading} tuning={tuning} />}
+      {error && (
+        <Notice tone="danger" role="alert" testId="tuner-error">
+          {error}
+        </Notice>
+      )}
+    </div>
+  );
+}
+
+const isMac = () => typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
+
+export function TunerControl({ playing, onListen }: { playing: boolean; onListen: () => void }) {
+  const [tuning, setTuning] = useState(readTuning);
+  const tuner = useTuner(tuning.minHz);
+  const statusRef = useRef(tuner.status);
+  statusRef.current = tuner.status;
+  const { stop } = tuner;
+  // Pressing play hands the room back to the music: the tuner stops and lets the microphone go.
+  useEffect(() => {
+    if (playing && (statusRef.current === "on" || statusRef.current === "starting")) stop();
+  }, [playing, stop]);
+  return (
+    <TunerView
+      status={tuner.status}
+      reading={tuner.reading}
+      mac={isMac()}
+      tuning={tuning}
+      onTuning={(t) => {
+        setTuning(t);
+        writeTuning(t.id);
+      }}
+      onToggle={(on) => {
+        if (on) {
+          onListen();
+          tuner.start();
+        } else tuner.stop();
+      }}
+    />
+  );
+}

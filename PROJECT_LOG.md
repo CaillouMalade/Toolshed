@@ -2065,3 +2065,72 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
 - **Not verified**: anything on a Mac (listening to FLAC parts at 0.7x, open time, APFS hard
   links, count-in timing, the .dmg over v0.4.1); chords v3 by ear; the beta's engine update
   path on a machine with v0.4.1's engine installed.
+
+
+## 2026-12-08: a tuner, and Practice becomes Utilities (branch `tuner`, from main at v0.4.1)
+
+- **What.** The Practice card is now Utilities. Keep pitch, Transpose, the Metronome and its
+  Volume are unchanged. A "Tuner" box at the bottom turns the microphone on and shows the
+  nearest note with its octave, a needle from flat (♭) to sharp (♯) over ±50 cents, and the
+  cents as a whole number. Within 5 cents the note, the cents and the needle turn mint with a
+  tick (it leaves in-tune only past 7, so it does not flicker at the edge). It is chromatic,
+  A = 440, from 38 Hz (under a bass's low E, 41.2 Hz) to 1400 Hz. Ticking it pauses the track.
+  Pressing play or unticking it stops the microphone's track and closes its audio context. A
+  refused microphone gets one line: "No microphone access. Allow Toolshed in System Settings >
+  Privacy & Security > Microphone." on a Mac, the Windows equivalent elsewhere; "No microphone
+  found." and "The microphone could not start." for the other failures. No caption, preset,
+  tuning, setting or mode (rule 7). The microphone is opened raw: no echo cancelling, noise
+  suppression or gain riding. The README says Utilities and has a short tuner paragraph; its
+  screenshots still show the Practice card.
+- **How it hears.** YIN on the last 80 ms (4096 samples at 44.1 or 48 kHz), 30 times a second,
+  with three corrections, each found by measurement: (1) YIN again on the same sound low-passed
+  just above the first estimate, because a stiff string's stretched partials pull plain YIN 3 to
+  8 cents sharp, drifting as they die; (2) a look at the harmonics of the estimate over the
+  last 170 ms, so that two strings ringing together (D3 and G3 repeat at G1) give the newer
+  string, not their common period; (3) a check of the dip at twice YIN's period, so a note whose
+  2nd harmonic is strongest is not read an octave up. On top, a note is shown only after two
+  clear readings agree, then smoothed (median of 3, then 0.35), and held 1.5 s after the sound
+  stops. MPM (McLeod) was measured against it and dropped: it missed E1 in the same window and
+  went an octave off on a bass with a weak fundamental.
+- **Measured** (`app/scripts/tuner-measure.mjs`, generated tones only: sines, an additive
+  plucked string with stretched partials and a pick, the same with a weak fundamental, and
+  Karplus-Strong; 2160 plucks over bass, guitar and high frets, ±35 cents, clean and with noise
+  at 30 and 20 dB, 44.1 and 48 kHz): every pluck but one settles on the right note; the note
+  shows 67 to 133 ms after the pluck (median), 200 ms at worst outside Karplus-Strong (one
+  Karplus-Strong guitar pluck took 1.6 s); the shown cents are within 1 of the truth (7 once,
+  on the pluck that never settles); jitter (sd of the shown cents) 0.41 at most; in-tune
+  flips at most 1 per pluck (2 in Karplus-Strong guitar); wrong-note frames 0 in every group
+  except Karplus-Strong guitar, 7 frames in 336 plucks (it was 178 before correction 3 and the
+  pair rule's tightening). The one pluck that never settles is A5 35 cents sharp at 20 dB of
+  noise. E1 at -30 cents is within 2 cents after 200 ms and 1 cent after 300 ms (unit test).
+  String by string (four or six strings, muted, damped after 0.3 s, or left to ring): 38 of 40
+  runs show exactly the strings in order. The new note shows in 100 to 133 ms when the old
+  string is muted, about 400 to 470 ms while it still rings loud (the old note is held
+  meanwhile, nothing wrong is shown), and once 2.1 s (Karplus-Strong bass, E1 left ringing,
+  then A1). The two other runs have every Karplus-Strong guitar string left ringing at full
+  level: with D3, G3 and B3 sounding at once the tuner shows their common root G1 for a few
+  frames; muting the other strings, as one tunes, avoids it. Turning a peg at 20 cents a
+  second, the readout trails by about 3 cents and is within 1 cent 100 ms after the peg stops.
+  One analysis takes about 1.5 to 2 ms in Node on this machine.
+- **In a real browser** (`app/scripts/tuner-check.mjs`: Edge with a generated WAV as its
+  microphone, the real getUserMedia, AnalyserNode and detector): 14 of 14 checks pass. A2 14
+  cents flat reads -13 then -14 and stays A2 for 20 readings; E2 2 cents sharp reads in tune at
+  +3 or +4; play stops the tuner and ends the microphone's track; unticking ends it; a refusal
+  shows the line above. Light-mode screenshots in `app/screenshots/tuner/` (git-ignored): off,
+  A2 flat, E2 in tune, refused.
+- **macOS.** `src-tauri/Info.plist` adds NSMicrophoneUsageDescription ("Toolshed listens to your
+  instrument for the tuner."); WebKit only offers getUserMedia when it is there. Tauri merges
+  it into the bundle and embeds it in dev builds. `src-tauri/Entitlements.plist` adds
+  `com.apple.security.device.audio-input`, which the hardened runtime needs, and
+  `tauri.macos.conf.json` points the ad-hoc signed bundle at it; the merged config validates
+  against Tauri's schema, and CI needs no new secret. wry grants WKWebView's capture request, so
+  macOS shows its own prompt.
+- **Verified.** `tsc` clean; app `vitest` 710 passed, 1 skipped (2 workers); `cargo test`
+  106 + 8 passed; the engine is untouched, so `pytest` was not rerun; `npx tauri build` makes
+  `Toolshed_0.4.1_x64-setup.exe` (2.49 MiB; the version is unchanged).
+  Each heavy job started alone with more than 12 GB of free commit.
+- **Only a Mac can confirm:** that macOS asks for the microphone and the tuner then works in
+  WKWebView (getUserMedia, the AnalyserNode); that the entitlement holds in the ad-hoc signed
+  `.dmg` (an ad-hoc signature may make macOS ask again after each update); the refusal line
+  after "Don't Allow"; real accuracy and steadiness with a real microphone and real strings
+  (everything above is generated sound); the CPU use in WebKit.

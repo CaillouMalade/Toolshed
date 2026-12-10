@@ -264,7 +264,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
         </p>
 
         <div id="pa-chords-body" hidden={!chordsOpen}>
-          {/* The sections are in "Play a part on repeat" under Practice (v0.4.1); shown here only
+          {/* The sections are in "Play a part on repeat" under Utilities (v0.4.1, then Practice); shown here only
               where nothing else shows them. */}
           {!onSections && sections.length > 0 && <SectionsBar sections={sections} playhead={player.playhead} onSeek={player.seek} loop={loop} onLoop={onLoop} />}
           <div className="pa-section">

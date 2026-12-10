@@ -67,8 +67,8 @@ import { TryModelDialog } from "./components/TryModel";
 import { OpenTrackPill } from "./components/OpenTrackPill";
 import { FixDialog, FixMenu, triesFor, type FixContext, type FixMode } from "./components/FixPanel";
 import { MissingPartDialog } from "./components/MissingPart";
-import { PracticeCard } from "./components/PracticeCard";
 import { PROTO_COUNTIN } from "./flags";
+import { UtilitiesCard } from "./components/UtilitiesCard";
 import { readRepeatOpen, RepeatCard, writeRepeatOpen } from "./components/RepeatCard";
 import type { Section } from "./playalong/types";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
@@ -244,6 +244,10 @@ export function App() {
   const { keepPitch, transpose, metronome, metronomeDb } = state.mixer;
   const practiceMixer = useMemo(() => ({ keepPitch, transpose, metronome, metronomeDb }), [keepPitch, transpose, metronome, metronomeDb]);
   const openExport = useCallback(() => setExportOpen(true), []);
+  // The tuner listens to the room, so the track pauses while it does.
+  const pauseForTuner = useCallback(() => {
+    if (playerRef.current.playing) playerRef.current.toggle();
+  }, []);
   // The Fix menu's pick, in its dialog: a bigger or a smaller model, one part, or a missing one.
   const [fixMode, setFixMode] = useState<FixMode | null>(null);
   const tauri = inTauri();
@@ -1216,12 +1220,14 @@ export function App() {
           <div className="results">
             <div className="results-side">
               <DescriptionPanel result={state.result} models={modelList} chordsKey={chords?.key ?? null} />
-              <PracticeCard
+              <UtilitiesCard
                 mixer={practiceMixer}
                 dispatch={dispatch}
                 pitchCorrectionAvailable={pitchCorrectionAvailable}
                 hasBeats={beats !== null}
                 countIn={countInControl}
+                playing={player.playing}
+                onListen={pauseForTuner}
               />
               <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} kept={keptCard} />
             </div>

@@ -13,7 +13,7 @@ import { buildLoopChannels, countInClicks, loopFrames, loopRegion, NO_LOOP, setL
 import { FakeContext } from "../test/fakeAudio";
 import { initialState, reducer, type AppState } from "../state";
 import { PROTO_COUNTIN } from "../flags";
-import { PracticeCard } from "../components/PracticeCard";
+import { UtilitiesCard } from "../components/UtilitiesCard";
 
 // ---------- Generated songs ----------
 
@@ -472,8 +472,8 @@ describe("The count-in in the audio engine, on generated songs", () => {
 
 describe("The Count-in box", () => {
   const mixer = { keepPitch: true, transpose: 0, metronome: false, metronomeDb: 0 };
-  const card = (props: Partial<ComponentProps<typeof PracticeCard>>) =>
-    renderToStaticMarkup(createElement(PracticeCard, { mixer, dispatch: () => {}, pitchCorrectionAvailable: true, hasBeats: true, ...props }));
+  const card = (props: Partial<ComponentProps<typeof UtilitiesCard>>) =>
+    renderToStaticMarkup(createElement(UtilitiesCard, { mixer, dispatch: () => {}, pitchCorrectionAvailable: true, hasBeats: true, playing: false, onListen: () => {}, ...props }));
 
   it("is there, with no caption, when the prototype passes it and the track has beats", () => {
     const html = card({ countIn: { on: false, set: () => {} } });

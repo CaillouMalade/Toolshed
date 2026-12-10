@@ -11,7 +11,7 @@
 // transpose (the shifter's ratio, and in an exported file by how far its spectrum moved);
 // the A-B loop during real playback (the playhead wraps, every stem plays a looping copy
 // of the same length); a seek outside the loop turns it off; play starts the music at once
-// (no count-in since v0.3.2); the metronome (v0.3, in the Practice card) clicks on the track's
+// (no count-in since v0.3.2); the metronome (v0.3, in the Practice card, Utilities since v0.4.2) clicks on the track's
 // beats while it plays.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -345,9 +345,9 @@ await sleep(200);
 check((await mixer()).loop.a === null && (await engine()).loop === null, "Clear removes the loop");
 
 // 6. Play starts the music at once: there is no count-in any more (v0.3.2).
-const METRONOME = '.practice-card input[aria-describedby="metronome-why"]';
+const METRONOME = '.utilities-card input[aria-describedby="metronome-why"]';
 await evaluate("window.__musicEncoderTest.player().playing && document.querySelector('.btn-play').click()", { gesture: true });
-check(!(await evaluate("[...document.querySelectorAll('.practice-card label')].some((l) => /count-in/i.test(l.textContent))")), "the Practice card has no count-in box");
+check(!(await evaluate("[...document.querySelectorAll('.utilities-card label')].some((l) => /count-in/i.test(l.textContent))")), "the Utilities card has no count-in box");
 await evaluate("window.__musicEncoderEngine.seek(4)");
 await sleep(200);
 await clickAt(".btn-play");
