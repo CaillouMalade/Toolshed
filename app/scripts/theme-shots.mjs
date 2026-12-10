@@ -5,13 +5,17 @@
 // and the tab.
 //
 //   node scripts/theme-shots.mjs --url <http://host:port/?preview=<run>> [--port 9222]
-//        [--out screenshots/theme] [--width 1440] [--height 900]
+//        [--out screenshots/theme] [--width 1440] [--height 900] [--theme default|sienna]
 //
 // Runs against the browser preview (a Chromium browser started with --remote-debugging-port),
 // through the development hooks (window.__musicEncoderTest), on a run folder with play-along
 // files (mock engine `chords`, `tab` and `lyrics`). The onboarding screen is the preview's
 // `&setup=fresh`. The system setting is emulated (CDP Emulation.setEmulatedMedia). Exits 1 if a
 // check fails. The output folder is git-ignored.
+//
+// --theme picks the theme of Settings (design/theme.ts) before the first screen: the default
+// theme's pencil outlines are checked across each switch; Sienna Grit has none (its outlines are
+// CSS), so there only the paper, the waveforms and the tab are compared.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -24,6 +28,11 @@ const url = flag("--url");
 const outDir = resolve(flag("--out", "screenshots/theme"));
 const width = Number(flag("--width", 1440));
 const height = Number(flag("--height", 900));
+const theme = flag("--theme", "default");
+if (!["default", "sienna"].includes(theme)) {
+  console.error("--theme is default or sienna");
+  process.exit(2);
+}
 if (!url) {
   console.error("usage: node scripts/theme-shots.mjs --url <page url> [--port 9222] [--out dir] [--width 1440] [--height 900]");
   process.exit(2);
@@ -141,6 +150,14 @@ async function load(pageUrl) {
   await scheme("light");
   await send("Page.navigate", { url: pageUrl });
   await waitFor("!!window.__musicEncoderTest", 30000);
+  // The theme is read from the webview's storage before the first render: set it, then reload.
+  if ((await evaluate(`document.documentElement.dataset.theme ?? "default"`)) !== theme) {
+    await evaluate(`(localStorage.setItem("musicEncoder.theme", ${JSON.stringify(theme)}), true)`);
+    await send("Page.reload");
+    await sleep(300);
+    await waitFor("!!window.__musicEncoderTest", 30000);
+  }
+  check((await evaluate(`document.documentElement.dataset.theme ?? "default"`)) === theme, `the page is in the ${theme} theme`);
   await evaluate("document.fonts.ready.then(() => true)");
   await sleep(600);
 }
@@ -154,7 +171,7 @@ await pair("01-onboarding");
 await load(url);
 await waitFor(`!!document.querySelector(".dropzone")`, 10000);
 const dark = await pair("02-start");
-check(dark.textures.includes("dark"), "the night textures were rasterised on the first switch");
+if (theme === "default") check(dark.textures.includes("dark"), "the night textures were rasterised on the first switch");
 
 // 3. Processing.
 await evaluate(`void window.__musicEncoderTest.separateFile("perf-track.wav"), true`);

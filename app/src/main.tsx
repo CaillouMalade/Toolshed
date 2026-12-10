@@ -9,6 +9,8 @@ import "./design/fonts.css";
 import "./design/tokens.css";
 import "./design/night.css";
 import "./styles.css";
+import "./design/sienna.css";
+import { applyTheme, readTheme } from "./design/theme";
 
 async function boot() {
   // Dev-only browser preview (see src/dev/browserPreview.ts); tree-shaken from production builds.
@@ -17,6 +19,8 @@ async function boot() {
     if (folder) (await import("./dev/browserPreview")).installBrowserPreview(folder);
     (await import("./dev/audioCheck")).installAudioCheck();
   }
+  // The theme chosen in Settings, before anything is drawn (Sienna Grit has no pencil outlines).
+  applyTheme(readTheme());
   // The pencil outlines, drawn once per size (no live filter), from the first frame on.
   installSketcher();
   // The Android app (its shell offers window.ToolshedAndroid): the same page, laid out for a phone.

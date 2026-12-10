@@ -10,6 +10,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { stemStyle } from "../describe";
 import { useScheme } from "../design/scheme";
+import { useTheme } from "../design/theme";
 import { usePlayheadFrame, usePlayheadValue, type Playhead } from "../playhead";
 import { drawTab, TAB_PX_PER_S, TAB_ROW_PX, type TabColours } from "./tabCanvas";
 import { DRUM_PX_PER_S, DRUM_ROW_PX, DRUM_ROWS, DRUM_SHORT, drawDrums, placeHits } from "./drumSheet";
@@ -195,6 +196,7 @@ export const TabView = memo(function TabView({ tab, playhead, onSeek, paged }: {
   );
 
   const scheme = useScheme();
+  const theme = useTheme();
 
   // A new size, tab, pixel density or scheme: size the canvas for the screen, read the colours again.
   useEffect(() => {
@@ -212,7 +214,7 @@ export const TabView = memo(function TabView({ tab, playhead, onSeek, paged }: {
     return () => {
       gone = true;
     };
-  }, [width, height, draw, playhead, scheme]);
+  }, [width, height, draw, playhead, scheme, theme]);
   usePlayheadFrame(playhead, draw);
 
   return (
@@ -270,6 +272,7 @@ export const DrumView = memo(function DrumView({ result, playhead, onSeek, paged
   );
 
   const scheme = useScheme();
+  const theme = useTheme();
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -279,7 +282,7 @@ export const DrumView = memo(function DrumView({ result, playhead, onSeek, paged
     canvas.getContext("2d")?.setTransform(dpr, 0, 0, dpr, 0, 0);
     style.current = null;
     draw(playhead.get());
-  }, [width, height, draw, playhead, scheme]);
+  }, [width, height, draw, playhead, scheme, theme]);
   usePlayheadFrame(playhead, draw);
 
   return (

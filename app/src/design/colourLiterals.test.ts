@@ -10,7 +10,9 @@ import { describe, expect, it } from "vitest";
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 
 /** The colour sources themselves, and files that never reach the screen. */
-const SOURCES_OF_TRUTH = new Set(["design/tokens.css", "design/night.css"]);
+// sienna.css is the second pack's mirror (its tokens, and in its masks the opaque black that
+// only says "keep").
+const SOURCES_OF_TRUTH = new Set(["design/tokens.css", "design/night.css", "design/sienna.css"]);
 /** Allowed, with the reason. */
 const ALLOWED: Record<string, RegExp> = {
   // The app icon files (logoIcon.tsx): an icon on the desktop or the dock has no stylesheet,

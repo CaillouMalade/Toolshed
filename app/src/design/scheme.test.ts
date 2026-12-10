@@ -252,7 +252,9 @@ describe("drawings made in code", () => {
     for (const p of drawers) {
       const s = readFileSync(p, "utf8");
       expect(s, p).toMatch(/const scheme = useScheme\(\);/);
-      expect(s, p).toMatch(/\}, \[[^\]]*\bscheme\]\);/);
+      expect(s, p).toMatch(/\}, \[[^\]]*\bscheme, theme\]\);/);
+      // Sienna Grit and back (design/theme.ts): the same tokens change under the canvas.
+      expect(s, p).toMatch(/const theme = useTheme\(\);/);
     }
   });
 });

@@ -1,0 +1,892 @@
+/* Sienna Grit: the app's second theme, a layer over tokens.css, night.css and styles.css.
+
+   SOURCE OF TRUTH: Arthur's design pack "Sienna Grit" (draft 3: orange ochre, flat, drawn in ink),
+   file `preview.html`: its tokens block (between /*TOKENS:START*\/ and /*TOKENS:END*\/), its
+   component rules and its colour engine. The pack lives outside this repository and is not copied
+   into it. Everything here applies only under <html data-theme="sienna"> (design/theme.ts, chosen
+   in Settings, Theme), so the default theme is untouched.
+
+   A. The pack's tokens, value for value, as --sg-*: the light ground, and the dark ground when the
+      system (or Settings, Appearance) is dark. The colours equal the pack's tokens block, which
+      equals what its colour engine builds for the "ochre" palette. Textures: the tick, and the
+      paint-wear mask as the preview applies it on load (its "Paint wear" slider at 0). The grit
+      and dust are 0 in the pack, so their textures are left out; so are the strata and section
+      drawings, which only decorate the pack's hero and footer.
+   B. The app's tokens pointed at the pack's (paper, ink, lines, washes, the parts' colours, type,
+      corners, shadows, motion).
+   C. The components the pack draws differently: slabs instead of pencil boxes, painted buttons
+      over a clay body, carved fields and checkboxes, tags, the dialog, sliders, the waveforms.
+      Nothing else changes: same components, same layout.
+
+   The one deliberate difference in A: the pack loads Geologica and Spline Sans Mono from Google
+   Fonts; the app bundles them (fonts.css). `sienna.test.ts` measures every text and line pair. */
+
+/* ===================== A. The pack's tokens ===================== */
+:root[data-theme="sienna"] {
+  /* ---------- Signature parameters (the pack's defaults) ---------- */
+  --sg-ink-line: 2px;
+  --sg-hand: 0.8;
+  --sg-ink-edge: inset 0 0 0 var(--sg-ink-line) var(--sg-draw), inset 0 calc(var(--sg-hand) * 1px) 0 0 var(--sg-draw), inset calc(var(--sg-hand) * -1.3px) 0 0 0 var(--sg-draw);
+  --sg-radius-tile: calc(20px + var(--sg-hand) * 8px) calc(20px - var(--sg-hand) * 7px) calc(20px + var(--sg-hand) * 4px) calc(20px - var(--sg-hand) * 5px) / calc(20px - var(--sg-hand) * 5px) calc(20px + var(--sg-hand) * 6px) calc(20px - var(--sg-hand) * 4px) calc(20px + var(--sg-hand) * 8px);
+  --sg-radius-tile-alt: calc(20px - var(--sg-hand) * 6px) calc(20px + var(--sg-hand) * 7px) calc(20px - var(--sg-hand) * 4px) calc(20px + var(--sg-hand) * 6px) / calc(20px + var(--sg-hand) * 6px) calc(20px - var(--sg-hand) * 5px) calc(20px + var(--sg-hand) * 7px) calc(20px - var(--sg-hand) * 4px);
+  --sg-radius-hand-sm: calc(12px + var(--sg-hand) * 5px) calc(12px - var(--sg-hand) * 4px) calc(12px + var(--sg-hand) * 3px) calc(12px - var(--sg-hand) * 3px) / calc(12px - var(--sg-hand) * 3px) calc(12px + var(--sg-hand) * 4px) calc(12px - var(--sg-hand) * 3px) calc(12px + var(--sg-hand) * 5px);
+  --sg-radius-hand-sm-alt: calc(12px - var(--sg-hand) * 4px) calc(12px + var(--sg-hand) * 5px) calc(12px - var(--sg-hand) * 3px) calc(12px + var(--sg-hand) * 4px) / calc(12px + var(--sg-hand) * 4px) calc(12px - var(--sg-hand) * 3px) calc(12px + var(--sg-hand) * 5px) calc(12px - var(--sg-hand) * 3px);
+  --sg-wear-depth: 0px;
+  --sg-strata: 1;
+  --sg-slab-depth: 6px;
+  --sg-btn-depth: calc(var(--sg-slab-depth) / 2);
+  --sg-strata-band: linear-gradient(var(--sg-strata-1) 0 34%, var(--sg-strata-4) 34% 67%, var(--sg-strata-2) 67%);
+  --sg-strata-cut: linear-gradient(var(--sg-strata-4) 0 40%, var(--sg-strata-1) 40% 72%, var(--sg-strata-3) 72%);
+  --sg-carve: color-mix(in srgb, var(--sg-shadow) 14%, transparent);
+  --sg-backdrop: color-mix(in srgb, var(--sg-shadow) 55%, transparent);
+  --sg-shadow-float: 0 20px 22px color-mix(in srgb, var(--sg-shadow) 28%, transparent);
+  --sg-font-sans: "Geologica", "Segoe UI", system-ui, sans-serif;
+  --sg-font-mono: "Spline Sans Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --sg-weight-body: 380;
+  --sg-tracking-label: 0.08em;
+  --sg-radius-control: 12px;
+  --sg-radius-round: 999px;
+  --sg-radius-pebble: 46% 54% 50% 50% / 52% 46% 54% 48%;
+  --sg-ease-settle: cubic-bezier(0.2, 0.75, 0.25, 1);
+
+  /* ---------- Colour: light ground ---------- */
+  --sg-ground: #EFE2CE;
+  --sg-slip: #FAF2E7;
+  --sg-sunken: #E3D5BF;
+  --sg-line-faint: #C9B89F;
+  --sg-ink: #2D1F05;
+  --sg-ink-soft: #584931;
+  --sg-ink-muted: #61533D;
+  --sg-line: #796950;
+  --sg-edge: #CCBEA8;
+  --sg-draw: #584931;
+  --sg-primary: #E88B23;
+  --sg-primary-hover: #F79937;
+  --sg-on-primary: #2D1F05;
+  --sg-primary-under: #A4763E;
+  --sg-secondary: #6A4F39;
+  --sg-secondary-hover: #5D432D;
+  --sg-on-secondary: #FAF2E7;
+  --sg-secondary-under: #877768;
+  --sg-danger: #AC3227;
+  --sg-danger-hover: #9C2219;
+  --sg-on-danger: #FAF2E7;
+  --sg-danger-under: #BB745F;
+  --sg-primary-text: #7F4701;
+  --sg-accent: #93975D;
+  --sg-tint-primary: #ECD5B9;
+  --sg-tint-secondary: #EDD5BA;
+  --sg-tint-accent: #D4DEBE;
+  --sg-strata-1: #FEC391;
+  --sg-strata-2: #67503D;
+  --sg-strata-3: #A5AA75;
+  --sg-strata-4: #B8793E;
+  --sg-strata-mid: #B4855B;
+  --sg-success-bg: #D7E5D0;
+  --sg-success-fg: #365F19;
+  --sg-warning-bg: #EADEC8;
+  --sg-warning-fg: #6B4D01;
+  --sg-danger-bg: #F4D8D3;
+  --sg-danger-fg: #85362C;
+  --sg-info-bg: #CCE4F2;
+  --sg-info-fg: #045A7E;
+  --sg-focus: #305EB7;
+  --sg-shadow: #211300;
+  --sg-tex-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M4.5 11.5l4 4 9-10' fill='none' stroke='%232D1F05' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --sg-tex-wear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='w' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.05 .16' numOctaves='4' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -24 0 0 0 17.320'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23w)'/%3E%3C/svg%3E");
+}
+
+/* ---------- Colour: dark ground (the pack's [data-base="dark"]) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="sienna"] {
+    --sg-ground: #231705;
+    --sg-slip: #2C2110;
+    --sg-sunken: #1A0F01;
+    --sg-line-faint: #534532;
+    --sg-ink: #F0E8DE;
+    --sg-ink-soft: #CDC3B3;
+    --sg-ink-muted: #B4A998;
+    --sg-line: #968A78;
+    --sg-edge: #4B3F2D;
+    --sg-draw: #CDC3B3;
+    --sg-primary: #FFA753;
+    --sg-primary-hover: #FFBC82;
+    --sg-on-primary: #231705;
+    --sg-primary-under: #BD8E56;
+    --sg-secondary: #7A5E48;
+    --sg-secondary-hover: #6D523B;
+    --sg-on-secondary: #F0E8DE;
+    --sg-secondary-under: #978878;
+    --sg-danger: #F17262;
+    --sg-danger-hover: #FF8372;
+    --sg-on-danger: #231705;
+    --sg-danger-under: #AB6551;
+    --sg-primary-text: #F6A14F;
+    --sg-accent: #ACB075;
+    --sg-tint-primary: #412F18;
+    --sg-tint-secondary: #422F18;
+    --sg-tint-accent: #2F371C;
+    --sg-strata-1: #C58140;
+    --sg-strata-2: #301C0B;
+    --sg-strata-3: #6A6D3A;
+    --sg-strata-4: #754101;
+    --sg-strata-mid: #794B1B;
+    --sg-success-bg: #273221;
+    --sg-success-fg: #A8D88F;
+    --sg-warning-bg: #362C1B;
+    --sg-warning-fg: #EBC070;
+    --sg-danger-bg: #3C2824;
+    --sg-danger-fg: #FFB1A3;
+    --sg-info-bg: #1D313C;
+    --sg-info-fg: #85D2FE;
+    --sg-focus: #7CAAFE;
+    --sg-shadow: #000000;
+    --sg-tex-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M4.5 11.5l4 4 9-10' fill='none' stroke='%23231705' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+}
+
+/* ===================== B. The app's tokens, pointed at the pack's ===================== */
+:root[data-theme="sienna"] {
+  color-scheme: light dark;
+
+  /* ---------- Ground, ink and lines ---------- */
+  --color-paper: var(--sg-ground);
+  --color-paper-raised: var(--sg-slip);
+  --color-paper-sunken: var(--sg-sunken);
+  /* The pack's fields keep their fill on hover (only the line darkens). */
+  --color-paper-sunken-hover: var(--sg-sunken);
+  --color-rule: var(--sg-line-faint);
+  --color-ink: var(--sg-ink);
+  --color-ink-soft: var(--sg-ink-soft);
+  --color-ink-muted: var(--sg-ink-muted);
+  /* The app's one pencil becomes the pack's ink outline (tiles, buttons, drawings); the pack's
+     lighter control line (--sg-line) is set on fields, checkboxes and sliders in part C. */
+  --color-line: var(--sg-draw);
+  --color-line-faint: var(--sg-line-faint);
+  --color-focus: var(--sg-focus);
+  --color-scrollbar: var(--sg-line);
+
+  /* ---------- The app's pastel washes, as the pack's pale tints (text on them is ink) ---------- */
+  --color-peach: var(--sg-strata-1);
+  --color-peach-deep: var(--sg-primary-hover);
+  --color-butter: var(--sg-tint-secondary);
+  --color-mint: var(--sg-success-bg);
+  --color-sky: var(--sg-info-bg);
+  --color-lavender: var(--sg-tint-accent);
+  --color-rose: var(--sg-danger-bg);
+
+  /* ---------- Roles ---------- */
+  --color-primary: var(--sg-primary);
+  --color-primary-hover: var(--sg-primary-hover);
+  --color-secondary: var(--sg-secondary);
+  --color-selection: var(--sg-tint-primary);
+  --color-success-bg: var(--sg-success-bg);
+  --color-success-fg: var(--sg-success-fg);
+  --color-warning-bg: var(--sg-warning-bg);
+  --color-warning-fg: var(--sg-warning-fg);
+  --color-danger-bg: var(--sg-danger-bg);
+  --color-danger-fg: var(--sg-danger-fg);
+  --color-info-bg: var(--sg-info-bg);
+  --color-info-fg: var(--sg-info-fg);
+  --color-pill-label: var(--sg-ink-soft);
+  --color-scrim: var(--sg-backdrop);
+
+  /* ---------- The six parts: six pale fills of the pack, an ink line, a deeper hatch ----------
+     The pack has three pigments and four status tints; these are its pale tints that ink reads
+     on (all >= 10:1). The hatch over what has played is the fill mixed 45 % (dark ground: 40 %)
+     towards the ink outline, flat. */
+  --stem-vocals: var(--sg-danger-bg);    --stem-vocals-hatch: var(--sg-stem-vocals-hatch);
+  --stem-drums: var(--sg-stem-drums);    --stem-drums-hatch: var(--sg-stem-drums-hatch);
+  --stem-bass: var(--sg-info-bg);        --stem-bass-hatch: var(--sg-stem-bass-hatch);
+  --stem-guitar: var(--sg-tint-accent);  --stem-guitar-hatch: var(--sg-stem-guitar-hatch);
+  --stem-piano: var(--sg-success-bg);    --stem-piano-hatch: var(--sg-stem-piano-hatch);
+  --stem-other: var(--sg-stem-other);    --stem-other-hatch: var(--sg-stem-other-hatch);
+  --color-hatch-peach: var(--sg-strata-4);
+  --color-hatch-lavender: var(--sg-stem-guitar-hatch);
+  --color-hatch-mint: var(--sg-stem-piano-hatch);
+  --color-hatch-butter: var(--sg-stem-other-hatch);
+  --color-hatch-sky: var(--sg-stem-bass-hatch);
+  --color-hatch-rose: var(--sg-stem-vocals-hatch);
+
+  /* ---------- Type: Geologica, chiselled in headings, smooth in text; labels in mono ---------- */
+  --font-hand: var(--sg-font-sans);
+  --font-mono: var(--sg-font-mono);
+  --vary-display: "SHRP" 100;
+  --vary-ui: "SHRP" 40;
+  --vary-body: "SHRP" 0;
+  --vary-note: "SHRP" 0;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.4375rem;
+  --text-2xl: 2.375rem;
+  --text-3xl: clamp(2.5rem, 1.9rem + 2.6vw, 3.5rem);
+  --weight-light: 300;
+  --leading-tight: 1.06;
+  --leading-snug: 1.3;
+  --leading-body: 1.6;
+  --tracking-display: -0.015em;
+  --content-width: 68ch;
+
+  /* ---------- Corners, lines, shadows: flat and hand-cut, nothing off the lines ---------- */
+  --radius-box: var(--sg-radius-control);
+  --radius-wash: var(--sg-radius-tile);
+  --radius-pill: var(--sg-radius-round);
+  --radius-input: var(--sg-radius-control);
+  --radius-blob: var(--sg-radius-pebble);
+  --overshoot: 0px;
+  --wash-x: 0px;
+  --wash-y: 0px;
+  --wash-rotate: 0deg;
+  --wash-x-alt: 0px;
+  --wash-y-alt: 0px;
+  --wash-rotate-alt: 0deg;
+  --wash-x-sm: 0px;
+  --wash-y-sm: 0px;
+  --waveform-line: 2;
+  --shadow-float: var(--sg-shadow-float);
+  --shadow-bar: 0 -2px 0 var(--sg-draw);
+
+  /* ---------- Motion: things settle, nothing bounces ---------- */
+  --duration-slow: 380ms;
+  --ease-out: var(--sg-ease-settle);
+  --ease-bounce: var(--sg-ease-settle);
+
+  /* ---------- Textures: flat. The drawn lines become plain ones of the same role ---------- */
+  --tex-paper: none;
+  --tex-tooth: none;
+  --tex-writeline: linear-gradient(transparent 2px, var(--sg-line) 2px 4px, transparent 4px);
+  --tex-writeline-focus: linear-gradient(transparent 1.5px, var(--sg-focus) 1.5px 4.5px, transparent 4.5px);
+  --tex-writeline-error: linear-gradient(transparent 1.5px, var(--sg-danger-fg) 1.5px 4.5px, transparent 4.5px);
+  --tex-stroke: linear-gradient(transparent calc(50% - 0.5px), var(--sg-line-faint) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+  --tex-loop: none;
+  --tex-tick: var(--sg-tex-tick);
+
+  /* Derived fills (part B above): light ground. */
+  --sg-stem-drums: var(--sg-strata-1);
+  --sg-stem-other: var(--sg-tint-primary);
+  --sg-stem-vocals-hatch: #AE988A;
+  --sg-stem-drums-hatch: #B38C66;
+  --sg-stem-bass-hatch: #989E9B;
+  --sg-stem-guitar-hatch: #9C9B7F;
+  --sg-stem-piano-hatch: #9E9F88;
+  --sg-stem-other-hatch: #A9967C;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="sienna"] {
+    /* The orange strata band is too light for chalk text on the dark ground: drums take the
+       primary tint, "other" the warning tint. */
+    --sg-stem-drums: var(--sg-tint-primary);
+    --sg-stem-other: var(--sg-warning-bg);
+    --sg-stem-vocals-hatch: #76665D;
+    --sg-stem-drums-hatch: #796A56;
+    --sg-stem-bass-hatch: #636B6C;
+    --sg-stem-guitar-hatch: #6E6F58;
+    --sg-stem-piano-hatch: #696C5B;
+    --sg-stem-other-hatch: #726858;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="sienna"] {
+    --duration-slow: 0ms;
+  }
+}
+
+@media (forced-colors: active) {
+  :root[data-theme="sienna"] {
+    --sg-slab-depth: 0px;
+  }
+}
+
+/* ===================== C. Components, as the pack draws them ===================== */
+
+/* ---------- Base ---------- */
+[data-theme="sienna"] body {
+  font-weight: var(--sg-weight-body);
+}
+
+[data-theme="sienna"] ::selection {
+  background: var(--sg-tint-secondary);
+}
+
+[data-theme="sienna"] .link {
+  color: var(--sg-primary-text);
+  font-weight: var(--weight-medium);
+  text-decoration-color: currentColor;
+  text-underline-offset: 3px;
+}
+
+[data-theme="sienna"] .link:disabled,
+[data-theme="sienna"] .link[aria-disabled="true"] {
+  color: var(--color-ink-muted);
+  text-decoration-color: var(--color-line-faint);
+}
+
+@media (hover: hover) {
+  [data-theme="sienna"] .link:hover {
+    text-decoration-style: solid;
+    text-decoration-thickness: 3px;
+  }
+}
+
+/* The thin strata band: the pack's divider (under the top bar). */
+[data-theme="sienna"] .divider {
+  height: 6px;
+  background: var(--sg-strata-band);
+}
+
+[data-theme="sienna"] .topbar .divider {
+  margin: 0 auto;
+}
+
+[data-theme="sienna"] .note {
+  font-style: normal;
+  font-size: var(--text-md);
+}
+
+[data-theme="sienna"] .sources-or {
+  font-style: normal;
+}
+
+[data-theme="sienna"] kbd {
+  font-family: var(--sg-font-mono);
+  font-size: var(--text-xs);
+  border-color: var(--sg-line);
+  border-radius: 6px;
+  transform: none;
+}
+
+[data-theme="sienna"] .shortcut-help span:nth-child(even) kbd {
+  transform: none;
+}
+
+/* ---------- Slab: the base surface (every .sketch: cards, alerts, dialogs, the drop zone) ----------
+   The pack's .slab: the surface and its hand-drawn ink outline, a thin layered cut edge under it.
+   The app's pencil box lives on ::before and its wash on ::after; here ::before is the slab and
+   ::after is not drawn (the pack's dust is 0). */
+[data-theme="sienna"] .sketch {
+  --surface: var(--wash);
+  --depth: var(--sg-slab-depth);
+  border-radius: var(--sg-radius-tile);
+}
+
+[data-theme="sienna"] .sketch:nth-child(2n of .sketch),
+[data-theme="sienna"] .sketch.alt {
+  border-radius: var(--sg-radius-tile-alt);
+}
+
+[data-theme="sienna"] .sketch::before,
+[data-theme="sienna"] .sketch[data-sk]::before {
+  inset: 0 0 calc(var(--depth) * -1) 0;
+  z-index: -2;
+  border: 0;
+  border-image: none;
+  border-radius: inherit;
+  transform: none;
+  background:
+    linear-gradient(var(--sg-draw), var(--sg-draw)) left 0 bottom var(--depth) / 100% min(var(--sg-ink-line), var(--depth)) no-repeat,
+    linear-gradient(var(--surface), var(--surface)) top / 100% calc(100% - var(--depth)) no-repeat,
+    var(--sg-strata-cut) bottom / 100% var(--depth) no-repeat;
+  box-shadow: var(--sg-ink-edge);
+}
+
+[data-theme="sienna"] .sketch::after,
+[data-theme="sienna"] .sketch.alt::after {
+  content: none;
+}
+
+/* Alerts: a status tint on a shallower cut edge. */
+[data-theme="sienna"] .alert {
+  --depth: 3px;
+}
+
+[data-theme="sienna"] .alert::before {
+  background:
+    linear-gradient(var(--surface), var(--surface)) top / 100% calc(100% - var(--depth)) no-repeat,
+    var(--sg-strata-cut) bottom / 100% var(--depth) no-repeat;
+}
+
+[data-theme="sienna"] .alert {
+  color: var(--color-ink);
+}
+
+[data-theme="sienna"] .alert-success .icon { color: var(--sg-success-fg); }
+[data-theme="sienna"] .alert-warning .icon { color: var(--sg-warning-fg); }
+[data-theme="sienna"] .alert-danger .icon { color: var(--sg-danger-fg); }
+[data-theme="sienna"] .alert-info .icon { color: var(--sg-info-fg); }
+
+/* ---------- Dialog: a thicker slab that settles onto a dimmed page ---------- */
+[data-theme="sienna"] .dialog {
+  --depth: calc(var(--sg-slab-depth) * 1.6);
+}
+
+[data-theme="sienna"] .dialog::before {
+  filter: drop-shadow(var(--sg-shadow-float));
+}
+
+[data-theme="sienna"] .dialog[open] {
+  animation: sg-settle var(--duration-slow) var(--sg-ease-settle);
+}
+
+@keyframes sg-settle {
+  from {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+}
+
+/* ---------- Buttons: a painted tile over a clay body; the paint wears through ----------
+   The app's loop (::before) becomes the clay under the paint with its layered edge, and its wash
+   (::after) becomes the paint with the ink rim. Every --wash the app sets is the paint. */
+[data-theme="sienna"] .btn {
+  --pig: var(--wash);
+  --under: var(--sg-slip);
+  --rim: var(--sg-ink-edge);
+  border-radius: var(--sg-radius-hand-sm);
+  transition: transform var(--duration-fast) var(--sg-ease-settle);
+}
+
+[data-theme="sienna"] .btn:nth-of-type(2n) {
+  --wear-at: 83px 41px;
+  border-radius: var(--sg-radius-hand-sm-alt);
+}
+
+[data-theme="sienna"] .btn:nth-of-type(3n) {
+  --wear-at: 29px 127px;
+}
+
+[data-theme="sienna"] .btn:nth-of-type(5n) {
+  --wear-at: 151px 9px;
+}
+
+[data-theme="sienna"] .btn::before,
+[data-theme="sienna"] .btn[data-sk]::before,
+[data-theme="sienna"] .btn-icon::before {
+  display: block;
+  inset: 0;
+  z-index: -2;
+  border: 0;
+  border-image: none;
+  border-radius: inherit;
+  transform: none;
+  background: var(--under);
+  box-shadow: 0 calc(var(--sg-btn-depth) * 0.5) 0 var(--sg-strata-4), 0 var(--sg-btn-depth) 0 var(--sg-strata-1);
+  transition: box-shadow var(--duration-fast) var(--sg-ease-settle);
+}
+
+[data-theme="sienna"] .btn::after,
+[data-theme="sienna"] .btn-icon::after {
+  inset: 0;
+  border-radius: inherit;
+  transform: none;
+  background-color: var(--pig);
+  background-image: none;
+  box-shadow: var(--rim);
+  transition: background-color var(--duration-fast) var(--sg-ease-settle);
+}
+
+/* Painted variants: the pigment, its clay and its text. */
+[data-theme="sienna"] .btn-primary {
+  --under: var(--sg-primary-under);
+  color: var(--sg-on-primary);
+}
+
+[data-theme="sienna"] .btn-secondary {
+  --under: var(--sg-secondary-under);
+  color: var(--sg-on-secondary);
+}
+
+[data-theme="sienna"] .btn-danger {
+  --wash: var(--sg-danger);
+  --under: var(--sg-danger-under);
+  color: var(--sg-on-danger);
+}
+
+[data-theme="sienna"] .btn-primary::after,
+[data-theme="sienna"] .btn-secondary::after,
+[data-theme="sienna"] .btn-danger::after {
+  -webkit-mask-image: var(--sg-tex-wear), linear-gradient(90deg, transparent, #000 var(--sg-wear-depth), #000 calc(100% - var(--sg-wear-depth)), transparent), linear-gradient(180deg, transparent, #000 var(--sg-wear-depth), #000 calc(100% - var(--sg-wear-depth)), transparent);
+  mask-image: var(--sg-tex-wear), linear-gradient(90deg, transparent, #000 var(--sg-wear-depth), #000 calc(100% - var(--sg-wear-depth)), transparent), linear-gradient(180deg, transparent, #000 var(--sg-wear-depth), #000 calc(100% - var(--sg-wear-depth)), transparent);
+  -webkit-mask-size: 200px 200px, 100% 100%, 100% 100%;
+  mask-size: 200px 200px, 100% 100%, 100% 100%;
+  -webkit-mask-repeat: repeat, no-repeat, no-repeat;
+  mask-repeat: repeat, no-repeat, no-repeat;
+  -webkit-mask-composite: source-over, source-in;
+  mask-composite: add, intersect;
+  -webkit-mask-position: var(--wear-at, 0 0), 0 0, 0 0;
+  mask-position: var(--wear-at, 0 0), 0 0, 0 0;
+}
+
+/* Ghost: no paint, no clay, no edge until hovered. */
+[data-theme="sienna"] .btn-ghost {
+  --rim: 0 0 0 0 transparent;
+  --under: transparent;
+}
+
+[data-theme="sienna"] .btn-ghost::before {
+  box-shadow: none;
+}
+
+/* Disabled: a sunken tile with a faint line, no edge under it. */
+[data-theme="sienna"] .btn:disabled,
+[data-theme="sienna"] .btn[aria-disabled="true"] {
+  --wash: var(--sg-sunken);
+  --under: var(--sg-sunken);
+  --rim: inset 0 0 0 var(--line-thin) var(--sg-line-faint);
+  color: var(--color-ink-muted);
+  transform: none;
+}
+
+[data-theme="sienna"] .btn:disabled::before,
+[data-theme="sienna"] .btn[aria-disabled="true"]::before {
+  border: 0;
+  box-shadow: none;
+}
+
+[data-theme="sienna"] .btn:disabled::after,
+[data-theme="sienna"] .btn[aria-disabled="true"]::after {
+  background-color: var(--pig);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Press sinks the tile into its layered edge; no squash. */
+[data-theme="sienna"] .btn:not(:disabled):not([aria-disabled="true"]):active {
+  transform: translateY(calc(var(--sg-btn-depth) * 0.66));
+}
+
+[data-theme="sienna"] .btn:not(:disabled):not([aria-disabled="true"]):active::before {
+  box-shadow: 0 calc(var(--sg-btn-depth) * 0.2) 0 var(--sg-strata-4), 0 calc(var(--sg-btn-depth) * 0.34) 0 var(--sg-strata-1);
+}
+
+[data-theme="sienna"] .btn-ghost:not(:disabled):not([aria-disabled="true"]):active {
+  transform: none;
+}
+
+[data-theme="sienna"] .btn-ghost:not(:disabled):not([aria-disabled="true"]):active::before {
+  box-shadow: none;
+}
+
+[data-theme="sienna"] .btn:not(:disabled):not([aria-disabled="true"]):active::after {
+  transform: none;
+}
+
+@media (hover: hover) {
+  [data-theme="sienna"] .btn:not(:disabled):not([aria-disabled="true"]):hover {
+    --pig: var(--sg-sunken);
+  }
+
+  [data-theme="sienna"] .btn-primary:not(:disabled):not([aria-disabled="true"]):hover {
+    --pig: var(--sg-primary-hover);
+  }
+
+  [data-theme="sienna"] .btn-secondary:not(:disabled):not([aria-disabled="true"]):hover {
+    --pig: var(--sg-secondary-hover);
+  }
+
+  [data-theme="sienna"] .btn-danger:not(:disabled):not([aria-disabled="true"]):hover {
+    --pig: var(--sg-danger-hover);
+  }
+
+  [data-theme="sienna"] .btn-ghost:not(:disabled):not([aria-disabled="true"]):hover::after {
+    background-image: none;
+  }
+
+  [data-theme="sienna"] .btn:not(:disabled):not([aria-disabled="true"]):hover::after,
+  [data-theme="sienna"] .btn:not(:disabled):not([aria-disabled="true"]):active::after {
+    transform: none;
+  }
+
+  [data-theme="sienna"] .input:hover,
+  [data-theme="sienna"] .select:hover {
+    border-color: var(--sg-ink);
+  }
+
+  [data-theme="sienna"] .check input:not(:disabled):not([aria-disabled="true"]):hover {
+    border-color: var(--sg-ink);
+    background-color: var(--sg-sunken);
+  }
+
+  [data-theme="sienna"] .slider:hover::-webkit-slider-thumb {
+    transform: none;
+  }
+}
+
+/* A button that stays pressed (a preset in force, the loop on, a part heard): the pack's selected
+   tab, a pale tint over the strata line, bold, still underlined for those who cannot see the tint. */
+[data-theme="sienna"] .btn-toggle-text.on {
+  --wash: var(--sg-tint-primary);
+  box-shadow: inset 0 -4px 0 var(--sg-strata-4);
+}
+
+[data-theme="sienna"] .btn-toggle-text.on:not(:disabled):not([aria-disabled="true"]):hover {
+  --pig: var(--sg-tint-primary);
+}
+
+/* A part's chip keeps the part's own fill while heard, the ground's slip when not. */
+[data-theme="sienna"] .part-chip:not(.on)::after {
+  background-color: var(--sg-slip);
+}
+
+[data-theme="sienna"] .part-chip.on:not(:disabled):hover {
+  --pig: var(--wash);
+}
+
+[data-theme="sienna"] .btn-toggle-text.on::before,
+[data-theme="sienna"] .part-chip.on::before {
+  border: 0;
+}
+
+/* The top bar's Library | New track pill: one tile with one ink rim and one layered edge, each half
+   painting on its own, a straight ink stroke between them. */
+[data-theme="sienna"] .split-pill::before {
+  inset: 0;
+  border: 0;
+  border-radius: var(--sg-radius-control);
+  transform: none;
+  box-shadow: var(--sg-ink-edge), 0 calc(var(--sg-btn-depth) * 0.5) 0 var(--sg-strata-4), 0 var(--sg-btn-depth) 0 var(--sg-strata-1);
+}
+
+[data-theme="sienna"] .split-half {
+  --rim: 0 0 0 0 transparent;
+}
+
+[data-theme="sienna"] .split-pill .split-half::before {
+  display: none;
+}
+
+[data-theme="sienna"] .split-half:first-child::after {
+  border-radius: var(--sg-radius-control) 0 0 var(--sg-radius-control);
+}
+
+[data-theme="sienna"] .split-half:last-child::after {
+  border-radius: 0 var(--sg-radius-control) var(--sg-radius-control) 0;
+}
+
+[data-theme="sienna"] .split-pill .split-half:not(:disabled):not([aria-disabled="true"]):active {
+  transform: none;
+}
+
+[data-theme="sienna"] .split-line {
+  width: var(--sg-ink-line);
+  height: 56%;
+  border-radius: 0;
+  background: var(--sg-line);
+  transform: none;
+}
+
+/* ---------- Fields: carved wells ---------- */
+[data-theme="sienna"] .input,
+[data-theme="sienna"] .select {
+  padding: 10px 14px;
+  border: var(--line) solid var(--sg-line);
+  border-radius: var(--sg-radius-control);
+  background-color: var(--sg-sunken);
+  background-image: none;
+  box-shadow: inset 0 3px 0 var(--sg-carve);
+  transition: border-color var(--duration-fast) var(--sg-ease-settle), background-color var(--duration-fast) var(--sg-ease-settle);
+}
+
+[data-theme="sienna"] .input::placeholder {
+  color: var(--sg-ink-muted);
+  font-style: normal;
+}
+
+[data-theme="sienna"] .input:focus-visible,
+[data-theme="sienna"] .select:focus-visible {
+  border-color: var(--sg-focus);
+  background-color: var(--sg-slip);
+  background-image: none;
+  outline-offset: 2px;
+}
+
+[data-theme="sienna"] .select,
+[data-theme="sienna"] .select:focus-visible {
+  padding-right: 44px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--sg-ink) 50%), linear-gradient(135deg, var(--sg-ink) 50%, transparent 50%);
+  background-position: calc(100% - 22px) 52%, calc(100% - 15px) 52%;
+  background-size: 7px 7px;
+  background-repeat: no-repeat;
+}
+
+[data-theme="sienna"] .input[aria-invalid="true"] {
+  border-color: var(--sg-danger-fg);
+  background-color: var(--sg-danger-bg);
+}
+
+/* ---------- Checkboxes and radios: small wells; checked is painted with the tick ---------- */
+[data-theme="sienna"] .check {
+  gap: var(--space-3);
+}
+
+[data-theme="sienna"] .check input,
+[data-theme="sienna"] .model-choice input,
+[data-theme="sienna"] .setup-choice input[type="radio"] {
+  margin: 0;
+  border: var(--line) solid var(--sg-line);
+  border-radius: 7px;
+  background: var(--sg-sunken);
+  box-shadow: inset 0 2px 0 var(--sg-carve);
+  transform: none;
+  transition: background-color var(--duration-fast) var(--sg-ease-settle);
+}
+
+[data-theme="sienna"] .check input[type="checkbox"]:checked {
+  border-color: var(--sg-line);
+  background: var(--sg-tex-tick) center / 100% 100% no-repeat, var(--sg-primary);
+  box-shadow: none;
+}
+
+[data-theme="sienna"] .check input[type="checkbox"]:checked::after {
+  content: none;
+}
+
+[data-theme="sienna"] .check input[type="radio"],
+[data-theme="sienna"] .model-choice input,
+[data-theme="sienna"] .setup-choice input[type="radio"] {
+  border-radius: 50%;
+}
+
+[data-theme="sienna"] .check input[type="radio"]:checked,
+[data-theme="sienna"] .model-choice input:checked,
+[data-theme="sienna"] .setup-choice input[type="radio"]:checked {
+  background: radial-gradient(circle, var(--sg-primary) 0 5px, var(--sg-sunken) 5.5px);
+  box-shadow: inset 0 0 0 1.5px var(--sg-draw);
+}
+
+[data-theme="sienna"] .setup-choice input[type="radio"]::before {
+  content: none;
+}
+
+[data-theme="sienna"] .check input:disabled {
+  border-color: var(--sg-line-faint);
+  border-style: solid;
+  background: var(--sg-sunken);
+}
+
+/* ---------- Sliders: a carved groove and a painted knob with an ink rim ----------
+   The pack's meter (sunken groove, thin line, carve) and its switch knob. */
+[data-theme="sienna"] .slider::-webkit-slider-runnable-track {
+  height: 10px;
+  border: var(--line-thin) solid var(--sg-line);
+  border-radius: var(--sg-radius-round);
+  background: var(--sg-sunken);
+  box-shadow: inset 0 2px 0 var(--sg-carve);
+}
+
+[data-theme="sienna"] .slider::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: -6.5px;
+  border-radius: 50%;
+  background: var(--thumb, var(--sg-slip));
+  box-shadow: var(--sg-ink-edge);
+  transform: none;
+}
+
+[data-theme="sienna"] .slider:active::-webkit-slider-thumb {
+  transform: none;
+}
+
+[data-theme="sienna"] .slider[style*="--mark"] {
+  background: linear-gradient(var(--sg-draw), var(--sg-draw)) no-repeat calc(10px + (100% - 20px) * var(--mark)) 50% / 2px 18px;
+}
+
+/* ---------- Tags: the pack's sample label with a punched hole (pills, the Beta label) ---------- */
+[data-theme="sienna"] .pill,
+[data-theme="sienna"] .badge-beta {
+  min-height: 26px;
+  align-items: center;
+  padding: 2px 10px 2px 20px;
+  font-family: var(--sg-font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  font-variation-settings: normal;
+  letter-spacing: var(--sg-tracking-label);
+  text-transform: uppercase;
+  color: var(--sg-ink);
+  background: var(--sg-tint-primary);
+  border-radius: var(--sg-radius-round);
+  box-shadow: none;
+  -webkit-mask: radial-gradient(circle at 10px 50%, transparent 3px, #000 3.5px);
+  mask: radial-gradient(circle at 10px 50%, transparent 3px, #000 3.5px);
+}
+
+[data-theme="sienna"] .pill-label {
+  font-size: inherit;
+  font-weight: 500;
+}
+
+[data-theme="sienna"] .part-pill {
+  background-color: var(--wash);
+}
+
+[data-theme="sienna"] .badge-beta {
+  display: inline-flex;
+  min-height: 22px;
+  background: var(--sg-tint-accent);
+}
+
+/* A part's colour dot: a pebble with a faint outline. */
+[data-theme="sienna"] .swatch {
+  border-radius: var(--sg-radius-pebble);
+  background: var(--wash, var(--sg-sunken));
+  box-shadow: inset 0 0 0 var(--line-thin) var(--sg-draw);
+}
+
+/* ---------- Progress: the pack's meter ---------- */
+[data-theme="sienna"] .progress-bar.sketch {
+  height: 16px;
+  border: var(--line-thin) solid var(--sg-line);
+  border-radius: var(--sg-radius-round);
+  background: var(--sg-sunken);
+  box-shadow: inset 0 2px 0 var(--sg-carve);
+  overflow: hidden;
+}
+
+[data-theme="sienna"] .progress-bar.sketch::before {
+  content: none;
+}
+
+[data-theme="sienna"] .progress-fill {
+  border-radius: 0;
+  background: var(--sg-strata-band) top / 100% 3px no-repeat, var(--sg-primary-text);
+  transform: none;
+  clip-path: inset(0 calc(100% - var(--pct, 0%)) 0 0);
+}
+
+/* The step being worked on: shaded with the pale tint instead of the coloured-pencil marker. */
+[data-theme="sienna"] .stage-active .stage-label,
+[data-theme="sienna"] .mark {
+  background-image: linear-gradient(var(--sg-tint-primary), var(--sg-tint-primary));
+  background-size: 100% 62%;
+  background-position: 0 78%;
+  background-repeat: no-repeat;
+}
+
+/* ---------- Mixer rows and waveforms: flat colour inside an ink line ---------- */
+[data-theme="sienna"] .channel::after {
+  transform: none;
+  border-radius: var(--sg-radius-control);
+}
+
+[data-theme="sienna"] .drop-overlay-text {
+  border-color: var(--sg-draw);
+  border-radius: var(--sg-radius-tile);
+}
+
+/* ---------- Windows high contrast: the slabs' and buttons' edges are box-shadows, which it
+   removes, so each gets a real border ---------- */
+@media (forced-colors: active) {
+  [data-theme="sienna"] .sketch::before,
+  [data-theme="sienna"] .btn::after {
+    border: 2px solid CanvasText;
+  }
+
+  [data-theme="sienna"] .btn-ghost::after {
+    border-color: transparent;
+  }
+}

@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { useScheme } from "../design/scheme";
+import { useTheme } from "../design/theme";
 import { traceWaveform, waveformShape } from "../mixer/waveformShape";
 import { usePlayheadFrame, type Playhead } from "../playhead";
 
@@ -16,7 +17,8 @@ interface Props {
   loop?: { a: number; b: number | null; on: boolean } | null;
 }
 
-/** How far the wash sits off the pencil outline, in CSS pixels (--wash-x-sm, --wash-y-sm). */
+/** How far the wash sits off the pencil outline, in CSS pixels: --wash-x-sm and --wash-y-sm, read
+ *  from the page (Sienna Grit puts its flat colour inside the line), these when the page has none. */
 const WASH_DX = 3;
 const WASH_DY = 2;
 
@@ -38,6 +40,7 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
   const [size, setSize] = useState({ width: 0, height: 0 });
   // Light or night paper: the tokens the canvases are drawn with change with it.
   const scheme = useScheme();
+  const theme = useTheme();
 
   // Follow the element's size (window resizes, the layout switching to one column).
   useEffect(() => {
@@ -64,8 +67,14 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
     const styles = getComputedStyle(line);
     // A token the page lacks falls back to the canvas's own text colour, which follows the theme.
     const token = (name: string, fallback = "currentcolor") => styles.getPropertyValue(name).trim() || fallback;
-    const shape = waveformShape(peaks, width - WASH_DX, height);
-    const mid = height / 2 - WASH_DY / 2;
+    const offset = (name: string, fallback: number) => {
+      const v = Number.parseFloat(styles.getPropertyValue(name));
+      return Number.isFinite(v) ? v : fallback;
+    };
+    const dx = offset("--wash-x-sm", WASH_DX);
+    const dy = offset("--wash-y-sm", WASH_DY);
+    const shape = waveformShape(peaks, width - dx, height);
+    const mid = height / 2 - dy / 2;
 
     const prepare = (canvas: HTMLCanvasElement) => {
       canvas.width = Math.max(1, Math.round(width * dpr));
@@ -82,13 +91,13 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
     if (ctx) {
       if (!dimmed) {
         ctx.beginPath();
-        traceWaveform(ctx, shape, mid, WASH_DX, WASH_DY);
+        traceWaveform(ctx, shape, mid, dx, dy);
         ctx.fillStyle = token("--wash");
         ctx.fill();
       }
       ctx.beginPath();
       traceWaveform(ctx, shape, mid);
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = offset("--waveform-line", 1.5);
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       // A part that is not heard loses its colour and its line is dashed. The line stays dark
@@ -102,7 +111,7 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
     const shadeCtx = prepare(shade);
     if (shadeCtx && !dimmed) {
       shadeCtx.beginPath();
-      traceWaveform(shadeCtx, shape, mid, WASH_DX, WASH_DY);
+      traceWaveform(shadeCtx, shape, mid, dx, dy);
       shadeCtx.clip();
       shadeCtx.beginPath();
       // Strokes leaning like the pack's hatching (-55deg), 7px apart.
@@ -116,7 +125,7 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
       shadeCtx.strokeStyle = token("--hatch");
       shadeCtx.stroke();
     }
-  }, [peaks, dimmed, size, scheme]);
+  }, [peaks, dimmed, size, scheme, theme]);
 
   // Move the playhead and the hatching: only when it moves by a pixel or more on screen.
   const width = size.width;

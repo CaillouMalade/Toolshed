@@ -1,10 +1,12 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   classify,
   extraTexts,
+  FONTS,
+  fontProblems,
   flagsFor,
   isLicenseFileName,
   npmPackages,
@@ -232,5 +234,36 @@ describe("the reviewed list", () => {
     const added = extraTexts({ texts: [{ file: "x.txt", source: "https://example.org/x" }] }, "/d", (p) => `read ${p.replace(/\\/g, "/")}`);
     expect(added).toEqual([{ name: "x.txt (added from https://example.org/x)", text: "read /d/x.txt" }]);
     expect(extraTexts(undefined, "/d")).toEqual([]);
+  });
+});
+
+describe("the bundled fonts", () => {
+  const fontsDir = join(here, "..", "src", "design", "fonts");
+  const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
+  const real = () => ({
+    fontFiles: readdirSync(fontsDir),
+    readText: (name) => read(join(fontsDir, name)),
+    configs: ["tauri.conf.json", "tauri.macos.conf.json"].map((name) => ({ name, json: JSON.parse(readFileSync(join(here, "..", "src-tauri", name), "utf8")) })),
+    notices: readFileSync(join(here, "..", "..", "THIRD_PARTY_NOTICES.md"), "utf8"),
+  });
+
+  it("ship every font's OFL text in both installers and list each font in the notices", () => {
+    expect(FONTS.map((f) => f.file)).toEqual(["ShantellSans-Variable.woff2", "Geologica-Variable.woff2", "SplineSansMono-Variable.woff2"]);
+    expect(fontProblems(real())).toEqual([]);
+  });
+
+  it("catch a font without a licence, a licence not shipped and a font left out of the notices", () => {
+    const r = real();
+    const problems = fontProblems({
+      ...r,
+      fontFiles: [...r.fontFiles, "Other.woff2"],
+      readText: (name) => (name === "Geologica-OFL.txt" ? null : r.readText(name)),
+      configs: [{ name: "x.json", json: { bundle: { resources: {} } } }],
+      notices: r.notices.replace("app/src/design/fonts/SplineSansMono-Variable.woff2", ""),
+    });
+    expect(problems).toContain("Other.woff2: a font file not listed in FONTS (scripts/licenses.mjs)");
+    expect(problems).toContain("Geologica-Variable.woff2: its licence Geologica-OFL.txt is missing");
+    expect(problems).toContain("x.json: does not ship SplineSansMono-OFL.txt as licenses/SplineSansMono-OFL.txt");
+    expect(problems).toContain("THIRD_PARTY_NOTICES.md: no row for app/src/design/fonts/SplineSansMono-Variable.woff2");
   });
 });

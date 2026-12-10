@@ -7,6 +7,8 @@
     "targets": ["app", "dmg"],
     "resources": {
       "../src/design/fonts/OFL.txt": "licenses/ShantellSans-OFL.txt",
+      "../src/design/fonts/Geologica-OFL.txt": "licenses/Geologica-OFL.txt",
+      "../src/design/fonts/SplineSansMono-OFL.txt": "licenses/SplineSansMono-OFL.txt",
       "licenses/": "licenses/",
       "engine-bundle/": "engine-bundle/",
       "ffmpeg-macos/": "ffmpeg/"

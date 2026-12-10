@@ -76,10 +76,17 @@ boxes, pastel washes a little off the lines, and the font Shantell Sans.
 - `src/design/tokens.css` is the one place colours, sizes, fonts and textures are defined. It
   mirrors the design pack, which lives outside this repository; change the pack first, then
   mirror the change. What the app adds is in the file's last part.
-- `src/design/fonts/` holds the font (SIL Open Font License 1.1, licence text beside it). The app
+- `src/design/fonts/` holds the fonts (SIL Open Font License 1.1, licence texts beside them). The app
   loads nothing from the network.
 - `src/styles.css` holds the pack's components, then the app's screens.
 - Each separated part has one pastel everywhere it appears (`--stem-<name>` in the tokens).
+- Settings > Theme offers a second look, "Sienna Grit" (flat earth colours, ink outlines, worn
+  paint over clay, the fonts Geologica and Spline Sans Mono). It is one token layer,
+  `src/design/sienna.css`, active under `<html data-theme="sienna">`: it maps the app's variables
+  to the pack's tokens and restyles only buttons, fields, checks, sliders, cards, dialogs, tags and
+  the waveforms. It follows the same light or dark setting. The choice is saved on this computer
+  (`src/design/theme.ts`); the default look does not change. `src/design/sienna.test.ts` holds its
+  contrast checks.
 - Why each choice was made, and the contrast and keyboard checks:
   [`docs/justification/app.md`](../docs/justification/app.md), section 17.
 

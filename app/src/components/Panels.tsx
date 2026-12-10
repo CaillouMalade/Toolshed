@@ -3,6 +3,7 @@ import type { AppError, EngineModel, EngineStatus, ModelList } from "../contract
 import { stemLabel } from "../describe";
 import { effectiveDefault, optionValue } from "../engineArgs";
 import { APPEARANCES, type Appearance } from "../design/scheme";
+import { chooseTheme, THEMES, useTheme } from "../design/theme";
 import { errorMessage, explainError } from "../errors";
 import { modelName } from "../fixes";
 import { isMac, stepZoom, zoomPercent, ZOOM_STEPS } from "../zoom";
@@ -412,6 +413,25 @@ export function AppearanceField({ value, onChange }: { value: Appearance | null;
   );
 }
 
+/** Settings: the look, Pastel Hand-Drawn (the default) or Sienna Grit, applied at once and kept on
+ *  this computer (design/theme.ts). Each follows Appearance for light or dark. */
+export function ThemeField() {
+  const theme = useTheme();
+  return (
+    <fieldset className="field" data-testid="theme">
+      <legend className="label">Theme</legend>
+      <div className="radio-row">
+        {THEMES.map((t) => (
+          <label key={t.value} className="check">
+            <input type="radio" name="theme" value={t.value} checked={theme === t.value} onChange={() => chooseTheme(t.value)} />
+            {t.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 /** Settings: the size of everything in the window, in steps, saved; Ctrl or Cmd with - + 0 too. */
 export function InterfaceSizeField({ value, onChange }: { value: number | null; onChange: (zoom: number) => void }) {
   const zoom = value ?? 1;
@@ -585,6 +605,12 @@ export function SettingsPanel({
       {onAppearance && (
         <>
           <AppearanceField value={appearance} onChange={onAppearance} />
+          <hr className="divider" />
+        </>
+      )}
+      {!phone && (
+        <>
+          <ThemeField />
           <hr className="divider" />
         </>
       )}

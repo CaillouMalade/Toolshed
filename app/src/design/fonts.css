@@ -18,3 +18,23 @@
   font-style: italic;
   font-display: block;
 }
+
+/* Geologica and Spline Sans Mono, for the Sienna Grit theme (sienna.css). Bundled for the same
+   reason; licences and origin in fonts/README.md. Only a page that uses them reads the files, so
+   the default theme never loads them. "swap": a theme picked in Settings changes the letters as
+   soon as the file is read, instead of hiding the text meanwhile. */
+@font-face {
+  font-family: "Geologica";
+  src: url("./fonts/Geologica-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Spline Sans Mono";
+  src: url("./fonts/SplineSansMono-Variable.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}

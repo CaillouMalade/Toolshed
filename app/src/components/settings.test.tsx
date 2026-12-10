@@ -81,6 +81,22 @@ describe("the appearance in Settings", () => {
   });
 });
 
+describe("the theme in Settings", () => {
+  const one: ModelList = { default: "bs_roformer_sw", models: [{ ...sw, default: true }] };
+  it("offers the current look and Sienna Grit as one group, the current look picked, after Appearance", () => {
+    const html = settings(one, null, {}, null, "system");
+    expect(html).toContain('<fieldset class="field" data-testid="theme"><legend class="label">Theme</legend>');
+    const radios = [...html.matchAll(/<input type="radio" name="theme"( checked="")? value="(\w+)"/g)].map((m) => [m[2], !!m[1]]);
+    expect(radios).toEqual([
+      ["default", true],
+      ["sienna", false],
+    ]);
+    expect(html).toMatch(/value="default"[^>]*\/>Pastel Hand-Drawn<\/label>/);
+    expect(html).toMatch(/value="sienna"[^>]*\/>Sienna Grit<\/label>/);
+    expect(html.indexOf('data-testid="appearance"')).toBeLessThan(html.indexOf('data-testid="theme"'));
+  });
+});
+
 describe("the activity log in Settings", () => {
   const one: ModelList = { default: "bs_roformer_sw", models: [{ ...sw, default: true }] };
   it("offers to save it, saying what is in it, what is left out and that nothing is sent", () => {
