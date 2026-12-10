@@ -3312,18 +3312,76 @@ main > .setup-done {
 
 /* v0.4.1: the metronome's volume, under its box: a short slider and its value, its label in
    line with Transpose's. */
-.metronome-volume {
+.metronome-volume,
+.steady-volume-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
 }
 
-.metronome-volume .slider {
+.metronome-volume .slider,
+.steady-volume-row .slider {
   width: 9rem;
 }
 
-.metronome-volume .db {
+.metronome-volume .db,
+.steady-volume-row .db {
   min-width: 4.5em;
+}
+
+/* The steady metronome (v0.5): Start, the tempo and Tap on one line, the tempo's slider under
+   them, then the beats in a bar and the volume, each line like the Metronome's volume. */
+.utilities-card .practice-group.steady {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.steady-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.input.steady-bpm {
+  width: 4.5em;
+  min-height: var(--size-control-sm, var(--size-control-md));
+  padding-block: var(--space-1) calc(var(--space-1) + 2px);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.input.steady-bpm::-webkit-inner-spin-button,
+.input.steady-bpm::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.slider.steady-tempo {
+  width: 100%;
+  max-width: 16rem;
+}
+
+/* On the start screen, under the library: as wide as it, the metronome and the tuner side by side. */
+.start-utilities {
+  width: 100%;
+  max-width: 860px;
+  margin-inline: auto;
+}
+
+.utilities-card.start-utilities .practice {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-5) var(--space-6);
+}
+
+.utilities-card.start-utilities .practice-group.tuner {
+  flex: 1 1 18rem;
+  align-self: flex-start;
 }
 
 /* "Beta" (the Tab tab of Play along, the Metronome): a small lavender label, not a warning. */

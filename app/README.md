@@ -15,9 +15,12 @@ What it does:
 - **Backing track:** a preset (Everything, No vocals, No guitar, No drums, No bass, Drums and
   bass, shown only when the track has those parts), or a part's chip: click takes it out of the
   mix or brings it back, double-click hears it alone (again: everything). Volumes are kept.
-- **Practice** (left column): keep pitch, transpose (-12 to +12 semitones), a one-bar count-in at
-  the track's tempo, and a metronome that clicks on the track's own beats (it follows the speed
-  and the loop). The keyboard shortcuts are behind its "?". Transpose is in the exported mix too.
+- **Utilities** (left column; Practice until v0.4.1): keep pitch, transpose (-12 to +12
+  semitones), a one-bar count-in at the track's tempo, a metronome that clicks on the track's own
+  beats (it follows the speed and the loop), a steady metronome (30 to 250 BPM, tap tempo, 2 to 7
+  beats a bar with the first accented, its own volume) and a chromatic tuner. The steady
+  metronome and the tuner are also on the start screen, with no song loaded. The keyboard
+  shortcuts are behind the "?". Transpose is in the exported mix too.
 - **Keyboard:** Space plays or pauses; left and right skip 10 s; Up and Down choose a mixer row
   from inside the mixer (elsewhere they scroll the page); M takes that row's part out or back and
   S hears it alone; `[` and `]` set the loop start and end at the playhead, L turns the loop on

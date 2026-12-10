@@ -167,11 +167,19 @@ await load(`${url}${url.includes("?") ? "&" : "?"}setup=fresh`);
 await waitFor(`!!document.querySelector(".setup-card")`, 10000);
 await pair("01-onboarding");
 
-// 2. The start screen: open a track, the library.
+// 2. The start screen: open a track, the library, the tools that need no track.
 await load(url);
 await waitFor(`!!document.querySelector(".dropzone")`, 10000);
 const dark = await pair("02-start");
 if (theme === "default") check(dark.textures.includes("dark"), "the night textures were rasterised on the first switch");
+
+// 2b. The start screen's Utilities: the steady metronome running, at 7 beats, and the tuner.
+await scrollTo(".start-utilities", "center");
+await evaluate(`(() => { const s = document.querySelector('[data-testid="steady-beats"]'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set; set.call(s, "7"); s.dispatchEvent(new Event("change", { bubbles: true })); document.querySelector('[data-testid="steady-toggle"]').click(); return true; })()`);
+await sleep(300);
+check((await evaluate(`document.querySelector('[data-testid="steady-toggle"]').textContent.trim()`)) === "Stop", "17-utilities-start: the steady metronome started");
+await pair("17-utilities-start");
+await evaluate(`(() => { document.querySelector('[data-testid="steady-toggle"]').click(); const s = document.querySelector('[data-testid="steady-beats"]'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set; set.call(s, "4"); s.dispatchEvent(new Event("change", { bubbles: true })); window.scrollTo(0, 0); return true; })()`);
 
 // 3. Processing.
 await evaluate(`void window.__musicEncoderTest.separateFile("perf-track.wav"), true`);
@@ -192,6 +200,11 @@ await dispatch({ type: "set_volume", name: names[0], db: -9 });
 await dispatch({ type: "focus_channel", name: names[1] });
 await sleep(300);
 await pair("05-mixer-in-use", { expectCanvas: true });
+
+// 5b. The mixer's Utilities card, the steady metronome under the track's Metronome.
+await scrollTo('[data-testid="steady-metronome"]', "center");
+await pair("18-utilities-mixer");
+await evaluate("window.scrollTo(0, 0), true");
 
 // 6. Keyboard focus rings.
 await evaluate("document.querySelector('.btn-play, button[aria-label=\"Play\"]').focus(), true");

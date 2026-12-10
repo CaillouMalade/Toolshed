@@ -37,6 +37,7 @@ import { ClockAnchor, positionAt, stoppedAt, withRate, clamp } from "./clock";
 import type { StemAudio } from "./exportMix";
 import { limiterCurve, LIMITER_HEADROOM } from "./limiter";
 import { isUnityRatio, shifterLatencyFrames } from "./phaseVocoder";
+import { clickLevel, METRONOME_HZ, METRONOME_LEVEL, METRONOME_SECONDS, ping } from "./click";
 import { countInClicks, loopFrames, loopSeam, METRONOME_LOOKAHEAD_S, metronomeTimes, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
 import workletUrl from "./pitchCorrector.worklet.ts?worker&url";
 import { TEST_HOOKS } from "../testHooks";
@@ -51,13 +52,9 @@ export const START_DELAY_S = 0.025;
 export const GAIN_SMOOTHING_S = 0.002;
 /** The crossfade between the plain sound and the pitch corrector's. */
 export const CORRECTOR_FADE_S = 0.02;
-/** Metronome click: a short tick, under the music rather than over it. */
-const METRONOME_HZ = 880; // A5
-const METRONOME_SECONDS = 0.035;
-const METRONOME_LEVEL = 0.22;
-/** The metronome's volume slider, in dB from METRONOME_LEVEL: its bottom is off. */
-export const METRONOME_MIN_DB = -30;
-export const METRONOME_MAX_DB = 12;
+/** Metronome click: a short tick, under the music rather than over it (click.ts, shared with the
+ *  steady metronome in Utilities). */
+export { METRONOME_MAX_DB, METRONOME_MIN_DB } from "./click";
 /** How often the metronome's scheduler looks ahead (the clicks themselves are on the audio clock). */
 const METRONOME_PUMP_MS = 50;
 
@@ -449,19 +446,7 @@ export class AudioEngine {
 
   /** One short ping at context time `at`, straight to the output (never pitch-shifted). */
   private ping(at: number, hz: number, level: number, seconds: number): OscillatorNode {
-    const osc = this.ctx.createOscillator();
-    osc.frequency.value = hz;
-    const env = this.ctx.createGain();
-    // 2 ms attack (no click of its own), then an exponential fall.
-    env.gain.setValueAtTime(0, at);
-    env.gain.linearRampToValueAtTime(level, at + 0.002);
-    env.gain.exponentialRampToValueAtTime(0.0005, at + seconds);
-    osc.connect(env);
-    env.connect(this.out);
-    osc.start(at);
-    osc.stop(at + seconds + 0.01);
-    osc.onended = () => env.disconnect();
-    return osc;
+    return ping(this.ctx, this.out, at, hz, level, seconds);
   }
 
   /** The track's beat times (track seconds), for the metronome. */
@@ -478,7 +463,7 @@ export class AudioEngine {
 
   /** The click's volume, in dB from its usual level (METRONOME_MIN_DB and below: silent). */
   setMetronomeVolume(db: number): void {
-    const level = !Number.isFinite(db) || db <= METRONOME_MIN_DB ? 0 : METRONOME_LEVEL * Math.pow(10, Math.min(db, METRONOME_MAX_DB) / 20);
+    const level = clickLevel(db);
     if (level === this.metronomeLevel) return;
     this.metronomeLevel = level;
     // The clicks already scheduled (0.2 s ahead) are made again at the new level.

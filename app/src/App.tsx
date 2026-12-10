@@ -68,7 +68,7 @@ import { OpenTrackPill } from "./components/OpenTrackPill";
 import { FixDialog, FixMenu, triesFor, type FixContext, type FixMode } from "./components/FixPanel";
 import { MissingPartDialog } from "./components/MissingPart";
 import { PROTO_COUNTIN } from "./flags";
-import { UtilitiesCard } from "./components/UtilitiesCard";
+import { StartUtilitiesCard, UtilitiesCard } from "./components/UtilitiesCard";
 import { readRepeatOpen, RepeatCard, writeRepeatOpen } from "./components/RepeatCard";
 import type { Section } from "./playalong/types";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
@@ -1198,6 +1198,7 @@ export function App() {
               returning={library.status === "ready" && library.library.entries.length > 0}
             />
             {tauri && <div className="sketch card library-card">{libraryPanel(2)}</div>}
+            {!ANDROID && <StartUtilitiesCard />}
           </>
         )}
 
@@ -1228,6 +1229,7 @@ export function App() {
                 countIn={countInControl}
                 playing={player.playing}
                 onListen={pauseForTuner}
+                steady={!ANDROID}
               />
               <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} kept={keptCard} />
             </div>

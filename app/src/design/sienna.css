@@ -712,6 +712,23 @@
   background-repeat: no-repeat;
 }
 
+/* The small wells (the tuning, the beats in a bar, the steady metronome's tempo): as tall as a
+   small button beside them. */
+[data-theme="sienna"] .select.select-sm,
+[data-theme="sienna"] .input.steady-bpm {
+  padding-block: 4px;
+}
+
+[data-theme="sienna"] .select.select-sm {
+  padding-left: 12px;
+  padding-right: 36px;
+  background-position: calc(100% - 20px) 52%, calc(100% - 13px) 52%;
+}
+
+[data-theme="sienna"] .input.steady-bpm {
+  padding-inline: 8px;
+}
+
 [data-theme="sienna"] .input[aria-invalid="true"] {
   border-color: var(--sg-danger-fg);
   background-color: var(--sg-danger-bg);

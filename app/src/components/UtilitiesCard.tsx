@@ -1,14 +1,18 @@
 // The Utilities card (Practice until v0.4.1), under About in the left column: Keep pitch,
 // Transpose and the Metronome, the tools for playing along (the Count-in went in v0.3.2), and
-// since v0.4.2 the Tuner (TunerControl.tsx). Play, the speed and the A-B loop are in the player
+// since v0.4.2 the Tuner (TunerControl.tsx), and since v0.5 the steady metronome
+// (SteadyMetronome.tsx), which with the tuner is also on the start screen (StartUtilitiesCard),
+// with no song loaded. Play, the speed and the A-B loop are in the player
 // bar, always in view; the keyboard shortcuts behind the "?" at the top right of the window
 // (ShortcutsHelp.tsx).
 
 import { memo, type CSSProperties, type Dispatch } from "react";
-import { formatDb } from "../mixer/gains";
+import { metronomeWords } from "../mixer/click";
 import { displaySemitones, MAX_SEMITONES, MIN_SEMITONES, semitoneWords } from "../mixer/practice";
 import { METRONOME_DB_RANGE, type Action, type MixerState } from "../state";
 import { Icon } from "./Icon";
+import { steadyMetronome } from "../metronome/steady";
+import { SteadyMetronomeControl } from "./SteadyMetronome";
 import { TunerControl } from "./TunerControl";
 
 interface Props {
@@ -24,14 +28,11 @@ interface Props {
   playing: boolean;
   /** The tuner is about to listen: pause playback. */
   onListen: () => void;
+  /** Show the steady metronome (not on the phone, where it is untried). */
+  steady?: boolean;
 }
 
-/** "+3.0 dB", or "Off" at the slider's bottom. */
-export function metronomeWords(db: number): string {
-  return db <= METRONOME_DB_RANGE.min ? "Off" : formatDb(db);
-}
-
-export const UtilitiesCard = memo(function UtilitiesCard({ mixer, dispatch, pitchCorrectionAvailable: shifter, hasBeats, countIn, playing, onListen }: Props) {
+export const UtilitiesCard = memo(function UtilitiesCard({ mixer, dispatch, pitchCorrectionAvailable: shifter, hasBeats, countIn, playing, onListen, steady = true }: Props) {
   return (
     <section className="sketch card utilities-card" aria-labelledby="utilities-title">
       <h2 id="utilities-title">Utilities</h2>
@@ -157,8 +158,31 @@ export const UtilitiesCard = memo(function UtilitiesCard({ mixer, dispatch, pitc
             </label>
           </div>
         )}
-        <TunerControl playing={playing} onListen={onListen} />
+        {steady && <SteadyMetronomeControl />}
+        <TunerControl playing={playing} onListen={() => listenAlone(onListen)} />
       </div>
     </section>
   );
 });
+
+/** The tuner is about to listen: the steady metronome stops too, or the tuner would hear it. */
+function listenAlone(onListen: () => void): void {
+  steadyMetronome().stop();
+  onListen();
+}
+
+/**
+ * The Utilities card on the start screen, with no song loaded: the steady metronome and the
+ * tuner, the two tools that need no track.
+ */
+export function StartUtilitiesCard() {
+  return (
+    <section className="sketch card utilities-card start-utilities" aria-labelledby="utilities-title">
+      <h2 id="utilities-title">Utilities</h2>
+      <div className="practice">
+        <SteadyMetronomeControl />
+        <TunerControl playing={false} onListen={() => listenAlone(() => {})} />
+      </div>
+    </section>
+  );
+}
