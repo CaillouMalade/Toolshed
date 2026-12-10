@@ -2196,3 +2196,29 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
 - **Only a Mac can confirm:** the fonts and both themes in WKWebView (rendering, the variable
   font axes, the mask-composite of the worn paint); the steady metronome's timing on macOS
   audio; the tuner's microphone prompt and entitlement (unchanged from the tuner entry above).
+- **Then a Utilities side panel** (Arthur: "a small utilities side panel", separate from the
+  songs).
+  - **The panel.** The top bar gets a Utilities button; the Library | New track pill is
+    unchanged. The button opens a 336 px drawer docked to the right edge, between the top bar and
+    the player bar, over whatever is open (the start screen, a run, the mixer). That screen stays
+    as it is and keeps working, so the metronome can click over a song.
+  - **What it holds.** The steady metronome and the tuner, compact (`UtilitiesPanel.tsx`).
+  - **Closing and focus.** The button, an X and Esc close it. Opening moves the focus to its
+    title; closing gives it back to the button.
+  - **Stopping.** Closing stops the metronome and releases the tuner's microphone. Starting the
+    tuner stops the metronome. Not on Android.
+  - **The cards.** The start screen's Utilities card is gone. The mixer's card keeps only the
+    song's own tools, unchanged, under its old name, Practice (`PracticeCard.tsx`).
+  - **Verified.**
+    - `tsc` clean. `vitest`: 861 passed, 1 skipped. `licenses --check` passes. `cargo test -j 6`:
+      114 + 1 passed. `npx tauri build`: `Toolshed_0.5.0-beta.1_x64-setup.exe`, 2.76 MiB.
+    - `theme-shots` passes in both themes; its new checks cover the panel's focus, Esc, the X,
+      the button and the stop on close. `tuner-check` (generated sound as the microphone, the
+      tuner in the panel) passes all its checks. In the built app the panel opens over the
+      engine-update screen, clicks, and Esc closes and silences it.
+  - **Default theme vs the shots taken before all this work.**
+    - Unchanged below the top bar on onboarding and start in light, processing and the error.
+    - Changed where expected: the shorter Practice card, the page length it changes (Play along
+      moves), and the Fix menu, which moves with the bar's new button.
+    - One oddity: with the new button present, the dark start and onboarding cards differ by 1
+      to 29 levels of 255 (mostly 1), invisible. Removing the button gives an exact match.
