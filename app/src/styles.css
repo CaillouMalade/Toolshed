@@ -2504,6 +2504,39 @@ fieldset.field > legend {
   }
 }
 
+/* A narrow desktop window (the macOS window goes down to 640 px, beside another app): the
+   actions (Fix, Library | New track, Utilities, Settings, "?": about 650 px) take the row under
+   the name and may shrink to it, wrapping instead of running past the window's edge. Above
+   560 px only: under it the phone's rule above holds. */
+@media (min-width: 561px) and (max-width: 879px) {
+  .topbar-actions {
+    flex: 0 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+/* Under 720 px Utilities and Settings keep their icon and give up the word, which stays their
+   name for a screen reader. Only where the Utilities button is (the desktop): the phone's bar
+   keeps its words. */
+@media (max-width: 719px) {
+  .topbar-actions:has(.utilities-toggle) .btn-words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .topbar-actions:has(.utilities-toggle) .btn:has(> .btn-words) {
+    min-width: var(--size-control-sm);
+    padding-inline: var(--space-2);
+  }
+}
+
 /* ---------- A button that deletes: the danger wash, the danger ink ---------- */
 .btn-danger {
   --wash: var(--color-danger-bg);

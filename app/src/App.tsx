@@ -1092,12 +1092,12 @@ export function App() {
                 data-testid="open-utilities"
               >
                 <Icon name="metronome" size={18} />
-                Utilities
+                <span className="btn-words">Utilities</span>
               </button>
             )}
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => { refreshStatus(); setSettingsOpen(true); }} disabled={!tauri}>
               <Icon name="settings" size={18} />
-              Settings
+              <span className="btn-words">Settings</span>
             </button>
             {/* The mixer's keyboard shortcuts, last: the window's top right corner. */}
             {state.phase === "ready" && !ANDROID && <ShortcutsHelp />}

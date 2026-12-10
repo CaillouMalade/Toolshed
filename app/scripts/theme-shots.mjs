@@ -132,7 +132,42 @@ async function shot(name) {
   const file = join(outDir, name);
   writeFileSync(file, Buffer.from(data, "base64"));
   console.log(`saved ${file}`);
+  const out = await pastTheEdges();
+  check(out.length === 0, `${name}: nothing past the window's edges, no sideways scroll${out.length ? " (" + out.join("; ") + ")" : ""}`);
 }
+
+/**
+ * What sticks out of the window sideways: the page scrolling sideways, or a visible element past
+ * the left or right edge that no box of its own holds: a scrolling one (the tab's notation may
+ * scroll) or one that clips it (the chord strip runs under its window). That box is checked too.
+ */
+const pastTheEdges = () =>
+  evaluate(`(() => {
+    const root = document.documentElement;
+    const out = [];
+    if (root.scrollWidth > root.clientWidth + 1) out.push("the page scrolls sideways by " + (root.scrollWidth - root.clientWidth) + " px");
+    const right = root.clientWidth;
+    const held = (el) => {
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        const x = getComputedStyle(p).overflowX;
+        if (x !== "visible") return true;
+      }
+      return false;
+    };
+    const name = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.classList.length ? "." + [...el.classList].slice(0, 2).join(".") : "") + (el.dataset.testid ? "[" + el.dataset.testid + "]" : "");
+    for (const el of document.body.querySelectorAll("*")) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      if (r.right <= right + 1 && r.left >= -1) continue;
+      const st = getComputedStyle(el);
+      if (st.visibility === "hidden" || st.position === "fixed" && el.closest(".drop-overlay")) continue;
+      if (el.closest(".visually-hidden") || (st.clip && st.clip !== "auto") || st.clipPath === "inset(50%)") continue;
+      if (held(el)) continue;
+      out.push(name(el) + " " + Math.round(r.left) + ".." + Math.round(r.right));
+      if (out.length > 6) break;
+    }
+    return out;
+  })()`);
 
 const dispatch = (action) => evaluate(`window.__musicEncoderTest.dispatch(${JSON.stringify(action)})`);
 const state = () => evaluate("window.__musicEncoderTest.state()");
@@ -203,6 +238,8 @@ check((await panel.button()) === "Start", "17-utilities-panel: closing it stoppe
 await evaluate(`(() => { const s = document.querySelector('[data-testid="steady-beats"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "4"); s.dispatchEvent(new Event("change", { bubbles: true })); document.querySelector('[data-testid="utilities-close"]').click(); window.scrollTo(0, 0); return true; })()`);
 await sleep(200);
 check(!(await panel.shown()), "17-utilities-panel: the X closed it");
+// The focus went back to the Utilities button: off it, so its ring is not in the next shots.
+await evaluate("document.activeElement.blur(), true");
 
 // 3. Processing.
 await evaluate(`void window.__musicEncoderTest.separateFile("perf-track.wav"), true`);
@@ -236,6 +273,7 @@ check((await panel.shown()) && (await panel.button()) === "Stop" && (await evalu
 await evaluate(`(document.querySelector('[data-testid="open-utilities"]').click(), window.scrollTo(0, 0), true)`);
 await sleep(200);
 check(!(await panel.shown()), "18-utilities-panel: the button closed it");
+await evaluate("document.activeElement.blur(), true");
 
 // 6. Keyboard focus rings.
 await evaluate("document.querySelector('.btn-play, button[aria-label=\"Play\"]').focus(), true");
@@ -244,17 +282,26 @@ await key({ ...TAB, modifiers: 8 });
 await pair("06-focus-ring");
 await evaluate("document.activeElement.blur(), true");
 
-// 7. Play along: it opens on Chords (sections, diagrams, the chord strip), then lyrics; the tab
-//    canvas is on its second view, Tab (v0.3).
+// 7. Play along: two cards that start closed, Chords (sections, diagrams, the chord strip, then
+//    the lyrics) and Tab with its canvas; each is opened for its shot and closed after.
+const openCard = (id, open) =>
+  evaluate(`(() => { const b = document.querySelector('[data-testid="${id}"]'); if ((b.getAttribute("aria-expanded") === "true") !== ${open}) b.click(); return true; })()`);
+await openCard("chords-toggle", true);
+await sleep(300);
 await scrollTo('[data-testid="playalong"]');
 await waitFor(`!!document.querySelector('[data-testid="chord-strip"]')`, 15000);
 await pair("07-playalong-chords");
 await scrollTo("#pa-lyrics-title");
 await pair("08-playalong-lyrics");
+await openCard("chords-toggle", false);
+await openCard("tab-toggle", true);
+await sleep(300);
 await evaluate(`document.querySelector('[data-testid="playalong-tab"]')?.scrollIntoView({ block: 'start' }), true`);
 await waitFor(`!!document.querySelector("canvas.tab-canvas")`, 15000);
 await scrollTo(".tab-view", "center");
 await pair("09-playalong-tab", { expectCanvas: true });
+await openCard("tab-toggle", false);
+await evaluate("document.activeElement.blur(), true");
 await evaluate(`document.querySelector('[data-testid="playalong"]')?.scrollIntoView({ block: 'start' }), true`);
 
 // 8. Dialogs and menus: export, settings (the engine picker), the Fix menu and one of its

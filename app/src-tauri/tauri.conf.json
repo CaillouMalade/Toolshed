@@ -17,7 +17,7 @@
         "title": "Toolshed",
         "width": 1180,
         "height": 840,
-        "minWidth": 880,
+        "minWidth": 640,
         "minHeight": 620,
         "dragDropEnabled": true,
         "visible": false
