@@ -2222,3 +2222,40 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
       moves), and the Fix menu, which moves with the bar's new button.
     - One oddity: with the new button present, the dark start and onboarding cards differ by 1
       to 29 levels of 255 (mostly 1), invisible. Removing the button gives an exact match.
+- **Then a narrower window** (Arthur: Toolshed beside another window on a MacBook Air; half
+  its screen is about 720 to 735 pt).
+  - **The limit.** `minWidth` goes from 880 to 640 in `tauri.conf.json`, which macOS shares.
+  - **The top bar**, the only screen part that did not fit. At 640 its actions ran 49 px past
+    the window's edge on every song screen.
+    - Under 880 px they take the row under the name and wrap inside it.
+    - Under 720 px Utilities and Settings keep only their icon. The word stays in the page,
+      hidden, so it is still the button's name for a screen reader.
+    - Only where the Utilities button is: the phone's bar is unchanged.
+  - **The rest** already fitted at 640: library, new track, the mixer, Practice, Chords and
+    lyrics, Tab (guitar, bass, drum sheet), Settings, the dialogs, the Fix menu, the error
+    screen. The tab as text scrolls inside its own box, as before. The Utilities panel has
+    always lain over the page, so at 640 it covers the right half of the song rather than
+    pushing it.
+  - **`theme-shots`.** Every shot now checks that nothing sticks out past the window's edges
+    and the page has no sideways scroll. Steps 7 to 9 open the Chords and Tab cards, which start
+    closed: until now those shots showed only their headers. The focus leaves the Utilities
+    button after the panel's steps, so its ring is no longer in the later shots.
+  - **Verified.**
+    - `theme-shots` at 640, 720 and 880 px wide, both themes: every check passes, the edge
+      check included. A second script covered the tab as text, bass tab, drum sheet, the bottom
+      of Settings and the panel in dark, all at the same widths: nothing past the edges.
+    - **Wide layouts unchanged.** At 1440 and 880 px, both themes, shots of this code were
+      compared with shots of the previous commit's `App.tsx` and `styles.css`. The only
+      differences come from timing: the progress bar mid-run, a blinking text caret, the
+      engine-status line. Each one changes between two runs of the same code too.
+    - In the built Windows app (WebView2) at 640 CSS px wide, on the engine-update screen, with
+      the panel open and closed: nothing past the edges.
+    - `tsc` clean. `vitest`: 861 passed, 1 skipped. `npm run licenses` passes. `cargo test
+      -j 6`: 114 + 1 passed. `npx tauri build`: `Toolshed_0.5.0-beta.1_x64-setup.exe`, 2.76 MiB.
+- **Only a Mac can confirm:**
+  - That the window stops at 640 pt when dragged narrower. On Windows a script's resize ignores
+    the limit, so this was not tested by dragging either.
+  - The layout in WKWebView.
+  - Icon-only buttons need `:has()`, which WebKit has from macOS 12.3 (the app allows 12.0).
+    On 12.0 to 12.2 the words stay and the buttons wrap onto one more row. Nothing goes past
+    the edge.
