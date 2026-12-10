@@ -1,8 +1,10 @@
 // The steady metronome in the Utilities card (metronome/steady.ts): Start, the tempo as a number
 // and a slider, Tap, the beats in a bar and the volume. It works with no song loaded; the
-// Metronome box above it (with a track) still clicks on the track's own beats.
+// Metronome box above it (with a track) still clicks on the track's own beats. It goes on from the
+// start screen's card to the mixer's only when one replaces the other at once; any screen without
+// it stops it.
 
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { METRONOME_MAX_DB, METRONOME_MIN_DB, metronomeWords } from "../mixer/click";
 import { addTap, BEATS_RANGE, BPM_RANGE, steadyMetronome, tapBpm, useSteady, type SteadySettings, type SteadySnapshot } from "../metronome/steady";
 import { Icon } from "./Icon";
@@ -112,11 +114,12 @@ export function SteadyMetronomeView({ state, onToggle, onSet, onTap }: ViewProps
   );
 }
 
-/** The steady metronome, wired to the window's one instance. */
+/** The steady metronome, wired to the window's one instance (which stops when no control is left). */
 export function SteadyMetronomeControl() {
   const state = useSteady();
   const taps = useRef<number[]>([]);
   const m = steadyMetronome();
+  useEffect(() => m.attach(), [m]);
   return (
     <SteadyMetronomeView
       state={state}

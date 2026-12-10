@@ -1,8 +1,10 @@
 // The steady metronome in the Utilities card: clicks at a set tempo, with no song loaded or over
 // one, the first beat of each bar accented. The click is the track metronome's (mixer/click.ts);
 // the accent is the same ping a fifth higher and 3 dB louder. One instance for the whole window,
-// on its own AudioContext, so it keeps time across screens; its settings are kept in the
-// webview's storage like the other preferences.
+// on its own AudioContext. It clicks only while its controls are on screen: when the last one goes
+// (a run starts, the engine setup or a track loading takes the screen) it stops, so it never
+// clicks with no Stop in sight. Its settings are kept in the webview's storage like the other
+// preferences.
 
 import { useSyncExternalStore } from "react";
 import { clickLevel, METRONOME_HZ, METRONOME_MAX_DB, METRONOME_MIN_DB, ping } from "../mixer/click";
@@ -134,6 +136,8 @@ export class SteadyMetronome {
   private scheduled: Scheduled[] = [];
   private nextAt = 0;
   private nextBeat = 0;
+  /** Controls on screen (attach), and the check that stops it once none is left. */
+  private shown = 0;
 
   constructor(
     private readonly createContext: () => AudioContext = () => new AudioContext({ latencyHint: "interactive" }),
@@ -182,6 +186,23 @@ export class SteadyMetronome {
     this.timer = null;
     this.cancelFrom(-Infinity);
     this.changed();
+  }
+
+  /**
+   * A control is on screen; the function returned says it went. When none is left a moment later
+   * (one screen's card swapped for another's in the same render is not a gap), it stops.
+   */
+  attach(): () => void {
+    this.shown++;
+    let gone = false;
+    return () => {
+      if (gone) return;
+      gone = true;
+      this.shown--;
+      setTimeout(() => {
+        if (this.shown === 0) this.stop();
+      }, 0);
+    };
   }
 
   toggle(): void {

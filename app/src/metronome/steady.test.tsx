@@ -221,6 +221,27 @@ describe("the steady metronome", () => {
     ]);
   });
 
+  it("stops when its last control leaves the screen, not when one card replaces another", () => {
+    vi.useFakeTimers();
+    try {
+      const { m } = setup();
+      const startCard = m.attach();
+      m.start();
+      // The start screen's card goes as the mixer's comes, in one render.
+      startCard();
+      const mixerCard = m.attach();
+      vi.runAllTimers();
+      expect(m.getSnapshot().running).toBe(true);
+      // A run starts: no card on screen.
+      mixerCard();
+      mixerCard();
+      vi.runAllTimers();
+      expect(m.getSnapshot().running).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does nothing on a computer with no audio output", () => {
     const m = new SteadyMetronome(
       () => {
