@@ -2134,3 +2134,65 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
   `.dmg` (an ad-hoc signature may make macOS ask again after each update); the refusal line
   after "Don't Allow"; real accuracy and steadiness with a real microphone and real strings
   (everything above is generated sound); the CPU use in WebKit.
+
+## 2026-12-10: Sienna Grit, a second theme, and a steady metronome (branch `theme-sienna`, from `nightly` at v0.5.0-beta.1)
+
+- **The tuner.** `proto-tuner` (the `tuner` branch plus its reviewed prototype work: the noise
+  and hum fixes, the tunings select) is merged in, not `tuner` alone. Conflicts kept nightly's
+  features: the Count-in box and its prop sit beside the tuner's props, and the two tests that
+  rendered PracticeCard now render UtilitiesCard.
+- **Sienna Grit.** Settings > Theme offers the current look (Pastel Hand-Drawn, the default) and
+  Sienna Grit, kept in the webview's storage (`musicEncoder.theme`, `src/design/theme.ts`), not
+  shown on the phone. It is one token layer, `src/design/sienna.css`, under
+  `<html data-theme="sienna">`.
+  - Its light and dark grounds follow the existing Appearance setting. The tokens are the
+    design pack's own: its colour engine, run in Node, gives exactly the file's token block.
+  - Its component rules cover buttons (painted tile over clay, worn paint), fields (carved
+    wells), checks, sliders, cards (slabs with the strata edge), dialogs, tags, the dividers
+    (strata band), the split pill and the waveforms.
+  - In Sienna the sketcher draws no wobble outlines and rasterises no paper textures. The
+    waveform reads its wash offset and line width from the theme.
+  - Fonts: Geologica and Spline Sans Mono (SIL OFL 1.1, google/fonts at 1179807, converted to
+    WOFF2 with fonttools 4.55.3, not subset). They are bundled in `src/design/fonts/` and their
+    OFL texts ship in `licenses/` like Shantell Sans. `scripts/licenses.mjs --check` now
+    verifies every bundled font: its licence text is there, it is OFL 1.1, both Tauri configs
+    ship it, and THIRD_PARTY_NOTICES names it.
+  - `src/design/sienna.test.ts` holds the pack's contrast targets in both grounds: text 4.5:1;
+    text on pigments 4.8 including hover; ink on tints 7; lines and focus 3. Each stem fill
+    keeps its ink and lines, and the six fills stay distinct.
+- **Steady metronome.** The Utilities card gains a steady metronome (`src/metronome/steady.ts`,
+  `components/SteadyMetronome.tsx`):
+  - Controls: Start/Stop; the tempo as a number and a slider, 30 to 250 BPM; Tap (the average
+    of the last four gaps, a 2 s pause starts again); 2 to 7 beats a bar with the first
+    accented; its own volume, in the track metronome's range.
+  - The click is the track metronome's ping, now shared in `src/mixer/click.ts`. The accent is
+    the same ping a fifth higher (1320 Hz) and 3 dB louder.
+  - It runs on its own AudioContext, scheduled 0.2 s ahead. A change takes effect from the next
+    beat, on the grid, and the bar keeps counting.
+  - The start screen has a Utilities card under the library with the steady metronome and the
+    tuner, so both work with no song loaded. Starting the tuner stops the metronome.
+  - It clicks only while its controls are on screen. The first version kept clicking when the
+    engine-update card took the start screen, which left no Stop in sight; the built app showed
+    this.
+  - The track's Metronome box is unchanged. On Android the steady metronome is not shown,
+    because it is untried there.
+- **Verified.**
+  - `tsc` clean. App `vitest`: 860 passed, 1 skipped (78 files, 4 workers). `licenses --check`
+    passes, "3 fonts, each with its OFL text shipped". `cargo test -j 6`: 114 + 1 passed. The
+    engine is untouched, so `pytest` was not rerun.
+  - `npx tauri build` makes `Toolshed_0.5.0-beta.1_x64-setup.exe` (2.76 MiB). It was built
+    twice: the app check below found the bug above.
+  - `scripts/theme-shots.mjs --theme default|sienna` (new flag, plus two Utilities screens):
+    all checks pass in both themes, 36 shots each, light and dark, mock preview data only.
+  - The default theme is pixel-identical to the shots taken before the work wherever the new
+    card is not in view. On screens with the card, the differences are confined to the card,
+    the page length and the scrollbar.
+  - In headless Edge the steady metronome tapped at 500 ms read 118 BPM (CDP clicks land about
+    508 ms apart). At 3 beats a bar the pitches ran 1320 880 880 1320 880 880, with even gaps,
+    and Stop silenced it at once. Starting a run stops it.
+  - In the built Windows app (WebView2, the real CSP), both themes load their fonts (Shantell
+    Sans; Geologica and Spline Sans Mono) with no CSP refusal, and the metronome clicks with the
+    accent every third beat.
+- **Only a Mac can confirm:** the fonts and both themes in WKWebView (rendering, the variable
+  font axes, the mask-composite of the worn paint); the steady metronome's timing on macOS
+  audio; the tuner's microphone prompt and entitlement (unchanged from the tuner entry above).
