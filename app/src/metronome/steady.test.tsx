@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { SteadyMetronomeView } from "../components/SteadyMetronome";
-import { StartUtilitiesCard, UtilitiesCard } from "../components/UtilitiesCard";
+import { PracticeCard } from "../components/PracticeCard";
+import { UtilitiesPanel } from "../components/UtilitiesPanel";
 import { clickLevel, METRONOME_HZ, METRONOME_LEVEL, METRONOME_SECONDS } from "../mixer/click";
 import {
   ACCENT_GAIN,
@@ -267,7 +268,7 @@ const visibleText = (html: string) =>
 const view = (over: Partial<SteadySnapshot> = {}) =>
   renderToStaticMarkup(<SteadyMetronomeView state={{ ...STEADY_DEFAULTS, running: false, ...over }} onToggle={() => {}} onSet={() => {}} onTap={() => {}} />);
 
-describe("the steady metronome in the Utilities card", () => {
+describe("the steady metronome in the Utilities panel", () => {
   it("shows Start, the tempo, Tap, the beats in a bar and the volume, with no caption", () => {
     const html = view({ bpm: 96, beats: 3 });
     expect(visibleText(html)).toBe("Steady metronome Start BPM Tap Beats per bar 3 Volume 0.0 dB");
@@ -283,25 +284,36 @@ describe("the steady metronome in the Utilities card", () => {
     expect(visibleText(view({ running: true, db: -30 }))).toBe("Steady metronome Stop BPM Tap Beats per bar 4 Volume Off");
   });
 
-  const mixer = { keepPitch: true, transpose: 0, metronome: false, metronomeDb: 0 };
-  const card = (steady?: boolean) =>
-    renderToStaticMarkup(<UtilitiesCard mixer={mixer} dispatch={() => {}} pitchCorrectionAvailable hasBeats playing={false} onListen={() => {}} steady={steady} />);
-
-  it("sits under the track's Metronome, before the Tuner, which stays as it was", () => {
-    const html = card();
-    const at = (s: string) => html.indexOf(s);
-    expect(at('id="metronome-volume"')).toBeLessThan(at('data-testid="steady-metronome"'));
-    expect(at('data-testid="steady-metronome"')).toBeLessThan(at('data-testid="tuner"'));
-    expect(html).toContain("Metronome<span class=\"badge-beta\"");
-    expect(card(false)).not.toContain("steady-metronome");
+  it("is named by a heading over it when it has one", () => {
+    const html = renderToStaticMarkup(<SteadyMetronomeView labelledBy="metronome-title" state={{ ...STEADY_DEFAULTS, running: false }} onToggle={() => {}} onSet={() => {}} onTap={() => {}} />);
+    expect(html).toContain('role="group" aria-labelledby="metronome-title"');
+    expect(visibleText(html)).not.toContain("Steady metronome");
   });
 
-  it("is on the start screen with the tuner, with no track's tools", () => {
-    const html = renderToStaticMarkup(<StartUtilitiesCard />);
-    expect(html).toContain('<h2 id="utilities-title">Utilities</h2>');
-    expect(html).toContain('data-testid="steady-metronome"');
-    expect(html).toContain('data-testid="tuner"');
-    expect(html).not.toContain("Keep pitch");
-    expect(html).not.toContain("Transpose");
+  const panel = () => renderToStaticMarkup(<UtilitiesPanel playing={false} onListen={() => {}} onClose={() => {}} />);
+
+  it("is a side panel with a close button, the metronome, then the tuner, and no song's tools", () => {
+    const html = panel();
+    expect(html).toMatch(/^<aside id="utilities-panel" class="utilities-panel" aria-labelledby="utilities-title" data-testid="utilities-panel"/);
+    expect(html).toContain('<h2 id="utilities-title" tabindex="-1">Utilities</h2>');
+    expect(html).toMatch(/<button type="button" class="btn btn-icon btn-sm btn-ghost" aria-label="Close Utilities"[^>]*data-testid="utilities-close">/);
+    const at = (s: string) => html.indexOf(s);
+    expect(at('<h3 id="metronome-title">Metronome</h3>')).toBeGreaterThan(-1);
+    expect(at('<h3 id="metronome-title">Metronome</h3>')).toBeLessThan(at('data-testid="steady-metronome"'));
+    expect(at('data-testid="steady-metronome"')).toBeLessThan(at('<h3 id="tuner-title">Tuner</h3>'));
+    expect(at('<h3 id="tuner-title">Tuner</h3>')).toBeLessThan(at('data-testid="tuner"'));
+    // Under the Tuner heading the box says what it does.
+    expect(html).toContain('data-testid="tuner-toggle"/>Listen</label>');
+    for (const songOnly of ["Keep pitch", "Transpose", "Count-in", "badge-beta"]) expect(html).not.toContain(songOnly);
+  });
+
+  it("is gone from the song's Practice card, which keeps the song's own Metronome box", () => {
+    const mixer = { keepPitch: true, transpose: 0, metronome: false, metronomeDb: 0 };
+    const html = renderToStaticMarkup(<PracticeCard mixer={mixer} dispatch={() => {}} pitchCorrectionAvailable hasBeats countIn={{ on: false, set: () => {} }} />);
+    expect(html).toContain('<h2 id="practice-title">Practice</h2>');
+    expect(html).toContain('Metronome<span class="badge-beta"');
+    expect(html).toContain("Count-in");
+    expect(html).not.toContain("steady-metronome");
+    expect(html).not.toContain('data-testid="tuner"');
   });
 });

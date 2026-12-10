@@ -345,9 +345,9 @@ await sleep(200);
 check((await mixer()).loop.a === null && (await engine()).loop === null, "Clear removes the loop");
 
 // 6. Play starts the music at once: there is no count-in any more (v0.3.2).
-const METRONOME = '.utilities-card input[aria-describedby="metronome-why"]';
+const METRONOME = '.practice-card input[aria-describedby="metronome-why"]';
 await evaluate("window.__musicEncoderTest.player().playing && document.querySelector('.btn-play').click()", { gesture: true });
-check(!(await evaluate("[...document.querySelectorAll('.utilities-card label')].some((l) => /count-in/i.test(l.textContent))")), "the Utilities card has no count-in box");
+check(!(await evaluate("[...document.querySelectorAll('.practice-card label')].some((l) => /count-in/i.test(l.textContent))")), "the Practice card has no count-in box");
 await evaluate("window.__musicEncoderEngine.seek(4)");
 await sleep(200);
 await clickAt(".btn-play");

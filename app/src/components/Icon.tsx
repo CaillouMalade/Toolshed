@@ -54,6 +54,8 @@ const PATHS = {
   wrench: <path d="M15.2 4.4 c -2.6 -.2 -4.4 1.9 -3.8 4.4 L 4.6 15.6 c -1 1 -.9 2.6 .2 3.5 c 1 .8 2.4 .7 3.3 -.2 l 6.9 -6.9 c 2.5 .6 4.6 -1.3 4.4 -3.9 l -2.6 2.5 -2.3 -.5 -.5 -2.3 Z" />,
   compare: <path d="M12.1 4.2 C 11.8 9.5, 12.2 14.5, 11.9 19.8 M12 4.5 c 4.2 -.1 7.6 3.2 7.5 7.6 c -.1 4.2 -3.3 7.4 -7.5 7.4 c -4.3 .1 -7.6 -3.3 -7.5 -7.6 c .1 -4.1 3.4 -7.5 7.5 -7.4 Z" />,
   undo: <path d="M8.5 9.5 h 7 c 2.6 0, 4.4 1.9, 4.3 4.4 c -.1 2.4, -2 4.2, -4.4 4.1 H 9.5 M11.6 5.6 L 7.6 9.6 l 4 4" />,
+  // A metronome: its body narrowing to the top, the pendulum swung to the right (the Utilities panel).
+  metronome: <path d="M9.6 4.4 C 11.2 4.3, 12.8 4.5, 14.4 4.4 C 15.6 9.4, 16.9 14.5, 18.2 19.6 C 14 19.4, 10 19.7, 5.8 19.5 C 7.1 14.5, 8.4 9.4, 9.6 4.4 Z M11.9 16.4 C 13.4 12.6, 14.9 8.8, 16.6 5 M7.4 15.8 h 9.2" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

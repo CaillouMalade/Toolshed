@@ -5,7 +5,7 @@ import { reducer, initialState, type Action, type AppState } from "../state";
 import { sampleResult } from "../test/fixtures";
 import type { Player } from "../usePlayer";
 import { Mixer } from "./Mixer";
-import { UtilitiesCard } from "./UtilitiesCard";
+import { PracticeCard } from "./PracticeCard";
 import { ShortcutsHelp } from "./ShortcutsHelp";
 
 const player = (over: Partial<Player> = {}): Player => ({
@@ -39,14 +39,7 @@ const render = (s: AppState, p: Partial<Player> = {}) =>
 
 const practice = (s: AppState, p: Partial<Player> = {}, hasBeats = true) =>
   renderToStaticMarkup(
-    <UtilitiesCard
-      mixer={s.mixer}
-      dispatch={() => {}}
-      pitchCorrectionAvailable={player(p).pitchCorrectionAvailable}
-      hasBeats={hasBeats}
-      playing={false}
-      onListen={() => {}}
-    />,
+    <PracticeCard mixer={s.mixer} dispatch={() => {}} pitchCorrectionAvailable={player(p).pitchCorrectionAvailable} hasBeats={hasBeats} />,
   );
 
 /** The opening tag of the first button whose text is `text`. */
@@ -109,13 +102,13 @@ describe("mixer: backing track", () => {
     expect(html).not.toContain("Clear solo");
     expect(html).toContain('aria-label="Bass volume"');
     expect(html).toContain('aria-label="Bass waveform"');
-    // The practice tools and the shortcuts moved to the Utilities card in the left column.
+    // The practice tools and the shortcuts moved to the Practice card in the left column.
     expect(html).not.toContain("Keep pitch");
     expect(html).not.toContain("Keyboard shortcuts");
   });
 });
 
-describe("the Utilities card (Practice until v0.4.1)", () => {
+describe("the Practice card (Utilities from v0.4.2 to the v0.5 Utilities panel)", () => {
   it("has a metronome volume slider under the box, Off at its bottom, gone without beats", () => {
     let html = practice(ready([{ type: "set_metronome_volume", db: 3 }]));
     expect(html).toContain('data-testid="metronome-volume"');
@@ -142,7 +135,7 @@ describe("the Utilities card (Practice until v0.4.1)", () => {
 
   it("leaves play, the seek line, the speed and the loop to the player bar", () => {
     const html = practice(ready([{ type: "set_loop_point", which: "a", time: 32.46, duration: 183.42 }]));
-    expect(html).toContain('<h2 id="utilities-title">Utilities</h2>');
+    expect(html).toContain('<h2 id="practice-title">Practice</h2>');
     expect(html).not.toContain('id="speed"'); // one speed control, the bar's
     expect(html).toContain("Keep pitch"); // how a speed other than 1.00x sounds stays here
     expect(html).not.toContain('aria-label="Play"');
@@ -156,17 +149,14 @@ describe("the Utilities card (Practice until v0.4.1)", () => {
     expect(html).toMatch(/Metronome<span class="badge-beta" title="Beta: [^"]+">Beta<\/span><\/label>/);
   });
 
-  it("has no count-in any more (v0.3.2): Keep pitch, Transpose, the Metronome and (v0.4.2) the Tuner", () => {
+  it("has no count-in unless the prototype passes it (v0.3.2): Keep pitch, Transpose, the Metronome; the Tuner went to the Utilities panel (v0.5)", () => {
     const html = practice(ready());
     expect(html).not.toMatch(/count-in/i);
     expect(html).toContain("Keep pitch");
     expect(html).toContain("Transpose");
     expect(html).toContain("Metronome");
-    expect(html).toMatch(/<input type="checkbox" data-testid="tuner-toggle"\/>Tuner<\/label>/);
-    // Off: the box alone, nothing under it (rule 7), and the tuner comes last.
-    expect(html).not.toContain("tuner-readout");
-    expect(html).not.toContain("tuner-error");
-    expect(html.indexOf("Tuner")).toBeGreaterThan(html.indexOf("Metronome"));
+    expect(html).not.toContain("tuner");
+    expect(html).not.toContain("steady-metronome");
   });
 
   it("says what Keep pitch does to screen readers only, tied to the box (v0.4.1: nothing under it on screen)", () => {

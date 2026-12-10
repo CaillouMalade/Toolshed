@@ -68,7 +68,8 @@ import { OpenTrackPill } from "./components/OpenTrackPill";
 import { FixDialog, FixMenu, triesFor, type FixContext, type FixMode } from "./components/FixPanel";
 import { MissingPartDialog } from "./components/MissingPart";
 import { PROTO_COUNTIN } from "./flags";
-import { StartUtilitiesCard, UtilitiesCard } from "./components/UtilitiesCard";
+import { PracticeCard } from "./components/PracticeCard";
+import { UtilitiesPanel } from "./components/UtilitiesPanel";
 import { readRepeatOpen, RepeatCard, writeRepeatOpen } from "./components/RepeatCard";
 import type { Section } from "./playalong/types";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
@@ -166,6 +167,13 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [chooseZoom]);
   const [exportOpen, setExportOpen] = useState(false);
+  // The Utilities panel (the steady metronome and the tuner), over any screen; not on the phone.
+  const [utilitiesOpen, setUtilitiesOpen] = useState(false);
+  const closeUtilities = useCallback(() => {
+    setUtilitiesOpen(false);
+    // Back to the button that opened it.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="open-utilities"]')?.focus());
+  }, []);
   const [letterShortcuts, setLetterShortcuts] = useState(readLetterShortcuts);
   const [models, setModels] = useState<ModelsState>({ status: "idle" });
   const [dragging, setDragging] = useState(false);
@@ -789,6 +797,19 @@ export function App() {
 
   // Mixer keyboard shortcuts (the rules are in mixer/shortcuts.ts). Off while a dialog is open.
   const dialogOpen = settingsOpen || exportOpen || linkDialogOpen || fixMode !== null;
+
+  // Esc closes the Utilities panel from anywhere (inside it, the panel does it first), unless a
+  // dialog or a menu is open: then Esc is theirs.
+  useEffect(() => {
+    if (!utilitiesOpen || dialogOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector('[role="menu"]')) return;
+      e.preventDefault();
+      closeUtilities();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [utilitiesOpen, dialogOpen, closeUtilities]);
   useEffect(() => {
     if (state.phase !== "ready" || dialogOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -1061,6 +1082,19 @@ export function App() {
                 onNew={() => setLinkDialog("new")}
               />
             )}
+            {!ANDROID && (
+              <button
+                type="button"
+                className="btn btn-sm utilities-toggle"
+                aria-expanded={utilitiesOpen}
+                aria-controls={utilitiesOpen ? "utilities-panel" : undefined}
+                onClick={() => (utilitiesOpen ? setUtilitiesOpen(false) : setUtilitiesOpen(true))}
+                data-testid="open-utilities"
+              >
+                <Icon name="metronome" size={18} />
+                Utilities
+              </button>
+            )}
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => { refreshStatus(); setSettingsOpen(true); }} disabled={!tauri}>
               <Icon name="settings" size={18} />
               Settings
@@ -1198,7 +1232,6 @@ export function App() {
               returning={library.status === "ready" && library.library.entries.length > 0}
             />
             {tauri && <div className="sketch card library-card">{libraryPanel(2)}</div>}
-            {!ANDROID && <StartUtilitiesCard />}
           </>
         )}
 
@@ -1221,15 +1254,12 @@ export function App() {
           <div className="results">
             <div className="results-side">
               <DescriptionPanel result={state.result} models={modelList} chordsKey={chords?.key ?? null} />
-              <UtilitiesCard
+              <PracticeCard
                 mixer={practiceMixer}
                 dispatch={dispatch}
                 pitchCorrectionAvailable={pitchCorrectionAvailable}
                 hasBeats={beats !== null}
                 countIn={countInControl}
-                playing={player.playing}
-                onListen={pauseForTuner}
-                steady={!ANDROID}
               />
               <RepeatCard sections={sections} playhead={cue} onSeek={seek} loop={state.mixer.loop} onLoop={loopSection} open={repeatOpen} onOpen={openRepeat} kept={keptCard} />
             </div>
@@ -1274,6 +1304,8 @@ export function App() {
       </main>
 
       {state.phase === "ready" && state.result && <PlayerBar player={player} mixer={state.mixer} dispatch={dispatch} keep={keepBar} snapBeats={snapBeats} />}
+
+      {utilitiesOpen && !ANDROID && <UtilitiesPanel playing={player.playing} onListen={pauseForTuner} onClose={closeUtilities} />}
 
       {dragging && state.phase !== "idle" && (
         <div className="drop-overlay" aria-hidden>

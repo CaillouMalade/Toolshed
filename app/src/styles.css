@@ -3121,7 +3121,7 @@ main > .setup-done {
   margin-top: var(--space-3);
 }
 
-/* ---------- v0.3: the left column (About, then Utilities) ---------- */
+/* ---------- v0.3: the left column (About, then Practice) ---------- */
 .results-side {
   display: grid;
   gap: var(--space-6);
@@ -3130,15 +3130,15 @@ main > .setup-done {
 }
 
 /* In the narrow column the groups stack, each on its own line. */
-.utilities-card .practice {
+.practice-card .practice {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-4);
   margin-top: var(--space-3);
 }
 
-.utilities-card .practice-group.clicks,
-.utilities-card .practice-group.tuner {
+.practice-card .practice-group.clicks,
+.utility .practice-group.tuner {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
@@ -3260,11 +3260,11 @@ main > .setup-done {
   opacity: 0.5;
 }
 
-.utilities-card .practice-group.tuner {
+.utility .practice-group.tuner {
   align-self: stretch;
 }
 
-.utilities-card .practice-group.tuner .notice {
+.utility .practice-group.tuner .notice {
   margin: 0;
 }
 
@@ -3331,10 +3331,10 @@ main > .setup-done {
 
 /* The steady metronome (v0.5): Start, the tempo and Tap on one line, the tempo's slider under
    them, then the beats in a bar and the volume, each line like the Metronome's volume. */
-.utilities-card .practice-group.steady {
+.utility .practice-group.steady {
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
+  align-items: stretch;
+  gap: var(--space-3);
 }
 
 .steady-row {
@@ -3362,26 +3362,70 @@ main > .setup-done {
 
 .slider.steady-tempo {
   width: 100%;
-  max-width: 16rem;
 }
 
-/* On the start screen, under the library: as wide as it, the metronome and the tuner side by side. */
-.start-utilities {
-  width: 100%;
-  max-width: 860px;
-  margin-inline: auto;
+.steady-volume-row .slider {
+  flex: 1;
+  min-width: 0;
 }
 
-.utilities-card.start-utilities .practice {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-5) var(--space-6);
+/* ---------- v0.5: the Utilities panel ----------
+   A narrow drawer on the right edge, between the top bar and the player bar (UtilitiesPanel.tsx
+   sets its top and bottom), over the page: the metronome, then under a drawn rule the tuner. */
+.utilities-panel {
+  position: fixed;
+  right: 0;
+  z-index: var(--z-sticky);
+  width: min(336px, 100vw);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-4) var(--space-5);
+  background-color: var(--color-paper);
+  background-image: var(--tex-paper);
+  box-shadow: calc(var(--line) * -1) 0 0 var(--color-line), var(--shadow-float);
 }
 
-.utilities-card.start-utilities .practice-group.tuner {
-  flex: 1 1 18rem;
-  align-self: flex-start;
+.utilities-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.utilities-head h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+/* As a dialog's title: it takes the focus when the panel opens so it is read out, shows no ring. */
+.utilities-head h2:focus {
+  outline: none;
+}
+
+.utility {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.utility h3 {
+  margin: 0;
+}
+
+.utility + .utility {
+  padding-top: var(--space-4);
+  background: var(--tex-stroke) no-repeat top / 100% 8px;
+}
+
+.utility .tuner-readout {
+  max-width: none;
+}
+
+/* The top bar's Utilities button stays washed while its panel is open. */
+.utilities-toggle[aria-expanded="true"] {
+  --wash: var(--color-selection);
 }
 
 /* "Beta" (the Tab tab of Play along, the Metronome): a small lavender label, not a warning. */

@@ -173,13 +173,36 @@ await waitFor(`!!document.querySelector(".dropzone")`, 10000);
 const dark = await pair("02-start");
 if (theme === "default") check(dark.textures.includes("dark"), "the night textures were rasterised on the first switch");
 
-// 2b. The start screen's Utilities: the steady metronome running, at 7 beats, and the tuner.
-await scrollTo(".start-utilities", "center");
-await evaluate(`(() => { const s = document.querySelector('[data-testid="steady-beats"]'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set; set.call(s, "7"); s.dispatchEvent(new Event("change", { bubbles: true })); document.querySelector('[data-testid="steady-toggle"]').click(); return true; })()`);
+const ESCAPE = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 };
+const panel = {
+  open: async () => {
+    await evaluate(`(document.querySelector('[data-testid="open-utilities"]').click(), true)`);
+    await waitFor(`!!document.querySelector('[data-testid="utilities-panel"]')`, 5000);
+    await sleep(200);
+  },
+  shown: () => evaluate(`!!document.querySelector('[data-testid="utilities-panel"]')`),
+  start: (beats) =>
+    evaluate(`(() => { const s = document.querySelector('[data-testid="steady-beats"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "${beats}"); s.dispatchEvent(new Event("change", { bubbles: true })); document.querySelector('[data-testid="steady-toggle"]').click(); return true; })()`),
+  button: () => evaluate(`document.querySelector('[data-testid="steady-toggle"]')?.textContent.trim() ?? null`),
+};
+
+// 2b. The Utilities panel with no song: opened from the top bar, the focus on its heading, the
+//     metronome running at 7 beats; Esc closes it, the focus back on the button, the metronome stopped.
+await panel.open();
+check((await evaluate("document.activeElement?.id")) === "utilities-title", "17-utilities-panel: the focus moved to the panel's heading");
+await panel.start(7);
 await sleep(300);
-check((await evaluate(`document.querySelector('[data-testid="steady-toggle"]').textContent.trim()`)) === "Stop", "17-utilities-start: the steady metronome started");
-await pair("17-utilities-start");
-await evaluate(`(() => { document.querySelector('[data-testid="steady-toggle"]').click(); const s = document.querySelector('[data-testid="steady-beats"]'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set; set.call(s, "4"); s.dispatchEvent(new Event("change", { bubbles: true })); window.scrollTo(0, 0); return true; })()`);
+check((await panel.button()) === "Stop", "17-utilities-panel: the steady metronome started");
+await pair("17-utilities-panel-no-song");
+await key(ESCAPE);
+await sleep(200);
+check(!(await panel.shown()), "17-utilities-panel: Esc closed it");
+check((await evaluate("document.activeElement?.dataset.testid")) === "open-utilities", "17-utilities-panel: the focus went back to the Utilities button");
+await panel.open();
+check((await panel.button()) === "Start", "17-utilities-panel: closing it stopped the metronome");
+await evaluate(`(() => { const s = document.querySelector('[data-testid="steady-beats"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "4"); s.dispatchEvent(new Event("change", { bubbles: true })); document.querySelector('[data-testid="utilities-close"]').click(); window.scrollTo(0, 0); return true; })()`);
+await sleep(200);
+check(!(await panel.shown()), "17-utilities-panel: the X closed it");
 
 // 3. Processing.
 await evaluate(`void window.__musicEncoderTest.separateFile("perf-track.wav"), true`);
@@ -201,10 +224,18 @@ await dispatch({ type: "focus_channel", name: names[1] });
 await sleep(300);
 await pair("05-mixer-in-use", { expectCanvas: true });
 
-// 5b. The mixer's Utilities card, the steady metronome under the track's Metronome.
-await scrollTo('[data-testid="steady-metronome"]', "center");
-await pair("18-utilities-mixer");
-await evaluate("window.scrollTo(0, 0), true");
+// 5b. The Utilities panel over the song: the mixer stays as it is beside it, and the metronome
+//     keeps clicking while the page scrolls; the button closes it.
+await panel.open();
+await panel.start(4);
+await sleep(300);
+await pair("18-utilities-panel-over-song");
+await evaluate("window.scrollTo(0, 600), true");
+await sleep(300);
+check((await panel.shown()) && (await panel.button()) === "Stop" && (await evaluate(`!!document.querySelector(".channel")`)), "18-utilities-panel: open and clicking over the mixer, which is still there");
+await evaluate(`(document.querySelector('[data-testid="open-utilities"]').click(), window.scrollTo(0, 0), true)`);
+await sleep(200);
+check(!(await panel.shown()), "18-utilities-panel: the button closed it");
 
 // 6. Keyboard focus rings.
 await evaluate("document.querySelector('.btn-play, button[aria-label=\"Play\"]').focus(), true");
@@ -237,7 +268,7 @@ await clickText("Settings");
 await waitFor(`['ready','error'].includes(document.querySelector('[data-testid="model-field"]')?.dataset.state)`, 30000);
 await pair("11-dialog-settings");
 await clickText("Close");
-const ESC = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 };
+const ESC = ESCAPE;
 await evaluate(`document.querySelector('[data-testid="fix-menu"]').click(), true`);
 await waitFor(`!!document.querySelector('[role="menu"]')`, 5000);
 await pair("12-fix-menu");

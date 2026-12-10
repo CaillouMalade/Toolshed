@@ -1,8 +1,6 @@
-// The steady metronome in the Utilities card (metronome/steady.ts): Start, the tempo as a number
-// and a slider, Tap, the beats in a bar and the volume. It works with no song loaded; the
-// Metronome box above it (with a track) still clicks on the track's own beats. It goes on from the
-// start screen's card to the mixer's only when one replaces the other at once; any screen without
-// it stops it.
+// The steady metronome in the Utilities panel (metronome/steady.ts): Start, the tempo as a number
+// and a slider, Tap, the beats in a bar and the volume. It works with or without a song; the
+// Practice card's Metronome box still clicks on a track's own beats. Closing the panel stops it.
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { METRONOME_MAX_DB, METRONOME_MIN_DB, metronomeWords } from "../mixer/click";
@@ -12,22 +10,26 @@ import { Icon } from "./Icon";
 const BEAT_COUNTS = Array.from({ length: BEATS_RANGE.max - BEATS_RANGE.min + 1 }, (_, i) => BEATS_RANGE.min + i);
 
 interface ViewProps {
+  /** The id of the heading that names it (else it names itself, "Steady metronome"). */
+  labelledBy?: string;
   state: SteadySnapshot;
   onToggle: () => void;
   onSet: (change: Partial<SteadySettings>) => void;
   onTap: () => void;
 }
 
-export function SteadyMetronomeView({ state, onToggle, onSet, onTap }: ViewProps) {
+export function SteadyMetronomeView({ labelledBy, state, onToggle, onSet, onTap }: ViewProps) {
   // What is typed in the tempo field until it is a tempo in range (or the field is left).
   const [draft, setDraft] = useState<string | null>(null);
   return (
-    <div className="practice-group steady" role="group" aria-labelledby="steady-label" data-testid="steady-metronome">
-      <span id="steady-label" className="label">
-        Steady metronome
-      </span>
+    <div className="practice-group steady" role="group" aria-labelledby={labelledBy ?? "steady-label"} data-testid="steady-metronome">
+      {!labelledBy && (
+        <span id="steady-label" className="label">
+          Steady metronome
+        </span>
+      )}
       <span className="steady-row">
-        <button type="button" className="btn btn-sm steady-toggle" onClick={onToggle} data-testid="steady-toggle">
+        <button type="button" className={`btn btn-sm steady-toggle${state.running ? "" : " btn-primary"}`} onClick={onToggle} data-testid="steady-toggle">
           <Icon name={state.running ? "pause" : "play"} size={18} />
           {state.running ? "Stop" : "Start"}
         </button>
@@ -115,13 +117,14 @@ export function SteadyMetronomeView({ state, onToggle, onSet, onTap }: ViewProps
 }
 
 /** The steady metronome, wired to the window's one instance (which stops when no control is left). */
-export function SteadyMetronomeControl() {
+export function SteadyMetronomeControl({ labelledBy }: { labelledBy?: string }) {
   const state = useSteady();
   const taps = useRef<number[]>([]);
   const m = steadyMetronome();
   useEffect(() => m.attach(), [m]);
   return (
     <SteadyMetronomeView
+      labelledBy={labelledBy}
       state={state}
       onToggle={() => m.toggle()}
       onSet={(change) => m.set(change)}

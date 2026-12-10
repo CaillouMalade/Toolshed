@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The tuner in a real Chromium (the browser preview in Edge, or the desktop app's WebView2)
 // with a generated sound as the microphone: real clicks on the Tuner box, the real
-// getUserMedia, AnalyserNode and detector. Takes light-mode screenshots of the Utilities card.
+// getUserMedia, AnalyserNode and detector. Takes light-mode screenshots of the Utilities panel.
 //
 // 1. Make the microphone's sound (a WAV of generated plucked strings; keep it out of the repo):
 //      node scripts/tuner-check.mjs --make-wav <file.wav>
@@ -141,13 +141,13 @@ async function click(selector) {
   await sleep(150);
 }
 
-/** The Utilities card alone, with a margin, as a PNG. */
+/** The Utilities panel alone, with a margin, as a PNG. */
 async function cardShot(name) {
   // A window tall enough for the whole card, scrolled to the top, then back to 1440x900.
   await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 2000, deviceScaleFactor: 1, mobile: false });
   await sleep(400);
   const r = await evaluate(`(() => { for (const e of [document.scrollingElement, ...document.querySelectorAll('*')]) if (e && e.scrollTop) e.scrollTop = 0;
-    const b = document.querySelector('.utilities-card').getBoundingClientRect();
+    const b = document.querySelector('.utilities-panel').getBoundingClientRect();
     return { x: b.left - 24, y: b.top - 24, width: b.width + 48, height: b.height + 48 }; })()`);
   await sleep(200);
   const { data } = await send("Page.captureScreenshot", { format: "png", clip: { ...r, scale: 2 } });
@@ -172,12 +172,15 @@ await sleep(1500);
 await waitFor("!!window.__musicEncoderTest", 30000, "the app's test hook (is this a dev build?)");
 await evaluate("document.fonts.ready.then(() => true)");
 await evaluate(`void window.__musicEncoderTest.separateFile(${JSON.stringify(resolve(input))})`);
-await waitFor(`window.__musicEncoderTest.state().phase === "ready" && !!document.querySelector('.utilities-card')`, 120000, "the mixer");
+await waitFor(`window.__musicEncoderTest.state().phase === "ready" && !!document.querySelector('.practice-card')`, 120000, "the mixer");
+// v0.5: the tuner is in the Utilities panel, opened from the top bar.
+await click('[data-testid="open-utilities"]');
+await waitFor(`!!document.querySelector('[data-testid="utilities-panel"]')`, 5000, "the Utilities panel");
 // Keep the streams the page opens, to see them end.
 await evaluate(`(() => { const md = navigator.mediaDevices; const real = md.getUserMedia.bind(md); window.__tunerStreams = []; window.__tunerAsked = [];
   md.getUserMedia = async (c) => { window.__tunerAsked.push(c); const s = await real(c); window.__tunerStreams.push(s); return s; }; return true; })()`);
 
-check(await evaluate(`document.querySelector('#utilities-title')?.textContent === "Utilities"`), "the card is called Utilities");
+check(await evaluate(`document.querySelector('#utilities-title')?.textContent === "Utilities" && document.querySelector('#tuner-title')?.textContent === "Tuner"`), "the tuner is in the Utilities panel");
 check(!(await tunerTicked()), "the tuner starts off");
 await cardShot("01-utilities-tuner-off.png");
 

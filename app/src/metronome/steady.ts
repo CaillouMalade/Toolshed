@@ -1,9 +1,9 @@
 // The steady metronome in the Utilities card: clicks at a set tempo, with no song loaded or over
 // one, the first beat of each bar accented. The click is the track metronome's (mixer/click.ts);
 // the accent is the same ping a fifth higher and 3 dB louder. One instance for the whole window,
-// on its own AudioContext. It clicks only while its controls are on screen: when the last one goes
-// (a run starts, the engine setup or a track loading takes the screen) it stops, so it never
-// clicks with no Stop in sight. Its settings are kept in the webview's storage like the other
+// on its own AudioContext. It clicks only while its controls are on screen (the Utilities panel,
+// which stays open over any screen): when they go, the panel closed, it stops, so it never clicks
+// with no Stop in sight. Its settings are kept in the webview's storage like the other
 // preferences.
 
 import { useSyncExternalStore } from "react";

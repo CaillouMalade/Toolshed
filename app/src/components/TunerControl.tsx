@@ -1,4 +1,4 @@
-// The Tuner in the Utilities card (v0.4.2): a box that turns the microphone on, and under it the
+// The Tuner (v0.4.2; since v0.5 in the Utilities panel): a box that turns the microphone on, and under it the
 // nearest note, a needle from flat to sharp, and the cents. A = 440 Hz, bass and guitar range
 // (pitch.ts). Ticking it pauses playback; pressing play turns it off. While it listens, a select
 // beside the box picks chromatic or a tuning (proto-tuner, tunings.ts): then a row of the
@@ -104,10 +104,12 @@ interface ViewProps {
   onToggle: (on: boolean) => void;
   tuning?: Tuning;
   onTuning?: (tuning: Tuning) => void;
+  /** The box's words: "Tuner", or "Listen" under a Tuner heading. */
+  label?: string;
 }
 
 /** The box (and, while it listens, the tuning beside it), the readout, and the error if the microphone would not start. */
-export function TunerView({ status, reading, mac, onToggle, tuning = TUNINGS[0], onTuning = () => {} }: ViewProps) {
+export function TunerView({ status, reading, mac, onToggle, tuning = TUNINGS[0], onTuning = () => {}, label = "Tuner" }: ViewProps) {
   const listening = status === "on" || status === "starting";
   const error = tunerError(status, mac);
   return (
@@ -115,7 +117,7 @@ export function TunerView({ status, reading, mac, onToggle, tuning = TUNINGS[0],
       <span className="tuner-head">
         <label className="check">
           <input type="checkbox" checked={listening} onChange={(e) => onToggle(e.target.checked)} data-testid="tuner-toggle" />
-          Tuner
+          {label}
         </label>
         {listening && (
           <select className="select select-sm" aria-label="Tuning" value={tuning.id} onChange={(e) => onTuning(tuningById(e.target.value))} data-testid="tuner-tuning">
@@ -139,7 +141,7 @@ export function TunerView({ status, reading, mac, onToggle, tuning = TUNINGS[0],
 
 const isMac = () => typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
 
-export function TunerControl({ playing, onListen }: { playing: boolean; onListen: () => void }) {
+export function TunerControl({ playing, onListen, label }: { playing: boolean; onListen: () => void; label?: string }) {
   const [tuning, setTuning] = useState(readTuning);
   const tuner = useTuner(tuning.minHz);
   const statusRef = useRef(tuner.status);
@@ -154,6 +156,7 @@ export function TunerControl({ playing, onListen }: { playing: boolean; onListen
       status={tuner.status}
       reading={tuner.reading}
       mac={isMac()}
+      label={label}
       tuning={tuning}
       onTuning={(t) => {
         setTuning(t);

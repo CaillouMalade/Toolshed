@@ -712,6 +712,23 @@
   background-repeat: no-repeat;
 }
 
+/* The Utilities panel: a slab of slip on the ground, its ink edge on the left, floating. */
+[data-theme="sienna"] .utilities-panel {
+  background-color: var(--sg-slip);
+  background-image: none;
+  box-shadow: calc(var(--sg-ink-line) * -1) 0 0 var(--sg-draw), var(--sg-shadow-float);
+}
+
+/* Its button while it is open: the pack's selected tab, as the pressed toggles. */
+[data-theme="sienna"] .utilities-toggle[aria-expanded="true"] {
+  --wash: var(--sg-tint-primary);
+  box-shadow: inset 0 -4px 0 var(--sg-strata-4);
+}
+
+[data-theme="sienna"] .utilities-toggle[aria-expanded="true"]:not(:disabled):hover {
+  --pig: var(--sg-tint-primary);
+}
+
 /* The small wells (the tuning, the beats in a bar, the steady metronome's tempo): as tall as a
    small button beside them. */
 [data-theme="sienna"] .select.select-sm,
