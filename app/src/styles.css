@@ -3177,109 +3177,175 @@ main > .setup-done {
   gap: var(--space-2);
 }
 
-/* v0.4.2: the tuner's readout under its box: the note and the cents on one line, the meter
-   under them, flat to sharp, with the in-tune band (5 cents each way) washed mint at its middle. */
+/* v0.5.0-beta.3: the tuner's readout under its box, a tuner to look at. The gauge
+   (TunerGauge.tsx, SVG drawn here in the theme's colours), then centred under it the note, big,
+   its octave small beside it, the cents, and the frequency smaller still. In tune (5 cents each
+   way) the zone at the centre, the needle and the note turn the success colour and a tick comes;
+   out of tune the sign on that side, flat or sharp, lights. With nothing heard the needle rests
+   at the centre, dimmed; the last note held after a string stops is dimmed too. */
 .tuner-readout {
   display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-4);
+  justify-items: center;
+  gap: var(--space-1);
   width: 100%;
   max-width: 22rem;
+  margin-inline: auto;
+}
+
+.tuner-gauge {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.tuner-gauge line,
+.tuner-gauge path {
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+}
+
+.tg-arc {
+  fill: none;
+  stroke: var(--color-line-faint);
+  stroke-width: var(--line);
+}
+
+.tg-zone {
+  fill: var(--color-success-bg);
+}
+
+.tg-tick {
+  stroke: var(--color-ink-muted);
+  stroke-width: var(--line-thin);
+}
+
+.tg-mid {
+  stroke-width: var(--line);
+}
+
+.tg-major {
+  stroke: var(--color-ink-soft);
+  stroke-width: var(--line);
+}
+
+.tg-centre {
+  stroke: var(--color-ink);
+  stroke-width: calc(var(--line) * 1.5);
+}
+
+.tg-mark {
+  fill: var(--color-ink);
+}
+
+.tg-label {
+  fill: var(--color-ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+}
+
+.tg-sign {
+  fill: var(--color-ink-muted);
+  font-size: 26px;
+  text-anchor: middle;
+  opacity: 0.45;
+}
+
+.tuner-readout[data-side="flat"] .tg-flat,
+.tuner-readout[data-side="sharp"] .tg-sharp {
+  fill: var(--color-warning-fg);
+  font-weight: var(--weight-bold);
+  opacity: 1;
+}
+
+.tg-needle line {
+  stroke: var(--color-ink);
+  stroke-width: calc(var(--line) * 1.5);
+}
+
+.tg-needle circle {
+  fill: var(--color-ink);
+}
+
+.tuner-readout[data-state="in-tune"] .tg-zone {
+  fill: var(--color-success-fg);
+  fill-opacity: 0.45;
+}
+
+.tuner-readout[data-state="in-tune"] .tg-centre,
+.tuner-readout[data-state="in-tune"] .tg-needle line {
+  stroke: var(--color-success-fg);
+}
+
+.tuner-readout[data-state="in-tune"] .tg-mark,
+.tuner-readout[data-state="in-tune"] .tg-needle circle {
+  fill: var(--color-success-fg);
+}
+
+.tuner-readout[data-state="listening"] .tg-needle {
+  opacity: 0.3;
+}
+
+.tuner-readout[data-state="listening"] .tg-tick,
+.tuner-readout[data-state="listening"] .tg-mark,
+.tuner-readout[data-state="listening"] .tg-label {
+  opacity: 0.6;
 }
 
 .tuner-note {
-  min-width: 2.2ch;
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-semibold);
+  margin-top: calc(var(--space-2) * -1);
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-bold);
   font-variation-settings: var(--vary-ui);
-  line-height: var(--leading-tight);
+  line-height: 1;
 }
 
 .tuner-octave {
-  margin-left: 1px;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+  margin-left: 2px;
+  font-size: 0.42em;
+  font-weight: var(--weight-semibold);
 }
 
 .tuner-cents {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-1);
+  justify-content: center;
+  gap: var(--space-1) var(--space-2);
+  min-height: 1.75rem;
   font-variant-numeric: tabular-nums;
 }
 
 .tuner-cents-value {
-  min-width: 3ch;
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   font-variation-settings: var(--vary-body);
-  text-align: right;
 }
 
-.tuner-meter {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.tuner-sign {
-  font-size: var(--text-lg);
-  line-height: 1;
+.tuner-cents .unit,
+.tuner-hint {
   color: var(--color-ink-soft);
 }
 
-/* The scale: a pencil line, a tick every 10 cents, the middle one taller. */
-.tuner-scale {
-  position: relative;
-  isolation: isolate;
-  flex: 1;
-  height: 30px;
-}
-
-.tuner-scale::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(var(--color-line-faint), var(--color-line-faint)) 50% 50% / var(--line) 22px no-repeat,
-    repeating-linear-gradient(90deg, var(--color-line-faint) 0 var(--line-thin), transparent var(--line-thin) 10%) 0 50% / calc(100% + var(--line-thin)) 12px no-repeat,
-    var(--tex-writeline) 0 50% / 100% 6px no-repeat;
-}
-
-.tuner-band {
-  position: absolute;
-  inset: 2px 45%;
+.tuner-target {
+  padding: 0 var(--space-2);
   border-radius: var(--radius-wash);
-  background: var(--color-success-bg);
+  background: var(--color-info-bg);
+  font-variation-settings: var(--vary-ui);
+  font-weight: var(--weight-semibold);
 }
 
-.tuner-needle {
-  position: absolute;
-  top: -6px;
-  bottom: -6px;
-  width: 4px;
-  margin-left: -2px;
-  border-radius: var(--radius-pill);
-  z-index: 1;
-  background: var(--color-ink);
-  transition: left 90ms linear;
+.tuner-hz {
+  font-size: var(--text-xs);
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .tuner-readout[data-state="in-tune"] .tuner-note,
-.tuner-readout[data-state="in-tune"] .tuner-cents {
+.tuner-readout[data-state="in-tune"] .tuner-cents-value,
+.tuner-readout[data-state="in-tune"] .tuner-tick {
   color: var(--color-success-fg);
-}
-
-.tuner-readout[data-state="in-tune"] .tuner-band {
-  background: var(--color-hatch-mint);
-}
-
-.tuner-readout[data-state="in-tune"] .tuner-needle {
-  background: var(--color-success-fg);
 }
 
 .tuner-readout[data-state="listening"] .tuner-note {
@@ -3289,8 +3355,9 @@ main > .setup-done {
 /* The last note, held for a moment after the string stops. */
 .tuner-readout[data-held] .tuner-note,
 .tuner-readout[data-held] .tuner-cents,
-.tuner-readout[data-held] .tuner-needle {
-  opacity: 0.5;
+.tuner-readout[data-held] .tuner-hz,
+.tuner-readout[data-held] .tg-needle {
+  opacity: 0.55;
 }
 
 .utility .practice-group.tuner {
@@ -3301,7 +3368,7 @@ main > .setup-done {
   margin: 0;
 }
 
-/* proto-tuner: the tuning beside the box while it listens, and under the meter the tuning's
+/* proto-tuner: the tuning beside the box while it listens, and under the readout the tuning's
    strings, lowest first, the nearest one inked and washed. */
 .tuner-head {
   display: flex;
@@ -3311,10 +3378,11 @@ main > .setup-done {
 }
 
 .tuner-strings {
-  grid-column: 1 / -1;
+  justify-self: stretch;
   display: flex;
   justify-content: space-between;
-  padding-inline: calc(var(--text-lg) + var(--space-2));
+  margin-top: var(--space-1);
+  padding-inline: var(--space-3);
   font-variation-settings: var(--vary-ui);
   color: var(--color-ink-muted);
 }
@@ -3334,12 +3402,17 @@ main > .setup-done {
 
 .tuner-readout[data-state="in-tune"] .tuner-string[data-on] {
   color: var(--color-success-fg);
-  background: var(--color-hatch-mint);
+  background: var(--color-success-bg);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tuner-needle {
-    transition: none;
+@media (prefers-reduced-motion: no-preference) {
+  .tg-zone,
+  .tg-sign,
+  .tg-needle line,
+  .tg-needle circle,
+  .tuner-note,
+  .tuner-cents-value {
+    transition: fill 150ms ease, stroke 150ms ease, color 150ms ease, opacity 200ms ease;
   }
 }
 

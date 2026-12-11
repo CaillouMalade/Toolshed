@@ -159,7 +159,8 @@ async function cardShot(name) {
 const readout = () =>
   evaluate(`(() => { const r = document.querySelector('[data-testid="tuner-readout"]'); if (!r) return null;
     return { state: r.dataset.state, held: !!r.dataset.held, note: r.querySelector('.tuner-note').textContent, cents: r.querySelector('.tuner-cents-value')?.textContent ?? null,
-      needle: r.querySelector('.tuner-needle')?.style.left ?? null }; })()`);
+      needle: r.querySelector('.tuner-gauge')?.dataset.needle ?? null, target: r.querySelector('.tuner-target')?.textContent ?? null,
+      hz: r.querySelector('.tuner-hz')?.textContent ?? null }; })()`);
 const playing = () => evaluate(`document.querySelector('button[aria-label="Pause"]') !== null`);
 const tunerTicked = () => evaluate(`document.querySelector('[data-testid="tuner-toggle"]').checked`);
 const tracks = () => evaluate(`(window.__tunerStreams || []).map((s) => s.getAudioTracks().map((t) => t.readyState).join(","))`);
@@ -198,6 +199,11 @@ const t0 = Date.now();
 const a2 = await waitFor(`(() => { const r = document.querySelector('[data-testid="tuner-readout"]'); return r && r.querySelector('.tuner-note').textContent === "A2" && !r.dataset.held ? r.querySelector('.tuner-cents-value').textContent : null; })()`, 12000, "A2");
 const a2Cents = Number(a2.replace("−", "-"));
 check(Math.abs(a2Cents + 14) <= 2, "A2 reads about 14 cents flat", `${a2} cents`);
+{
+  const r = await readout();
+  const hz = Number.parseFloat(r.hz);
+  check(Math.abs(hz - 110 * 2 ** (a2Cents / 1200)) < 0.3 && Number(r.needle) === a2Cents, "the Hz and the needle agree with the cents", `${r.hz}, needle ${r.needle}`);
+}
 await sleep(1200);
 const a2Steady = [];
 for (let i = 0; i < 20; i++) {
@@ -221,7 +227,8 @@ const lit = () => evaluate(`document.querySelector('.tuner-string[data-on]')?.te
 check(await chooseTuning("drop-d"), "the tuning select is there while listening");
 const dropE2 = await waitFor(`(() => { const r = document.querySelector('[data-testid="tuner-readout"]'); return r && r.querySelector('.tuner-note').textContent === "E2" && !r.dataset.held ? r.querySelector('.tuner-cents-value').textContent : null; })()`, 12000, "E2 in drop D");
 check((await lit()) === "D" && Math.abs(Number(dropE2.replace("−", "-")) - 202) <= 3, "in Drop D, E2 lights the D string about 202 cents sharp", `${await lit()} ${dropE2}`);
-check((await readout()).needle === "100%", "and the needle is pinned sharp", (await readout()).needle);
+check((await readout()).needle === "50", "and the needle is pinned sharp", (await readout()).needle);
+check((await readout()).target === "D2 string", "and the gauge names the string it tunes to", (await readout()).target);
 await cardShot("04-utilities-tuner-drop-d.png");
 await chooseTuning("guitar");
 const stdA2 = await waitFor(`(() => { const r = document.querySelector('[data-testid="tuner-readout"]'); return r && r.querySelector('.tuner-note').textContent === "A2" && !r.dataset.held ? r.querySelector('.tuner-cents-value').textContent : null; })()`, 12000, "A2 in standard");

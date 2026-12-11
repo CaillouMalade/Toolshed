@@ -1,5 +1,6 @@
-// The Tuner (v0.4.2; since v0.5 in the Utilities panel): a box that turns the microphone on, and under it the
-// nearest note, a needle from flat to sharp, and the cents. A = 440 Hz, bass and guitar range
+// The Tuner (v0.4.2; since v0.5 in the Utilities panel): a box that turns the microphone on, and under it a
+// gauge whose needle swings from flat to sharp (TunerGauge.tsx, v0.5.0-beta.3), the nearest note,
+// the cents and the frequency. A = 440 Hz, bass and guitar range
 // (pitch.ts). Ticking it pauses playback; pressing play turns it off. While it listens, a select
 // beside the box picks chromatic or a tuning (proto-tuner, tunings.ts): then a row of the
 // tuning's strings lights the nearest one, and the cents and the needle are against that string.
@@ -9,6 +10,7 @@ import { type TunerReading } from "../tuner/pitch";
 import { nearestString, readTuning, spell, TUNINGS, tuningById, writeTuning, type StringReading, type Tuning } from "../tuner/tunings";
 import { useTuner, type TunerStatus } from "../tuner/useTuner";
 import { Icon } from "./Icon";
+import { TunerGauge } from "./TunerGauge";
 import { Notice } from "./Panels";
 
 /** "+3", "−12", "0": the cents as shown, with a real minus sign. */
@@ -46,15 +48,23 @@ export function spokenReading(r: TunerReading | null, tuning: Tuning = TUNINGS[0
   return `${note}, ${r.cents < 0 ? "flat" : "sharp"}`;
 }
 
+/** Under the gauge, where nothing is heard: what to do. */
+export const tunerHint = (tuning: Tuning) => (tuning.strings.length > 0 ? "Play a string" : "Play a note");
+
+/** The gauge, then the note (big, with its octave), the cents, the frequency; in a tuning the
+ *  string it is tuned to, and the row of the tuning's strings with the nearest one lit. */
 export function TunerReadout({ reading, tuning = TUNINGS[0] }: { reading: TunerReading | null; tuning?: Tuning }) {
   const string = reading ? nearestString(tuning, reading) : null;
   // In a tuning: against the nearest string, the needle pinned at the end past 50 cents.
   const cents = string ? string.cents : (reading?.cents ?? 0);
   const inTune = string ? string.inTune : (reading?.inTune ?? false);
   const state = reading === null ? "listening" : inTune ? "in-tune" : "out";
+  const side = reading && !inTune ? (cents < 0 ? "flat" : "sharp") : undefined;
   const note = reading ? spell(reading.midi, tuning.flats) : null;
+  const target = string ? spell(string.midi, tuning.flats) : null;
   return (
-    <div className="tuner-readout" data-state={state} data-held={reading?.held || undefined} data-testid="tuner-readout">
+    <div className="tuner-readout" data-state={state} data-side={side} data-held={reading?.held || undefined} data-testid="tuner-readout">
+      <TunerGauge cents={reading ? cents : null} />
       <span className="tuner-note" aria-hidden>
         {note ? (
           <>
@@ -66,20 +76,23 @@ export function TunerReadout({ reading, tuning = TUNINGS[0] }: { reading: TunerR
         )}
       </span>
       <span className="tuner-cents" aria-hidden>
-        {reading && (
+        {reading ? (
           <>
             {inTune && <Icon name="tick" size={20} className="tuner-tick" />}
-            <span className="tuner-cents-value">{formatCents(cents)}</span> <span className="soft unit">cents</span>
+            <span className="tuner-cents-value">{formatCents(cents)}</span> <span className="unit">cents</span>
+            {target && (
+              <span className="tuner-target" data-testid="tuner-target">
+                {target.name}
+                {target.octave} string
+              </span>
+            )}
           </>
+        ) : (
+          <span className="tuner-hint">{tunerHint(tuning)}</span>
         )}
       </span>
-      <span className="tuner-meter" aria-hidden>
-        <span className="tuner-sign">{"♭"}</span>
-        <span className="tuner-scale">
-          <span className="tuner-band" />
-          {reading && <span className="tuner-needle" style={{ left: `${50 + Math.max(-50, Math.min(50, cents))}%` }} />}
-        </span>
-        <span className="tuner-sign">{"♯"}</span>
+      <span className="tuner-hz" aria-hidden>
+        {reading ? `${reading.hz.toFixed(1)} Hz` : "\u00a0"}
       </span>
       {tuning.strings.length > 0 && (
         <span className="tuner-strings" aria-hidden data-testid="tuner-strings">

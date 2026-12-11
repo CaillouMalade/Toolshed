@@ -5,13 +5,16 @@ import { hum, mix, pluck } from "../tuner/tones";
 import { tuningById } from "../tuner/tunings";
 import { MIC_CONSTRAINTS, micFailure, openTuner, type TunerEnv, type TunerStatus } from "../tuner/useTuner";
 import { formatCents, spokenReading, tunerError, TunerView } from "./TunerControl";
+import { easeStep, NEEDLE_TAU, needleAngle, SWING_DEG } from "./TunerGauge";
 
-const reading = (over: Partial<TunerReading> = {}): TunerReading => ({ midi: 40, name: "E", octave: 2, cents: -12, inTune: false, held: false, ...over });
+const reading = (over: Partial<TunerReading> = {}): TunerReading => ({ midi: 40, name: "E", octave: 2, cents: -12, inTune: false, held: false, hz: 81.83, ...over });
 const view = (status: TunerStatus, r: TunerReading | null = null, mac = true, tuning = "chromatic") =>
   renderToStaticMarkup(<TunerView status={status} reading={r} mac={mac} onToggle={() => {}} tuning={tuningById(tuning)} />);
-/** The text a sighted user reads (tags, the screen-reader-only text and a select's other options removed). */
+/** The text a sighted user reads (tags, the screen-reader-only text, a select's other options and
+ *  the gauge's scale removed). */
 const visibleText = (html: string) =>
   html
+    .replace(/<svg[\s\S]*?<\/svg>/g, " ")
     .replace(/<span class="visually-hidden"[^>]*>[^<]*<\/span>/g, "")
     .replace(/<option(?![^>]*selected)[^>]*>[^<]*<\/option>/g, "")
     .replace(/<[^>]+>/g, " ")
@@ -25,29 +28,68 @@ describe("the Tuner box and readout", () => {
     expect(visibleText(html)).toBe("Tuner");
   });
 
-  it("listens with a dash until it hears a note, and no needle", () => {
+  it("listens with a dash and a hint until it hears a note, the needle resting at the centre", () => {
     const html = view("on");
     expect(html).toContain('checked=""');
     expect(html).toContain('data-state="listening"');
-    expect(html).not.toContain("tuner-needle");
-    expect(visibleText(html)).toBe("Tuner Chromatic – ♭ ♯");
+    expect(html).toContain('<svg class="tuner-gauge"');
+    expect(html).not.toContain("data-needle");
+    expect(html).toContain('transform="rotate(0.00 150 142)"');
+    expect(html).not.toContain("data-side");
+    expect(visibleText(html)).toBe("Tuner Chromatic – Play a note");
     expect(view("starting")).toContain('data-state="listening"');
   });
 
-  it("shows the note with its octave, the needle where the cents put it, and the cents", () => {
+  it("shows the note with its octave, the needle where the cents put it, the cents and the Hz", () => {
     const html = view("on", reading({ cents: -12 }));
     expect(html).toContain('data-state="out"');
+    expect(html).toContain('data-side="flat"');
     expect(html).toContain('<span class="tuner-note" aria-hidden="true">E<span class="tuner-octave">2</span></span>');
-    expect(html).toContain('style="left:38%"');
+    expect(html).toContain('data-needle="-12"');
+    expect(html).toContain('transform="rotate(-13.92 150 142)"');
     expect(html).toContain('<span class="tuner-cents-value">−12</span>');
-    expect(visibleText(html)).toBe("Tuner Chromatic E 2 −12 cents ♭ ♯");
+    expect(html).toContain('<span class="tuner-hz" aria-hidden="true">81.8 Hz</span>');
+    expect(visibleText(html)).toBe("Tuner Chromatic E 2 −12 cents 81.8 Hz");
     expect(html).not.toContain("tuner-tick");
-    expect(view("on", reading({ cents: 50 }))).toContain('style="left:100%"');
+    const sharp = view("on", reading({ cents: 50 }));
+    expect(sharp).toContain('data-needle="50"');
+    expect(sharp).toContain('data-side="sharp"');
   });
 
-  it("makes in tune plain to see: a tick and the in-tune colours", () => {
+  it("draws the gauge: a scale from −50 to +50 cents with a tick every 5, a centre mark, the in-tune zone, flat and sharp", () => {
+    const html = view("on", reading());
+    expect(html.match(/class="tg-tick /g)).toHaveLength(21);
+    expect(html.match(/tg-tick tg-major/g)).toHaveLength(4);
+    expect(html).toContain("tg-tick tg-centre");
+    expect(html).toContain('class="tg-mark"');
+    expect(html).toContain('class="tg-zone"');
+    expect([...html.matchAll(/<text class="tg-label"[^>]*>([^<]*)<\/text>/g)].map((m) => m[1])).toEqual(["−50", "−25", "+25", "+50"]);
+    expect(html).toContain('<text class="tg-sign tg-flat" x="30" y="128">♭</text>');
+    expect(html).toContain('<text class="tg-sign tg-sharp" x="270" y="128">♯</text>');
+    expect(html).toMatch(/<svg class="tuner-gauge"[^>]*aria-hidden="true"/);
+  });
+
+  it("swings the needle in proportion, pinned at ±50 cents, and eases it there", () => {
+    expect([needleAngle(0), needleAngle(25), needleAngle(-50), needleAngle(-200), needleAngle(80)]).toEqual([0, SWING_DEG / 2, -SWING_DEG, -SWING_DEG, SWING_DEG]);
+    // One 60 Hz frame covers part of the way, never past it; in a few frames it is nearly there.
+    let a = 0;
+    const path: number[] = [];
+    for (let i = 0; i < 60; i++) path.push((a = easeStep(a, 30, 1 / 60, NEEDLE_TAU.reading)));
+    expect(path[0]).toBeGreaterThan(0);
+    expect(path[0]).toBeLessThan(10);
+    expect(path.every((x, i) => x <= 30 && (i === 0 || x >= path[i - 1]))).toBe(true);
+    expect(path[17]).toBeGreaterThan(28); // ~0.3 s
+    expect(path.at(-1)).toBe(30); // landed within a second
+    // Back to the centre is slower; a long frame (a tab in the background) counts as 0.1 s.
+    expect(easeStep(30, 0, 1 / 60, NEEDLE_TAU.rest)).toBeGreaterThan(easeStep(30, 0, 1 / 60, NEEDLE_TAU.reading));
+    expect(easeStep(30, 0, 5, NEEDLE_TAU.reading)).toBe(easeStep(30, 0, 0.1, NEEDLE_TAU.reading));
+    expect(easeStep(10, 10.03, 0.01, NEEDLE_TAU.reading)).toBe(10.03);
+  });
+
+  it("makes in tune plain to see: a tick and the in-tune colours, neither side lit", () => {
     const html = view("on", reading({ cents: 2, inTune: true }));
     expect(html).toContain('data-state="in-tune"');
+    expect(html).not.toContain("data-side");
     expect(html).toContain("tuner-tick");
     expect(html).toContain('<span class="tuner-cents-value">+2</span>');
   });
@@ -86,20 +128,22 @@ describe("tunings in the readout (proto-tuner)", () => {
     const html = view("on", null, true, "guitar");
     expect(html).toContain('aria-label="Tuning"');
     expect(html).toMatch(/<option value="guitar" selected="">Guitar<\/option>/);
-    expect(visibleText(html)).toBe("Tuner Guitar – ♭ ♯ E A D G B E");
+    expect(visibleText(html)).toBe("Tuner Guitar – Play a string E A D G B E");
   });
 
-  it("is as before in chromatic: no string row", () => {
+  it("is as before in chromatic: no string row and no target string", () => {
     const html = view("on", reading({ midi: 38, name: "D", cents: 4, inTune: true }));
     expect(html).not.toContain("tuner-strings");
+    expect(html).not.toContain("tuner-target");
     expect(visibleText(html)).toContain("D 2 +4 cents");
   });
 
   it("lights the nearest string and gives the cents against it, the needle pinned past 50", () => {
     const html = view("on", reading({ midi: 38, name: "D", octave: 2, cents: 0, inTune: true }), true, "guitar");
     expect(html).toContain('data-state="out"');
-    expect(visibleText(html)).toContain("D 2 −200 cents");
-    expect(html).toContain("left:0%");
+    expect(visibleText(html)).toContain("D 2 −200 cents E2 string");
+    expect(html).toContain('data-needle="-50"');
+    expect(html).toContain('<span class="tuner-target" data-testid="tuner-target">E2 string</span>');
     expect(html).toMatch(/<span class="tuner-string" data-on="true">E<\/span><span class="tuner-string">A<\/span>/);
     expect(html).toContain("E2 string, D2, flat");
   });
@@ -107,7 +151,7 @@ describe("tunings in the readout (proto-tuner)", () => {
   it("goes green on the string itself, in tune", () => {
     const html = view("on", reading({ midi: 38, name: "D", octave: 2, cents: -3, inTune: true }), true, "drop-d");
     expect(html).toContain('data-state="in-tune"');
-    expect(visibleText(html)).toContain("D 2 −3 cents");
+    expect(visibleText(html)).toContain("D 2 −3 cents D2 string");
     expect(html).toContain("D2 string, D2, in tune");
   });
 
@@ -172,6 +216,7 @@ describe("the microphone", () => {
     for (let i = 0; i < 20; i++) mic.tick();
     const last = readings[readings.length - 1]!;
     expect(last).toMatchObject({ name: "A", octave: 2, cents: 10, held: false });
+    expect(last.hz).toBeCloseTo(midiToHz(45.1), 0);
     s.close();
     expect(mic.track.stop).toHaveBeenCalled();
     expect(mic.ctx.close).toHaveBeenCalled();

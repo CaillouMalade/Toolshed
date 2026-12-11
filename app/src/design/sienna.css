@@ -729,6 +729,32 @@
   --pig: var(--sg-tint-primary);
 }
 
+/* The tuner's gauge (v0.5.0-beta.3): the arc and the long ticks in the ink line, the pivot a
+   fired clay stud, and the figures (scale, cents, Hz) in the data face like the pack's other
+   numbers. In tune, the shared rules turn the needle and the stud the success colour. */
+[data-theme="sienna"] .tg-arc {
+  stroke: var(--sg-draw);
+  stroke-width: var(--sg-ink-line);
+}
+
+[data-theme="sienna"] .tg-major,
+[data-theme="sienna"] .tg-centre {
+  stroke: var(--sg-draw);
+}
+
+[data-theme="sienna"] .tg-needle circle {
+  fill: var(--sg-strata-4);
+  stroke: var(--sg-draw);
+  stroke-width: var(--sg-ink-line);
+}
+
+[data-theme="sienna"] .tg-label,
+[data-theme="sienna"] .tuner-cents-value,
+[data-theme="sienna"] .tuner-hz {
+  font-family: var(--sg-font-mono);
+  font-variation-settings: normal;
+}
+
 /* The small wells (the tuning, the beats in a bar, the steady metronome's tempo): as tall as a
    small button beside them. */
 [data-theme="sienna"] .select.select-sm,

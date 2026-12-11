@@ -170,6 +170,8 @@ describe("the tracker: steady readings", () => {
     const [first, second] = feed(t, [est(40.123), est(40.12)]);
     expect(first).toBeNull();
     expect(second).toMatchObject({ name: "E", octave: 2, cents: 12, inTune: false, held: false });
+    // The frequency heard: the note and its cents before they are rounded (the block that showed it).
+    expect(second!.hz).toBeCloseTo(midiToHz(40.12), 2);
     const wobble = feed(t, Array.from({ length: 30 }, (_, i) => est(40.12 + (i % 2 ? 0.004 : -0.004))), 0.1);
     expect(new Set(wobble.map((r) => r!.cents))).toEqual(new Set([12]));
   });

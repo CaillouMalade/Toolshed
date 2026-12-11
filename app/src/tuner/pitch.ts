@@ -505,6 +505,8 @@ export interface TunerReading {
   inTune: boolean;
   /** No fresh pitch for a moment: the last reading, held. */
   held: boolean;
+  /** The pitch heard, in Hz: the note and its smoothed cents (before they are rounded). */
+  hz: number;
 }
 
 export interface TrackerOptions {
@@ -625,7 +627,7 @@ export class PitchTracker {
     const note = this.note!;
     const { name, octave } = noteName(note);
     const cents = Math.max(-50, Math.min(50, this.shown));
-    return { midi: note, name, octave, cents, inTune: this.inTune, held };
+    return { midi: note, name, octave, cents, inTune: this.inTune, held, hz: midiToHz(note + this.cents / 100) };
   }
 }
 

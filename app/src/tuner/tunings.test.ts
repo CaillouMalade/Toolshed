@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type TunerReading } from "./pitch";
 import { nearestString, readTuning, spell, TUNINGS, tuningById } from "./tunings";
 
-const reading = (midi: number, cents: number, inTune = Math.abs(cents) <= 5): TunerReading => ({ midi, name: "", octave: 0, cents, inTune, held: false });
+const reading = (midi: number, cents: number, inTune = Math.abs(cents) <= 5): TunerReading => ({ midi, name: "", octave: 0, cents, inTune, held: false, hz: 440 * 2 ** ((midi + cents / 100 - 69) / 12) });
 const by = (id: string) => tuningById(id);
 
 describe("tunings (proto-tuner)", () => {

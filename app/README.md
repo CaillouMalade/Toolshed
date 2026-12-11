@@ -21,7 +21,9 @@ What it does:
   mix too.
 - **Utilities** (the top bar's button, with or without a song): a narrow panel on the right edge,
   over whatever is open, with a steady metronome (30 to 250 BPM, tap tempo, 2 to 7 beats a bar
-  with the first accented, its own volume) and a chromatic tuner with tunings. The metronome
+  with the first accented, its own volume) and a chromatic tuner with tunings: a needle gauge
+  from −50 to +50 cents, the note with its octave, the cents and the Hz, green when in tune
+  (5 cents each way), and in a tuning the string it tunes to. The metronome
   keeps clicking while the song is looked at or played; closing the panel (the button, its X or
   Esc) stops both. Not on Android.
 - **Keyboard:** Space plays or pauses; left and right skip 10 s; Up and Down choose a mixer row
@@ -76,8 +78,11 @@ What it does:
 
 ## Design
 
-The interface follows Arthur's design language "Pastel Hand-Drawn": cream paper, pencil-line
-boxes, pastel washes a little off the lines, and the font Shantell Sans.
+The interface has two looks from Arthur's design packs, picked in Settings > Theme. "Sienna Grit"
+is the default since v0.5.0-beta.3: flat earth colours, ink outlines, worn paint over clay, the
+fonts Geologica and Spline Sans Mono. "Pastel Hand-Drawn", the app's first look, has cream paper,
+pencil-line boxes, pastel washes a little off the lines, and the font Shantell Sans. Someone who
+chose it before keeps it.
 
 - `src/design/tokens.css` is the one place colours, sizes, fonts and textures are defined. It
   mirrors the design pack, which lives outside this repository; change the pack first, then
@@ -86,12 +91,11 @@ boxes, pastel washes a little off the lines, and the font Shantell Sans.
   loads nothing from the network.
 - `src/styles.css` holds the pack's components, then the app's screens.
 - Each separated part has one pastel everywhere it appears (`--stem-<name>` in the tokens).
-- Settings > Theme offers a second look, "Sienna Grit" (flat earth colours, ink outlines, worn
-  paint over clay, the fonts Geologica and Spline Sans Mono). It is one token layer,
+- Sienna Grit is one token layer,
   `src/design/sienna.css`, active under `<html data-theme="sienna">`: it maps the app's variables
   to the pack's tokens and restyles only buttons, fields, checks, sliders, cards, dialogs, tags and
   the waveforms. It follows the same light or dark setting. The choice is saved on this computer
-  (`src/design/theme.ts`); the default look does not change. `src/design/sienna.test.ts` holds its
+  (`src/design/theme.ts`); with nothing saved it is Sienna Grit. `src/design/sienna.test.ts` holds its
   contrast checks.
 - Why each choice was made, and the contrast and keyboard checks:
   [`docs/justification/app.md`](../docs/justification/app.md), section 17.
