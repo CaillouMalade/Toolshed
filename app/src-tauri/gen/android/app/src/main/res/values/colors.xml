@@ -5,4 +5,6 @@
     <color name="paper">#FFEFE2CE</color>
     <!-- Pastel Hand-Drawn's paper, src/design/tokens.css, for whoever chose it. -->
     <color name="paper_pastel">#FFFFFBF3</color>
+    <!-- Super Glass's scene (its "White" palette), src/design/themes/glass.css. -->
+    <color name="paper_glass">#FFF2F2F0</color>
 </resources>

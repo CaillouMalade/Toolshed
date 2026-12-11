@@ -1,0 +1,1211 @@
+/* Super Glass: a theme of nearly clear glass over a black-and-white world, one signal colour.
+
+   SOURCE OF TRUTH: Arthur's design pack "Super Glass" (draft 2, 2026-12-05): DESIGN.md, tokens.css
+   and the component rules of preview.html. The pack lives outside this repository and is not
+   copied into it. Every rule here applies only under <html data-theme="glass"> (design/theme.ts).
+
+   A. The pack's tokens, as --sgl-*: its "Black" palette for the dark ground, its "White" palette
+      for the light one (it ships both; Settings, Appearance picks).
+   B. The app's tokens pointed at the pack's.
+   C. The components as the pack draws them: glass panels with an edge highlight and the frit
+      band, glass capsules for buttons, wells for fields, ink for the one solid thing, dots for
+      progress.
+
+   Where the app needs what the pack does not have, or the pack's way would not suit it:
+   - The scene. The pack's glass needs something behind it to frost; an app brings its own. Here
+     it is a fixed dot field with a faint grid (body::before), in the scene's ink at low strength,
+     so text that sits straight on it (a heading between cards) still passes 4.5:1.
+   - Few blurred layers. The pack blurs every panel and every button. Here only the surfaces that
+     float blur what is behind them: the top bar, the player bar, the Utilities panel, dialogs,
+     menus, and the cards and alerts that sit on the page. A card inside a card, buttons, fields
+     and chips are tinted but not blurred (they sit on glass that is already frosted), which keeps
+     scrolling smooth in a laptop's webview.
+   - No liquid edge. The pack's lens is a script and works in Chromium only; a theme is one
+     stylesheet, and WKWebView (macOS) would drop the whole backdrop-filter on it. The glass is
+     the pack's "plain frost" fallback, with its highlights and frit.
+   - Fonts. The pack loads Geist, Geist Mono and Doto from Google Fonts; the app never loads
+     anything from the network and bundling them touches shared files (licences, Tauri configs),
+     so the stacks name them first and fall back to the system's own faces: SF Pro and SF Mono on
+     a Mac, Segoe UI Variable and Cascadia on Windows. Numbers take the mono face (the pack's
+     Doto falls back to Geist Mono the same way).
+   - Six parts. The pack has one colour; the mixer needs six fills that tell the parts apart. They
+     are smoked tints (low chroma) of six hues, the ink reading on each.
+   - In tune. The pack's signal is for live states and errors; the base theme turns the tuner
+     the success colour when in tune. Here success is the ink, so "in tune" is shown by shape:
+     the needle's pivot becomes a filled dot and the zone fills (the pack's "filled = done"). */
+
+/* ===================== A. The pack's tokens ===================== */
+:root[data-theme="glass"] {
+  /* The glass recipe (the pack's §5). The light direction is fixed at the pack's 315deg (top
+     left), so the highlight offsets are written out (sx = sy = 0.7071). */
+  --sgl-blur: 14px;
+  --sgl-blur-sheet: 24px;
+  --sgl-specular: 0.75;
+  --sgl-radius: 30px;
+  --sgl-radius-md: 18px;
+  --sgl-radius-sm: 10px;
+  --sgl-radius-pill: 999px;
+  --sgl-frit: 22px;
+  --sgl-ease-liquid: cubic-bezier(0.34, 1.45, 0.5, 1);
+  --sgl-font-sans: "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --sgl-font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  --sgl-font-dots: "Doto", var(--sgl-font-mono);
+  --sgl-tracking-mono: 0.12em;
+
+  /* ---------- Light ground: the pack's "White" palette ---------- */
+  --sgl-scene: #F2F2F0;
+  --sgl-scene-fg: #0A0A0A;
+  --sgl-ink: #0A0A0A;
+  --sgl-ink-soft: #454545;
+  --sgl-line: #626262;
+  --sgl-on-ink: #FFFFFF;
+  --sgl-signal: #C01C11;
+  --sgl-signal-text: #91120A;
+  /* The glass: the tint at the pack's opacity (0.62), and its toning of what is behind. */
+  --sgl-glass: rgba(255, 255, 255, 0.62);
+  --sgl-glass-well: rgba(255, 255, 255, 0.55);
+  --sgl-glass-face: contrast(0.6) brightness(1.25);
+  /* Fills on glass: a clear capsule, its hover, the pack's tab lens. */
+  --sgl-fill: rgba(255, 255, 255, 0.5);
+  --sgl-fill-hover: rgba(255, 255, 255, 0.85);
+  --sgl-lens: rgba(10, 10, 10, 0.1);
+  --sgl-hairline: rgba(10, 10, 10, 0.14);
+  --sgl-spec-hi: rgba(255, 255, 255, 0.95);
+  --sgl-spec-lo: rgba(255, 255, 255, 0.5);
+  --sgl-spec-glow: rgba(255, 255, 255, 0.35);
+  --sgl-frit-dot: rgba(0, 0, 0, 0.2);
+  --sgl-scene-dot: rgba(10, 10, 10, 0.2);
+  --sgl-scene-grid: rgba(10, 10, 10, 0.05);
+  --sgl-shadow: rgba(0, 0, 0, 0.18);
+  --sgl-backdrop: rgba(0, 0, 0, 0.3);
+  /* Solid equivalents of the glass, for what code paints and for measuring contrast: the face
+     over the scene, the well on it. */
+  --sgl-face: #F7F7F6;
+  --sgl-well: #ECECEA;
+  --sgl-well-hover: #E4E4E2;
+  --sgl-tex-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M5.5 11.5l3.6 3.6 7.4-8.2' fill='none' stroke='%23FFFFFF' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+/* ---------- Dark ground: the pack's "Black" palette (its default) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="glass"] {
+    --sgl-scene: #000000;
+    --sgl-scene-fg: #FFFFFF;
+    --sgl-ink: #FFFFFF;
+    --sgl-ink-soft: #BDBDBD;
+    --sgl-line: #8C8C8C;
+    --sgl-on-ink: #000000;
+    --sgl-signal: #FF3D2E;
+    --sgl-signal-text: #FF8A7E;
+    --sgl-glass: rgba(22, 22, 22, 0.5);
+    --sgl-glass-well: rgba(22, 22, 22, 0.55);
+    --sgl-glass-face: contrast(0.8) brightness(0.42);
+    --sgl-fill: rgba(255, 255, 255, 0.07);
+    --sgl-fill-hover: rgba(255, 255, 255, 0.14);
+    --sgl-lens: rgba(255, 255, 255, 0.16);
+    --sgl-hairline: rgba(255, 255, 255, 0.16);
+    --sgl-spec-hi: rgba(255, 255, 255, 0.75);
+    --sgl-spec-lo: rgba(255, 255, 255, 0.38);
+    --sgl-spec-glow: rgba(255, 255, 255, 0.22);
+    --sgl-frit-dot: rgba(255, 255, 255, 0.32);
+    --sgl-scene-dot: rgba(255, 255, 255, 0.3);
+    --sgl-scene-grid: rgba(255, 255, 255, 0.06);
+    --sgl-shadow: rgba(0, 0, 0, 0.55);
+    --sgl-backdrop: rgba(0, 0, 0, 0.45);
+    --sgl-face: #0E0E0E;
+    --sgl-well: #141414;
+    --sgl-well-hover: #1C1C1C;
+    --sgl-tex-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M5.5 11.5l3.6 3.6 7.4-8.2' fill='none' stroke='%23000000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+}
+
+/* The pack's fallbacks (§8). No backdrop-filter: the glass rises to 0.88. Reduced transparency:
+   nearly solid, no blur. More contrast: solid, soft text and lines become ink, no frit. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-theme="glass"] {
+    --sgl-glass: rgba(247, 247, 246, 0.88);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root[data-theme="glass"] {
+      --sgl-glass: rgba(14, 14, 14, 0.88);
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme="glass"] {
+    --sgl-glass: var(--sgl-face);
+    --sgl-blur: 0px;
+    --sgl-blur-sheet: 0px;
+    --sgl-frit-dot: rgba(0, 0, 0, 0.12);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-theme="glass"] {
+    --sgl-glass: var(--sgl-face);
+    --sgl-ink-soft: var(--sgl-ink);
+    --sgl-line: var(--sgl-ink);
+    --sgl-frit: 0px;
+  }
+}
+
+/* ===================== B. The app's tokens, pointed at the pack's ===================== */
+:root[data-theme="glass"] {
+  color-scheme: light dark;
+
+  /* ---------- Ground, ink and lines ---------- */
+  --color-paper: var(--sgl-scene);
+  --color-paper-raised: var(--sgl-face);
+  --color-paper-sunken: var(--sgl-well);
+  --color-paper-sunken-hover: var(--sgl-well-hover);
+  --color-ink: var(--sgl-ink);
+  --color-ink-soft: var(--sgl-ink-soft);
+  /* The pack has one secondary text colour; the app's third is the same in the light ground
+     (anything lighter fails 4.5:1 on glass over black) and a step under it in the dark one. */
+  --color-ink-muted: var(--sgl-ink-soft);
+  --color-line: var(--sgl-line);
+  --color-line-faint: #C4C4C2;
+  --color-rule: #D9D9D7;
+  --color-focus: var(--sgl-ink);
+  --color-scrollbar: var(--sgl-line);
+  --color-selection: #D4D4D2;
+  --color-pill-label: var(--sgl-ink-soft);
+  --color-scrim: var(--sgl-backdrop);
+
+  /* ---------- Roles: ink is the one solid thing ---------- */
+  --color-primary: var(--sgl-ink);
+  --color-primary-hover: #2E2E2E;
+  --color-secondary: var(--sgl-well);
+  /* Status by shape (the alerts' icons), not by colour: the ink, the signal for errors. The
+     washes behind them are the glass. */
+  --color-success-bg: var(--sgl-face);
+  --color-success-fg: var(--sgl-ink);
+  --color-warning-bg: var(--sgl-face);
+  --color-warning-fg: var(--sgl-ink);
+  --color-danger-bg: var(--sgl-face);
+  --color-danger-fg: var(--sgl-signal-text);
+  --color-info-bg: var(--sgl-face);
+  --color-info-fg: var(--sgl-ink);
+
+  /* ---------- The six parts: smoked tints, ink on each, a deeper line of the same hue over
+     what has played. The app's washes are the same six. ---------- */
+  --color-rose: #EDD9DD;
+  --color-peach: #EEDFCC;
+  --color-peach-deep: #E5D1B8;
+  --color-butter: #E6E4C9;
+  --color-mint: #D2E6D9;
+  --color-sky: #D3E0EC;
+  --color-lavender: #DED9EF;
+  --color-hatch-rose: #9D6A76;
+  --color-hatch-peach: #977651;
+  --color-hatch-butter: #7F7D45;
+  --color-hatch-mint: #4E8667;
+  --color-hatch-sky: #55799B;
+  --color-hatch-lavender: #7467A3;
+  --stem-vocals: var(--color-rose);     --stem-vocals-hatch: var(--color-hatch-rose);
+  --stem-drums: var(--color-peach);     --stem-drums-hatch: var(--color-hatch-peach);
+  --stem-bass: var(--color-sky);        --stem-bass-hatch: var(--color-hatch-sky);
+  --stem-guitar: var(--color-mint);     --stem-guitar-hatch: var(--color-hatch-mint);
+  --stem-piano: var(--color-lavender);  --stem-piano-hatch: var(--color-hatch-lavender);
+  --stem-other: var(--color-butter);    --stem-other-hatch: var(--color-hatch-butter);
+
+  /* ---------- Type: words in the sans, labels in the mono, numbers in dots (mono) ---------- */
+  --font-hand: var(--sgl-font-sans);
+  --font-mono: var(--sgl-font-mono);
+  --vary-display: normal;
+  --vary-ui: normal;
+  --vary-body: normal;
+  --vary-note: normal;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2.25rem;
+  --text-3xl: clamp(2.5rem, 1.8rem + 3vw, 4rem);
+  --weight-light: 300;
+  --leading-tight: 1.05;
+  --leading-snug: 1.25;
+  --leading-body: 1.55;
+  --tracking-display: -0.025em;
+  --content-width: 64ch;
+
+  /* ---------- Shape: smooth and concentric, nothing off its lines ---------- */
+  --radius-box: var(--sgl-radius);
+  --radius-wash: 14px;
+  --radius-pill: var(--sgl-radius-pill);
+  --radius-input: var(--sgl-radius-md);
+  --radius-blob: 50%;
+  --overshoot: 0px;
+  --wash-x: 0px;
+  --wash-y: 0px;
+  --wash-rotate: 0deg;
+  --wash-x-alt: 0px;
+  --wash-y-alt: 0px;
+  --wash-rotate-alt: 0deg;
+  --wash-x-sm: 0px;
+  --wash-y-sm: 0px;
+  --waveform-line: 1.5;
+  --shadow-float: 0 12px 36px -8px var(--sgl-shadow);
+  --shadow-bar: 0 10px 30px -10px var(--sgl-shadow);
+
+  /* ---------- Motion: things move with the liquid ease, colours fade ---------- */
+  --duration-fast: 140ms;
+  --duration-base: 260ms;
+  --duration-slow: 420ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-bounce: var(--sgl-ease-liquid);
+
+  /* ---------- Textures: flat; the drawn lines become hairlines ---------- */
+  --tex-paper: none;
+  --tex-tooth: none;
+  --tex-loop: none;
+  --tex-tick: var(--sgl-tex-tick);
+  --tex-writeline: linear-gradient(transparent 2.5px, var(--sgl-line) 2.5px 3.5px, transparent 3.5px);
+  --tex-writeline-focus: linear-gradient(transparent 1.5px, var(--sgl-ink) 1.5px 4.5px, transparent 4.5px);
+  --tex-writeline-error: linear-gradient(transparent 1.5px, var(--sgl-signal) 1.5px 4.5px, transparent 4.5px);
+  --tex-stroke: linear-gradient(transparent calc(50% - 0.5px), var(--color-line-faint) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+  --tex-chevron: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="glass"] {
+    --color-ink-muted: #ADADAD;
+    --color-line-faint: #3A3A3A;
+    --color-rule: #262626;
+    --color-selection: #3A3A3A;
+    --color-primary-hover: #DCDCDC;
+
+    --color-rose: #4B3036;
+    --color-peach: #4A3A27;
+    --color-peach-deep: #56432B;
+    --color-butter: #403F27;
+    --color-mint: #27402F;
+    --color-sky: #283A4B;
+    --color-lavender: #36304F;
+    --color-hatch-rose: #C28E9A;
+    --color-hatch-peach: #C6A57D;
+    --color-hatch-butter: #B1AF72;
+    --color-hatch-mint: #79B192;
+    --color-hatch-sky: #84A7C9;
+    --color-hatch-lavender: #A396D0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="glass"] {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}
+
+/* ===================== C. Components, as the pack draws them ===================== */
+
+/* ---------- The scene: a fixed dot field and a faint grid, for the glass to frost ----------
+   Fixed on its own layer, so scrolling the page moves nothing in it. The dots fade towards the
+   middle (a radial mask), where the cards are. */
+[data-theme="glass"] body {
+  background-color: var(--sgl-scene);
+  font-weight: 400;
+  letter-spacing: -0.005em;
+}
+
+[data-theme="glass"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, var(--sgl-scene-dot) 0 1.6px, transparent 2.1px) 0 0 / 14px 14px,
+    linear-gradient(var(--sgl-scene-grid) 1px, transparent 1px) 0 0 / 100% 112px,
+    linear-gradient(90deg, var(--sgl-scene-grid) 1px, transparent 1px) 0 0 / 112px 100%;
+  -webkit-mask-image: radial-gradient(ellipse 70% 80% at 100% 100%, #000 10%, transparent 75%), radial-gradient(ellipse 55% 60% at 0% 0%, #000 5%, transparent 70%), linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35));
+  mask-image: radial-gradient(ellipse 70% 80% at 100% 100%, #000 10%, transparent 75%), radial-gradient(ellipse 55% 60% at 0% 0%, #000 5%, transparent 70%), linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.35));
+}
+
+[data-theme="glass"] h1,
+[data-theme="glass"] h2,
+[data-theme="glass"] h3 {
+  font-weight: var(--weight-medium);
+}
+
+[data-theme="glass"] h2 {
+  letter-spacing: -0.02em;
+}
+
+[data-theme="glass"] ::selection {
+  background: var(--sgl-lens);
+  color: var(--color-ink);
+}
+
+/* Focus: the pack's ink ring between two halos in the opposite colour, so it shows over any
+   colour. The outline is the ring (and what forced colours keep); the shadow is the halos. */
+[data-theme="glass"] :focus-visible {
+  outline: 2px solid var(--sgl-ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--sgl-on-ink), 0 0 0 6px var(--sgl-on-ink);
+}
+
+[data-theme="glass"] .input:focus-visible,
+[data-theme="glass"] .select:focus-visible {
+  outline: 2px solid var(--sgl-ink);
+  outline-offset: 2px;
+}
+
+/* A title that takes the focus so it is read out (tabindex -1): the ring alone, a little off the
+   words, no halos (they made a dark bar behind the text). */
+[data-theme="glass"] [tabindex="-1"]:focus-visible {
+  outline-offset: 4px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+[data-theme="glass"] .link {
+  color: var(--color-ink);
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+@media (hover: hover) {
+  [data-theme="glass"] .link:hover {
+    text-decoration-style: solid;
+    text-decoration-thickness: 2px;
+  }
+}
+
+[data-theme="glass"] .divider {
+  height: 1px;
+  background: var(--color-line-faint);
+}
+
+[data-theme="glass"] .note {
+  font-style: normal;
+  font-size: var(--text-md);
+}
+
+[data-theme="glass"] .sources-or {
+  font-style: normal;
+}
+
+[data-theme="glass"] kbd {
+  font-family: var(--sgl-font-mono);
+  font-size: var(--text-xs);
+  border-color: var(--sgl-line);
+  border-radius: 7px;
+  background: var(--sgl-glass-well);
+  transform: none;
+}
+
+[data-theme="glass"] .shortcut-help span:nth-child(even) kbd {
+  transform: none;
+}
+
+/* Numbers people compare, in the dot face (the mono here). */
+[data-theme="glass"] .time,
+[data-theme="glass"] .db,
+[data-theme="glass"] .progress-pct,
+[data-theme="glass"] .pb-speed-value,
+[data-theme="glass"] .transpose-value,
+[data-theme="glass"] .tuner-hz,
+[data-theme="glass"] .tuner-cents-value,
+[data-theme="glass"] .tg-label,
+[data-theme="glass"] .track-time {
+  font-family: var(--sgl-font-dots);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* ---------- Glass: every .sketch (cards, alerts, dialogs, menus, pop-overs) ----------
+   The app's pencil box lives on ::before and its wash on ::after. Here ::after is the glass body
+   (tint, frost, edge highlights) and ::before the frit band on the cards. The element carries
+   the shadow. */
+[data-theme="glass"] .sketch {
+  --wash: var(--sgl-glass);
+  border-radius: var(--sgl-radius);
+  box-shadow: 0 12px 36px -8px var(--sgl-shadow);
+}
+
+[data-theme="glass"] .sketch::after,
+[data-theme="glass"] .sketch.alt::after {
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  transform: none;
+  background-color: var(--wash);
+  background-image: none;
+  box-shadow:
+    inset 1.06px 1.06px 0 -0.5px var(--sgl-spec-hi),
+    inset -0.7px -0.7px 0 -0.5px var(--sgl-spec-lo),
+    inset 0 0 0 1px var(--sgl-hairline),
+    inset 7px 7px 22px -14px var(--sgl-spec-glow);
+  transition: none;
+}
+
+/* Only what sits on the page, or floats over it (menus, pop-overs), frosts it; glass inside glass
+   is tinted, not blurred again. */
+[data-theme="glass"] .sketch:not(.sketch .sketch):not(.progress-bar)::after,
+[data-theme="glass"] .menu::after,
+[data-theme="glass"] .shortcuts-pop::after,
+[data-theme="glass"] .info-tip-pop::after {
+  -webkit-backdrop-filter: blur(var(--sgl-blur)) var(--sgl-glass-face);
+  backdrop-filter: blur(var(--sgl-blur)) var(--sgl-glass-face);
+}
+
+[data-theme="glass"] .sketch::before,
+[data-theme="glass"] .sketch[data-sk]::before {
+  content: none;
+}
+
+/* The frit: printed dots along the top edge of a card or a dialog, shrinking row by row. */
+[data-theme="glass"] .sketch.card::before,
+[data-theme="glass"] .sketch.dialog::before {
+  content: "";
+  inset: 0 0 auto 0;
+  height: var(--sgl-frit);
+  z-index: -1;
+  border: 0;
+  border-image: none;
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  transform: none;
+  background:
+    radial-gradient(circle, var(--sgl-frit-dot) 0 2.4px, transparent 2.9px) 0 0 / 6px 6px repeat-x,
+    radial-gradient(circle, var(--sgl-frit-dot) 0 1.8px, transparent 2.3px) 0 6px / 6px 6px repeat-x,
+    radial-gradient(circle, var(--sgl-frit-dot) 0 1.2px, transparent 1.7px) 0 12px / 6px 6px repeat-x,
+    radial-gradient(circle, var(--sgl-frit-dot) 0 0.6px, transparent 1.1px) 0 18px / 6px 6px repeat-x;
+}
+
+/* A card's title clears the frit (the pack: padding at least the frit's height). */
+[data-theme="glass"] .sketch.card {
+  padding-top: max(var(--space-5), calc(var(--sgl-frit) + var(--space-2)));
+}
+
+/* Smaller glass (the pack's .glass-sm): alerts, menus, pop-overs. */
+[data-theme="glass"] .alert,
+[data-theme="glass"] .menu,
+[data-theme="glass"] .shortcuts-pop,
+[data-theme="glass"] .info-tip-pop {
+  border-radius: 22px;
+  box-shadow: 0 6px 18px -4px var(--sgl-shadow);
+}
+
+[data-theme="glass"] .menu {
+  border-radius: var(--sgl-radius-md);
+}
+
+[data-theme="glass"] .menu-item {
+  border-radius: var(--sgl-radius-sm);
+}
+
+@media (hover: hover) {
+  [data-theme="glass"] .menu-item:not([aria-disabled="true"]):hover {
+    background: var(--sgl-fill-hover);
+  }
+}
+
+[data-theme="glass"] .alert {
+  color: var(--color-ink);
+}
+
+[data-theme="glass"] .alert p {
+  color: var(--color-ink-soft);
+}
+
+[data-theme="glass"] .alert .icon {
+  color: var(--color-ink);
+}
+
+[data-theme="glass"] .alert-danger .icon,
+[data-theme="glass"] .alert-danger strong,
+[data-theme="glass"] .error-head h2 {
+  color: var(--sgl-signal-text);
+}
+
+/* ---------- Dialog: the pack's glass sheet, rising over a dimmed, faintly blurred page ---------- */
+[data-theme="glass"] .dialog {
+  --sgl-blur: var(--sgl-blur-sheet);
+  --sgl-spec-hi: rgba(255, 255, 255, 1);
+  padding-top: var(--space-6);
+  box-shadow: 0 24px 72px -16px var(--sgl-shadow);
+}
+
+[data-theme="glass"] .dialog::backdrop {
+  background: var(--sgl-backdrop);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+[data-theme="glass"] .dialog[open] {
+  animation: sgl-rise var(--duration-slow) var(--sgl-ease-liquid);
+}
+
+/* Movement only: while an element is under full opacity the browser cannot frost what is behind
+   its glass (the pack: never opacity on glass), so a fade would show it clear, then frosted. */
+@keyframes sgl-rise {
+  from {
+    transform: translateY(16px) scale(0.94);
+  }
+}
+
+/* ---------- The top bar and the player bar: floating glass ---------- */
+[data-theme="glass"] .topbar,
+[data-theme="glass"] .player-bar {
+  isolation: isolate;
+  background: none;
+  box-shadow: none;
+}
+
+/* On the phone the top bar scrolls away with the page (phone.css makes it static): it stays the
+   box its glass is drawn in. */
+html.android[data-theme="glass"] .topbar {
+  position: relative;
+}
+
+/* The strip between a floating bar and the window's edge hides what scrolls under it. */
+[data-theme="glass"] .topbar {
+  background: linear-gradient(var(--sgl-scene) 0 var(--space-2), transparent var(--space-2));
+}
+
+[data-theme="glass"] .player-bar {
+  background: linear-gradient(transparent calc(100% - var(--space-2)), var(--sgl-scene) calc(100% - var(--space-2)));
+}
+
+[data-theme="glass"] .topbar::before,
+[data-theme="glass"] .player-bar::before {
+  content: "";
+  position: absolute;
+  inset: var(--space-2) var(--space-3);
+  z-index: -1;
+  border-radius: 26px;
+  background: var(--sgl-glass);
+  -webkit-backdrop-filter: blur(var(--sgl-blur)) var(--sgl-glass-face);
+  backdrop-filter: blur(var(--sgl-blur)) var(--sgl-glass-face);
+  box-shadow:
+    inset 1.06px 1.06px 0 -0.5px var(--sgl-spec-hi),
+    inset -0.7px -0.7px 0 -0.5px var(--sgl-spec-lo),
+    inset 0 0 0 1px var(--sgl-hairline),
+    0 10px 30px -10px var(--sgl-shadow);
+  pointer-events: none;
+}
+
+[data-theme="glass"] .topbar-inner {
+  padding: calc(var(--space-2) + var(--space-3)) calc(var(--space-3) + var(--space-5)) calc(var(--space-2) + var(--space-3));
+}
+
+[data-theme="glass"] .player-bar-inner {
+  padding: calc(var(--space-2) + var(--space-3)) calc(var(--space-3) + var(--space-5));
+}
+
+/* Narrow: the bars' content keeps the base's 24 px from the window's edge, so a menu opened from
+   the top bar still fits beside the scrollbar. */
+@container app (max-width: 720px) {
+  [data-theme="glass"] .topbar-inner,
+  [data-theme="glass"] .player-bar-inner {
+    padding-inline: var(--space-5);
+  }
+
+  /* The pack's buttons are smaller than the base's, so Fix sits further right when the bar wraps
+     and its menu (two sentences wide) ran past the window. It spans the app under the button
+     instead, as the base does on a phone, short of a docked Utilities panel. */
+  [data-theme="glass"] .fix-menu .menu {
+    position: fixed;
+    top: auto;
+    inset-inline: var(--space-4) calc(var(--utilities-dock, 0px) + var(--space-4));
+    min-width: 0;
+    max-width: none;
+    margin-top: var(--space-2);
+  }
+}
+
+[data-theme="glass"] .topbar .divider {
+  display: none;
+}
+
+/* The brand: words in the sans, medium. */
+[data-theme="glass"] .brand {
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.02em;
+}
+
+/* ---------- Buttons: glass capsules; the primary is the one solid thing ----------
+   The app's loop (::before) is not drawn; its wash (::after) is the capsule. Every --wash the
+   app sets (a part's chip, the toggles) still fills it. */
+[data-theme="glass"] .btn {
+  --wash: var(--sgl-fill);
+  font-family: var(--sgl-font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  letter-spacing: -0.005em;
+  transition: transform var(--duration-base) var(--sgl-ease-liquid);
+}
+
+[data-theme="glass"] .btn::before,
+[data-theme="glass"] .btn[data-sk]::before,
+[data-theme="glass"] .btn-ghost:disabled::before,
+[data-theme="glass"] .btn-ghost[aria-disabled="true"]::before {
+  display: none;
+}
+
+[data-theme="glass"] .btn::after,
+[data-theme="glass"] .btn-icon::after {
+  inset: 0;
+  border-radius: inherit;
+  transform: none;
+  background-color: var(--wash);
+  background-image: none;
+  box-shadow:
+    inset 1.06px 1.06px 0 -0.5px var(--sgl-spec-hi),
+    inset -0.7px -0.7px 0 -0.5px var(--sgl-spec-lo),
+    inset 0 0 0 1px var(--sgl-hairline);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+[data-theme="glass"] .btn-icon,
+[data-theme="glass"] .btn-icon::after {
+  border-radius: 50%;
+}
+
+[data-theme="glass"] .btn-sm {
+  font-size: var(--text-xs);
+}
+
+[data-theme="glass"] .btn-lg {
+  font-size: var(--text-md);
+}
+
+[data-theme="glass"] .btn-primary {
+  --wash: var(--sgl-ink);
+  color: var(--sgl-on-ink);
+  font-weight: var(--weight-semibold);
+}
+
+[data-theme="glass"] .btn-primary::after {
+  box-shadow: inset 1.06px 1.06px 0 -0.5px rgba(255, 255, 255, 0.5), inset -0.7px -0.7px 0 -0.5px rgba(0, 0, 0, 0.25);
+}
+
+[data-theme="glass"] .btn-secondary {
+  --wash: var(--sgl-fill-hover);
+}
+
+[data-theme="glass"] .btn-danger {
+  --wash: var(--sgl-fill);
+  color: var(--sgl-signal-text);
+}
+
+[data-theme="glass"] .btn-ghost {
+  --wash: transparent;
+}
+
+[data-theme="glass"] .btn-ghost::after {
+  box-shadow: none;
+}
+
+[data-theme="glass"] .btn:disabled,
+[data-theme="glass"] .btn[aria-disabled="true"] {
+  --wash: transparent;
+  color: var(--color-ink-soft);
+  transform: none;
+}
+
+[data-theme="glass"] .btn:disabled::after,
+[data-theme="glass"] .btn[aria-disabled="true"]::after {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-line-faint);
+}
+
+/* Press squashes the capsule to 96 %, hover swells it to 103 % (the pack's liquid ease). */
+[data-theme="glass"] .btn:not(:disabled):not([aria-disabled="true"]):active {
+  transform: scale(0.96);
+  transition-duration: var(--duration-fast);
+}
+
+[data-theme="glass"] .btn:not(:disabled):not([aria-disabled="true"]):active::after {
+  transform: none;
+}
+
+@media (hover: hover) {
+  [data-theme="glass"] .btn:not(:disabled):not([aria-disabled="true"]):hover {
+    --wash: var(--sgl-fill-hover);
+    transform: scale(1.03);
+  }
+
+  [data-theme="glass"] .btn:not(:disabled):not([aria-disabled="true"]):active {
+    transform: scale(0.96);
+  }
+
+  [data-theme="glass"] .btn:not(:disabled):not([aria-disabled="true"]):hover::after {
+    transform: none;
+  }
+
+  [data-theme="glass"] .btn-primary:not(:disabled):not([aria-disabled="true"]):hover {
+    --wash: var(--color-primary-hover);
+  }
+
+  [data-theme="glass"] .btn-ghost:not(:disabled):not([aria-disabled="true"]):hover::after {
+    background-image: none;
+    box-shadow: inset 0 0 0 1px var(--sgl-hairline);
+  }
+
+  [data-theme="glass"] .input:hover,
+  [data-theme="glass"] .select:hover {
+    border-color: var(--color-ink-soft);
+    background-color: var(--sgl-glass-well);
+  }
+
+  [data-theme="glass"] .check input:not(:disabled):not([aria-disabled="true"]):hover {
+    border-color: var(--color-ink-soft);
+    background-color: var(--sgl-glass-well);
+  }
+
+  [data-theme="glass"] .slider:hover::-webkit-slider-thumb {
+    transform: scale(1.1);
+  }
+}
+
+/* A button that stays pressed (a preset, the loop, a part heard; Utilities while open): the
+   pack's tab lens, a clear capsule a shade lighter, with a bold label still underlined. */
+[data-theme="glass"] .btn-toggle-text.on,
+[data-theme="glass"] .utilities-toggle[aria-expanded="true"] {
+  --wash: var(--sgl-lens);
+  font-weight: var(--weight-semibold);
+}
+
+[data-theme="glass"] .btn-toggle-text.on::after,
+[data-theme="glass"] .utilities-toggle[aria-expanded="true"]::after {
+  box-shadow:
+    inset 1.06px 1.06px 0 -0.5px var(--sgl-spec-hi),
+    inset 0 0 0 1.5px var(--sgl-ink);
+}
+
+[data-theme="glass"] .btn-toggle-text.on {
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1px;
+}
+
+@media (hover: hover) {
+  [data-theme="glass"] .btn-toggle-text.on:not(:disabled):not([aria-disabled="true"]):hover,
+  [data-theme="glass"] .utilities-toggle[aria-expanded="true"]:not(:disabled):hover {
+    --wash: var(--sgl-lens);
+  }
+
+  /* A heard part's chip keeps its part's tint under the pointer. */
+  [data-theme="glass"] .part-chip.on:not(:disabled):hover {
+    --wash: inherit;
+  }
+}
+
+/* A part's chip: its tint while heard, clear glass when not. */
+[data-theme="glass"] .part-chip:not(.on)::after {
+  background-color: var(--sgl-fill);
+}
+
+/* The top bar's Library | New track pill: one capsule, a hairline between its halves. */
+[data-theme="glass"] .split-pill::before {
+  inset: 0;
+  border: 0;
+  border-radius: var(--sgl-radius-pill);
+  transform: none;
+  box-shadow: inset 0 0 0 1px var(--sgl-hairline);
+}
+
+[data-theme="glass"] .split-half::after {
+  box-shadow: none;
+}
+
+[data-theme="glass"] .split-half:first-child::after {
+  border-radius: var(--sgl-radius-pill) 0 0 var(--sgl-radius-pill);
+}
+
+[data-theme="glass"] .split-half:last-child::after {
+  border-radius: 0 var(--sgl-radius-pill) var(--sgl-radius-pill) 0;
+}
+
+[data-theme="glass"] .split-pill .split-half:not(:disabled):not([aria-disabled="true"]):hover,
+[data-theme="glass"] .split-pill .split-half:not(:disabled):not([aria-disabled="true"]):active {
+  transform: none;
+}
+
+[data-theme="glass"] .split-line {
+  width: 1px;
+  height: 56%;
+  border-radius: 0;
+  background: var(--sgl-line);
+  transform: none;
+}
+
+/* ---------- Fields: wells in the glass ---------- */
+[data-theme="glass"] .input,
+[data-theme="glass"] .select {
+  padding: 10px 16px;
+  border: 1px solid var(--sgl-line);
+  border-radius: var(--sgl-radius-md);
+  background-color: var(--sgl-glass-well);
+  background-image: none;
+  transition: border-color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
+}
+
+[data-theme="glass"] .input::placeholder {
+  color: var(--color-ink-soft);
+  font-style: normal;
+}
+
+[data-theme="glass"] .input:focus-visible,
+[data-theme="glass"] .select:focus-visible {
+  border-color: var(--sgl-ink);
+  background-color: var(--sgl-glass-well);
+}
+
+[data-theme="glass"] .select,
+[data-theme="glass"] .select:focus-visible {
+  padding-right: 44px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--sgl-ink) 50%), linear-gradient(135deg, var(--sgl-ink) 50%, transparent 50%);
+  background-position: calc(100% - 22px) 52%, calc(100% - 16px) 52%;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+}
+
+/* The list a select opens is drawn by the system: plain ink on white, as the pack sets it. */
+[data-theme="glass"] .select option {
+  color: #111111;
+  background: #FFFFFF;
+}
+
+[data-theme="glass"] .select.select-sm,
+[data-theme="glass"] .input.steady-bpm {
+  padding-block: 4px;
+}
+
+[data-theme="glass"] .select.select-sm {
+  padding-left: 12px;
+  padding-right: 34px;
+  background-position: calc(100% - 19px) 52%, calc(100% - 13px) 52%;
+}
+
+[data-theme="glass"] .input.steady-bpm {
+  padding-inline: 8px;
+  font-family: var(--sgl-font-dots);
+}
+
+[data-theme="glass"] .input[aria-invalid="true"] {
+  border: 1.5px solid var(--sgl-signal);
+}
+
+/* ---------- Checkboxes and radios: a small well; checked is ink, with an on-ink tick ---------- */
+[data-theme="glass"] .check {
+  gap: var(--space-3);
+}
+
+[data-theme="glass"] .check input,
+[data-theme="glass"] .model-choice input,
+[data-theme="glass"] .setup-choice input[type="radio"] {
+  margin: 0;
+  border: 1.5px solid var(--sgl-line);
+  border-radius: 7px;
+  background: var(--sgl-glass-well);
+  box-shadow: none;
+  transform: none;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+
+[data-theme="glass"] .check input[type="checkbox"]:checked {
+  border-color: var(--sgl-ink);
+  background: var(--sgl-tex-tick) center / 100% 100% no-repeat, var(--sgl-ink);
+}
+
+[data-theme="glass"] .check input[type="checkbox"]:checked::after {
+  content: none;
+}
+
+[data-theme="glass"] .check input[type="radio"],
+[data-theme="glass"] .model-choice input,
+[data-theme="glass"] .setup-choice input[type="radio"] {
+  border-radius: 50%;
+}
+
+[data-theme="glass"] .check input[type="radio"]:checked,
+[data-theme="glass"] .model-choice input:checked,
+[data-theme="glass"] .setup-choice input[type="radio"]:checked {
+  border-color: var(--sgl-ink);
+  background: radial-gradient(circle, var(--sgl-on-ink) 0 3px, transparent 3.5px), var(--sgl-ink);
+}
+
+[data-theme="glass"] .setup-choice input[type="radio"]::before {
+  content: none;
+}
+
+[data-theme="glass"] .check input:disabled {
+  border-color: var(--color-line-faint);
+  border-style: solid;
+  background: transparent;
+}
+
+/* The engine and model choices: the picked one is the pack's lens, ringed in ink. */
+[data-theme="glass"] .setup-choice {
+  border-radius: 22px;
+  box-shadow: none;
+}
+
+[data-theme="glass"] .setup-choice.is-picked {
+  --wash: var(--sgl-lens);
+}
+
+[data-theme="glass"] .setup-choice.is-picked::after {
+  box-shadow: inset 1.06px 1.06px 0 -0.5px var(--sgl-spec-hi), inset 0 0 0 1.5px var(--sgl-ink);
+}
+
+[data-theme="glass"] .model-choice {
+  border-radius: var(--sgl-radius-md);
+}
+
+[data-theme="glass"] .model-choice:has(input:checked) {
+  background: var(--sgl-lens);
+  box-shadow: inset 0 0 0 1.5px var(--sgl-ink);
+}
+
+/* ---------- Sliders: a thin well and a round knob ---------- */
+[data-theme="glass"] .slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border: 1px solid var(--sgl-line);
+  border-radius: var(--sgl-radius-pill);
+  background: var(--sgl-glass-well);
+}
+
+[data-theme="glass"] .slider::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: var(--thumb, var(--sgl-ink));
+  box-shadow: inset 0 0 0 1.5px var(--sgl-ink), 0 2px 6px var(--sgl-shadow);
+  transition: transform var(--duration-base) var(--sgl-ease-liquid);
+}
+
+[data-theme="glass"] .slider:active::-webkit-slider-thumb {
+  transform: scale(0.96);
+}
+
+[data-theme="glass"] .slider[style*="--mark"] {
+  background: linear-gradient(var(--sgl-line), var(--sgl-line)) no-repeat calc(10px + (100% - 20px) * var(--mark)) 50% / 1.5px 16px;
+}
+
+/* ---------- Pills and badges: capsules with a hairline; the Beta label in mono ---------- */
+[data-theme="glass"] .pill {
+  border-radius: var(--sgl-radius-pill);
+  background: var(--sgl-glass-well);
+  box-shadow: inset 0 0 0 1px var(--sgl-line);
+  font-weight: var(--weight-medium);
+}
+
+[data-theme="glass"] .part-pill {
+  background-color: var(--wash);
+}
+
+[data-theme="glass"] .badge-beta {
+  font-family: var(--sgl-font-mono);
+  font-size: 0.6875rem;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-ink);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--sgl-line);
+}
+
+/* A part's colour: a round dot with a faint ring. */
+[data-theme="glass"] .swatch {
+  border-radius: 50%;
+  background: var(--wash, var(--sgl-well));
+  box-shadow: inset 0 0 0 1px var(--sgl-line);
+}
+
+/* ---------- Progress: counted in dots (the pack's dot meter) ---------- */
+[data-theme="glass"] .progress-bar.sketch {
+  height: 12px;
+  border-radius: 0;
+  box-shadow: none;
+  background: radial-gradient(circle, var(--sgl-line) 0 2px, transparent 2.5px) 0 50% / 12px 12px repeat-x;
+}
+
+[data-theme="glass"] .progress-bar.sketch::after {
+  content: none;
+}
+
+[data-theme="glass"] .progress-fill {
+  border-radius: 0;
+  background: radial-gradient(circle, var(--sgl-ink) 0 4px, transparent 4.5px) 0 50% / 12px 12px repeat-x;
+  transform: none;
+  clip-path: inset(0 calc(100% - var(--pct, 0%)) 0 0);
+  /* Snapped to whole dots, as the pack's meter. */
+  clip-path: inset(0 calc(100% - round(down, var(--pct, 0%), 12px)) 0 0);
+}
+
+/* The step being worked on, the shaded word: the lens behind it. */
+[data-theme="glass"] .stage-active .stage-label,
+[data-theme="glass"] .mark {
+  background-image: linear-gradient(var(--sgl-lens), var(--sgl-lens));
+  background-size: 100% 100%;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+  border-radius: 6px;
+}
+
+/* ---------- Mixer rows: a hairline between them; the row M and S act on is ringed ---------- */
+[data-theme="glass"] .channel::after {
+  transform: none;
+  border-radius: var(--sgl-radius-md);
+}
+
+[data-theme="glass"] .channel-focused::after {
+  box-shadow: inset 0 0 0 1.5px var(--sgl-ink);
+}
+
+[data-theme="glass"] .drop-overlay {
+  background: var(--sgl-backdrop);
+  -webkit-backdrop-filter: blur(var(--sgl-blur));
+  backdrop-filter: blur(var(--sgl-blur));
+}
+
+[data-theme="glass"] .drop-overlay-text {
+  border: 1.5px dashed var(--sgl-ink);
+  border-radius: var(--sgl-radius);
+  background: var(--sgl-glass);
+  font-weight: var(--weight-medium);
+}
+
+/* ---------- The Utilities panel: a glass sheet on the right edge ---------- */
+[data-theme="glass"] .utilities-panel {
+  isolation: isolate;
+  background: none;
+  box-shadow: inset 1px 0 0 var(--sgl-hairline), -12px 0 36px -8px var(--sgl-shadow);
+}
+
+[data-theme="glass"] .utilities-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--sgl-glass);
+  -webkit-backdrop-filter: blur(var(--sgl-blur)) var(--sgl-glass-face);
+  backdrop-filter: blur(var(--sgl-blur)) var(--sgl-glass-face);
+  box-shadow: inset 1.06px 0 0 -0.5px var(--sgl-spec-hi), inset 1px 0 0 var(--sgl-hairline);
+  pointer-events: none;
+}
+
+/* On a phone held upright it is a sheet from the bottom (phone.css): its lit edge on top. */
+html.android[data-theme="glass"] .utilities-panel {
+  box-shadow: 0 -12px 36px -8px var(--sgl-shadow);
+}
+
+html.android[data-theme="glass"] .utilities-panel::before {
+  box-shadow: inset 0 1.06px 0 -0.5px var(--sgl-spec-hi), inset 0 0 0 1px var(--sgl-hairline);
+}
+
+/* Docked beside the app: only its edge, no float. The handle on that edge is the focus colour
+   (the ink) while hovered, dragged or focused (the shared rule). */
+[data-theme="glass"] .utilities-panel[data-dock="docked"] {
+  box-shadow: inset 1px 0 0 var(--sgl-hairline);
+}
+
+/* ---------- The tuner ----------
+   The gauge in the line colour, its centre and needle in ink; the pivot is a ring while it
+   listens and a filled dot in tune. Figures in the dot face. */
+[data-theme="glass"] .tg-arc {
+  stroke: var(--sgl-line);
+  stroke-width: 1.5px;
+}
+
+[data-theme="glass"] .tg-major,
+[data-theme="glass"] .tg-centre {
+  stroke: var(--sgl-ink);
+}
+
+[data-theme="glass"] .tg-needle line {
+  stroke-width: 2px;
+}
+
+[data-theme="glass"] .tg-needle circle {
+  fill: var(--sgl-on-ink);
+  stroke: var(--sgl-ink);
+  stroke-width: 2px;
+}
+
+[data-theme="glass"] .tuner-readout[data-state="in-tune"] .tg-needle circle {
+  fill: var(--sgl-ink);
+}
+
+[data-theme="glass"] .tuner-readout[data-state="in-tune"] .tg-zone {
+  fill-opacity: 0.3;
+}
+
+/* The reference notes: the one sounding is solid ink (live), the nearest string is ringed, in
+   tune ringed and filled with the lens. */
+[data-theme="glass"] .tuner-ref .tuner-string {
+  font-family: var(--sgl-font-sans);
+}
+
+[data-theme="glass"] .tuner-ref .tuner-string[aria-pressed="true"] {
+  --wash: var(--sgl-ink);
+  color: var(--sgl-on-ink);
+  font-weight: var(--weight-semibold);
+}
+
+[data-theme="glass"] .tuner-ref .tuner-string[aria-pressed="true"] .tuner-octave {
+  color: inherit;
+}
+
+@media (hover: hover) {
+  [data-theme="glass"] .tuner-ref .tuner-string[aria-pressed="true"]:not(:disabled):hover {
+    --wash: var(--color-primary-hover);
+  }
+}
+
+[data-theme="glass"] .tuner-ref .tuner-string[data-on]:not([aria-pressed="true"]) {
+  --wash: var(--sgl-fill);
+}
+
+[data-theme="glass"] .tuner-ref .tuner-string[data-on]:not([aria-pressed="true"])::after {
+  box-shadow: inset 0 0 0 1.5px var(--sgl-ink);
+}
+
+[data-theme="glass"] .tuner-ref .tuner-string[data-in-tune]:not([aria-pressed="true"]) {
+  --wash: var(--sgl-lens);
+  color: var(--color-ink);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- Windows high contrast: the glass layers go, real borders come ---------- */
+@media (forced-colors: active) {
+  [data-theme="glass"] body::before,
+  [data-theme="glass"] .sketch.card::before,
+  [data-theme="glass"] .sketch.dialog::before {
+    display: none;
+  }
+
+  [data-theme="glass"] .sketch::after,
+  [data-theme="glass"] .btn::after,
+  [data-theme="glass"] .topbar::before,
+  [data-theme="glass"] .player-bar::before,
+  [data-theme="glass"] .utilities-panel::before {
+    border: 1px solid CanvasText;
+  }
+
+  [data-theme="glass"] .btn-ghost::after {
+    border-color: transparent;
+  }
+
+  [data-theme="glass"] .btn-primary {
+    forced-color-adjust: none;
+    color: HighlightText;
+  }
+
+  [data-theme="glass"] .btn-primary::after {
+    background-color: Highlight;
+  }
+}

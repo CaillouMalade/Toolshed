@@ -88,10 +88,11 @@ describe("the theme in Settings", () => {
     expect(html).toContain('<fieldset class="field" data-testid="theme"><legend class="label">Theme</legend>');
     const radios = [...html.matchAll(/<input type="radio" name="theme"( checked="")? value="(\w+)"/g)].map((m) => [m[2], !!m[1]]);
     // No data-theme on this test's page: Pastel Hand-Drawn is the look drawn, so it is the one picked.
-    expect(radios).toEqual([
+    expect(radios.slice(0, 2)).toEqual([
       ["sienna", false],
       ["default", true],
     ]);
+    expect(radios.filter(([, picked]) => picked)).toEqual([["default", true]]);
     expect(html).toMatch(/value="default"[^>]*\/>Pastel Hand-Drawn<\/label>/);
     expect(html).toMatch(/value="sienna"[^>]*\/>Sienna Grit<\/label>/);
     expect(html.indexOf('data-testid="appearance"')).toBeLessThan(html.indexOf('data-testid="theme"'));

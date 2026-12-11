@@ -35,10 +35,11 @@ afterEach(() => {
 });
 
 describe("the theme registry", () => {
-  it("offers Sienna Grit first (the default), then Pastel Hand-Drawn, the base", () => {
+  it("offers Sienna Grit first (the default), then Pastel Hand-Drawn, the base, then the others", () => {
     expect(THEMES.map((t) => [t.id, t.label])).toEqual([
       ["sienna", "Sienna Grit"],
       ["default", "Pastel Hand-Drawn"],
+      ["glass", "Super Glass"],
     ]);
     expect(DEFAULT_THEME).toBe("sienna");
     expect(BASE_THEME).toBe("default");
@@ -96,7 +97,8 @@ describe("the theme registry", () => {
   it("knows its own ids only", () => {
     expect(isTheme("sienna")).toBe(true);
     expect(isTheme("default")).toBe(true);
-    expect(isTheme("glass")).toBe(false);
+    expect(isTheme("glass")).toBe(true);
+    expect(isTheme("frosted")).toBe(false);
     expect(isTheme(null)).toBe(false);
   });
 });

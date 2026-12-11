@@ -103,14 +103,18 @@ class MainActivity : TauriActivity() {
 
   /**
    * The window behind the page, which the system bars show, in the page's paper: Sienna Grit's
-   * ground (the default), or Pastel Hand-Drawn's paper for whoever chose it, light or dark with
-   * the night mode. The page says which theme it is in (Bridge.setTheme) and it is kept here, so
+   * ground (the default), Pastel Hand-Drawn's paper or Super Glass's scene for whoever chose
+   * one, light or dark with the night mode. The page says which theme it is in (Bridge.setTheme) and it is kept here, so
    * the next start has it before the page is drawn. The splash, from the theme in the manifest,
    * is always Sienna Grit's.
    */
   private fun paintPaper() {
-    val pastel = getSharedPreferences(PREFS, MODE_PRIVATE).getString("theme", null) == "default"
-    val paper = ContextCompat.getColor(this, if (pastel) R.color.paper_pastel else R.color.paper)
+    val colour = when (getSharedPreferences(PREFS, MODE_PRIVATE).getString("theme", null)) {
+      "default" -> R.color.paper_pastel
+      "glass" -> R.color.paper_glass
+      else -> R.color.paper
+    }
+    val paper = ContextCompat.getColor(this, colour)
     window.setBackgroundDrawable(ColorDrawable(paper))
   }
 
@@ -189,10 +193,10 @@ class MainActivity : TauriActivity() {
       out.toString()
     }
 
-    /** The page's theme, "sienna" or "default" (Settings, Theme; src/mobile/android.ts). */
+    /** The page's theme, "sienna", "default" or "glass" (Settings, Theme; src/mobile/android.ts). */
     @JavascriptInterface
     fun setTheme(theme: String) {
-      if (theme != "sienna" && theme != "default") return
+      if (theme != "sienna" && theme != "default" && theme != "glass") return
       getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("theme", theme).apply()
       main.post { paintPaper() }
     }
