@@ -2374,3 +2374,80 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
     `visibilitychange`), back and the back gesture (simulated through the preview's stand-in
     for Tauri's back-button listener), the system bars' colours and icons, the splash, and
     the Fold itself.
+
+## 2026-12-11: Utilities v2, open tunings and a theme registry (branch `utilities-v2`, from `nightly` at 9e11af9)
+
+- **Arthur's request:** "Make the utilities panel better: resizable, and the rest of the app
+  slides over so that everything is still visible. For the tuner I can click a note (either
+  chromatic or depending on the instrument/tuning selected) to get its sound. And we add tunings
+  (a few open ones, and DADGAD)." Then four themes will be added in parallel, so the theme code
+  needed a registry first.
+- **Commits** (local only, nothing pushed, tagged or released):
+  - `9e899f4` theme: a registry. `THEMES` in `design/theme.ts` lists id, label, grounds and
+    `sketched` (Pastel only); `readTheme`, `currentTheme`, `applyTheme`, `useTheme` and the
+    sketcher work from it; anything unknown falls back to Sienna Grit, saved choices keep
+    working. `main.tsx` loads every `design/themes/*.css`. `theme.test.ts` checks each theme
+    has a stylesheet scoped to its `data-theme`. `docs/THEMES.md` says how to add one, what it
+    must cover and how to screenshot it. `theme-shots` and `phone-shots` take any id. The
+    theme threads can branch from this commit (it passed `tsc` and 880 tests on its own). The
+    Android shell still knows only `sienna` and `default` for the system bars' colour.
+  - `ef4e868` tuner: DADGAD (D2 A2 D3 G3 A3 D4), Open D (D2 A2 D3 F♯3 A3 D4), Open E (E2 B2 E3
+    G♯3 B3 E4), Open G (D2 G2 D3 G3 B3 D4), Open C (C2 G2 C3 G3 C4 E4).
+  - `772c607` utilities: the docked, resizable panel and the reference notes.
+- **The panel.** Docked on the right, full height; `.app` takes a margin of its width
+  (`--utilities-dock`) and is a CSS container, and the page's 13 width rules became
+  `@container app` queries, so the mixer, top bar, player bar, tab and play-along follow the
+  app's width, not the window's. A PostCSS step in `vite.config.ts` copies each as the old
+  `@media` rule inside `@supports not (container-type: inline-size)`, and the panel lies over
+  the page there (WebKit before Safari 16). The panel is rendered into `<body>` (a portal), out
+  of the container. The fix menu's 520 px rule stays a window query.
+  - Resizing (`components/utilitiesDock.ts`): 260 px to half the window, the app never under
+    360 px; drag the inner edge, or ← → (Shift ×4), Home, End on the focused separator
+    (`role="separator"`, `aria-valuenow/min/max`); double-click resets to 336 px. Kept as
+    `musicEncoder.utilitiesWidth`; re-clamped when the window or its scrollbar changes. At the
+    640 px minimum (625 px without the scrollbar) the panel is 260 to 265 px.
+  - It slides in and out with the app (220 ms) when it opens and closes; drags and keys move it
+    at once; reduced motion: no slide. Closing stops the metronome, the tuner and a tone at once.
+  - Android: unchanged (sheet under 700 px, drawer over the page above), no handle.
+- **Reference notes** (`tuner/reference.ts`). The tuning's strings, or in chromatic the 12 notes
+  of an octave (select, 1 to 6, default 4, kept). Each is a button "Play E2" (`aria-pressed`
+  while it sounds); while listening the nearest string's button is lit. A click plays the note
+  at A = 440 (the tuner's `A4_HZ`): exact harmonics (7 under 110 Hz, 5 under 260, else 4, none
+  above 6 kHz), 8 ms rise, exponential fall, silent at 2.2 s, peak 0.24; a second click or
+  another note fades it in 40 ms. The tuner ignores the microphone (reading cleared, tracker
+  reset, no hum learning) while a tone sounds and 300 ms after (`openTuner`'s `muted`). Play,
+  closing the panel and the app going out of sight stop it. The tuning select now shows
+  whether or not the tuner listens. Six strings go in two rows of three under 320 px of panel.
+- **Verified on Windows** (headless Edge 158 on the browser preview, the mock engine's run):
+  - `tsc` clean. `vitest`: 902 passed, 1 skipped (81 files, 2 workers). `npm run licenses`
+    passes. `vite build`: 13 `@container app` rules, each with its fallback. Rust and the
+    engine untouched: `cargo test`, `pytest` and `tauri build` were not run.
+  - `scripts/utilities-check.mjs` (new): 142 checks pass in Sienna and Pastel at 1440 and 640,
+    light and dark: docked, the app ending at the panel's edge, nothing under it or past the
+    window, nothing in the panel wider than it; keys, a 120 px drag, double-click, the width
+    after a reload; reduced motion; waveforms and the tab redrawn at their new widths (canvas
+    pixels = CSS width), the chord shapes beside it; A4 plays 440 Hz; E2 and E1 rendered
+    offline read −0.04 and +0.71 cents on the tuner's detector, start and end at silence with
+    no step, A4 stopped at 0.5 s fades with no step; with the microphone hearing A2, all 28
+    samples while a tone sounds show nothing, then A2 again; every tuning's buttons.
+  - `theme-shots` (both themes, 1440 and 640): all pass (92 and 129 checks), including the new
+    "docked beside" checks. `tuner-check`: all 21 pass. `phone-shots` at 390 x 844 and
+    750 x 832, both themes: all pass. Settings opens over the docked panel in both themes at
+    640 and 1440 (Pastel's dialog has the same 11 px of overflow with or without the panel).
+  - Screenshots (git-ignored, in this worktree's `app/screenshots/`): `utilities/<theme>-<width>/`
+    (`u01` closed, `u02` open, `u03` widest, `u04`/`u05`/`u06b` mixer at default, widest and
+    narrowest, `u06` tab, `u06c` chords, `u07` A4 playing, `u08` Open D listening, `u09` Open G
+    with G2 playing, `u10` chromatic), `utilities/settings/`, `theme-<theme>-<width>/`,
+    `phone-<theme>-<width>/`, `tuner/`.
+  - Commands: `node mock-engine/mock-engine.mjs process package.json --out mock-output/preview
+    --json`, then `chords`, `tab --part guitar|bass`, `lyrics`; `npx vite --port 1437`; Edge as
+    in `tuner-check.mjs` on port 9333; `node scripts/utilities-check.mjs --url
+    "http://localhost:1437/?preview=mock-output/preview" --port 9333 --theme sienna --width 640`.
+- **Only a Mac can confirm:** container queries and the docked layout in WKWebView (macOS 12 with
+  Safari 15 should get the fallback and the panel over the page; Safari 16.0 to 16.x may still
+  apply layout containment to `.app`, which would pin the drop overlay to the app instead of the
+  window); the reference tones on macOS audio and their level on a MacBook's speakers; the
+  tuner ignoring the tone through a real microphone (here the fake microphone never heard it);
+  the drag handle with a trackpad; overlay scrollbars beside the docked panel.
+- **Not checked on Android:** the panel stays a sheet or drawer, verified only in the
+  browser's Android preview; no APK was built.
