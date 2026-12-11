@@ -2259,3 +2259,52 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
   - Icon-only buttons need `:has()`, which WebKit has from macOS 12.3 (the app allows 12.0).
     On 12.0 to 12.2 the words stay and the buttons wrap onto one more row. Nothing goes past
     the edge.
+- **After v0.5.0-beta.2: Sienna Grit by default, and a tuner with a gauge** (Arthur, after
+  trying beta.2).
+  - **Sienna Grit is the default.**
+    - Only choosing a theme in Settings ever saved one. So nothing saved (a fresh install, or
+      nobody ever chose) now gives Sienna Grit.
+    - A saved Pastel Hand-Drawn (stored as "default", its old name) is kept. An unknown or
+      unreadable value gives Sienna Grit.
+    - Settings > Theme lists Sienna Grit first.
+    - The window's own colour, which shows before the page's first frame, is now Sienna's
+      ground, light and dark (`paper.rs`). Its test reads it from `sienna.css`. Someone who
+      chose Pastel sees that ground for that moment: the theme lives in the page's storage,
+      which the window cannot read.
+    - `theme-shots --theme sienna` (now the script's default) clears the saved choice, so it
+      also checks the fresh default. `--theme default` saves Pastel, as Settings does.
+  - **The tuner** in the Utilities panel looks like a tuner (`TunerGauge.tsx`).
+    - **The gauge, in SVG.** An arc from −50 to +50 cents, with a tick every 5 cents (longer
+      every 10 and 25). A mark at the centre. The in-tune zone, 5 cents each way. ♭ and ♯ at
+      the ends.
+    - **Under it:** the note, big, with its octave; the cents; the frequency in Hz, small. The
+      tracker now gives the Hz from the note and its smoothed cents.
+    - **In tune:** the zone, the centre mark, the needle, the note and the cents turn the
+      success colour, and a tick appears.
+    - **Out of tune:** the ♭ or the ♯ on that side lights.
+    - **The needle** eases to each reading, frame by frame (exponential, 90 ms), with no
+      jitter. When the sound stops, the tracker holds the last reading for 1.5 s, dimmed. Then
+      the needle goes back to the centre, slower (350 ms), and the gauge dims with "Play a note"
+      under it. Under reduced motion it goes straight to each reading.
+    - **In a tuning,** the string it tunes to shows beside the cents ("D2 string"), above the
+      row of strings.
+    - **Unchanged:** the pitch detection, the hum notches and the tunings. Not on Android.
+    - Drawn only with the theme's colour tokens. Sienna adds its ink line for the arc, a clay
+      stud at the pivot and its data font for the figures.
+  - **Verified.**
+    - `tsc` clean. `vitest`: 865 passed, 1 skipped. New tests cover the gauge's scale, the
+      needle's angle and easing, the sides, the Hz, the target string and the theme default.
+      `npm run licenses` passes. `cargo test -j 6`: 114 + 1 passed. `npx tauri build`:
+      `Toolshed_0.5.0-beta.2_x64-setup.exe`, 2.76 MiB.
+    - **Real microphone path:** headless Edge with a generated sound as its microphone, the
+      window 640 px wide, both themes, light and dark. A2 read −14 cents at 109.1 Hz (flat), E2
+      +2 at 82.5 Hz (in tune), G2 +18 at 99.0 Hz (sharp), then no signal. The needle's angle
+      matched each reading, and nothing went past the panel's edges.
+    - `tuner-check` (hum, tunings, microphone release): all 22 checks pass, including the new
+      ones (the Hz and the needle agree with the cents; Drop D names the D2 string).
+    - **Reduced motion:** sampled every 16 ms for 12 s. With it, the needle sat on the reading
+      in every sample (389 of 389). Without it, it was between readings in 47 of 388.
+    - `theme-shots`: both themes at 1440 and 640, every check passes.
+    - The built Windows app with nothing saved opens in Sienna Grit, on its ground (#EFE2CE).
+- **Only a Mac can confirm:** the gauge in WKWebView (`vector-effect`, the SVG text in the
+  theme fonts), and the tuner's microphone there (unchanged).
