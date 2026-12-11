@@ -4,4 +4,6 @@
     <color name="paper">#FF231705</color>
     <!-- Pastel Hand-Drawn's paper at night, src/design/night.css. -->
     <color name="paper_pastel">#FF1E1B2C</color>
+    <!-- Super Glass's scene at night (its "Black" palette), src/design/themes/glass.css. -->
+    <color name="paper_glass">#FF000000</color>
 </resources>

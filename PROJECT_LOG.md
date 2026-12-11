@@ -2451,3 +2451,65 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
   the drag handle with a trackpad; overlay scrollbars beside the docked panel.
 - **Not checked on Android:** the panel stays a sheet or drawer, verified only in the
   browser's Android preview; no APK was built.
+
+## 2026-12-11: the Super Glass theme (branch `theme-super-glass`, from `utilities-v2` at 2e189df)
+
+- **Request:** add Arthur's "Super Glass" design pack (draft 2: nearly clear glass over a
+  black-and-white world, one signal colour) as a theme through the registry, light and dark,
+  self-contained (other themes were being added on their own branches at the same time).
+- **What it is:** `app/src/design/themes/glass.css` (every rule under `[data-theme="glass"]`)
+  and one `THEMES` entry, `{ id: "glass", label: "Super Glass", schemes: ["light", "dark"] }`,
+  after Pastel in Settings. Dark is the pack's "Black" palette (ink #FFFFFF, signal #FF3D2E),
+  light its "White" palette (ink #0A0A0A, signal #C01C11). Panels are glass (the tint at the
+  pack's opacity, 50 % dark and 62 % light, frosted 14 px, with the edge highlight from the top
+  left and the frit band of shrinking dots on cards and dialogs); buttons are glass capsules
+  that swell and squash with the pack's liquid ease; the primary button is the one solid (ink)
+  thing; fields and checkboxes are wells; progress is a row of dots; the top and player bars
+  float as glass; the Utilities panel is a glass sheet; dialogs rise over a dimmed page.
+- **Adapted where the app needs what the pack does not define** (each written at the top of
+  the stylesheet): a fixed dot-field scene behind the page for the glass to frost; blur only on
+  the surfaces on the page or floating over it (cards, alerts, bars, panel, dialogs, menus,
+  pop-overs), tint without blur for glass inside glass, buttons and fields, so a laptop's
+  webview has a few blurred layers, not dozens; no liquid edge (the pack's lens is a
+  Chromium-only script, and WKWebView drops a backdrop-filter that names one); system fonts
+  instead of Geist, Geist Mono and Doto (bundling them touches the licence check, both Tauri
+  configs and THIRD_PARTY_NOTICES.md, which this branch was not to change), numbers in the
+  mono face; six smoked tints for the parts (the pack has one colour); "in tune" shown by
+  shape (the needle's pivot fills, the zone fills) since success is the ink; dialogs rise
+  without fading (a fading element cannot frost what is behind it, so it flashed clear).
+- **Contrast** (worked out as the pack does: the glass over pure black and pure white behind,
+  no credit for the blur): light ground, ink 9.80, soft ink 4.75, error text 4.53; dark
+  ground, ink 11.17, soft ink 5.94, the extra muted ink #ADADAD 4.98, error text 4.89; lines
+  3.02 and 3.32, the signal 3.04 and 3.17; ink on the six part tints 10.7 to 15.4. Focus is the pack's ink ring between two halos (the ring
+  alone on titles that take the focus to be read out).
+- **Shared files touched:** `theme.ts` (the entry); three tests that pinned the list of themes
+  (`theme.test.ts`, which also used "glass" as its example of an unknown id; `sienna.test.ts`;
+  `settings.test.tsx`), now checking Sienna then Pastel first; the Android shell
+  (`MainActivity.kt`: `setTheme` accepts "glass", `paintPaper` picks `paper_glass`, #F2F2F0
+  light and #000000 night in `colors.xml`) and the comment in `mobile/android.ts`.
+- **Verified on Windows** (headless Edge 158 on the browser preview, mock engine run reused from
+  the utilities-v2 worktree; `node_modules` and `mock-output` linked from there, not copied):
+  - `npm run typecheck` clean; `npx vitest run --maxWorkers=2`: 902 passed, 1 skipped
+    (81 files), including the registry's scoping test.
+  - `theme-shots --theme glass`: all 92 checks pass at 1440 and at 640, light and dark.
+    `utilities-check --theme glass`: all 142 pass at 1440 and 640 (Edge with the tuner's
+    generated WAV as its microphone). `phone-shots --theme glass` at 390 x 844 and 750 x 832,
+    light and dark: all pass (21, 20, 21, 20). One earlier light 390 run failed once on the
+    close button measuring under 44 px and passed on the next two runs (likely caught mid
+    squash/swell animation).
+  - Fixed after looking at the screenshots: the Fix menu ran 18 px past a 640 px window (the
+    pack's smaller buttons put Fix further right; under 720 px of app it now spans the app, as
+    the base does on a phone); on the phone the top bar's glass covered the whole page (the
+    phone makes the bar static); the dialog showed the page sharp behind it during its fade;
+    dark halos behind focused titles; text peeking above the floating top bar; the dot meter
+    cut mid-dot.
+  - Screenshots (git-ignored, in this worktree's `app/screenshots/`): `theme-glass/`,
+    `theme-glass-640/`, `utilities/glass-1440/`, `utilities/glass-640/`,
+    `phone-glass-<390|750>-<light|dark>/`, with each run's log beside them.
+- **Only a Mac can confirm:** how smooth the blurred layers are in WKWebView while scrolling the
+  mixer, playing (the waveforms move under the floating player bar) and dragging the Utilities
+  panel; that WebKit draws the frit, the highlights and the `-webkit-backdrop-filter` as Edge
+  does; the system fonts (SF Pro and SF Mono) in place of Geist; the glass on a Retina screen.
+  Not checked: Windows high contrast and the reduced-transparency and more-contrast fallbacks
+  (written, not looked at); the Android build (no APK was built, the Kotlin change is
+  untested); a real track (the mock engine's tones only).
