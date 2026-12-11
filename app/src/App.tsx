@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
@@ -69,7 +70,7 @@ import { FixDialog, FixMenu, triesFor, type FixContext, type FixMode } from "./c
 import { MissingPartDialog } from "./components/MissingPart";
 import { PROTO_COUNTIN } from "./flags";
 import { PracticeCard } from "./components/PracticeCard";
-import { UtilitiesPanel } from "./components/UtilitiesPanel";
+import { UTILITIES_SLIDE_MS, UtilitiesPanel } from "./components/UtilitiesPanel";
 import { readRepeatOpen, RepeatCard, writeRepeatOpen } from "./components/RepeatCard";
 import type { Section } from "./playalong/types";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
@@ -167,11 +168,28 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [chooseZoom]);
   const [exportOpen, setExportOpen] = useState(false);
-  // The Utilities panel (the steady metronome and the tuner), over any screen; on a phone, a
-  // sheet from the bottom (UtilitiesPanel.tsx).
+  // The Utilities panel (the steady metronome and the tuner), docked beside any screen; on a
+  // phone, a sheet from the bottom (UtilitiesPanel.tsx). Closed, it stays a moment longer to
+  // slide out (none under reduced motion, nor on the phone, whose sheet has no way out).
   const [utilitiesOpen, setUtilitiesOpen] = useState(false);
   const utilitiesOpenRef = useRef(false);
   utilitiesOpenRef.current = utilitiesOpen;
+  const [utilitiesLeaving, setUtilitiesLeaving] = useState(false);
+  const utilitiesWasOpen = useRef(false);
+  useEffect(() => {
+    if (utilitiesOpen) {
+      utilitiesWasOpen.current = true;
+      setUtilitiesLeaving(false);
+      return;
+    }
+    if (!utilitiesWasOpen.current) return;
+    utilitiesWasOpen.current = false;
+    const still = ANDROID || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (still) return;
+    setUtilitiesLeaving(true);
+    const id = window.setTimeout(() => setUtilitiesLeaving(false), UTILITIES_SLIDE_MS);
+    return () => window.clearTimeout(id);
+  }, [utilitiesOpen]);
   const closeUtilities = useCallback(() => {
     setUtilitiesOpen(false);
     // Back to the button that opened it (where it is: the phone's top bar may be scrolled away).
@@ -1312,7 +1330,11 @@ export function App() {
 
       {state.phase === "ready" && state.result && <PlayerBar player={player} mixer={state.mixer} dispatch={dispatch} keep={keepBar} snapBeats={snapBeats} />}
 
-      {utilitiesOpen && <UtilitiesPanel playing={player.playing} onListen={pauseForTuner} onClose={closeUtilities} phone={ANDROID} />}
+      {/* Put beside the app in the page (a portal into <body>), not in it: the app's layout
+          follows its own width (a container, styles.css), which the panel takes from it when
+          docked. */}
+      {(utilitiesOpen || utilitiesLeaving) &&
+        createPortal(<UtilitiesPanel open={utilitiesOpen} playing={player.playing} onListen={pauseForTuner} onClose={closeUtilities} phone={ANDROID} />, document.body)}
 
       {dragging && state.phase !== "idle" && (
         <div className="drop-overlay" aria-hidden>

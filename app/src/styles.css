@@ -636,10 +636,33 @@ code {
    ========================================================= */
 
 /* ---------- Layout ---------- */
+/* The app is a container (utilities-v2): its layout rules below are container queries on its
+   width, not the window's, so they follow it when the docked Utilities panel takes room from it
+   (--utilities-dock, set by UtilitiesPanel.tsx; 0 when closed). The build adds a window-width
+   copy of each for a webview without container queries (vite.config.ts), where the panel lies
+   over the page instead. */
 .app {
+  container: app / inline-size;
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
+  margin-inline-end: var(--utilities-dock, 0px);
+}
+
+/* It slides with the panel as it opens or closes; a drag, a key or the window move it at once. */
+:root[data-utilities-sliding] .app {
+  transition: margin-inline-end var(--utilities-slide) var(--utilities-ease);
+}
+
+:root {
+  --utilities-slide: 220ms;
+  --utilities-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --utilities-slide: 0ms;
+  }
 }
 
 .topbar {
@@ -731,7 +754,7 @@ main > .alert {
   align-items: start;
 }
 
-@media (max-width: 1040px) {
+@container app (max-width: 1040px) {
   .results {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1303,7 +1326,7 @@ html:has(.player-bar) {
 
 /* Narrower: the loop's words are left to screen readers (the band on the seek line and the
    pressed Loop show it), so the bar keeps to two rows. */
-@media (max-width: 900px) {
+@container app (max-width: 900px) {
   .pb-loop-words {
     position: absolute;
     width: 1px;
@@ -1314,7 +1337,7 @@ html:has(.player-bar) {
   }
 }
 
-@media (max-width: 720px) {
+@container app (max-width: 720px) {
   .player-bar-inner {
     padding-inline: var(--space-4);
   }
@@ -1694,7 +1717,7 @@ kbd {
 }
 
 /* Narrow window: the waveform takes its own line under the name and the volume. */
-@media (max-width: 760px) {
+@container app (max-width: 760px) {
   .channel {
     grid-template-columns: minmax(0, 1fr) minmax(120px, 180px);
   }
@@ -1882,7 +1905,7 @@ fieldset.field > legend {
   color: var(--color-ink-soft);
 }
 
-@media (max-width: 760px) {
+@container app (max-width: 760px) {
   .sources {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
@@ -2378,7 +2401,7 @@ fieldset.field > legend {
 
 /* Narrow: the buttons go under the words instead of squeezing them. */
 /* Phone width. */
-@media (max-width: 520px) {
+@container app (max-width: 520px) {
   .library-item {
     grid-template-columns: auto minmax(0, 1fr);
   }
@@ -2390,7 +2413,7 @@ fieldset.field > legend {
 
 /* Up to 480 px: a found track's picture goes above its words (beside them, the words had 0 to
    41 px), and a search result's length goes under its words. */
-@media (max-width: 480px) {
+@container app (max-width: 480px) {
   .link-card-main {
     flex-direction: column;
     gap: var(--space-3);
@@ -2443,7 +2466,7 @@ fieldset.field > legend {
 }
 
 /* 320 px (a 1280 px window at 400 % zoom; cycle 6, fourth accessibility review). */
-@media (max-width: 420px) {
+@container app (max-width: 420px) {
   /* The name, the volume and the waveform each on a line of their own. */
   .channel {
     grid-template-columns: minmax(0, 1fr);
@@ -2496,7 +2519,7 @@ fieldset.field > legend {
 /* Under 560 px the actions (Fix, Library | New track, Settings: about 470 px) no longer fit
    beside the name: they take a row of their own and wrap inside it. At their own width
    (`flex: none`) they could not wrap and ran past the window's edge between 400 and 560 px. */
-@media (max-width: 560px) {
+@container app (max-width: 560px) {
   .topbar-actions {
     flex: 1 1 100%;
     min-width: 0;
@@ -2508,7 +2531,7 @@ fieldset.field > legend {
    actions (Fix, Library | New track, Utilities, Settings, "?": about 650 px) take the row under
    the name and may shrink to it, wrapping instead of running past the window's edge. Above
    560 px only: under it the phone's rule above holds. */
-@media (min-width: 561px) and (max-width: 879px) {
+@container app (min-width: 561px) and (max-width: 879px) {
   .topbar-actions {
     flex: 0 1 auto;
     min-width: 0;
@@ -2520,7 +2543,7 @@ fieldset.field > legend {
 /* Under 720 px Utilities and Settings keep their icon and give up the word, which stays their
    name for a screen reader. Only where the Utilities button is (the desktop, and the Android app
    since v0.5.0-beta.3, mobile/phone.css). */
-@media (max-width: 719px) {
+@container app (max-width: 719px) {
   .topbar-actions:has(.utilities-toggle) .btn-words {
     position: absolute;
     width: 1px;
@@ -3118,7 +3141,7 @@ main > .setup-done {
   }
 }
 
-@media (max-width: 560px) {
+@container app (max-width: 560px) {
   .setup-facts {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3368,8 +3391,10 @@ main > .setup-done {
   margin: 0;
 }
 
-/* proto-tuner: the tuning beside the box while it listens, and under the readout the tuning's
-   strings, lowest first, the nearest one inked and washed. */
+/* proto-tuner: the tuning beside the box (and chromatic's octave). Under the readout, the
+   reference notes (utilities-v2): the tuning's strings, lowest first, or the octave's twelve, as
+   small buttons that play their note; the one sounding is pressed, and while it listens the
+   nearest string is inked and washed. */
 .tuner-head {
   display: flex;
   flex-wrap: wrap;
@@ -3377,32 +3402,56 @@ main > .setup-done {
   gap: var(--space-2) var(--space-4);
 }
 
-.tuner-strings {
-  justify-self: stretch;
-  display: flex;
-  justify-content: space-between;
-  margin-top: var(--space-1);
-  padding-inline: var(--space-3);
+/* Its width set, not stretched: the tuner's group wraps, so a stretched width is not known when
+   the group measures the grid's height, which it would then take for one note per row. */
+.tuner-ref {
+  width: 100%;
+  align-content: start;
+  display: grid;
+  /* A tuning's strings in one row, as on the instrument; chromatic in two rows of six (C to F,
+     F♯ to B). --ref-columns is set on the element. */
+  grid-template-columns: repeat(var(--ref-columns, 6), minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+/* A narrow panel: six strings in two rows of three, room for "F♯3". */
+@container utilities (max-width: 320px) {
+  .tuner-ref[data-kind="strings"][data-count="6"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.tuner-ref .tuner-string {
+  min-width: 0;
+  padding-inline: var(--space-1);
   font-variation-settings: var(--vary-ui);
-  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.tuner-string {
-  min-width: 2.4ch;
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-wash);
-  text-align: center;
+.tuner-ref .tuner-string .tuner-octave {
+  margin-left: 1px;
+  font-size: 0.75em;
+  font-weight: inherit;
 }
 
-.tuner-string[data-on] {
-  color: var(--color-ink);
+.tuner-ref .tuner-string[aria-pressed="true"] {
+  --wash: var(--color-selection);
+  font-weight: var(--weight-bold);
+}
+
+.tuner-ref .tuner-string[aria-pressed="true"]::before {
+  border-width: var(--line-bold);
+}
+
+.tuner-ref .tuner-string[data-on] {
+  --wash: var(--color-info-bg);
   font-weight: var(--weight-semibold);
-  background: var(--color-info-bg);
 }
 
-.tuner-readout[data-state="in-tune"] .tuner-string[data-on] {
+.tuner-ref .tuner-string[data-in-tune] {
+  --wash: var(--color-success-bg);
   color: var(--color-success-fg);
-  background: var(--color-success-bg);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -3476,22 +3525,94 @@ main > .setup-done {
 }
 
 /* ---------- v0.5: the Utilities panel ----------
-   A narrow drawer on the right edge, between the top bar and the player bar (UtilitiesPanel.tsx
-   sets its top and bottom), over the page: the metronome, then under a drawn rule the tuner. */
+   The metronome, then under a drawn rule the tuner. Docked (utilities-v2): a column on the
+   window's right edge, full height, the app narrowed beside it (.app above), its inner edge a
+   handle to drag. Over the page where it cannot dock (UtilitiesPanel.tsx): a drawer between the
+   top bar and the player bar, which the element's own top and bottom set. It slides in and out
+   (none under reduced motion). The panel does not scroll; its inside does, so the handle stays. */
 .utilities-panel {
+  container: utilities / inline-size;
   position: fixed;
   right: 0;
   z-index: var(--z-sticky);
   width: min(336px, 100vw);
+  display: flex;
+  flex-direction: column;
+  background-color: var(--color-paper);
+  background-image: var(--tex-paper);
+  box-shadow: calc(var(--line) * -1) 0 0 var(--color-line), var(--shadow-float);
+  animation: utilities-slide-in var(--utilities-slide) var(--utilities-ease);
+  transition: transform var(--utilities-slide) var(--utilities-ease);
+}
+
+.utilities-panel[data-dock="docked"] {
+  top: 0;
+  bottom: 0;
+  /* Beside the app, not over it: only its edge line. */
+  box-shadow: calc(var(--line) * -1) 0 0 var(--color-line);
+}
+
+.utilities-panel[data-state="closing"] {
+  transform: translateX(100%);
+}
+
+@keyframes utilities-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+.utilities-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-4) var(--space-4) var(--space-5);
-  background-color: var(--color-paper);
-  background-image: var(--tex-paper);
-  box-shadow: calc(var(--line) * -1) 0 0 var(--color-line), var(--shadow-float);
+}
+
+/* Its inner edge: 12 px to grab, over the edge line, a thicker line while hovered, dragged or
+   focused. */
+.utilities-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -6px;
+  z-index: 1;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.utilities-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-focus);
+  opacity: 0;
+  transition: opacity var(--duration-fast) ease;
+}
+
+.utilities-resize:hover::after,
+.utilities-resize[data-resizing]::after,
+.utilities-resize:focus-visible::after {
+  opacity: 1;
+}
+
+.utilities-resize:focus-visible {
+  outline: none;
+}
+
+:root[data-utilities-resizing],
+:root[data-utilities-resizing] * {
+  cursor: col-resize !important;
+  user-select: none;
 }
 
 .utilities-head {
@@ -3513,7 +3634,16 @@ main > .setup-done {
 
 .utility {
   display: grid;
+  /* As wide as the panel, however narrow it is dragged: nothing in it sets a wider minimum. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+}
+
+/* The volume's slider takes what the label and the figure leave (9rem where there is room). */
+.utility .steady-volume-row .slider {
+  flex: 1 1 0;
+  width: 0;
+  max-width: 9rem;
 }
 
 .utility h3 {

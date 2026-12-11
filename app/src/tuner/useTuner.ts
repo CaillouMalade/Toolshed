@@ -3,7 +3,9 @@
 // unticked, when playback starts or when the card goes away. The sound goes to an AnalyserNode
 // only, never to the speakers; pitch.ts reads it 30 times a second. Once mains hum has been
 // heard on its own (HumWatch), four notches on it go in front of the analyser for the rest of
-// the session (proto-tuner, 2026-12-09).
+// the session (proto-tuner, 2026-12-09). While a reference note sounds (reference.ts), and a
+// moment after, what the microphone hears is the app's own tone: it is ignored, the reading
+// cleared, and the tracker starts afresh (utilities-v2, 2026-12-11).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { analysisSizes, detectPitch, HOP_SECONDS, HumWatch, mainsNotches, MIN_HZ, PitchTracker, rms, type TunerReading } from "./pitch";
@@ -51,9 +53,16 @@ export interface TunerSession {
  * Opens the microphone and reads it until `close`. `onStatus` gets "starting", then "on" or the
  * failure; `onReading` gets each block's reading. Closing at any point, even before the
  * microphone answered, leaves no track running and the context closed. `minHz` is asked on
- * every block (the tuning can change while it listens).
+ * every block (the tuning can change while it listens); so is `muted`, true while the app's own
+ * reference tone sounds: then the block is not read and nothing is shown.
  */
-export function openTuner(env: TunerEnv, onStatus: (s: TunerStatus) => void, onReading: (r: TunerReading | null) => void, minHz: () => number = () => MIN_HZ): TunerSession {
+export function openTuner(
+  env: TunerEnv,
+  onStatus: (s: TunerStatus) => void,
+  onReading: (r: TunerReading | null) => void,
+  minHz: () => number = () => MIN_HZ,
+  muted: () => boolean = () => false,
+): TunerSession {
   let closed = false;
   let stream: MediaStream | null = null;
   let ctx: AudioContext | null = null;
@@ -107,6 +116,12 @@ export function openTuner(env: TunerEnv, onStatus: (s: TunerStatus) => void, onR
       const hum = new HumWatch();
       stopTimer = env.every(() => {
         if (closed) return;
+        if (muted()) {
+          // The reference tone, not the player: not a note, not hum.
+          tracker.reset();
+          onReading(null);
+          return;
+        }
         analyser.getFloatTimeDomainData(data);
         const estimate = detectPitch(data, audio.sampleRate, block, undefined, undefined, minHz());
         const level = rms(data.subarray(buffer - block));
@@ -151,10 +166,13 @@ const browserEnv = (): TunerEnv => ({
 const sameReading = (a: TunerReading | null, b: TunerReading | null) =>
   a === b || (a !== null && b !== null && a.midi === b.midi && a.cents === b.cents && a.inTune === b.inTune && a.held === b.held);
 
-/** `minHz`: the detector's floor for the tuning chosen (tunings.ts). */
-export function useTuner(minHz = MIN_HZ): Tuner {
+/** `minHz`: the detector's floor for the tuning chosen (tunings.ts). `muted`: the microphone hears
+ *  the app's own reference tone (reference.ts), asked on every block. */
+export function useTuner(minHz = MIN_HZ, muted: () => boolean = () => false): Tuner {
   const floor = useRef(minHz);
   floor.current = minHz;
+  const mute = useRef(muted);
+  mute.current = muted;
   const [status, setStatus] = useState<TunerStatus>("off");
   const [reading, setReading] = useState<TunerReading | null>(null);
   const session = useRef<TunerSession | null>(null);
@@ -188,6 +206,7 @@ export function useTuner(minHz = MIN_HZ): Tuner {
         if (active.current === token) setReading((prev) => (sameReading(prev, next) ? prev : next));
       },
       () => floor.current,
+      () => mute.current(),
     );
     // A failure before openTuner returned (no microphone API) already cleared the token.
     if (active.current === token) session.current = s;

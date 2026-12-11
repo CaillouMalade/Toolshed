@@ -217,9 +217,14 @@ const panel = {
   open: async () => {
     await evaluate(`(document.querySelector('[data-testid="open-utilities"]').click(), true)`);
     await waitFor(`!!document.querySelector('[data-testid="utilities-panel"]')`, 5000);
-    await sleep(200);
+    await sleep(400); // slid in (220 ms), and the app beside it laid out again
   },
-  shown: () => evaluate(`!!document.querySelector('[data-testid="utilities-panel"]')`),
+  // Gone, or sliding out (utilities-v2): closed either way.
+  shown: () => evaluate(`!!document.querySelector('[data-testid="utilities-panel"]:not([data-state="closing"])')`),
+  /** Docked (utilities-v2): the app ends where the panel starts, so the panel hides none of it. */
+  beside: () =>
+    evaluate(`(() => { const p = document.querySelector('[data-testid="utilities-panel"]').getBoundingClientRect(); const a = document.querySelector(".app").getBoundingClientRect();
+      return { dock: document.querySelector('[data-testid="utilities-panel"]').dataset.dock, app: Math.round(a.right), panel: Math.round(p.left), width: Math.round(p.width), window: document.documentElement.clientWidth }; })()`),
   start: (beats) =>
     evaluate(`(() => { const s = document.querySelector('[data-testid="steady-beats"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "${beats}"); s.dispatchEvent(new Event("change", { bubbles: true })); document.querySelector('[data-testid="steady-toggle"]').click(); return true; })()`),
   button: () => evaluate(`document.querySelector('[data-testid="steady-toggle"]')?.textContent.trim() ?? null`),
@@ -232,15 +237,17 @@ check((await evaluate("document.activeElement?.id")) === "utilities-title", "17-
 await panel.start(7);
 await sleep(300);
 check((await panel.button()) === "Stop", "17-utilities-panel: the steady metronome started");
+const beside17 = await panel.beside();
+check(beside17.dock === "docked" && Math.abs(beside17.app - beside17.panel) <= 1, `17-utilities-panel: docked, the app beside it ending at its edge (${JSON.stringify(beside17)})`);
 await pair("17-utilities-panel-no-song");
 await key(ESCAPE);
-await sleep(200);
+await sleep(400);
 check(!(await panel.shown()), "17-utilities-panel: Esc closed it");
 check((await evaluate("document.activeElement?.dataset.testid")) === "open-utilities", "17-utilities-panel: the focus went back to the Utilities button");
 await panel.open();
 check((await panel.button()) === "Start", "17-utilities-panel: closing it stopped the metronome");
 await evaluate(`(() => { const s = document.querySelector('[data-testid="steady-beats"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "4"); s.dispatchEvent(new Event("change", { bubbles: true })); document.querySelector('[data-testid="utilities-close"]').click(); window.scrollTo(0, 0); return true; })()`);
-await sleep(200);
+await sleep(400);
 check(!(await panel.shown()), "17-utilities-panel: the X closed it");
 // The focus went back to the Utilities button: off it, so its ring is not in the next shots.
 await evaluate("document.activeElement.blur(), true");
@@ -270,12 +277,14 @@ await pair("05-mixer-in-use", { expectCanvas: true });
 await panel.open();
 await panel.start(4);
 await sleep(300);
-await pair("18-utilities-panel-over-song");
+const beside18 = await panel.beside();
+check(beside18.dock === "docked" && Math.abs(beside18.app - beside18.panel) <= 1, `18-utilities-panel: docked beside the mixer, which ends at its edge (${JSON.stringify(beside18)})`);
+await pair("18-utilities-panel-over-song", { expectCanvas: true });
 await evaluate("window.scrollTo(0, 600), true");
 await sleep(300);
 check((await panel.shown()) && (await panel.button()) === "Stop" && (await evaluate(`!!document.querySelector(".channel")`)), "18-utilities-panel: open and clicking over the mixer, which is still there");
 await evaluate(`(document.querySelector('[data-testid="open-utilities"]').click(), window.scrollTo(0, 0), true)`);
-await sleep(200);
+await sleep(400);
 check(!(await panel.shown()), "18-utilities-panel: the button closed it");
 await evaluate("document.activeElement.blur(), true");
 

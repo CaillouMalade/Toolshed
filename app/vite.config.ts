@@ -1,5 +1,6 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import type { Plugin as PostcssPlugin } from "postcss";
 
 // Tauri expects a fixed dev port and must not clear its terminal output.
 // https://v2.tauri.app/start/frontend/vite/
@@ -15,8 +16,32 @@ if (!process.env.VITEST) {
   for (const flag of BETA_FLAGS) process.env[flag] ??= "1";
 }
 
+/**
+ * utilities-v2: the app's layout rules are container queries on `.app` (styles.css), so they
+ * follow the app's width when the docked Utilities panel takes some of the window. A webview
+ * without container queries (WebKit before Safari 16, which macOS 12 may still have) would
+ * apply none of them; for it, each `@container app (...)` is copied as the window-width media
+ * query it was before, inside `@supports not (container-type: inline-size)`. There the panel
+ * lies over the page instead of docking (UtilitiesPanel.tsx), so the window's width is right.
+ */
+export const containerFallback: PostcssPlugin = {
+  postcssPlugin: "toolshed-container-fallback",
+  AtRule: {
+    container(rule, { AtRule }) {
+      const m = /^app\s+(.+)$/s.exec(rule.params.trim());
+      if (!m || !rule.nodes) return;
+      const media = new AtRule({ name: "media", params: m[1] });
+      media.append(...rule.nodes.map((n) => n.clone()));
+      const supports = new AtRule({ name: "supports", params: "not (container-type: inline-size)" });
+      supports.append(media);
+      rule.after(supports);
+    },
+  },
+};
+
 export default defineConfig({
   plugins: [react()],
+  css: { postcss: { plugins: [containerFallback] } },
   clearScreen: false,
   server: {
     port: 1420,

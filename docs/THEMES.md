@@ -82,8 +82,16 @@ theme, the light or dark setting, or their size changes.
 pencil outline drawn, the base leaves a plain straight box; see `sienna.css`'s `.sketch` rules), `.alert` and its four kinds, `.dialog`,
 `.input` and `.select` (and `:focus-visible`, `[aria-invalid]`), `.check` (checkboxes and radios),
 sliders (`input[type=range]`), `.divider`, `.link`, `kbd`, `.note`, `::selection`, the Utilities
-panel (`.utilities-panel`, `.utilities-toggle[aria-expanded="true"]`) and the tuner (`.tg-arc`,
-`.tg-centre`, `.tg-needle`, `.tuner-hz`). `forced-colors: active`
+panel (`.utilities-panel`, its `[data-dock="docked"]` edge, `.utilities-resize` (its drag handle,
+the focus colour while hovered, dragged or focused), `.utilities-toggle[aria-expanded="true"]`) and
+the tuner (`.tg-arc`, `.tg-centre`, `.tg-needle`, `.tuner-hz`, and the reference notes
+`.tuner-ref .tuner-string` with `[aria-pressed="true"]` for the one sounding, `[data-on]` for the
+nearest string and `[data-in-tune]`).
+
+The page's layout rules are container queries on `.app` (`@container app (max-width: ...)`),
+so they follow the app's width when the docked panel takes some of the window. A theme that
+changes layout at a width uses `@container app` too, not `@media`; the build adds the media
+fallback for old WebKit (`vite.config.ts`). `forced-colors: active`
 must still show every control.
 
 ## Screenshots

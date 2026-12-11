@@ -719,6 +719,36 @@
   box-shadow: calc(var(--sg-ink-line) * -1) 0 0 var(--sg-draw), var(--sg-shadow-float);
 }
 
+/* Docked beside the app (utilities-v2): only its ink edge, no float. The handle on that edge is
+   the focus colour while hovered, dragged or focused (the shared rule). */
+[data-theme="sienna"] .utilities-panel[data-dock="docked"] {
+  box-shadow: calc(var(--sg-ink-line) * -1) 0 0 var(--sg-draw);
+}
+
+/* The tuner's reference notes: the one sounding is the pack's selected tab, as the pressed
+   toggles; the nearest string while it listens takes the info tint, in tune the success one. */
+[data-theme="sienna"] .tuner-ref .tuner-string[aria-pressed="true"] {
+  --wash: var(--sg-tint-primary);
+  box-shadow: inset 0 -4px 0 var(--sg-strata-4);
+}
+
+[data-theme="sienna"] .tuner-ref .tuner-string[aria-pressed="true"]:not(:disabled):hover {
+  --pig: var(--sg-tint-primary);
+}
+
+[data-theme="sienna"] .tuner-ref .tuner-string[data-on]:not([aria-pressed="true"]) {
+  --wash: var(--sg-info-bg);
+}
+
+[data-theme="sienna"] .tuner-ref .tuner-string[data-in-tune]:not([aria-pressed="true"]) {
+  --wash: var(--sg-success-bg);
+  color: var(--sg-success-fg);
+}
+
+[data-theme="sienna"] .tuner-ref .tuner-string {
+  font-family: var(--sg-font-mono);
+}
+
 /* Its button while it is open: the pack's selected tab, as the pressed toggles. */
 [data-theme="sienna"] .utilities-toggle[aria-expanded="true"] {
   --wash: var(--sg-tint-primary);

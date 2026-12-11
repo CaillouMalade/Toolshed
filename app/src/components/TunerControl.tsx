@@ -1,11 +1,15 @@
 // The Tuner (v0.4.2; since v0.5 in the Utilities panel): a box that turns the microphone on, and under it a
 // gauge whose needle swings from flat to sharp (TunerGauge.tsx, v0.5.0-beta.3), the nearest note,
 // the cents and the frequency. A = 440 Hz, bass and guitar range
-// (pitch.ts). Ticking it pauses playback; pressing play turns it off. While it listens, a select
-// beside the box picks chromatic or a tuning (proto-tuner, tunings.ts): then a row of the
-// tuning's strings lights the nearest one, and the cents and the needle are against that string.
+// (pitch.ts). Ticking it pauses playback; pressing play turns it off. A select beside the box
+// picks chromatic or a tuning (proto-tuner, tunings.ts): then the cents and the needle are against
+// the nearest string.
+// Under it, reference notes (utilities-v2, 2026-12-11): the tuning's strings, or in chromatic the
+// twelve notes of the octave chosen beside the tuning. A click plays the note (reference.ts), a
+// second click stops it; while it listens, the nearest string's button is lit.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { chromaticOctave, OCTAVES, readOctave, referencePlayer, useReferenceNote, writeOctave } from "../tuner/reference";
 import { type TunerReading } from "../tuner/pitch";
 import { nearestString, readTuning, spell, TUNINGS, tuningById, writeTuning, type StringReading, type Tuning } from "../tuner/tunings";
 import { useTuner, type TunerStatus } from "../tuner/useTuner";
@@ -98,18 +102,64 @@ export function TunerReadout({ reading, tuning = TUNINGS[0] }: { reading: TunerR
       <span className="tuner-hz" aria-hidden>
         {reading ? `${reading.hz.toFixed(1)} Hz` : "\u00a0"}
       </span>
-      {tuning.strings.length > 0 && (
-        <span className="tuner-strings" aria-hidden data-testid="tuner-strings">
-          {tuning.strings.map((m, i) => (
-            <span key={i} className="tuner-string" data-on={string?.index === i || undefined}>
-              {spell(m, tuning.flats).name}
-            </span>
-          ))}
-        </span>
-      )}
       <span className="visually-hidden" role="status">
         {spokenReading(reading, tuning, string)}
       </span>
+    </div>
+  );
+}
+
+/** "Play E2", "Play F sharp3": a reference button's name. */
+export const playLabel = (midi: number, flats: boolean) => {
+  const n = spell(midi, flats);
+  return `Play ${spoken(n.name)}${n.octave}`;
+};
+
+interface ReferenceProps {
+  tuning: Tuning;
+  octave: number;
+  /** The note sounding, or null. */
+  playing: number | null;
+  /** While it listens in a tuning: the nearest string, lit, and whether it is in tune. */
+  lit: StringReading | null;
+  onPlay: (midi: number) => void;
+}
+
+/** The reference notes: a tuning's strings (name and octave), or chromatic's twelve (names only;
+ *  the octave is the select's). The one sounding is pressed. */
+export function ReferenceNotes({ tuning, octave, playing, lit, onPlay }: ReferenceProps) {
+  const strings = tuning.strings.length > 0;
+  const notes = strings ? tuning.strings : chromaticOctave(octave);
+  return (
+    <div
+      className="tuner-ref"
+      role="group"
+      aria-label="Reference notes"
+      data-kind={strings ? "strings" : "chromatic"}
+      data-count={notes.length}
+      data-testid="tuner-strings"
+      style={{ "--ref-columns": strings ? notes.length : 6 } as CSSProperties}
+    >
+      {notes.map((m, i) => {
+        const n = spell(m, tuning.flats);
+        const on = strings && lit?.index === i;
+        return (
+          <button
+            key={i}
+            type="button"
+            className="btn btn-sm tuner-string"
+            aria-label={playLabel(m, tuning.flats)}
+            aria-pressed={playing === m}
+            data-on={on || undefined}
+            data-in-tune={(on && lit?.inTune) || undefined}
+            data-midi={m}
+            onClick={() => onPlay(m)}
+          >
+            {n.name}
+            {strings && <span className="tuner-octave">{n.octave}</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -125,12 +175,33 @@ interface ViewProps {
   label?: string;
   /** The Android app: its own words when the microphone is refused, and a way to its settings. */
   android?: boolean;
+  /** Chromatic's reference octave, and its select. */
+  octave?: number;
+  onOctave?: (octave: number) => void;
+  /** The reference note sounding, and a click on one. */
+  refPlaying?: number | null;
+  onReference?: (midi: number) => void;
 }
 
-/** The box (and, while it listens, the tuning beside it), the readout, and the error if the microphone would not start. */
-export function TunerView({ status, reading, mac, onToggle, tuning = TUNINGS[0], onTuning = () => {}, label = "Tuner", android = false }: ViewProps) {
+/** The box and the tuning beside it (and chromatic's octave), the readout while it listens, the
+ *  reference notes, and the error if the microphone would not start. */
+export function TunerView({
+  status,
+  reading,
+  mac,
+  onToggle,
+  tuning = TUNINGS[0],
+  onTuning = () => {},
+  label = "Tuner",
+  android = false,
+  octave = 4,
+  onOctave = () => {},
+  refPlaying = null,
+  onReference = () => {},
+}: ViewProps) {
   const listening = status === "on" || status === "starting";
   const error = tunerError(status, mac, android);
+  const lit = listening && reading ? nearestString(tuning, reading) : null;
   return (
     <div className="practice-group tuner" data-testid="tuner">
       <span className="tuner-head">
@@ -138,17 +209,25 @@ export function TunerView({ status, reading, mac, onToggle, tuning = TUNINGS[0],
           <input type="checkbox" checked={listening} onChange={(e) => onToggle(e.target.checked)} data-testid="tuner-toggle" />
           {label}
         </label>
-        {listening && (
-          <select className="select select-sm" aria-label="Tuning" value={tuning.id} onChange={(e) => onTuning(tuningById(e.target.value))} data-testid="tuner-tuning">
-            {TUNINGS.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
+        <select className="select select-sm" aria-label="Tuning" value={tuning.id} onChange={(e) => onTuning(tuningById(e.target.value))} data-testid="tuner-tuning">
+          {TUNINGS.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+        {tuning.strings.length === 0 && (
+          <select className="select select-sm" aria-label="Octave" value={octave} onChange={(e) => onOctave(Number(e.target.value))} data-testid="tuner-octave">
+            {OCTAVES.map((o) => (
+              <option key={o} value={o}>
+                Octave {o}
               </option>
             ))}
           </select>
         )}
       </span>
       {listening && <TunerReadout reading={reading} tuning={tuning} />}
+      <ReferenceNotes tuning={tuning} octave={octave} playing={refPlaying} lit={lit} onPlay={onReference} />
       {error && (
         <Notice tone="danger" role="alert" testId="tuner-error">
           {error}
@@ -168,14 +247,23 @@ const isMac = () => typeof navigator !== "undefined" && /Mac/i.test(navigator.us
 
 export function TunerControl({ playing, onListen, label }: { playing: boolean; onListen: () => void; label?: string }) {
   const [tuning, setTuning] = useState(readTuning);
-  const tuner = useTuner(tuning.minHz);
+  const [octave, setOctave] = useState(readOctave);
+  const player = referencePlayer();
+  const refPlaying = useReferenceNote(player);
+  // The microphone hears the reference tone: the tuner ignores it while it sounds.
+  const tuner = useTuner(tuning.minHz, () => player.sounding());
   const statusRef = useRef(tuner.status);
   statusRef.current = tuner.status;
   const { stop } = tuner;
-  // Pressing play hands the room back to the music: the tuner stops and lets the microphone go.
+  // Pressing play hands the room back to the music: the tuner stops and lets the microphone go,
+  // and a reference note stops.
   useEffect(() => {
-    if (playing && (statusRef.current === "on" || statusRef.current === "starting")) stop();
-  }, [playing, stop]);
+    if (!playing) return;
+    if (statusRef.current === "on" || statusRef.current === "starting") stop();
+    player.stop();
+  }, [playing, stop, player]);
+  // The panel closing stops the note sounding.
+  useEffect(() => () => player.stop(), [player]);
   return (
     <TunerView
       status={tuner.status}
@@ -188,6 +276,13 @@ export function TunerControl({ playing, onListen, label }: { playing: boolean; o
         setTuning(t);
         writeTuning(t.id);
       }}
+      octave={octave}
+      onOctave={(o) => {
+        setOctave(o);
+        writeOctave(o);
+      }}
+      refPlaying={refPlaying}
+      onReference={(midi) => player.toggle(midi)}
       onToggle={(on) => {
         if (on) {
           onListen();

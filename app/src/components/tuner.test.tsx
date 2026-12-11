@@ -4,7 +4,7 @@ import { analysisSizes, HOP_SECONDS, midiToHz, type TunerReading } from "../tune
 import { hum, mix, pluck } from "../tuner/tones";
 import { tuningById } from "../tuner/tunings";
 import { MIC_CONSTRAINTS, micFailure, openTuner, type TunerEnv, type TunerStatus } from "../tuner/useTuner";
-import { formatCents, spokenReading, tunerError, TunerView } from "./TunerControl";
+import { formatCents, ReferenceNotes, spokenReading, tunerError, TunerView } from "./TunerControl";
 import { easeStep, NEEDLE_TAU, needleAngle, SWING_DEG } from "./TunerGauge";
 
 const reading = (over: Partial<TunerReading> = {}): TunerReading => ({ midi: 40, name: "E", octave: 2, cents: -12, inTune: false, held: false, hz: 81.83, ...over });
@@ -22,10 +22,11 @@ const visibleText = (html: string) =>
     .trim();
 
 describe("the Tuner box and readout", () => {
-  it("is one box, Tuner, and nothing else while off (no caption under it)", () => {
+  it("while off: the box, the tuning and its octave, and the reference notes; no caption under it", () => {
     const html = view("off");
     expect(html).toContain('<input type="checkbox" data-testid="tuner-toggle"/>Tuner</label>');
-    expect(visibleText(html)).toBe("Tuner");
+    expect(visibleText(html)).toBe("Tuner Chromatic Octave 4 C C♯ D D♯ E F F♯ G G♯ A A♯ B");
+    expect(html).not.toContain("tuner-readout");
   });
 
   it("listens with a dash and a hint until it hears a note, the needle resting at the centre", () => {
@@ -36,7 +37,7 @@ describe("the Tuner box and readout", () => {
     expect(html).not.toContain("data-needle");
     expect(html).toContain('transform="rotate(0.00 150 142)"');
     expect(html).not.toContain("data-side");
-    expect(visibleText(html)).toBe("Tuner Chromatic – Play a note");
+    expect(visibleText(html)).toBe("Tuner Chromatic Octave 4 – Play a note C C♯ D D♯ E F F♯ G G♯ A A♯ B");
     expect(view("starting")).toContain('data-state="listening"');
   });
 
@@ -49,7 +50,7 @@ describe("the Tuner box and readout", () => {
     expect(html).toContain('transform="rotate(-13.92 150 142)"');
     expect(html).toContain('<span class="tuner-cents-value">−12</span>');
     expect(html).toContain('<span class="tuner-hz" aria-hidden="true">81.8 Hz</span>');
-    expect(visibleText(html)).toBe("Tuner Chromatic E 2 −12 cents 81.8 Hz");
+    expect(visibleText(html)).toBe("Tuner Chromatic Octave 4 E 2 −12 cents 81.8 Hz C C♯ D D♯ E F F♯ G G♯ A A♯ B");
     expect(html).not.toContain("tuner-tick");
     const sharp = view("on", reading({ cents: 50 }));
     expect(sharp).toContain('data-needle="50"');
@@ -137,18 +138,81 @@ describe("the Tuner box and readout", () => {
   });
 });
 
-describe("tunings in the readout (proto-tuner)", () => {
-  it("shows the tuning only while listening, as one select with no label text beside it", () => {
-    expect(visibleText(view("off", null, true, "guitar"))).toBe("Tuner");
-    const html = view("on", null, true, "guitar");
-    expect(html).toContain('aria-label="Tuning"');
-    expect(html).toMatch(/<option value="guitar" selected="">Guitar<\/option>/);
-    expect(visibleText(html)).toBe("Tuner Guitar – Play a string E A D G B E");
+/** The reference buttons' names, and the strings lit. */
+const names = (html: string) => [...html.matchAll(/class="btn btn-sm tuner-string" aria-label="([^"]+)"/g)].map((m) => m[1]);
+const lit = (html: string) => [...html.matchAll(/aria-label="Play ([^"]+)" aria-pressed="\w+" data-on="true"/g)].map((m) => m[1]);
+
+describe("reference notes (utilities-v2)", () => {
+  const refs = (tuning: string, octave = 4, playing: number | null = null) =>
+    renderToStaticMarkup(<TunerView status="off" reading={null} mac onToggle={() => {}} tuning={tuningById(tuning)} octave={octave} refPlaying={playing} />);
+
+  it("in chromatic, the twelve notes of the octave chosen, named for a screen reader with their octave, in a group", () => {
+    const html = refs("chromatic");
+    expect(html).toContain('<div class="tuner-ref" role="group" aria-label="Reference notes" data-kind="chromatic"');
+    expect(names(html)).toEqual(["Play C4", "Play C sharp4", "Play D4", "Play D sharp4", "Play E4", "Play F4", "Play F sharp4", "Play G4", "Play G sharp4", "Play A4", "Play A sharp4", "Play B4"]);
+    expect([...html.matchAll(/data-midi="(\d+)"/g)].map((m) => Number(m[1]))).toEqual([60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71]);
+    expect(html).toMatch(/<select class="select select-sm" aria-label="Octave" data-testid="tuner-octave">.*<option value="4" selected="">Octave 4<\/option>/);
+    expect(names(refs("chromatic", 2))[4]).toBe("Play E2");
   });
 
-  it("is as before in chromatic: no string row and no target string", () => {
+  it("in a tuning, its strings, lowest first, with their octaves", () => {
+    expect(names(refs("guitar"))).toEqual(["Play E2", "Play A2", "Play D3", "Play G3", "Play B3", "Play E4"]);
+    expect(names(refs("dadgad"))).toEqual(["Play D2", "Play A2", "Play D3", "Play G3", "Play A3", "Play D4"]);
+    expect(names(refs("open-d"))).toEqual(["Play D2", "Play A2", "Play D3", "Play F sharp3", "Play A3", "Play D4"]);
+    expect(names(refs("open-c"))).toEqual(["Play C2", "Play G2", "Play C3", "Play G3", "Play C4", "Play E4"]);
+    expect(refs("guitar")).toContain('data-kind="strings"');
+  });
+
+  it("presses the one sounding, and only it; the same note in another octave is not it", () => {
+    const html = refs("guitar", 4, 45);
+    expect([...html.matchAll(/aria-label="([^"]+)" aria-pressed="true"/g)].map((m) => m[1])).toEqual(["Play A2"]);
+    expect(refs("chromatic", 4, 57)).not.toContain('aria-pressed="true"'); // A3 sounding, octave 4 shown
+    expect(refs("chromatic", 3, 57)).toMatch(/aria-label="Play A3" aria-pressed="true"/);
+  });
+
+  it("plays and changes the octave through its callbacks", () => {
+    const played: number[] = [];
+    const octaves: number[] = [];
+    const tree = TunerView({ status: "off", reading: null, mac: true, onToggle: () => {}, tuning: tuningById("chromatic"), octave: 4, onReference: (m) => played.push(m), onOctave: (o) => octaves.push(o) });
+    // Find the octave select and the reference group in the element tree.
+    const flat: { type: unknown; props: Record<string, unknown> }[] = [];
+    const walk = (n: unknown) => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) return n.forEach(walk);
+      const el = n as { type: unknown; props: Record<string, unknown> };
+      flat.push(el);
+      walk(el.props?.children);
+    };
+    walk(tree);
+    const octave = flat.find((e) => e.props?.["data-testid"] === "tuner-octave")!;
+    (octave.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: "2" } });
+    expect(octaves).toEqual([2]);
+    const group = flat.find((e) => e.type === ReferenceNotes)!;
+    (group.props.onPlay as (m: number) => void)(69);
+    expect(played).toEqual([69]);
+  });
+});
+
+describe("tunings in the readout (proto-tuner)", () => {
+  it("shows the tuning beside the box, as one select with no label text, and its strings as notes to play; no octave", () => {
+    expect(visibleText(view("off", null, true, "guitar"))).toBe("Tuner Guitar E 2 A 2 D 3 G 3 B 3 E 4");
+    const html = view("on", null, true, "guitar");
+    expect(html).toContain('aria-label="Tuning"');
+    expect(html).not.toContain('aria-label="Octave"');
+    expect(html).toMatch(/<option value="guitar" selected="">Guitar<\/option>/);
+    expect(visibleText(html)).toBe("Tuner Guitar – Play a string E 2 A 2 D 3 G 3 B 3 E 4");
+  });
+
+  it("offers every tuning, the open ones and DADGAD among them", () => {
+    const labels = [...view("off").matchAll(/<option value="([\w-]+)"[^>]*>([^<]*)<\/option>/g)].filter((m) => !/^\d$/.test(m[1])).map((m) => m[2]);
+    expect(labels).toEqual(["Chromatic", "Guitar", "Drop D", "Half-step down", "DADGAD", "Open D", "Open E", "Open G", "Open C", "Bass"]);
+    expect(visibleText(view("off", null, true, "open-g"))).toBe("Tuner Open G D 2 G 2 D 3 G 3 B 3 D 4");
+    expect(visibleText(view("off", null, true, "open-e"))).toBe("Tuner Open E E 2 B 2 E 3 G♯ 3 B 3 E 4");
+  });
+
+  it("in chromatic: no string lit and no target string", () => {
     const html = view("on", reading({ midi: 38, name: "D", cents: 4, inTune: true }));
-    expect(html).not.toContain("tuner-strings");
+    expect(html).not.toContain("data-on");
     expect(html).not.toContain("tuner-target");
     expect(visibleText(html)).toContain("D 2 +4 cents");
   });
@@ -159,7 +223,8 @@ describe("tunings in the readout (proto-tuner)", () => {
     expect(visibleText(html)).toContain("D 2 −200 cents E2 string");
     expect(html).toContain('data-needle="-50"');
     expect(html).toContain('<span class="tuner-target" data-testid="tuner-target">E2 string</span>');
-    expect(html).toMatch(/<span class="tuner-string" data-on="true">E<\/span><span class="tuner-string">A<\/span>/);
+    expect(lit(html)).toEqual(["E2"]);
+    expect(html).not.toContain("data-in-tune");
     expect(html).toContain("E2 string, D2, flat");
   });
 
@@ -168,15 +233,18 @@ describe("tunings in the readout (proto-tuner)", () => {
     expect(html).toContain('data-state="in-tune"');
     expect(visibleText(html)).toContain("D 2 −3 cents D2 string");
     expect(html).toContain("D2 string, D2, in tune");
+    expect(html).toMatch(/aria-label="Play D2" aria-pressed="false" data-on="true" data-in-tune="true"/);
   });
 
   it("spells half-step down with flats, and lights the bass's strings", () => {
     const html = view("on", reading({ midi: 63, name: "D♯", octave: 4, cents: 1, inTune: true }), true, "half-down");
     expect(visibleText(html)).toContain("E♭ 4 +1 cents");
-    expect(visibleText(html)).toContain("E♭ A♭ D♭ G♭ B♭ E♭");
+    expect(visibleText(html)).toContain("E♭ 2 A♭ 2 D♭ 3 G♭ 3 B♭ 3 E♭ 4");
+    expect(html).toContain('aria-label="Play E flat2"');
     expect(html).toContain("E flat4 string, E flat4, in tune");
     const bass = view("on", reading({ midi: 33, name: "A", octave: 1, cents: 12, inTune: false }), true, "bass");
-    expect(bass).toMatch(/<span class="tuner-string">E<\/span><span class="tuner-string" data-on="true">A<\/span><span class="tuner-string">D<\/span><span class="tuner-string">G<\/span>/);
+    expect(lit(bass)).toEqual(["A1"]);
+    expect(names(bass)).toEqual(["Play E1", "Play A1", "Play D2", "Play G2"]);
     expect(spokenReading(reading({ midi: 33, cents: 12 }), tuningById("bass"), { index: 1, midi: 33, cents: 12, inTune: false })).toBe("A1 string, A1, sharp");
   });
 });
@@ -216,6 +284,26 @@ describe("the microphone", () => {
       ]);
       expect(mic.filters.every((f) => f.type === "notch" && f.Q.value === 30)).toBe(true);
     });
+  });
+
+  it("ignores what it hears while the reference tone sounds (utilities-v2): nothing shown, then reads the string afresh", async () => {
+    const mic = fakeMic(pluck(midiToHz(45 + 0.1), 48000, 3, { inharmonicity: 8e-5 }));
+    const readings: (TunerReading | null)[] = [];
+    let muted = false;
+    openTuner(mic.env, () => {}, (r) => readings.push(r), undefined, () => muted);
+    await mic.answered();
+    for (let i = 0; i < 15; i++) mic.tick();
+    expect(readings.at(-1)?.midi).toBe(45);
+    muted = true;
+    const before = readings.length;
+    for (let i = 0; i < 10; i++) mic.tick();
+    // The same sound is there, but every block while muted is ignored.
+    expect(readings.slice(before)).toEqual(Array(10).fill(null));
+    expect(mic.filters).toHaveLength(0); // nor taken for hum
+    muted = false;
+    for (let i = 0; i < 10; i++) mic.tick();
+    expect(readings.at(-1)?.midi).toBe(45); // shown again once two blocks agree
+    expect(readings.at(-1)?.held).toBe(false);
   });
 
   it("reads the microphone, then lets it go on close: tracks stopped, context closed, timer stopped", async () => {

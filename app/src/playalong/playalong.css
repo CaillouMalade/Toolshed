@@ -425,7 +425,7 @@
 
 /* At 320 px the time takes a row of its own above the words, so a line keeps its width, and a
    long word breaks instead of scrolling the list sideways. */
-@media (max-width: 420px) {
+@container app (max-width: 420px) {
   .lyric-list {
     max-height: min(24rem, 70dvh);
   }

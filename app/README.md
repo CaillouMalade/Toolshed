@@ -19,13 +19,18 @@ What it does:
   at the track's tempo, and a metronome that clicks on the track's own beats (it follows the
   speed and the loop). The keyboard shortcuts are behind the "?". Transpose is in the exported
   mix too.
-- **Utilities** (the top bar's button, with or without a song): a narrow panel on the right edge,
-  over whatever is open, with a steady metronome (30 to 250 BPM, tap tempo, 2 to 7 beats a bar
-  with the first accented, its own volume) and a chromatic tuner with tunings: a needle gauge
-  from −50 to +50 cents, the note with its octave, the cents and the Hz, green when in tune
-  (5 cents each way), and in a tuning the string it tunes to. The metronome
-  keeps clicking while the song is looked at or played; closing the panel (the button, its X or
-  Esc) stops both. Not on Android.
+- **Utilities** (the top bar's button, with or without a song): a panel docked on the right edge;
+  the app narrows beside it, so nothing is hidden. Drag its inner edge (or focus it and use the
+  arrow keys, Home and End) between 260 px and half the window; a double-click puts it back to
+  336 px, and the width is remembered. It holds a steady metronome (30 to 250 BPM, tap tempo, 2
+  to 7 beats a bar with the first accented, its own volume) and a chromatic tuner with tunings
+  (standard, drop D, half-step down, DADGAD, open D, E, G and C, bass): a needle gauge from −50
+  to +50 cents, the note with its octave, the cents and the Hz, green when in tune (5 cents each
+  way), and in a tuning the string it tunes to. Under it, reference notes: the tuning's strings,
+  or the twelve notes of an octave in chromatic; a click plays the note (A = 440 Hz) for about
+  two seconds, a second click stops it, and the tuner ignores the microphone while it sounds.
+  The metronome keeps clicking while the song is looked at or played; closing the panel (the
+  button, its X or Esc) stops everything in it. On a phone it is a sheet from the bottom.
 - **Keyboard:** Space plays or pauses; left and right skip 10 s; Up and Down choose a mixer row
   from inside the mixer (elsewhere they scroll the page); M takes that row's part out or back and
   S hears it alone; `[` and `]` set the loop start and end at the playhead, L turns the loop on

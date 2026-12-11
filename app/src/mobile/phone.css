@@ -123,13 +123,17 @@ html.android .utilities-scrim {
     max-height: calc(100vh - 48px);
     max-height: calc(100dvh - 48px);
     border-radius: 20px 20px 0 0;
-    padding-bottom: var(--space-6);
     box-shadow: 0 calc(var(--line) * -1) 0 var(--color-line), var(--shadow-float);
     animation: utilities-sheet-in var(--duration-base) var(--ease-out);
   }
 
   html.android[data-theme="sienna"] .utilities-panel {
     box-shadow: 0 calc(var(--sg-ink-line) * -1) 0 var(--sg-draw), var(--sg-shadow-float);
+  }
+
+  /* Its inside scrolls (styles.css), with room at the bottom over the gesture bar. */
+  html.android .utilities-scroll {
+    padding-bottom: var(--space-6);
   }
 }
 

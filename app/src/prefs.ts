@@ -96,3 +96,25 @@ export function writeCountIn(on: boolean): void {
     // Not kept: the setting lasts until the app is closed.
   }
 }
+
+const UTILITIES_WIDTH = "musicEncoder.utilitiesWidth";
+
+/** The Utilities panel's width in CSS px, as last dragged (utilities-v2); null when never set.
+ *  What is shown is this, clamped to the window (components/utilitiesDock.ts). */
+export function readUtilitiesWidth(): number | null {
+  try {
+    const v = Number(window.localStorage.getItem(UTILITIES_WIDTH));
+    return Number.isFinite(v) && v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeUtilitiesWidth(width: number | null): void {
+  try {
+    if (width === null) window.localStorage.removeItem(UTILITIES_WIDTH);
+    else window.localStorage.setItem(UTILITIES_WIDTH, String(Math.round(width)));
+  } catch {
+    // Not kept: the width lasts until the app is closed.
+  }
+}

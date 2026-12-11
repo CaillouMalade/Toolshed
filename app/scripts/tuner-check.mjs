@@ -223,17 +223,18 @@ const chooseTuning = (id) =>
   evaluate(`(() => { const s = document.querySelector('[data-testid="tuner-tuning"]'); if (!s) return false;
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, ${JSON.stringify(id)});
     s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+// The lit string is a reference note's button since utilities-v2: its name and octave ("D2").
 const lit = () => evaluate(`document.querySelector('.tuner-string[data-on]')?.textContent ?? null`);
 check(await chooseTuning("drop-d"), "the tuning select is there while listening");
 const dropE2 = await waitFor(`(() => { const r = document.querySelector('[data-testid="tuner-readout"]'); return r && r.querySelector('.tuner-note').textContent === "E2" && !r.dataset.held ? r.querySelector('.tuner-cents-value').textContent : null; })()`, 12000, "E2 in drop D");
-check((await lit()) === "D" && Math.abs(Number(dropE2.replace("−", "-")) - 202) <= 3, "in Drop D, E2 lights the D string about 202 cents sharp", `${await lit()} ${dropE2}`);
+check((await lit()) === "D2" && Math.abs(Number(dropE2.replace("−", "-")) - 202) <= 3, "in Drop D, E2 lights the D string about 202 cents sharp", `${await lit()} ${dropE2}`);
 check((await readout()).needle === "50", "and the needle is pinned sharp", (await readout()).needle);
 check((await readout()).target === "D2 string", "and the gauge names the string it tunes to", (await readout()).target);
 await cardShot("04-utilities-tuner-drop-d.png");
 await chooseTuning("guitar");
 const stdA2 = await waitFor(`(() => { const r = document.querySelector('[data-testid="tuner-readout"]'); return r && r.querySelector('.tuner-note').textContent === "A2" && !r.dataset.held ? r.querySelector('.tuner-cents-value').textContent : null; })()`, 12000, "A2 in standard");
 await sleep(600);
-check((await lit()) === "A" && Math.abs(Number(stdA2.replace("−", "-")) + 14) <= 2, "in Guitar, A2 lights the A string about 14 cents flat", `${await lit()} ${stdA2}`);
+check((await lit()) === "A2" && Math.abs(Number(stdA2.replace("−", "-")) + 14) <= 2, "in Guitar, A2 lights the A string about 14 cents flat", `${await lit()} ${stdA2}`);
 await cardShot("05-utilities-tuner-guitar-a2.png");
 await chooseTuning("chromatic");
 
