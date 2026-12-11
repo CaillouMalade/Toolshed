@@ -2451,3 +2451,91 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
   the drag handle with a trackpad; overlay scrollbars beside the docked panel.
 - **Not checked on Android:** the panel stays a sheet or drawer, verified only in the
   browser's Android preview; no APK was built.
+
+## 2026-12-11: Ultramarine, a theme from the Digital Pixelated pack (branch `theme-ultramarine`, from `utilities-v2` at 2e189df)
+
+- **The request:** add the pack's Ultramarine palette as a theme through the registry
+  (`docs/THEMES.md`). Three other themes were being added in parallel on their own branches, so
+  this change is kept to its own files plus the few shared lines the guide requires.
+- **The source:** the "Digital Pixelated" design pack, palette Ultramarine (draft 1,
+  2026-12-05: `DESIGN.md`, `tokens.css`, `preview.html`). It lives outside the repository and is
+  not copied into it.
+- **What it looks like.**
+  - A cool off-white screen and near-black ink. Ultramarine marks actions, links and anything
+    selected. Lime is used only for highlights (marked words, the Beta label, text selection).
+    The keyboard focus ring is a square magenta 3 px ring, used for nothing else.
+  - Every box (cards, alerts, dialogs, buttons, fields, checkboxes, pills) has corners cut as a
+    two-step pixel staircase, drawn with the pack's background stack. Buttons sit on a
+    one-pixel shadow of blue dots and drop into it when pressed. The dialog has a two-pixel dot
+    shadow over a checker-dimmed page and draws in from the top in four frames.
+  - What is on (a preset in force, the panel open, a reference note sounding) gets the pack's
+    selection handles: a tint fill, an ultramarine edge, four square handles in the corners,
+    and bold text.
+  - Dividers and the mixer's row separators are dotted lines. Progress is drawn as whole cells.
+    Sliders are a sunken track with a square knob. Motion moves in steps, never a glide.
+  - **Type.** Doto, a dot-matrix face, is used only for h1 and h2 (28 px panel titles and up)
+    and the tuner's big note. Labels, buttons and pills use Martian Mono at 87.5 % width.
+    Everything that is read uses Atkinson Hyperlegible Next: body text, fields, times, lyrics,
+    and the tab and chord canvases, which read it as `--font-hand`. A test holds the
+    dot-matrix face to those three places.
+  - **Dark.** The pack defines only a light ground for this palette, so the dark one is ours. It
+    keeps the same roles on a near-black blue screen, with a lighter ultramarine (#8F92FF) for
+    actions and links, the same lime, a lighter focus pink (#FF5C9A) and lighter status colours.
+    Settings > Appearance switches it like the other themes.
+  - **The six parts' colours** are not in the pack. They are six pale fills (rose, apricot,
+    blue, ultramarine, green, lime) that ink and muted ink read on, each with a deeper hatch.
+- **Files.**
+  - `app/src/design/themes/ultramarine.css`: A, the pack's tokens as `--um-*`, light and dark;
+    B, the app's tokens pointed at them; C, the components (stepped box, dithered shadow,
+    handles, fields, checks, sliders, pills, progress, the split pill, the Utilities panel and
+    its docked edge, the phone's sheet, the tuner gauge, forced colours).
+  - The dithered shadow is a CSS mask of 3 px cells on `::after`, not the pack's SVG filter:
+    the filter needs markup in the page, which a theme file cannot add.
+  - One entry in `THEMES` (`ultramarine`, light and dark).
+  - `themes/ultramarine.test.ts`: the light ground equals the pack's palette value for value,
+    and the status backgrounds equal its 13 % mix. In both grounds every text colour is at least
+    4.5:1 on paper, surface, wells and tint; edges, focus and primary at least 3:1. Ink and each
+    status colour are at least 4.5:1 on that status's background. The six part fills keep ink,
+    soft and muted ink at 4.5:1 and line and focus at 3:1, and stay distinct. The test also
+    checks that nothing is loaded from the network, and where the dot-matrix face is used.
+- **Fonts.** Doto, Martian Mono and Atkinson Hyperlegible Next (upright only), all SIL OFL 1.1
+  with no Reserved Font Name.
+  - Source: google/fonts at `97b86ff`. Compressed to WOFF2 with wawoff2 2.0.1 (fontTools was not
+    installed; nothing subset). 8.8, 63 and 48 KB.
+  - Declared with `@font-face` in the theme's own stylesheet, so no other theme reads them.
+  - Their OFL texts are in `fonts/`, shipped by both Tauri configs, listed in `licenses.mjs` and
+    `THIRD_PARTY_NOTICES.md`. `fonts/README.md` gives the source and WOFF2 SHA-256 of each.
+- **Shared files touched**, each by a line or a row: `theme.ts` (the entry);
+  `theme.test.ts`, `sienna.test.ts` and `settings.test.tsx` (the list of themes they expect);
+  `licenses.mjs` and `licenses.test.mjs` (three fonts); both Tauri configs (three licences);
+  `THIRD_PARTY_NOTICES.md` (three rows); `fonts/README.md` (a section).
+- **Android.** The system bars' colour: `paper_ultramarine` in `res/values*/colors.xml` (#F2F1EC,
+  #111219 at night). `MainActivity.kt` accepts `ultramarine` in `setTheme` and paints that paper.
+  Not changed, and now out of date: the sentences in `docs/THEMES.md` and `mobile/android.ts`
+  that say the shell knows only `sienna` and `default`.
+- **Found and fixed while looking at the screenshots:**
+  - A checked radio lost its edge: the base's dark fill and inset ring covered the stepped box.
+  - The 24 px dot-matrix panel titles were thin, so h2 is 28 px in this theme.
+  - On the phone the Utilities sheet kept its rounded top corners, and its edge line was on the
+    left. It is now square, with the line along the top.
+  - Muted ink on the dark "other" part measured 4.43:1. The fill was darkened to 4.86:1.
+- **Verified on Windows** (headless Edge 158 on the browser preview, Vite on port 1461, the mock
+  run reused from `utilities-v2` through a junction, as was `node_modules`):
+  - `tsc` clean. `vitest` (2 workers): 919 passed, 1 skipped (82 files), including the
+    registry's scoping test and the new contrast tests. `npm run licenses` passes: "6 fonts, each
+    with its OFL text shipped".
+  - `theme-shots --theme ultramarine`: every check passes at 1440 and 640, 92 checks each.
+  - `utilities-check`: every check passes at 1440 and 640, 142 checks each.
+  - `phone-shots`: every check passes at 390 x 844 (21) and 750 x 832 (20), light and dark.
+  - Screenshots (git-ignored, in this worktree's `app/screenshots/`): `theme-ultramarine-1440/`,
+    `theme-ultramarine-640/`, `utilities/ultramarine-1440/`, `utilities/ultramarine-640/`,
+    `phone-ultramarine-{390,750}-{light,dark}/`.
+  - Not run: `cargo test`, `tauri build` and the Android build. No Rust changed. The Kotlin was
+    not compiled.
+- **Only a Mac can confirm:** the three fonts in WKWebView, in particular Martian Mono's width
+  axis (`font-stretch: 87.5%`) and Doto's `ROND` axis. Also the stepped boxes'
+  `calc()`/`max()`/`min()` background sizes and the masks of the dot shadow (`-webkit-mask` is
+  set) in Safari 15 and 16. Also the `repeating-conic-gradient` backdrop.
+- **Not checked on Android:** the system bars in Ultramarine's paper on a device (the Kotlin
+  change was not compiled or run); the theme in Android's WebView beyond the desktop Chromium
+  stand-in.
