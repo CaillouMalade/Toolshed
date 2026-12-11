@@ -34,10 +34,10 @@ rules all sit under `<html data-theme="<id>">`, so without that attribute none o
 in it is scoped to its `data-theme`. Nothing else in the app names a theme: `readTheme`,
 `currentTheme`, `applyTheme`, `useTheme` and the canvas listeners work from the list.
 
-Not covered by the registry: the Android shell (`MainActivity.kt`, `setTheme`) only knows
-`sienna` and `default` and paints the system bars in their paper; it ignores any other id and
-keeps the last paper it knew. A theme meant for the phone needs a colour in
-`res/values*/colors.xml` and a line in `setTheme`.
+Not covered by the registry: the Android shell (`MainActivity.kt`) paints the system bars in the
+paper of the themes in its `SHELL_THEMES` set (all six so far); it ignores any other id and keeps
+the last paper it knew. A theme meant for the phone needs a colour in `res/values*/colors.xml`,
+a line in `paintPaper` and its id in `SHELL_THEMES`.
 
 ## What a theme must cover
 
@@ -62,7 +62,10 @@ ground the theme has:
 - Type: `--font-hand` (the app's main face, also used by the tab canvas), `--font-mono`,
   `--text-xs` to `--text-3xl`, `--leading-*`, `--tracking-display`, `--vary-*`, `--weight-light`.
   A bundled font goes in `src/design/fonts/` with its licence in `licenses/`, both Tauri configs and
-  `THIRD_PARTY_NOTICES.md`; `npm run licenses` checks that.
+  `THIRD_PARTY_NOTICES.md`; `npm run licenses` checks that. `@font-face` is not scoped by
+  `data-theme`: a family one theme bundles is there for every page, so never name another
+  theme's family in a stack, not even as a first choice to fall back from (`theme.test.ts`
+  checks this).
 - Shape and motion: `--radius-box`, `--radius-wash`, `--radius-pill`, `--radius-input`,
   `--radius-blob`, `--overshoot`, the `--wash-x/-y/-rotate` offsets (and `-alt`, `-sm`),
   `--shadow-float`, `--shadow-bar`, `--duration-slow`, `--ease-out`, `--ease-bounce`. Under
