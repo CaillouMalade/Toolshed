@@ -1,9 +1,10 @@
-// The theme (Settings, Theme): the app's own look ("default", Pastel Hand-Drawn) or Sienna Grit,
-// Arthur's second design pack. Both follow the light or dark setting (scheme.ts).
+// The theme (Settings, Theme): Sienna Grit, the default since v0.5.0-beta.3, or Pastel Hand-Drawn,
+// the app's first look (its value is "default", its name before beta.3). Both follow the light or
+// dark setting (scheme.ts).
 //
 // Sienna Grit is a layer of tokens and component rules (sienna.css) that applies under one
 // attribute on the root element, <html data-theme="sienna">. Without the attribute nothing of it
-// applies, so the default theme is the page as it always was. The choice is kept in this
+// applies, and the page is Pastel Hand-Drawn. The choice is kept in this
 // computer's webview storage, like the other interface preferences (prefs.ts), and read before
 // the first render, so the page is never drawn in the other theme first.
 //
@@ -15,18 +16,20 @@ import { useSyncExternalStore } from "react";
 export type Theme = "default" | "sienna";
 
 export const THEMES: readonly { value: Theme; label: string }[] = [
-  { value: "default", label: "Pastel Hand-Drawn" },
   { value: "sienna", label: "Sienna Grit" },
+  { value: "default", label: "Pastel Hand-Drawn" },
 ];
 
 const KEY = "musicEncoder.theme";
 
-/** The saved theme ("default" when nothing, or something unknown, was saved). */
+/** The saved theme. Only choosing one in Settings saves it, so a saved "default" is someone who
+ *  picked Pastel Hand-Drawn, and keeps it. Nothing saved (a fresh install, or nobody ever chose),
+ *  something unknown or storage that cannot be read: Sienna Grit. */
 export function readTheme(): Theme {
   try {
-    return window.localStorage.getItem(KEY) === "sienna" ? "sienna" : "default";
+    return window.localStorage.getItem(KEY) === "default" ? "default" : "sienna";
   } catch {
-    return "default";
+    return "sienna";
   }
 }
 

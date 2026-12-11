@@ -413,7 +413,7 @@ export function AppearanceField({ value, onChange }: { value: Appearance | null;
   );
 }
 
-/** Settings: the look, Pastel Hand-Drawn (the default) or Sienna Grit, applied at once and kept on
+/** Settings: the look, Sienna Grit (the default) or Pastel Hand-Drawn, applied at once and kept on
  *  this computer (design/theme.ts). Each follows Appearance for light or dark. */
 export function ThemeField() {
   const theme = useTheme();

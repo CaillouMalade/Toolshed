@@ -140,12 +140,26 @@ describe("the theme setting", () => {
     return { store, dataset };
   }
 
-  it("starts in the default theme, with no attribute, when nothing was chosen", async () => {
+  it("starts in Sienna Grit, the default, when nothing was chosen", async () => {
     const { dataset } = fakePage(null);
+    const t = await import("./theme");
+    expect(t.readTheme()).toBe("sienna");
+    t.applyTheme(t.readTheme());
+    expect(dataset.theme).toBe("sienna");
+  });
+
+  it("keeps Pastel Hand-Drawn for whoever chose it, with no attribute", async () => {
+    const { dataset } = fakePage("default");
     const t = await import("./theme");
     expect(t.readTheme()).toBe("default");
     t.applyTheme(t.readTheme());
     expect(dataset.theme).toBeUndefined();
+  });
+
+  it("offers Sienna Grit first in Settings", async () => {
+    fakePage(null);
+    const t = await import("./theme");
+    expect(t.THEMES.map((x) => x.label)).toEqual(["Sienna Grit", "Pastel Hand-Drawn"]);
   });
 
   it("keeps Sienna Grit on this computer, sets the attribute and tells what draws in code", async () => {
@@ -163,13 +177,13 @@ describe("the theme setting", () => {
     expect(heard).toEqual(["sienna", "default"]);
   });
 
-  it("reads an unknown or unreadable saved value as the default theme", async () => {
+  it("reads an unknown or unreadable saved value as the default theme, Sienna Grit", async () => {
     fakePage("neon");
     let t = await import("./theme");
-    expect(t.readTheme()).toBe("default");
+    expect(t.readTheme()).toBe("sienna");
     vi.resetModules();
     vi.stubGlobal("window", { localStorage: { getItem: () => { throw new Error("denied"); } } });
     t = await import("./theme");
-    expect(t.readTheme()).toBe("default");
+    expect(t.readTheme()).toBe("sienna");
   });
 });

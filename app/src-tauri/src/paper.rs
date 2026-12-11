@@ -19,9 +19,11 @@
 use tauri::window::Color;
 use tauri::Theme;
 
-/// `--color-paper` in app/src/design/tokens.css (light) and app/src/design/night.css (dark).
-pub const PAPER_LIGHT: Color = Color(0xFF, 0xFB, 0xF3, 0xFF);
-pub const PAPER_DARK: Color = Color(0x1E, 0x1B, 0x2C, 0xFF);
+/// The page's paper in the default theme, Sienna Grit: `--sg-ground` in app/src/design/sienna.css,
+/// light and dark. The theme is kept in the page's storage, out of reach here, so someone who
+/// chose Pastel Hand-Drawn sees this ground for the moment before the page's first frame.
+pub const PAPER_LIGHT: Color = Color(0xEF, 0xE2, 0xCE, 0xFF);
+pub const PAPER_DARK: Color = Color(0x23, 0x17, 0x05, 0xFF);
 
 /// The saved appearance as a window theme: `None` follows the system.
 pub fn theme_for(appearance: Option<&str>) -> Option<Theme> {
@@ -100,19 +102,18 @@ mod tests {
         format!("#{:02X}{:02X}{:02X}", c.0, c.1, c.2)
     }
 
-    /// The value of `--color-paper` in a stylesheet.
-    fn css_paper(css: &str) -> String {
-        let at = css.find("--color-paper:").expect("--color-paper in the stylesheet");
-        let rest = &css[at + "--color-paper:".len()..];
+    /// The value of the `n`th `--sg-ground` in a stylesheet (0: light, 1: dark).
+    fn css_ground(css: &str, n: usize) -> String {
+        let (at, _) = css.match_indices("--sg-ground:").nth(n).expect("--sg-ground in the stylesheet");
+        let rest = &css[at + "--sg-ground:".len()..];
         rest[..rest.find(';').unwrap()].trim().to_uppercase()
     }
 
     #[test]
-    fn the_window_is_the_colour_of_the_page_paper_in_both_schemes() {
-        let light = include_str!("../../src/design/tokens.css");
-        let dark = include_str!("../../src/design/night.css");
-        assert_eq!(hex(PAPER_LIGHT), css_paper(light));
-        assert_eq!(hex(PAPER_DARK), css_paper(dark));
+    fn the_window_is_the_colour_of_the_default_themes_ground_in_both_schemes() {
+        let sienna = include_str!("../../src/design/sienna.css");
+        assert_eq!(hex(PAPER_LIGHT), css_ground(sienna, 0));
+        assert_eq!(hex(PAPER_DARK), css_ground(sienna, 1));
     }
 
     #[test]
@@ -143,7 +144,7 @@ mod tests {
 
     #[test]
     fn dark_paper_for_a_dark_system_light_paper_otherwise() {
-        assert_eq!(hex(paper(Theme::Dark)), "#1E1B2C");
-        assert_eq!(hex(paper(Theme::Light)), "#FFFBF3");
+        assert_eq!(hex(paper(Theme::Dark)), "#231705");
+        assert_eq!(hex(paper(Theme::Light)), "#EFE2CE");
     }
 }

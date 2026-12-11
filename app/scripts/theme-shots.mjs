@@ -5,7 +5,7 @@
 // and the tab.
 //
 //   node scripts/theme-shots.mjs --url <http://host:port/?preview=<run>> [--port 9222]
-//        [--out screenshots/theme] [--width 1440] [--height 900] [--theme default|sienna]
+//        [--out screenshots/theme] [--width 1440] [--height 900] [--theme sienna|default]
 //
 // Runs against the browser preview (a Chromium browser started with --remote-debugging-port),
 // through the development hooks (window.__musicEncoderTest), on a run folder with play-along
@@ -13,9 +13,11 @@
 // `&setup=fresh`. The system setting is emulated (CDP Emulation.setEmulatedMedia). Exits 1 if a
 // check fails. The output folder is git-ignored.
 //
-// --theme picks the theme of Settings (design/theme.ts) before the first screen: the default
-// theme's pencil outlines are checked across each switch; Sienna Grit has none (its outlines are
-// CSS), so there only the paper, the waveforms and the tab are compared.
+// --theme picks the theme of Settings (design/theme.ts) before the first screen. "sienna" (the
+// default since v0.5.0-beta.3) clears the saved choice, so it also checks that nothing saved
+// gives Sienna Grit; "default" (Pastel Hand-Drawn, its stored name) saves it, as choosing it in
+// Settings does. Pastel's pencil outlines are checked across each switch; Sienna Grit has none
+// (its outlines are CSS), so there only the paper, the waveforms and the tab are compared.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -28,7 +30,7 @@ const url = flag("--url");
 const outDir = resolve(flag("--out", "screenshots/theme"));
 const width = Number(flag("--width", 1440));
 const height = Number(flag("--height", 900));
-const theme = flag("--theme", "default");
+const theme = flag("--theme", "sienna");
 if (!["default", "sienna"].includes(theme)) {
   console.error("--theme is default or sienna");
   process.exit(2);
@@ -185,14 +187,16 @@ async function load(pageUrl) {
   await scheme("light");
   await send("Page.navigate", { url: pageUrl });
   await waitFor("!!window.__musicEncoderTest", 30000);
-  // The theme is read from the webview's storage before the first render: set it, then reload.
-  if ((await evaluate(`document.documentElement.dataset.theme ?? "default"`)) !== theme) {
-    await evaluate(`(localStorage.setItem("musicEncoder.theme", ${JSON.stringify(theme)}), true)`);
+  // The theme is read from the webview's storage before the first render: Sienna Grit with
+  // nothing saved, Pastel Hand-Drawn when chosen. Set it, then reload.
+  const saved = await evaluate(`localStorage.getItem("musicEncoder.theme")`);
+  if (saved !== (theme === "sienna" ? null : theme)) {
+    await evaluate(theme === "sienna" ? `(localStorage.removeItem("musicEncoder.theme"), true)` : `(localStorage.setItem("musicEncoder.theme", ${JSON.stringify(theme)}), true)`);
     await send("Page.reload");
     await sleep(300);
     await waitFor("!!window.__musicEncoderTest", 30000);
   }
-  check((await evaluate(`document.documentElement.dataset.theme ?? "default"`)) === theme, `the page is in the ${theme} theme`);
+  check((await evaluate(`document.documentElement.dataset.theme ?? "default"`)) === theme, theme === "sienna" ? "nothing saved: the page is in Sienna Grit, the default" : "Pastel Hand-Drawn, chosen: the page is in it");
   await evaluate("document.fonts.ready.then(() => true)");
   await sleep(600);
 }

@@ -83,13 +83,14 @@ describe("the appearance in Settings", () => {
 
 describe("the theme in Settings", () => {
   const one: ModelList = { default: "bs_roformer_sw", models: [{ ...sw, default: true }] };
-  it("offers the current look and Sienna Grit as one group, the current look picked, after Appearance", () => {
+  it("offers Sienna Grit first, then Pastel Hand-Drawn, as one group, the current look picked, after Appearance", () => {
     const html = settings(one, null, {}, null, "system");
     expect(html).toContain('<fieldset class="field" data-testid="theme"><legend class="label">Theme</legend>');
     const radios = [...html.matchAll(/<input type="radio" name="theme"( checked="")? value="(\w+)"/g)].map((m) => [m[2], !!m[1]]);
+    // No data-theme on this test's page: Pastel Hand-Drawn is the look drawn, so it is the one picked.
     expect(radios).toEqual([
-      ["default", true],
       ["sienna", false],
+      ["default", true],
     ]);
     expect(html).toMatch(/value="default"[^>]*\/>Pastel Hand-Drawn<\/label>/);
     expect(html).toMatch(/value="sienna"[^>]*\/>Sienna Grit<\/label>/);
