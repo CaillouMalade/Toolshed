@@ -159,7 +159,7 @@ describe("the theme setting", () => {
   it("offers Sienna Grit first in Settings", async () => {
     fakePage(null);
     const t = await import("./theme");
-    expect(t.THEMES.map((x) => x.label)).toEqual(["Sienna Grit", "Pastel Hand-Drawn"]);
+    expect(t.THEMES.slice(0, 2).map((x) => x.label)).toEqual(["Sienna Grit", "Pastel Hand-Drawn"]);
   });
 
   it("keeps Sienna Grit on this computer, sets the attribute and tells what draws in code", async () => {

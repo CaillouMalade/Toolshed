@@ -36,7 +36,7 @@ afterEach(() => {
 
 describe("the theme registry", () => {
   it("offers Sienna Grit first (the default), then Pastel Hand-Drawn, the base", () => {
-    expect(THEMES.map((t) => [t.id, t.label])).toEqual([
+    expect(THEMES.slice(0, 2).map((t) => [t.id, t.label])).toEqual([
       ["sienna", "Sienna Grit"],
       ["default", "Pastel Hand-Drawn"],
     ]);
