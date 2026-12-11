@@ -2693,3 +2693,57 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
   WebKit drops the declarations that use it: the scrim, the plates' sheen and the glows, not
   the colours themselves), the knob's `-webkit-slider-thumb` gradient layers, the grille weave
   on a Retina screen, and Geologica's `SHRP` axis at 0 in WebKit.
+
+## 2026-12-11: all six themes on one branch (branch `themes-all`, from `utilities-v2` with `theme-super-glass` merged at 4f7f44c)
+
+- **Request:** merge `theme-analog-digital`, `theme-ultramarine` and `theme-tube-amp` (each built
+  from `utilities-v2` in parallel) into `themes-all`, keeping every theme, then check the whole
+  set for real.
+- **Commits** (local only, nothing pushed, tagged or released): `e26016d` merge
+  theme-analog-digital, `d63df18` merge theme-ultramarine, `c7ffac1` merge theme-tube-amp,
+  `03604c3` Super Glass's figures back in the mono face, `9c2c1b7` THEMES.md.
+- **Conflicts**, all additive, resolved by keeping both sides: `THEMES` (Sienna Grit, Pastel
+  Hand-Drawn, Super Glass, Analog-Digital, Ultramarine, Tube Amp, in that order), `theme.test.ts`,
+  `sienna.test.ts`, `android.ts`, `colors.xml` day and night (five papers besides Sienna's),
+  `MainActivity.kt` (Tube Amp's `SHELL_THEMES` set, now holding all six ids), and for the fonts
+  `THIRD_PARTY_NOTICES.md`, `licenses.mjs` and its test, both Tauri configs and `fonts/README.md`.
+  The log entries above stay in merge order (all four are dated 2026-12-11).
+- **Found and fixed:**
+  - `settings.test.tsx` merged without a conflict into a wrong state (Ultramarine's row under
+    a `slice(0, 2)`), and its pattern `\w+` skipped hyphenated ids. It now checks every
+    theme of the registry in order (in the Ultramarine merge commit).
+  - Super Glass named "Doto" first in the stack for its small figures, meaning to fall back to
+    its mono face. Once Ultramarine bundled a Doto, `@font-face` (which no `data-theme` scopes)
+    drew Glass's 11 px dB values, time, Hz and BPM in dots. Glass now names the mono face
+    only, and `theme.test.ts` fails if any theme names a family that only another theme
+    bundles (checked: it fails on the old `glass.css`).
+- **Checks run (measured, Windows, Edge 158 through the browser preview):**
+  - `npm run typecheck`: clean. `vitest run --maxWorkers=4`: 957 passed, 1 skipped (84 files).
+    `npm run build`: built. `npm run licenses`: 9 fonts, each with its OFL text shipped. I read
+    the nine licence files myself: each is SIL OFL 1.1 with no Reserved Font Name, and each font
+    is in the notices and in both Tauri configs.
+  - `theme-shots.mjs` for each of the six themes at 1440 and at 640 px, light and dark, the
+    Utilities panel included (screens 17 and 18): every check passes (92 each, 129 for Pastel,
+    which also checks its pencil outlines). The first Sienna run had 6 failures (canvases not
+    redrawn after a switch, a focus check). They went away once Edge was started with
+    `--disable-backgrounding-occluded-windows --disable-renderer-backgrounding
+    --disable-background-timer-throttling`: Edge throttles a window that other windows cover.
+  - A switching check written for this merge (not committed; a copy is in
+    `app/screenshots/themes-all/_checks/`). For every theme, light and dark, it loads the page
+    fresh in each of the other five, picks the theme in Settings with a real click while the
+    Utilities panel is open, then compares about 20 computed properties of 12 elements against
+    a fresh load of that theme. The properties include fonts, backdrop-filter, border-image,
+    box-shadow, clip-path, mask and pseudo-elements. It also checks that no pencil outline is
+    left inline, and that the choice is still there after a reload. Result: 332 ok, 0 failed.
+    Each theme also draws differently from every other.
+  - I looked at the screenshots of the Utilities panel, Settings and the tab for all six themes
+    in both grounds.
+- **Screenshots** (git-ignored): `app/screenshots/themes-all/<theme>/` and `<theme>-640/`.
+- **Not verified:** no APK was built and the Kotlin merge was not compiled. `cargo` and
+  `tauri build` were not run. Real tracks were not used, only the mock engine's tones. The
+  phone layout (`phone-shots.mjs`) was not run on the merged branch.
+- **Only a Mac can confirm** what each theme's own entry lists. In short: WKWebView's
+  backdrop-filter and blur performance (Super Glass); `color-mix()` and the slider-thumb layers
+  (Tube Amp); variable-font axes in WebKit (Bitcount's dot shape, Doto's roundness, Martian Mono's
+  width, Geologica's sharpness); the TTF fonts of Analog-Digital in WebKit; container queries and
+  the docked Utilities panel in older Safari.
