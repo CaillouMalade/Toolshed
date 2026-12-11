@@ -1,0 +1,104 @@
+# Adding a theme
+
+Toolshed's look is a stack of layers. **Pastel Hand-Drawn** is the base (`app/src/design/tokens.css`,
+`night.css` for dark, `styles.css` for the components). Every other theme is one stylesheet whose
+rules all sit under `<html data-theme="<id>">`, so without that attribute none of it applies.
+**Sienna Grit** (`app/src/design/sienna.css`) is the default and the worked example to copy.
+
+## The two things a new theme needs
+
+1. **One stylesheet**, `app/src/design/themes/<id>.css`. `main.tsx` loads every file in that folder
+   (`import.meta.glob`), so nothing else is imported by hand. Every selector names
+   `[data-theme="<id>"]`, usually as `:root[data-theme="<id>"]` for tokens and
+   `[data-theme="<id>"] .btn` for components. `@media`, `@supports` and `@keyframes` are fine
+   around or beside them. Colour literals are allowed in this file only: it is the theme's source
+   of truth, like `tokens.css` (`colourLiterals.test.ts` lets `design/themes/*.css` through).
+2. **One entry** in `THEMES` in `app/src/design/theme.ts`:
+
+   ```ts
+   { id: "glass", label: "Super Glass", schemes: ["light", "dark"] },
+   ```
+
+   - `id`: lowercase letters, digits and dashes. It is stored in `musicEncoder.theme` and put in
+     `data-theme`, so never rename it once shipped.
+   - `label`: what Settings > Theme shows. Settings lists `THEMES` in order; Sienna stays first.
+   - `schemes`: `["light", "dark"]` when it follows Settings > Appearance; `["dark"]` (or
+     `["light"]`) when it has one ground only. A one-ground theme sets its tokens on
+     `:root[data-theme="<id>"]` with no `prefers-color-scheme` query and declares
+     `color-scheme: dark` (or `light`) there, so Appearance has no effect on it.
+   - `sketched`: leave it out. Only Pastel is sketched: the sketcher (`sketcher.ts`) draws its
+     pencil outlines on `.sketch` and `.btn` and rasterises its paper textures. Every other theme
+     draws its outlines in CSS.
+
+`theme.test.ts` checks both: a stylesheet exists for every entry but the base, and every selector
+in it is scoped to its `data-theme`. Nothing else in the app names a theme: `readTheme`,
+`currentTheme`, `applyTheme`, `useTheme` and the canvas listeners work from the list.
+
+Not covered by the registry: the Android shell (`MainActivity.kt`, `setTheme`) only knows
+`sienna` and `default` and paints the system bars in their paper; it ignores any other id and
+keeps the last paper it knew. A theme meant for the phone needs a colour in
+`res/values*/colors.xml` and a line in `setTheme`.
+
+## What a theme must cover
+
+Start from a copy of `sienna.css`'s part B (the app's tokens pointed at the pack's) and part C (the
+components). Measure contrast the way `sienna.test.ts` does (text 4.5:1, lines and focus 3:1, in
+every ground the theme has).
+
+**Tokens** (defined in `tokens.css`, dark values in `night.css`). Set every one of these, in each
+ground the theme has:
+
+- Paper and ink: `--color-paper`, `--color-paper-raised`, `--color-paper-sunken`,
+  `--color-paper-sunken-hover`, `--color-ink`, `--color-ink-soft`, `--color-ink-muted`,
+  `--color-line`, `--color-line-faint`, `--color-rule`, `--color-scrim`, `--color-scrollbar`,
+  `--color-selection`, `--color-focus`, `--color-pill-label`.
+- Actions: `--color-primary`, `--color-primary-hover`, `--color-secondary`.
+- Washes and their hatches: `--color-butter`, `--color-lavender`, `--color-mint`, `--color-peach`,
+  `--color-peach-deep`, `--color-rose`, `--color-sky`, and `--color-hatch-*` for each.
+- States: `--color-success-bg/-fg`, `--color-warning-bg/-fg`, `--color-danger-bg/-fg`,
+  `--color-info-bg/-fg`.
+- The six parts: `--stem-vocals`, `--stem-drums`, `--stem-bass`, `--stem-guitar`, `--stem-piano`,
+  `--stem-other` (each a fill with its ink and lines legible on it, all six distinct).
+- Type: `--font-hand` (the app's main face, also used by the tab canvas), `--font-mono`,
+  `--text-xs` to `--text-3xl`, `--leading-*`, `--tracking-display`, `--vary-*`, `--weight-light`.
+  A bundled font goes in `src/design/fonts/` with its licence in `licenses/`, both Tauri configs and
+  `THIRD_PARTY_NOTICES.md`; `npm run licenses` checks that.
+- Shape and motion: `--radius-box`, `--radius-wash`, `--radius-pill`, `--radius-input`,
+  `--radius-blob`, `--overshoot`, the `--wash-x/-y/-rotate` offsets (and `-alt`, `-sm`),
+  `--shadow-float`, `--shadow-bar`, `--duration-slow`, `--ease-out`, `--ease-bounce`. Under
+  `prefers-reduced-motion: reduce`, set `--duration-slow: 0ms`.
+- Textures: `--tex-paper`, `--tex-tooth`, `--tex-loop` (`none` for a flat theme), `--tex-tick`,
+  `--tex-writeline`, `--tex-writeline-focus`, `--tex-writeline-error`, `--tex-stroke`.
+
+**Read by code**, so they must resolve to something drawable: the waveform reads `--wash`,
+`--hatch`, `--color-line`, `--color-ink-muted`, `--wash-x-sm`, `--wash-y-sm` and `--waveform-line`;
+the tab and chord canvases read `--color-ink`, `--color-ink-muted`, `--color-line`,
+`--color-line-faint`, `--color-rule`, `--color-paper-sunken` and `--font-hand`. They redraw when the
+theme, the light or dark setting, or their size changes.
+
+**Components** to restyle (or check they read well as the base draws them): `.btn` and its kinds
+(`-primary`, `-secondary`, `-danger`, `-ghost`, `-icon`, disabled, `:active`, hover under
+`@media (hover: hover)`), `.btn-toggle-text.on`, `.part-chip`, `.split-pill`, `.sketch` (cards: with no
+pencil outline drawn, the base leaves a plain straight box; see `sienna.css`'s `.sketch` rules), `.alert` and its four kinds, `.dialog`,
+`.input` and `.select` (and `:focus-visible`, `[aria-invalid]`), `.check` (checkboxes and radios),
+sliders (`input[type=range]`), `.divider`, `.link`, `kbd`, `.note`, `::selection`, the Utilities
+panel (`.utilities-panel`, `.utilities-toggle[aria-expanded="true"]`) and the tuner (`.tg-arc`,
+`.tg-centre`, `.tg-needle`, `.tuner-hz`). `forced-colors: active`
+must still show every control.
+
+## Screenshots
+
+With the dev server on 1420 and a Chromium browser started with `--remote-debugging-port=9222`
+(see the README's "Checks" section for the preview run folder):
+
+```sh
+cd app
+node scripts/theme-shots.mjs --url "http://localhost:1420/?preview=mock-output/preview" --port 9222 --theme <id> --out screenshots/theme-<id>
+node scripts/theme-shots.mjs ... --theme <id> --width 640 --out screenshots/theme-<id>-640
+```
+
+Each screen is taken in light and dark, switched live, and the script checks that the page is
+drawn in that theme, that what code draws followed the switch, and that nothing sticks out past
+the window at 640 px. It exits 1 on a failed check. For a one-ground theme the light and dark
+shots are the same picture. `scripts/phone-shots.mjs --theme <id>` does the same for the Android
+layout. `screenshots/` is git-ignored.

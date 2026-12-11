@@ -11,11 +11,12 @@
 // read from the element's ::before, as the stylesheet sets them. When the system switches between
 // light and night paper (scheme.ts), every outline is drawn again in the new pencil colour.
 //
-// The Sienna Grit theme (theme.ts, sienna.css) draws its ink outlines in CSS: there no element
-// gets an image or `data-sk`, and a switch of theme draws or removes them all at once.
+// Only a theme marked `sketched` in the registry (theme.ts: Pastel Hand-Drawn) gets these. Sienna
+// Grit and every other theme draw their outlines in CSS: there no element gets an image or
+// `data-sk`, and a switch of theme draws or removes them all at once.
 
 import { currentScheme, onSchemeChange, type Scheme } from "./scheme";
-import { currentTheme, onThemeChange } from "./theme";
+import { isSketched, onThemeChange } from "./theme";
 import { boxOutline, cssUrl, loopOutline, type Radius } from "./wobble";
 
 const SELECTOR = ".sketch, .btn";
@@ -43,7 +44,7 @@ function radius(v: string, W: number, H: number): Radius {
 
 /** The outline image for an element, or null when it has none (a ghost button, a hidden card). */
 export function outlineFor(el: HTMLElement): string | null {
-  if (currentTheme() === "sienna") return null;
+  if (!isSketched()) return null;
   const w = el.offsetWidth;
   const h = el.offsetHeight;
   if (w === 0 || h === 0) return null;
@@ -133,7 +134,7 @@ export function installSketcher(root: HTMLElement = document.body): () => void {
     apply([...watched].filter((el): el is HTMLElement => el.isConnected && el instanceof HTMLElement));
     rasteriseTextures().catch(() => {}); // failing leaves the SVG textures in place
   });
-  // Sienna Grit and back: its outlines are CSS; the default theme's are drawn here again.
+  // Another theme and back: its outlines are CSS; the sketched theme's are drawn here again.
   const untheme = onThemeChange(() => {
     apply([...watched].filter((el): el is HTMLElement => el.isConnected && el instanceof HTMLElement));
     rasteriseTextures().catch(() => {});
@@ -160,8 +161,8 @@ const rasterised = new Set<Scheme>();
 
 export async function rasteriseTextures(names = ["--tex-paper", "--tex-tooth"]): Promise<void> {
   const scheme = currentScheme();
-  // Sienna Grit has no textures to draw; the default theme's wait until it is shown.
-  if (rasterised.has(scheme) || currentTheme() === "sienna") return;
+  // Only the sketched theme has textures to draw; they wait until it is shown.
+  if (rasterised.has(scheme) || !isSketched()) return;
   rasterised.add(scheme);
   const root = document.documentElement;
   const scale = Math.max(2, Math.ceil(window.devicePixelRatio || 1));

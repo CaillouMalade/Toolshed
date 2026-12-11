@@ -6,7 +6,7 @@
 // back button (src/dev/browserPreview.ts). Taps are touch events.
 //
 //   node scripts/phone-shots.mjs --url <http://host:port/?preview=<run>> [--port 9333]
-//        [--out screenshots/phone] [--width 390] [--height 844] [--theme sienna|default]
+//        [--out screenshots/phone] [--width 390] [--height 844] [--theme <id: sienna|default|...>]
 //        [--scheme light|dark]
 //
 // Start the browser with a microphone it can open without asking (the tuner):
@@ -37,8 +37,8 @@ const width = Number(flag("--width", 390));
 const height = Number(flag("--height", 844));
 const theme = flag("--theme", "sienna");
 const scheme = flag("--scheme", "light");
-if (!url || !["default", "sienna"].includes(theme) || !["light", "dark"].includes(scheme)) {
-  console.error("usage: node scripts/phone-shots.mjs --url <page url> [--port 9333] [--out dir] [--width 390] [--height 844] [--theme sienna|default] [--scheme light|dark]");
+if (!url || !/^[a-z0-9-]+$/.test(theme) || !["light", "dark"].includes(scheme)) {
+  console.error("usage: node scripts/phone-shots.mjs --url <page url> [--port 9333] [--out dir] [--width 390] [--height 844] [--theme <id: sienna|default|...>] [--scheme light|dark]");
   process.exit(2);
 }
 mkdirSync(outDir, { recursive: true });
@@ -102,7 +102,7 @@ await send("Page.addScriptToEvaluateOnNewDocument", {
 });
 await send("Page.navigate", { url });
 await waitFor("!!window.__musicEncoderTest", 30000);
-await evaluate(theme === "sienna" ? `(localStorage.removeItem("musicEncoder.theme"), true)` : `(localStorage.setItem("musicEncoder.theme", "default"), true)`);
+await evaluate(theme === "sienna" ? `(localStorage.removeItem("musicEncoder.theme"), true)` : `(localStorage.setItem("musicEncoder.theme", ${JSON.stringify(theme)}), true)`);
 await send("Page.reload", { ignoreCache: true });
 await sleep(500);
 await waitFor("!!window.__musicEncoderTest", 30000);

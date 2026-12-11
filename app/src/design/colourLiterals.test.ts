@@ -11,8 +11,9 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
 
 /** The colour sources themselves, and files that never reach the screen. */
 // sienna.css is the second pack's mirror (its tokens, and in its masks the opaque black that
-// only says "keep").
+// only says "keep"); every theme under design/themes/ is its own pack's mirror (docs/THEMES.md).
 const SOURCES_OF_TRUTH = new Set(["design/tokens.css", "design/night.css", "design/sienna.css"]);
+const isSourceOfTruth = (file: string) => SOURCES_OF_TRUTH.has(file) || /^design\/themes\/[a-z0-9-]+\.css$/.test(file);
 /** Allowed, with the reason. */
 const ALLOWED: Record<string, RegExp> = {
   // The app icon files (logoIcon.tsx): an icon on the desktop or the dock has no stylesheet,
@@ -54,7 +55,7 @@ describe("no colour written out in a component", () => {
   it("takes every colour from a token", () => {
     const found: string[] = [];
     for (const file of all) {
-      if (SOURCES_OF_TRUTH.has(file)) continue;
+      if (isSourceOfTruth(file)) continue;
       const lines = code(readFileSync(join(SRC, file), "utf8"), file.endsWith(".css"));
       lines.forEach((line, i) => {
         if (!COLOUR.some((re) => re.test(line))) return;

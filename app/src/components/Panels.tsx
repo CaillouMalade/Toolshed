@@ -413,8 +413,8 @@ export function AppearanceField({ value, onChange }: { value: Appearance | null;
   );
 }
 
-/** Settings: the look, Sienna Grit (the default) or Pastel Hand-Drawn, applied at once and kept on
- *  this computer (design/theme.ts). Each follows Appearance for light or dark. */
+/** Settings: the look, one of the registry's themes (design/theme.ts, Sienna Grit first and the
+ *  default), applied at once and kept on this computer. Each follows Appearance for light or dark. */
 export function ThemeField() {
   const theme = useTheme();
   return (
@@ -422,8 +422,8 @@ export function ThemeField() {
       <legend className="label">Theme</legend>
       <div className="radio-row">
         {THEMES.map((t) => (
-          <label key={t.value} className="check">
-            <input type="radio" name="theme" value={t.value} checked={theme === t.value} onChange={() => chooseTheme(t.value)} />
+          <label key={t.id} className="check">
+            <input type="radio" name="theme" value={t.id} checked={theme === t.id} onChange={() => chooseTheme(t.id)} />
             {t.label}
           </label>
         ))}

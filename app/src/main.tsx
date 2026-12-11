@@ -10,6 +10,8 @@ import "./design/tokens.css";
 import "./design/night.css";
 import "./styles.css";
 import "./design/sienna.css";
+// Every other theme's stylesheet (docs/THEMES.md): each applies only under its data-theme.
+import.meta.glob("./design/themes/*.css", { eager: true });
 import { applyTheme, currentTheme, onThemeChange, readTheme } from "./design/theme";
 
 async function boot() {
@@ -19,7 +21,7 @@ async function boot() {
     if (folder) (await import("./dev/browserPreview")).installBrowserPreview(folder);
     (await import("./dev/audioCheck")).installAudioCheck();
   }
-  // The theme chosen in Settings, before anything is drawn (Sienna Grit has no pencil outlines).
+  // The theme chosen in Settings, before anything is drawn (only Pastel has pencil outlines).
   applyTheme(readTheme());
   // The pencil outlines, drawn once per size (no live filter), from the first frame on.
   installSketcher();

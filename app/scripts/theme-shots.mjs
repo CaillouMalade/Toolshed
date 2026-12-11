@@ -5,7 +5,7 @@
 // and the tab.
 //
 //   node scripts/theme-shots.mjs --url <http://host:port/?preview=<run>> [--port 9222]
-//        [--out screenshots/theme] [--width 1440] [--height 900] [--theme sienna|default]
+//        [--out screenshots/theme] [--width 1440] [--height 900] [--theme <id: sienna|default|...>]
 //
 // Runs against the browser preview (a Chromium browser started with --remote-debugging-port),
 // through the development hooks (window.__musicEncoderTest), on a run folder with play-along
@@ -13,10 +13,10 @@
 // `&setup=fresh`. The system setting is emulated (CDP Emulation.setEmulatedMedia). Exits 1 if a
 // check fails. The output folder is git-ignored.
 //
-// --theme picks the theme of Settings (design/theme.ts) before the first screen. "sienna" (the
-// default since v0.5.0-beta.3) clears the saved choice, so it also checks that nothing saved
-// gives Sienna Grit; "default" (Pastel Hand-Drawn, its stored name) saves it, as choosing it in
-// Settings does. Pastel's pencil outlines are checked across each switch; Sienna Grit has none
+// --theme picks the theme of Settings (design/theme.ts, any id of its THEMES) before the first
+// screen. "sienna" (the default since v0.5.0-beta.3) clears the saved choice, so it also checks
+// that nothing saved gives Sienna Grit; any other id ("default" is Pastel Hand-Drawn, its stored
+// name) is saved, as choosing it in Settings does, and the page must then be drawn in it. Pastel's pencil outlines are checked across each switch; Sienna Grit has none
 // (its outlines are CSS), so there only the paper, the waveforms and the tab are compared.
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -31,8 +31,8 @@ const outDir = resolve(flag("--out", "screenshots/theme"));
 const width = Number(flag("--width", 1440));
 const height = Number(flag("--height", 900));
 const theme = flag("--theme", "sienna");
-if (!["default", "sienna"].includes(theme)) {
-  console.error("--theme is default or sienna");
+if (!/^[a-z0-9-]+$/.test(theme)) {
+  console.error("--theme is a theme id of design/theme.ts (sienna, default, ...)");
   process.exit(2);
 }
 if (!url) {
@@ -196,7 +196,7 @@ async function load(pageUrl) {
     await sleep(300);
     await waitFor("!!window.__musicEncoderTest", 30000);
   }
-  check((await evaluate(`document.documentElement.dataset.theme ?? "default"`)) === theme, theme === "sienna" ? "nothing saved: the page is in Sienna Grit, the default" : "Pastel Hand-Drawn, chosen: the page is in it");
+  check((await evaluate(`document.documentElement.dataset.theme ?? "default"`)) === theme, theme === "sienna" ? "nothing saved: the page is in Sienna Grit, the default" : `${theme}, chosen: the page is in it`);
   await evaluate("document.fonts.ready.then(() => true)");
   await sleep(600);
 }
