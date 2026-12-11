@@ -32,6 +32,7 @@ export interface ThemeInfo {
 export const THEMES = [
   { id: "sienna", label: "Sienna Grit", schemes: ["light", "dark"] },
   { id: "default", label: "Pastel Hand-Drawn", schemes: ["light", "dark"], sketched: true },
+  { id: "analog-digital", label: "Analog-Digital", schemes: ["light", "dark"] },
 ] as const satisfies readonly ThemeInfo[];
 
 export type Theme = (typeof THEMES)[number]["id"];

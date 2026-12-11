@@ -1,0 +1,1231 @@
+/* Analog-Digital: a theme over tokens.css, night.css and styles.css, like a well-made instrument
+   (a field recorder, a bench meter, a hi-fi front panel).
+
+   SOURCE OF TRUTH: Arthur's design pack "Analog-Digital" (draft 3, 2026-12-06): DESIGN.md,
+   tokens.css and preview.html, default palette "Signal" (warm aluminium grey and near-black with
+   one signal-orange accent). The pack lives outside this repository and is not copied into it.
+   Everything here applies only under <html data-theme="analog-digital"> (design/theme.ts).
+
+   A. The pack's tokens, value for value, as --ad-*: the light base, and the dark base when the
+      system (or Settings, Appearance) is dark.
+   B. The app's tokens pointed at the pack's. What the pack does not have (six part colours,
+      status washes, a selection wash) is made from its values and measured in
+      analog-digital.test.ts at the pack's own targets (text 4.5:1, lines and focus 3:1).
+   C. The components as the pack draws them: flat surfaces with hairline edges, mono caps pills,
+      sunken fields, an ink focus ring, and its three signatures: the readout (the tuner's note in
+      a dot-matrix face over its unlit dots), the scale (tick rulers under the top bar, above the
+      player bar, between the utilities, as the sliders' track) and the lamp (an accent dot that
+      lights on a pressed toggle, the open Utilities button, the sounding reference note and the
+      brand).
+
+   Deliberate differences from the pack:
+   - Its fonts come from Google Fonts; the app bundles them (fonts/README.md) and declares them
+     here, so only this theme reads the files. Bitcount Prop Single (its dot-matrix headings) is
+     left out: the app has no heading of 40px or more, the pack's minimum for dots.
+   - The app's body stays at its dense 15px (the pack's reading page uses 17px).
+   - The selection wash, the six part fills and the status washes are not in the pack. */
+
+/* ===================== Fonts (bundled, see fonts/README.md) ===================== */
+@font-face {
+  font-family: "Host Grotesk";
+  src: url("../fonts/HostGrotesk-Variable.ttf") format("truetype");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Azeret Mono";
+  src: url("../fonts/AzeretMono-Variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Bitcount Grid Single";
+  src: url("../fonts/BitcountGridSingle-Variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ===================== A. The pack's tokens ===================== */
+:root[data-theme="analog-digital"] {
+  /* ---------- Base: Signal palette, light ---------- */
+  --ad-bg: #F1F0EC;
+  --ad-surface: #FAFAF7;
+  --ad-sunken: #E5E4DF;
+  --ad-ink: #121212;
+  --ad-ink-soft: #46453F;
+  --ad-ink-muted: #5E5D57;
+  --ad-line: #7A7973;
+  --ad-hairline: #D2D1CA;
+  --ad-accent: #E8480C;
+  --ad-on-accent: #121212;
+  --ad-accent-2: #46453F;
+  --ad-ok: #1E6B3A;
+  --ad-warn: #8A5200;
+  --ad-bad: #B3261E;
+  /* Ink mixed 12% into the surface: the unlit dots behind a readout. */
+  --ad-ghost: #E2E2DF;
+  /* Primary hover: ink 84% over the base (the pack's color-mix, written out). */
+  --ad-ink-hover: #363635;
+  --ad-shadow-float: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 28px 60px -28px rgba(18, 18, 18, 0.35);
+  --ad-backdrop: rgba(241, 240, 236, 0.55);
+  --ad-topbar: rgba(241, 240, 236, 0.86);
+  --ad-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%23121212' stroke-width='1.75'/%3E%3C/svg%3E");
+  --ad-grain-filter: none;
+
+  /* ---------- Type ---------- */
+  --ad-font-sans: "Host Grotesk", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --ad-font-mono: "Azeret Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --ad-font-readout: "Bitcount Grid Single", var(--ad-font-mono);
+  --ad-weight-readout: 350;
+  --ad-tracking-label: 0.08em;
+
+  /* ---------- The readout's dot grid ---------- */
+  --ad-dot-step: 0.1em;
+  --ad-dot-offset-y: 0.035em;
+  --ad-ghost-dot: 0.036em;
+
+  /* ---------- The scale ---------- */
+  --ad-tick: 6px;
+  --ad-tick-major: 30px;
+
+  /* ---------- The lamp ---------- */
+  --ad-lamp-size: 8px;
+  --ad-lamp-glow: 10px;
+
+  /* ---------- Corners, motion, grain ---------- */
+  --ad-radius-sm: 6px;
+  --ad-radius-md: 12px;
+  --ad-radius-lg: 20px;
+  --ad-radius-pill: 999px;
+  --ad-duration-fast: 100ms;
+  --ad-duration-base: 180ms;
+  --ad-duration-decay: 450ms;
+  --ad-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ad-ease-needle: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --ad-grain: 0.04;
+  --ad-tex-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.4 1.25'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- Dark base (the pack's Signal palette, dark) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="analog-digital"] {
+    --ad-bg: #0D0D0C;
+    --ad-surface: #171716;
+    --ad-sunken: #20201E;
+    --ad-ink: #F1F0EC;
+    --ad-ink-soft: #B9B8B1;
+    --ad-ink-muted: #94938C;
+    --ad-line: #6F6E68;
+    --ad-hairline: #2E2E2B;
+    --ad-accent: #FF6326;
+    --ad-on-accent: #121212;
+    --ad-accent-2: #B9B8B1;
+    --ad-ok: #5CC883;
+    --ad-warn: #F0A73A;
+    --ad-bad: #FF7A6E;
+    /* Ink 9% into the surface. */
+    --ad-ghost: #2C2C2A;
+    --ad-ink-hover: #CDCCC8;
+    --ad-shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 28px 60px -20px rgba(0, 0, 0, 0.8);
+    --ad-backdrop: rgba(13, 13, 12, 0.55);
+    --ad-topbar: rgba(13, 13, 12, 0.86);
+    --ad-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%23F1F0EC' stroke-width='1.75'/%3E%3C/svg%3E");
+    /* The grain's dark specks become light ones. */
+    --ad-grain-filter: invert(1);
+  }
+}
+
+/* ===================== B. The app's tokens, pointed at the pack's ===================== */
+:root[data-theme="analog-digital"] {
+  color-scheme: light dark;
+
+  /* ---------- Base, ink and lines ---------- */
+  --color-paper: var(--ad-bg);
+  --color-paper-raised: var(--ad-surface);
+  --color-paper-sunken: var(--ad-sunken);
+  /* The pack's fields keep their fill on hover; only the border darkens (part C). */
+  --color-paper-sunken-hover: var(--ad-sunken);
+  --color-ink: var(--ad-ink);
+  --color-ink-soft: var(--ad-ink-soft);
+  --color-ink-muted: var(--ad-ink-muted);
+  /* The pack's control line: borders, ticks, the canvases' strings and stems. */
+  --color-line: var(--ad-line);
+  /* Its hairline: dividers, card edges, the tab's beats. Decoration, never a control's only edge. */
+  --color-line-faint: var(--ad-hairline);
+  --color-rule: var(--ad-hairline);
+  --color-scrim: var(--ad-backdrop);
+  --color-scrollbar: var(--ad-line);
+  --color-focus: var(--ad-ink);
+  --color-pill-label: var(--ad-ink-soft);
+
+  /* ---------- Roles ---------- */
+  --color-primary: var(--ad-ink);
+  --color-primary-hover: var(--ad-ink-hover);
+  --color-secondary: var(--ad-sunken);
+  /* A selected row, a pressed toggle, the loop's stretch: a deeper aluminium, ink reads on it. */
+  --color-selection: var(--ad-selection);
+
+  /* ---------- The app's washes: quiet tints (fills only, text on them is ink) ---------- */
+  --color-peach: var(--ad-stem-drums);
+  --color-peach-deep: var(--ad-selection);
+  --color-butter: var(--ad-stem-other);
+  --color-mint: var(--ad-ok-bg);
+  --color-sky: var(--ad-stem-bass);
+  --color-lavender: var(--ad-stem-piano);
+  --color-rose: var(--ad-bad-bg);
+  --color-hatch-peach: var(--ad-stem-drums-hatch);
+  --color-hatch-butter: var(--ad-stem-other-hatch);
+  --color-hatch-mint: var(--ad-stem-guitar-hatch);
+  --color-hatch-sky: var(--ad-stem-bass-hatch);
+  --color-hatch-lavender: var(--ad-stem-piano-hatch);
+  --color-hatch-rose: var(--ad-stem-vocals-hatch);
+
+  /* ---------- States: the pack's status colours as text, on a faint wash of themselves ---------- */
+  --color-success-bg: var(--ad-ok-bg);
+  --color-success-fg: var(--ad-ok);
+  --color-warning-bg: var(--ad-warn-bg);
+  --color-warning-fg: var(--ad-warn);
+  --color-danger-bg: var(--ad-bad-bg);
+  --color-danger-fg: var(--ad-bad);
+  /* Signal has no info colour: information is ink, on the sunken well. */
+  --color-info-bg: var(--ad-sunken);
+  --color-info-fg: var(--ad-ink-soft);
+
+  /* ---------- The six parts: pale tints of six hues at one lightness (OKLCH L 0.915, C 0.04;
+     dark base L 0.235, C 0.05), so the screen stays mostly grey; the hatch over what has played
+     is the fill mixed 45% (dark: 40%) towards the ink. ---------- */
+  --stem-vocals: var(--ad-stem-vocals);  --stem-vocals-hatch: var(--ad-stem-vocals-hatch);
+  --stem-drums: var(--ad-stem-drums);    --stem-drums-hatch: var(--ad-stem-drums-hatch);
+  --stem-bass: var(--ad-stem-bass);      --stem-bass-hatch: var(--ad-stem-bass-hatch);
+  --stem-guitar: var(--ad-stem-guitar);  --stem-guitar-hatch: var(--ad-stem-guitar-hatch);
+  --stem-piano: var(--ad-stem-piano);    --stem-piano-hatch: var(--ad-stem-piano-hatch);
+  --stem-other: var(--ad-stem-other);    --stem-other-hatch: var(--ad-stem-other-hatch);
+
+  /* ---------- Type: Host Grotesk to read, Azeret Mono for labels, buttons and figures ---------- */
+  --font-hand: var(--ad-font-sans);
+  --font-mono: var(--ad-font-mono);
+  --vary-display: normal;
+  --vary-ui: normal;
+  --vary-body: normal;
+  --vary-note: normal;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2.125rem;
+  --text-3xl: 4rem;
+  --weight-light: 300;
+  --leading-tight: 1.05;
+  --leading-snug: 1.25;
+  --leading-body: 1.6;
+  --tracking-display: -0.025em;
+  --content-width: 68ch;
+
+  /* ---------- Corners, lines, shadows: flat, nothing off the lines ---------- */
+  --radius-box: var(--ad-radius-md);
+  --radius-wash: var(--ad-radius-lg);
+  --radius-pill: var(--ad-radius-pill);
+  --radius-input: var(--ad-radius-md);
+  --radius-blob: 50%;
+  --overshoot: 0px;
+  --wash-x: 0px;
+  --wash-y: 0px;
+  --wash-rotate: 0deg;
+  --wash-x-alt: 0px;
+  --wash-y-alt: 0px;
+  --wash-rotate-alt: 0deg;
+  --wash-x-sm: 0px;
+  --wash-y-sm: 0px;
+  --waveform-line: 1;
+  --shadow-float: var(--ad-shadow-float);
+  --shadow-bar: none;
+
+  /* ---------- Motion: quick, a small overshoot for things that move to a place ---------- */
+  --duration-fast: var(--ad-duration-fast);
+  --duration-base: var(--ad-duration-base);
+  --duration-slow: 280ms;
+  --ease-out: var(--ad-ease-out);
+  --ease-bounce: var(--ad-ease-needle);
+
+  /* ---------- Textures: flat. The grain is a separate overlay (part C) ---------- */
+  --tex-paper: none;
+  --tex-tooth: none;
+  --tex-loop: none;
+  --tex-writeline: linear-gradient(transparent 2.5px, var(--ad-line) 2.5px 3.5px, transparent 3.5px);
+  --tex-writeline-focus: linear-gradient(transparent 2px, var(--ad-ink) 2px 4px, transparent 4px);
+  --tex-writeline-error: linear-gradient(transparent 2px, var(--ad-bad) 2px 4px, transparent 4px);
+  --tex-stroke: linear-gradient(transparent calc(50% - 0.5px), var(--ad-hairline) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+  --tex-chevron: var(--ad-chevron);
+  --tex-tick: none;
+
+  /* ---------- Derived colours (not in the pack; analog-digital.test.ts measures them) ---------- */
+  --ad-selection: #DDDCD6;
+  --ad-ok-bg: #E0E9E0;
+  --ad-warn-bg: #EDE6D9;
+  --ad-bad-bg: #F1E1DD;
+  --ad-stem-vocals: #FDD9D8;  --ad-stem-vocals-hatch: #937F7F;
+  --ad-stem-drums: #F6DEC8;   --ad-stem-drums-hatch: #8F8276;
+  --ad-stem-bass: #CEE6FC;    --ad-stem-bass-hatch: #798793;
+  --ad-stem-guitar: #D1EBD5;  --ad-stem-guitar-hatch: #7B897D;
+  --ad-stem-piano: #E7DDFA;   --ad-stem-piano-hatch: #878292;
+  --ad-stem-other: #E6E5C7;   --ad-stem-other-hatch: #878676;
+
+  /* ---------- The scale: a baseline, a major tick every 30px, a minor one every 6px ---------- */
+  --ad-scale:
+    linear-gradient(var(--ad-line), var(--ad-line)) left bottom / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--ad-line) 0 1px, transparent 1px var(--ad-tick-major)) left bottom / 100% 11px no-repeat,
+    repeating-linear-gradient(90deg, var(--ad-hairline-tick) 0 1px, transparent 1px var(--ad-tick)) left bottom / 100% 5px no-repeat;
+  /* The short scale under the top bar (7px and 3px ticks). */
+  --ad-scale-short:
+    linear-gradient(var(--ad-line), var(--ad-line)) left bottom / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--ad-line) 0 1px, transparent 1px var(--ad-tick-major)) left bottom / 100% 7px no-repeat,
+    repeating-linear-gradient(90deg, var(--ad-hairline-tick) 0 1px, transparent 1px var(--ad-tick)) left bottom / 100% 3px no-repeat;
+  /* The same, hanging from a line at the top (the player bar's edge). */
+  --ad-scale-down:
+    linear-gradient(var(--ad-line), var(--ad-line)) left top / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--ad-line) 0 1px, transparent 1px var(--ad-tick-major)) left top / 100% 7px no-repeat,
+    repeating-linear-gradient(90deg, var(--ad-hairline-tick) 0 1px, transparent 1px var(--ad-tick)) left top / 100% 3px no-repeat;
+  /* Minor ticks: the line at 60% (the pack's color-mix). */
+  --ad-hairline-tick: rgba(122, 121, 115, 0.6);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="analog-digital"] {
+    --ad-selection: #262624;
+    --ad-ok-bg: #1F2A22;
+    --ad-warn-bg: #2F271A;
+    --ad-bad-bg: #312220;
+    --ad-stem-vocals: #321314;  --ad-stem-vocals-hatch: #7E6B6A;
+    --ad-stem-drums: #2E1802;   --ad-stem-drums-hatch: #7C6E60;
+    --ad-stem-bass: #062034;    --ad-stem-bass-hatch: #64737E;
+    --ad-stem-guitar: #092411;  --ad-stem-guitar-hatch: #667669;
+    --ad-stem-piano: #221832;   --ad-stem-piano-hatch: #756E7C;
+    --ad-stem-other: #221F00;   --ad-stem-other-hatch: #75735E;
+    --ad-hairline-tick: rgba(111, 110, 104, 0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="analog-digital"] {
+    --ad-duration-fast: 0ms;
+    --ad-duration-base: 0ms;
+    --ad-duration-decay: 0ms;
+    --duration-slow: 0ms;
+  }
+}
+
+/* ===================== C. Components, as the pack draws them ===================== */
+
+/* ---------- Base ---------- */
+[data-theme="analog-digital"] body {
+  font-weight: 400;
+}
+
+/* The film grain: fixed over the page, never in the way of a click. */
+[data-theme="analog-digital"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  pointer-events: none;
+  background-image: var(--ad-tex-grain);
+  opacity: var(--ad-grain);
+  filter: var(--ad-grain-filter);
+}
+
+[data-theme="analog-digital"] ::selection {
+  background: var(--ad-ink);
+  color: var(--ad-bg);
+}
+
+/* The pack's focus: a 2px ink ring, 3px off (2px on fields). */
+[data-theme="analog-digital"] :focus-visible {
+  outline-width: 2px;
+}
+
+[data-theme="analog-digital"] h1,
+[data-theme="analog-digital"] h2,
+[data-theme="analog-digital"] h3 {
+  font-weight: 600;
+}
+
+/* Labels: the spec sheet's mono caps. */
+[data-theme="analog-digital"] .label {
+  font-family: var(--ad-font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: var(--ad-tracking-label);
+  text-transform: uppercase;
+  color: var(--ad-ink-soft);
+}
+
+[data-theme="analog-digital"] .note,
+[data-theme="analog-digital"] .sources-or {
+  font-style: normal;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+[data-theme="analog-digital"] .input::placeholder {
+  font-style: normal;
+  color: var(--ad-ink-muted);
+}
+
+[data-theme="analog-digital"] code {
+  font-size: 0.86em;
+}
+
+/* Links: ink with an accent underline that turns ink on hover. */
+[data-theme="analog-digital"] .link {
+  color: var(--ad-ink);
+  text-decoration-color: var(--ad-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+[data-theme="analog-digital"] .link:disabled,
+[data-theme="analog-digital"] .link[aria-disabled="true"] {
+  color: var(--ad-ink-muted);
+  text-decoration-color: var(--ad-hairline);
+}
+
+@media (hover: hover) {
+  [data-theme="analog-digital"] .link:not(:disabled):hover {
+    text-decoration-style: solid;
+    text-decoration-color: currentColor;
+  }
+}
+
+[data-theme="analog-digital"] .divider {
+  height: 1px;
+  background: var(--ad-hairline);
+}
+
+/* The top bar sits on a short-tick scale; the base at 86% behind a 12px blur. */
+[data-theme="analog-digital"] .topbar {
+  background-color: var(--ad-topbar);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+[data-theme="analog-digital"] .topbar .divider {
+  height: 7px;
+  margin: 0 auto;
+  background: var(--ad-scale-short);
+}
+
+/* The brand: mono bold, with a lit lamp after it. */
+[data-theme="analog-digital"] .brand {
+  font-family: var(--ad-font-mono);
+  font-size: var(--text-md);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+[data-theme="analog-digital"] .brand::after {
+  content: "";
+  flex: none;
+  width: var(--ad-lamp-size);
+  height: var(--ad-lamp-size);
+  border-radius: 50%;
+  background: var(--ad-accent);
+  box-shadow: 0 0 var(--ad-lamp-glow) 2px rgba(232, 72, 12, 0.45);
+}
+
+[data-theme="analog-digital"] .current-file,
+[data-theme="analog-digital"] .time,
+[data-theme="analog-digital"] .db,
+[data-theme="analog-digital"] .progress-pct {
+  font-family: var(--ad-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="analog-digital"] .current-file {
+  font-size: var(--text-xs);
+  letter-spacing: 0.02em;
+}
+
+[data-theme="analog-digital"] .time {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+[data-theme="analog-digital"] kbd {
+  font-family: var(--ad-font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-radius-sm);
+  background: var(--ad-surface);
+  transform: none;
+}
+
+[data-theme="analog-digital"] .shortcut-help span:nth-child(even) kbd {
+  transform: none;
+}
+
+/* ---------- Surfaces: every .sketch (cards, alerts, dialogs, the drop zone) ----------
+   The pack's card: the surface, a 1px hairline edge, 20px corners, no shadow. The app's pencil
+   box (::before) becomes the edge, its wash (::after) the flat surface. */
+[data-theme="analog-digital"] .sketch {
+  border-radius: var(--ad-radius-lg);
+}
+
+[data-theme="analog-digital"] .sketch::before,
+[data-theme="analog-digital"] .sketch[data-sk]::before {
+  inset: 0;
+  border: 1px solid var(--ad-edge, var(--ad-hairline));
+  border-image: none;
+  border-radius: inherit;
+  background: none;
+  transform: none;
+}
+
+[data-theme="analog-digital"] .sketch::after,
+[data-theme="analog-digital"] .sketch.alt::after {
+  border-radius: inherit;
+  background-image: none;
+  transform: none;
+}
+
+/* Alerts: on the surface, the status colour in the icon (the lamp) and the title, the words in
+   ink; an error also turns the edge. */
+[data-theme="analog-digital"] .alert {
+  --wash: var(--ad-surface);
+  border-radius: var(--ad-radius-md);
+}
+
+[data-theme="analog-digital"] .alert-danger {
+  --ad-edge: var(--ad-bad);
+}
+
+[data-theme="analog-digital"] .alert-info {
+  color: var(--ad-ink);
+}
+
+/* ---------- Dialog: a floating surface over smoked acrylic ---------- */
+[data-theme="analog-digital"] .dialog::after {
+  box-shadow: var(--ad-shadow-float);
+}
+
+[data-theme="analog-digital"] .dialog::backdrop {
+  background: var(--ad-backdrop);
+  -webkit-backdrop-filter: blur(6px) grayscale(0.6);
+  backdrop-filter: blur(6px) grayscale(0.6);
+}
+
+[data-theme="analog-digital"] .dialog[open] {
+  animation: ad-rise var(--duration-slow) var(--ad-ease-out);
+}
+
+@keyframes ad-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* ---------- Buttons: mono caps pills with a 1px line ----------
+   The app's loop (::before) is not drawn (it carries the lamp on a pressed toggle, below); the
+   wash (::after) is the pill: its fill and its edge. Every --wash the app sets is the fill. */
+[data-theme="analog-digital"] .btn {
+  --wash: transparent;
+  --ad-btn-edge: var(--ad-line);
+  font-family: var(--ad-font-mono);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transition: transform 60ms;
+}
+
+[data-theme="analog-digital"] .btn-sm {
+  font-size: 0.75rem;
+}
+
+[data-theme="analog-digital"] .btn-lg {
+  font-size: 0.9375rem;
+}
+
+[data-theme="analog-digital"] .btn::before,
+[data-theme="analog-digital"] .btn[data-sk]::before {
+  display: none;
+}
+
+[data-theme="analog-digital"] .btn::after,
+[data-theme="analog-digital"] .btn-icon::after {
+  inset: 0;
+  border: 1px solid var(--ad-btn-edge);
+  border-radius: var(--ad-radius-pill);
+  background-color: var(--wash);
+  background-image: none;
+  transform: none;
+  transition: background-color var(--ad-duration-fast) var(--ad-ease-out), border-color var(--ad-duration-fast) var(--ad-ease-out);
+}
+
+[data-theme="analog-digital"] .btn-icon::after {
+  border-radius: 50%;
+}
+
+[data-theme="analog-digital"] .btn-primary {
+  --wash: var(--ad-ink);
+  --ad-btn-edge: var(--ad-ink);
+  color: var(--ad-bg);
+  font-weight: 600;
+}
+
+[data-theme="analog-digital"] .btn-secondary {
+  --wash: var(--ad-sunken);
+}
+
+[data-theme="analog-digital"] .btn-danger {
+  --ad-btn-edge: var(--ad-bad);
+  color: var(--ad-bad);
+}
+
+[data-theme="analog-digital"] .btn-ghost {
+  --wash: transparent;
+  --ad-btn-edge: transparent;
+}
+
+/* Disabled: a dashed line, muted words, no fill. A ghost too, so it does not look live. */
+[data-theme="analog-digital"] .btn:disabled,
+[data-theme="analog-digital"] .btn[aria-disabled="true"] {
+  --wash: transparent;
+  color: var(--ad-ink-muted);
+  transform: none;
+}
+
+[data-theme="analog-digital"] .btn:disabled::after,
+[data-theme="analog-digital"] .btn[aria-disabled="true"]::after {
+  border: 1px dashed var(--ad-line);
+  background-color: transparent;
+}
+
+/* Press: 1px down. */
+[data-theme="analog-digital"] .btn:not(:disabled):not([aria-disabled="true"]):active {
+  transform: translateY(1px);
+}
+
+[data-theme="analog-digital"] .btn:not(:disabled):not([aria-disabled="true"]):active::after {
+  transform: none;
+}
+
+@media (hover: hover) {
+  [data-theme="analog-digital"] .btn:not(:disabled):not([aria-disabled="true"]):hover {
+    --wash: var(--ad-sunken);
+    --ad-btn-edge: var(--ad-ink-soft);
+  }
+
+  [data-theme="analog-digital"] .btn-ghost:not(:disabled):not([aria-disabled="true"]):hover {
+    --ad-btn-edge: transparent;
+  }
+
+  [data-theme="analog-digital"] .btn-primary:not(:disabled):not([aria-disabled="true"]):hover {
+    --wash: var(--ad-ink-hover);
+    --ad-btn-edge: var(--ad-ink-hover);
+  }
+
+  [data-theme="analog-digital"] .btn-danger:not(:disabled):not([aria-disabled="true"]):hover {
+    --wash: var(--ad-bad-bg);
+    --ad-btn-edge: var(--ad-bad);
+  }
+
+  [data-theme="analog-digital"] .btn:not(:disabled):not([aria-disabled="true"]):hover::after,
+  [data-theme="analog-digital"] .btn:not(:disabled):not([aria-disabled="true"]):active::after {
+    transform: none;
+  }
+
+  [data-theme="analog-digital"] .btn-ghost:not(:disabled):not([aria-disabled="true"]):hover::after {
+    background-image: none;
+  }
+
+  [data-theme="analog-digital"] .input:hover,
+  [data-theme="analog-digital"] .select:hover {
+    border-color: var(--ad-ink-soft);
+  }
+
+  [data-theme="analog-digital"] .check input:not(:disabled):not([aria-disabled="true"]):hover {
+    border-color: var(--ad-ink);
+    background-color: var(--ad-surface);
+  }
+
+  [data-theme="analog-digital"] .check input[type="checkbox"]:checked:not(:disabled):hover {
+    background-color: var(--ad-ink);
+  }
+
+  [data-theme="analog-digital"] .slider:hover::-webkit-slider-thumb {
+    transform: none;
+  }
+}
+
+/* ---------- The lamp: a pressed toggle, the open Utilities button, the sounding note ----------
+   The button's loop (::before, not drawn otherwise) becomes an accent lamp in its top-right
+   corner; the edge thickens to ink and the words stay underlined (the shared rule), so the state
+   never rests on the colour alone. */
+[data-theme="analog-digital"] .btn-toggle-text.on,
+[data-theme="analog-digital"] .utilities-toggle[aria-expanded="true"],
+[data-theme="analog-digital"] .tuner-ref .tuner-string[aria-pressed="true"] {
+  --wash: var(--ad-selection);
+  --ad-btn-edge: var(--ad-ink);
+  font-weight: 600;
+}
+
+[data-theme="analog-digital"] .btn-toggle-text.on::before,
+[data-theme="analog-digital"] .utilities-toggle[aria-expanded="true"]::before,
+[data-theme="analog-digital"] .tuner-ref .tuner-string[aria-pressed="true"]::before {
+  display: block;
+  content: "";
+  inset: 5px 9px auto auto;
+  z-index: 1;
+  width: 6px;
+  height: 6px;
+  border: 0;
+  border-image: none;
+  border-radius: 50%;
+  background: var(--ad-accent);
+  box-shadow: 0 0 var(--ad-lamp-glow) 2px rgba(232, 72, 12, 0.5);
+  transform: none;
+}
+
+[data-theme="analog-digital"] .btn-toggle-text.on::after,
+[data-theme="analog-digital"] .utilities-toggle[aria-expanded="true"]::after,
+[data-theme="analog-digital"] .tuner-ref .tuner-string[aria-pressed="true"]::after {
+  border-width: 2px;
+}
+
+@media (hover: hover) {
+  [data-theme="analog-digital"] .btn-toggle-text.on:not(:disabled):not([aria-disabled="true"]):hover,
+  [data-theme="analog-digital"] .utilities-toggle[aria-expanded="true"]:not(:disabled):hover,
+  [data-theme="analog-digital"] .tuner-ref .tuner-string[aria-pressed="true"]:not(:disabled):hover {
+    --wash: var(--ad-selection);
+    --ad-btn-edge: var(--ad-ink);
+  }
+}
+
+[data-theme="analog-digital"] .btn-toggle-text.on {
+  text-decoration-color: var(--ad-ink);
+}
+
+/* A part's chip: the part's own fill while heard, an ink edge; the surface and a line when not. */
+[data-theme="analog-digital"] .part-chip.on {
+  --ad-btn-edge: var(--ad-ink);
+}
+
+[data-theme="analog-digital"] .part-chip.on::before {
+  display: none;
+}
+
+[data-theme="analog-digital"] .part-chip:not(.on)::after {
+  background-color: transparent;
+}
+
+[data-theme="analog-digital"] .part-chip.on:not(:disabled):hover {
+  --ad-btn-edge: var(--ad-ink);
+}
+
+/* The top bar's Library | New track pill: one outline round both halves, a straight hairline
+   between them. */
+[data-theme="analog-digital"] .split-pill::before {
+  inset: 0;
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-radius-pill);
+  transform: none;
+}
+
+[data-theme="analog-digital"] .split-half {
+  --ad-btn-edge: transparent;
+}
+
+@media (hover: hover) {
+  [data-theme="analog-digital"] .split-half:not(:disabled):not([aria-disabled="true"]):hover {
+    --ad-btn-edge: transparent;
+  }
+}
+
+[data-theme="analog-digital"] .split-half:first-child::after {
+  border-radius: var(--ad-radius-pill) 0 0 var(--ad-radius-pill);
+}
+
+[data-theme="analog-digital"] .split-half:last-child::after {
+  border-radius: 0 var(--ad-radius-pill) var(--ad-radius-pill) 0;
+}
+
+[data-theme="analog-digital"] .split-line {
+  width: 1px;
+  height: 56%;
+  border-radius: 0;
+  background: var(--ad-line);
+  transform: none;
+}
+
+/* ---------- Fields: sunken wells with a 1px line ---------- */
+[data-theme="analog-digital"] .input,
+[data-theme="analog-digital"] .select {
+  padding: 10px 14px;
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-radius-md);
+  background-color: var(--ad-sunken);
+  background-image: none;
+  transition: border-color var(--ad-duration-fast) var(--ad-ease-out), background-color var(--ad-duration-fast) var(--ad-ease-out);
+}
+
+[data-theme="analog-digital"] .input:focus-visible,
+[data-theme="analog-digital"] .select:focus-visible {
+  border-color: var(--ad-ink);
+  background-color: var(--ad-surface);
+  background-image: none;
+  outline: 2px solid var(--ad-ink);
+  outline-offset: 2px;
+}
+
+[data-theme="analog-digital"] .select,
+[data-theme="analog-digital"] .select:focus-visible {
+  padding-right: 44px;
+  background-image: var(--ad-chevron);
+  background-position: right 14px center;
+  background-size: 18px 18px;
+  background-repeat: no-repeat;
+}
+
+/* An error: the bad colour's border and a 3px stripe on the left. */
+[data-theme="analog-digital"] .input[aria-invalid="true"],
+[data-theme="analog-digital"] .input-error {
+  border-color: var(--ad-bad);
+  box-shadow: inset 3px 0 0 var(--ad-bad);
+  background-image: none;
+}
+
+/* Numbers in a well: mono tabular figures. */
+[data-theme="analog-digital"] .input.steady-bpm,
+[data-theme="analog-digital"] .input[type="number"] {
+  font-family: var(--ad-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The small wells (the tuning, the beats in a bar, the steady metronome's tempo): as tall as a
+   small button beside them. */
+[data-theme="analog-digital"] .select.select-sm,
+[data-theme="analog-digital"] .input.steady-bpm {
+  padding-block: 4px;
+}
+
+[data-theme="analog-digital"] .select.select-sm {
+  padding-left: 12px;
+  padding-right: 36px;
+  background-position: right 10px center;
+}
+
+[data-theme="analog-digital"] .input.steady-bpm {
+  padding-inline: 8px;
+}
+
+/* ---------- Checkboxes and radios: 20px, a line edge; checked is ink ---------- */
+[data-theme="analog-digital"] .check {
+  gap: var(--space-3);
+}
+
+[data-theme="analog-digital"] .check input,
+[data-theme="analog-digital"] .model-choice input,
+[data-theme="analog-digital"] .setup-choice input[type="radio"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--ad-line);
+  border-radius: 5px;
+  background: var(--ad-surface);
+  box-shadow: none;
+  transform: none;
+  transition: background-color var(--ad-duration-fast), border-color var(--ad-duration-fast);
+}
+
+[data-theme="analog-digital"] .check input[type="checkbox"]:checked {
+  border-color: var(--ad-ink);
+  background: var(--ad-ink);
+}
+
+[data-theme="analog-digital"] .check input[type="checkbox"]:checked::after {
+  content: "";
+  left: 4px;
+  top: 4px;
+  width: 10px;
+  height: 5px;
+  border-left: 2px solid var(--ad-bg);
+  border-bottom: 2px solid var(--ad-bg);
+  background: none;
+  transform: rotate(-45deg);
+}
+
+[data-theme="analog-digital"] .check input[type="radio"],
+[data-theme="analog-digital"] .model-choice input,
+[data-theme="analog-digital"] .setup-choice input[type="radio"] {
+  border-radius: 50%;
+}
+
+[data-theme="analog-digital"] .check input[type="radio"]:checked,
+[data-theme="analog-digital"] .model-choice input:checked,
+[data-theme="analog-digital"] .setup-choice input[type="radio"]:checked {
+  border-color: var(--ad-ink);
+  background: radial-gradient(circle, var(--ad-ink) 0 4.5px, var(--ad-surface) 5px);
+  box-shadow: none;
+}
+
+[data-theme="analog-digital"] .check input[type="radio"]:checked::after,
+[data-theme="analog-digital"] .setup-choice input[type="radio"]::before {
+  content: none;
+}
+
+[data-theme="analog-digital"] .check input:disabled {
+  border: 1px dashed var(--ad-line);
+  background: transparent;
+}
+
+/* ---------- Sliders: the pack's dial. The track is a tick scale; the thumb an accent needle
+   with a knob on top (a part's own colour where the app gives one, ringed in ink). ---------- */
+[data-theme="analog-digital"] .slider {
+  height: 28px;
+}
+
+[data-theme="analog-digital"] .slider::-webkit-slider-runnable-track {
+  height: 28px;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--ad-line), var(--ad-line)) left 19px / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--ad-line) 0 1px, transparent 1px var(--ad-tick-major)) left 12px / 100% 7px no-repeat,
+    repeating-linear-gradient(90deg, var(--ad-hairline-tick) 0 1px, transparent 1px var(--ad-tick)) left 16px / 100% 3px no-repeat;
+}
+
+[data-theme="analog-digital"] .slider::-webkit-slider-thumb {
+  width: 20px;
+  height: 28px;
+  margin-top: 0;
+  border-radius: 0;
+  background:
+    radial-gradient(circle at 50% 7px, var(--thumb, var(--ad-ink)) 0 4.5px, var(--ad-ink) 5px 6.5px, transparent 7px),
+    linear-gradient(var(--ad-accent), var(--ad-accent)) center 9px / 2px 19px no-repeat;
+  box-shadow: none;
+  transform: none;
+  transition: none;
+}
+
+[data-theme="analog-digital"] .slider:active::-webkit-slider-thumb {
+  transform: none;
+}
+
+[data-theme="analog-digital"] .slider:disabled::-webkit-slider-thumb {
+  background: linear-gradient(var(--ad-line), var(--ad-line)) center 9px / 2px 19px no-repeat;
+}
+
+[data-theme="analog-digital"] .slider:focus-visible {
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* The reference value (0 dB, 1.00x): an ink tick over the scale. */
+[data-theme="analog-digital"] .slider[style*="--mark"] {
+  background: linear-gradient(var(--ad-ink), var(--ad-ink)) no-repeat calc(10px + (100% - 20px) * var(--mark)) 8px / 2px 12px;
+}
+
+/* ---------- Tags (pills, the Beta label): the pack's badge, mono caps in a line ---------- */
+[data-theme="analog-digital"] .pill,
+[data-theme="analog-digital"] .badge-beta {
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 10px;
+  font-family: var(--ad-font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: var(--ad-tracking-label);
+  text-transform: uppercase;
+  color: var(--ad-ink);
+  background: transparent;
+  border-radius: var(--ad-radius-pill);
+  box-shadow: inset 0 0 0 1px var(--ad-line);
+}
+
+[data-theme="analog-digital"] .pill-label {
+  font-size: inherit;
+  font-weight: 400;
+}
+
+[data-theme="analog-digital"] .part-pill {
+  background-color: var(--wash);
+}
+
+[data-theme="analog-digital"] .badge-beta {
+  display: inline-flex;
+  min-height: 20px;
+  padding: 0 8px;
+  text-decoration: none;
+}
+
+/* A part's colour: a dot with a line ring. */
+[data-theme="analog-digital"] .swatch {
+  border-radius: 50%;
+  background: var(--wash, var(--ad-sunken));
+  box-shadow: inset 0 0 0 1px var(--ad-line);
+}
+
+/* ---------- Progress: the pack's meter, a row of dots (unlit hairline, lit ink) ---------- */
+[data-theme="analog-digital"] .progress-bar.sketch {
+  height: 12px;
+  background: radial-gradient(circle, var(--ad-hairline) 0 3px, transparent 3.5px) 0 50% / 9px 12px repeat-x;
+}
+
+[data-theme="analog-digital"] .progress-bar.sketch::before,
+[data-theme="analog-digital"] .progress-bar.sketch::after {
+  content: none;
+}
+
+[data-theme="analog-digital"] .progress-fill {
+  border-radius: 0;
+  background: radial-gradient(circle, var(--ad-ink) 0 3px, transparent 3.5px) 0 50% / 9px 12px repeat-x;
+  transform: none;
+  clip-path: inset(0 calc(100% - var(--pct, 0%)) 0 0);
+}
+
+/* The step being worked on: a sunken band instead of the coloured-pencil marker. */
+[data-theme="analog-digital"] .stage-active .stage-label,
+[data-theme="analog-digital"] .mark {
+  background-image: linear-gradient(var(--ad-selection), var(--ad-selection));
+  background-size: 100% 62%;
+  background-position: 0 78%;
+  background-repeat: no-repeat;
+}
+
+/* ---------- Mixer rows and waveforms: flat, hairlines between rows ---------- */
+[data-theme="analog-digital"] .channel::after {
+  transform: none;
+  border-radius: var(--ad-radius-md);
+}
+
+[data-theme="analog-digital"] .channel-focused::after {
+  box-shadow: inset 0 0 0 1px var(--ad-ink);
+}
+
+[data-theme="analog-digital"] .channel-label {
+  font-weight: 600;
+}
+
+[data-theme="analog-digital"] .drop-overlay-text {
+  border-color: var(--ad-line);
+  border-radius: var(--ad-radius-lg);
+}
+
+/* The player bar hangs a scale from its top edge. */
+[data-theme="analog-digital"] .player-bar {
+  background-color: var(--ad-topbar);
+  background-image: none;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+[data-theme="analog-digital"] .player-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 7px;
+  background: var(--ad-scale-down);
+  pointer-events: none;
+}
+
+/* ---------- The Utilities panel: a floating surface; docked, a line on its inner edge ---------- */
+[data-theme="analog-digital"] .utilities-panel {
+  background-color: var(--ad-surface);
+  background-image: none;
+  box-shadow: -1px 0 0 var(--ad-line), var(--ad-shadow-float);
+}
+
+[data-theme="analog-digital"] .utilities-panel[data-dock="docked"] {
+  box-shadow: -1px 0 0 var(--ad-line);
+}
+
+[data-theme="analog-digital"] .utilities-resize::after {
+  left: 5px;
+  width: 2px;
+  border-radius: 0;
+}
+
+/* Each utility starts on a scale (the pack's section rule). */
+[data-theme="analog-digital"] .utility + .utility {
+  padding-top: var(--space-5);
+  background: var(--ad-scale-short) top / 100% 7px no-repeat;
+  background-position: left top;
+}
+
+[data-theme="analog-digital"] .utilities-head h2,
+[data-theme="analog-digital"] .utility h3 {
+  font-family: var(--ad-font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: var(--ad-tracking-label);
+  text-transform: uppercase;
+  color: var(--ad-ink-soft);
+}
+
+[data-theme="analog-digital"] .utilities-head h2 {
+  font-size: var(--text-sm);
+  color: var(--ad-ink);
+}
+
+/* ---------- The tuner: a bench meter ----------
+   The arc and its ticks in the line, the centre in ink, the needle the accent with an ink pivot;
+   the note a dot-matrix readout over its unlit dots, its octave and the figures in mono. In tune,
+   the shared rules turn the zone, the needle and the note the ok colour. */
+[data-theme="analog-digital"] .tg-arc {
+  stroke: var(--ad-line);
+  stroke-width: 1px;
+}
+
+[data-theme="analog-digital"] .tg-tick {
+  stroke: var(--ad-line);
+  stroke-width: 1px;
+}
+
+[data-theme="analog-digital"] .tg-major {
+  stroke: var(--ad-ink-soft);
+  stroke-width: 1.5px;
+}
+
+[data-theme="analog-digital"] .tg-centre {
+  stroke: var(--ad-ink);
+  stroke-width: 2px;
+}
+
+[data-theme="analog-digital"] .tg-needle line {
+  stroke: var(--ad-accent);
+  stroke-width: 2px;
+}
+
+[data-theme="analog-digital"] .tg-needle circle {
+  fill: var(--ad-ink);
+}
+
+[data-theme="analog-digital"] .tg-label,
+[data-theme="analog-digital"] .tuner-cents-value,
+[data-theme="analog-digital"] .tuner-hz,
+[data-theme="analog-digital"] .tuner-cents .unit {
+  font-family: var(--ad-font-mono);
+  font-variation-settings: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="analog-digital"] .tg-label {
+  font-size: 11px;
+}
+
+[data-theme="analog-digital"] .tuner-cents-value {
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+
+[data-theme="analog-digital"] .tuner-hz {
+  letter-spacing: 0.04em;
+}
+
+/* The readout: Bitcount Grid Single at 64px, weight 350, round dots, padded in whole dot steps
+   so the unlit grid behind lines up with the lit one. */
+[data-theme="analog-digital"] .tuner-note {
+  margin-top: 0;
+  padding: 0.2em 0.3em;
+  font-family: var(--ad-font-readout);
+  font-weight: var(--ad-weight-readout);
+  font-variation-settings: "ELSH" 0;
+  font-kerning: none;
+  line-height: 1;
+  white-space: nowrap;
+  border-radius: var(--ad-radius-sm);
+  background: radial-gradient(circle, var(--ad-ghost) 0 var(--ad-ghost-dot), transparent calc(var(--ad-ghost-dot) + 0.006em)) 0 var(--ad-dot-offset-y) / var(--ad-dot-step) var(--ad-dot-step);
+}
+
+/* Its octave is under 40px, so it is mono, not dots. */
+[data-theme="analog-digital"] .tuner-readout .tuner-note .tuner-octave {
+  margin-left: 0.1em;
+  font-family: var(--ad-font-mono);
+  font-size: 0.34em;
+  font-weight: 500;
+  font-variation-settings: normal;
+  color: var(--ad-ink-soft);
+}
+
+[data-theme="analog-digital"] .tuner-target {
+  border-radius: var(--ad-radius-pill);
+  font-family: var(--ad-font-mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+/* The reference notes: mono; the nearest string while it listens gets an ink edge on the sunken
+   well, in tune the ok wash and colour; the sounding one has its lamp (above). */
+[data-theme="analog-digital"] .tuner-ref .tuner-string {
+  font-family: var(--ad-font-mono);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+[data-theme="analog-digital"] .tuner-ref .tuner-string[data-on]:not([aria-pressed="true"]) {
+  --wash: var(--ad-sunken);
+  --ad-btn-edge: var(--ad-ink);
+}
+
+[data-theme="analog-digital"] .tuner-ref .tuner-string[data-in-tune]:not([aria-pressed="true"]) {
+  --wash: var(--ad-ok-bg);
+  --ad-btn-edge: var(--ad-ok);
+  color: var(--ad-ok);
+}
+
+/* ---------- A narrow app (the phone, or a wide docked panel): the mono caps are wider than the
+   base's letters, so small buttons tighten up, and the player bar's short ones ("Set A") stay on
+   one line instead of breaking under the base's narrow rule. ---------- */
+@container app (max-width: 420px) {
+  [data-theme="analog-digital"] .btn-sm {
+    padding-inline: var(--space-3);
+    letter-spacing: 0.02em;
+  }
+
+  [data-theme="analog-digital"] .player-bar .btn {
+    white-space: nowrap;
+  }
+}
+
+/* ---------- Under reduced motion: no slide, no rise, no glow animation ---------- */
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="analog-digital"] .dialog[open] {
+    animation: none;
+  }
+}
+
+/* ---------- Windows high contrast: no grain, no unlit dots, real borders stay ---------- */
+@media (forced-colors: active) {
+  [data-theme="analog-digital"] body::after {
+    content: none;
+  }
+
+  [data-theme="analog-digital"] .tuner-note {
+    background: none;
+  }
+
+  [data-theme="analog-digital"] .btn::after {
+    border-color: ButtonText;
+  }
+
+  [data-theme="analog-digital"] .btn-ghost::after {
+    border-color: transparent;
+  }
+
+  [data-theme="analog-digital"] .slider::-webkit-slider-runnable-track {
+    background: linear-gradient(CanvasText, CanvasText) left 19px / 100% 1px no-repeat;
+  }
+
+  [data-theme="analog-digital"] .slider::-webkit-slider-thumb {
+    background: linear-gradient(Highlight, Highlight) center 0 / 4px 28px no-repeat;
+  }
+}
