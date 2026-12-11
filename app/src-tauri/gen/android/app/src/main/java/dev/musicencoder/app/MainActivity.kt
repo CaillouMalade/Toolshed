@@ -109,8 +109,11 @@ class MainActivity : TauriActivity() {
    * is always Sienna Grit's.
    */
   private fun paintPaper() {
-    val pastel = getSharedPreferences(PREFS, MODE_PRIVATE).getString("theme", null) == "default"
-    val paper = ContextCompat.getColor(this, if (pastel) R.color.paper_pastel else R.color.paper)
+    val paper = ContextCompat.getColor(this, when (getSharedPreferences(PREFS, MODE_PRIVATE).getString("theme", null)) {
+      "default" -> R.color.paper_pastel
+      "analog-digital" -> R.color.paper_analog_digital
+      else -> R.color.paper
+    })
     window.setBackgroundDrawable(ColorDrawable(paper))
   }
 
@@ -189,10 +192,10 @@ class MainActivity : TauriActivity() {
       out.toString()
     }
 
-    /** The page's theme, "sienna" or "default" (Settings, Theme; src/mobile/android.ts). */
+    /** The page's theme, "sienna", "default" or "analog-digital" (Settings, Theme; src/mobile/android.ts). */
     @JavascriptInterface
     fun setTheme(theme: String) {
-      if (theme != "sienna" && theme != "default") return
+      if (theme != "sienna" && theme != "default" && theme != "analog-digital") return
       getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("theme", theme).apply()
       main.post { paintPaper() }
     }

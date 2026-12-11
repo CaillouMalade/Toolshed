@@ -5,4 +5,6 @@
     <color name="paper">#FFEFE2CE</color>
     <!-- Pastel Hand-Drawn's paper, src/design/tokens.css, for whoever chose it. -->
     <color name="paper_pastel">#FFFFFBF3</color>
+    <!-- Analog-Digital's page, src/design/themes/analog-digital.css. -->
+    <color name="paper_analog_digital">#FFF1F0EC</color>
 </resources>
