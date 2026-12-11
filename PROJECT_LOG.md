@@ -2451,3 +2451,46 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
   the drag handle with a trackpad; overlay scrollbars beside the docked panel.
 - **Not checked on Android:** the panel stays a sheet or drawer, verified only in the
   browser's Android preview; no APK was built.
+
+## 2026-12-11: Tube Amp, a warm valve-amplifier theme (branch `theme-tube-amp`, from `utilities-v2` at 2e189df)
+
+- **Arthur's request:** "something a bit more music oriented, warm, tube amp vibe". There was no
+  design pack, so this is an original design that copies no maker's trade dress. One of four
+  themes added in parallel on their own branches.
+- **Commits** (local only, nothing pushed, tagged or released):
+  - `f47acb1` theme: `design/themes/tube-amp.css` and the entry
+    `{ id: "tube-amp", label: "Tube Amp", schemes: ["light", "dark"] }` after Pastel.
+    `themes/tube-amp.test.ts` measures contrast in both grounds. `themes/tube-amp.md` is the
+    design note (palette, choices, fonts). `theme.test.ts` and `sienna.test.ts` now check the
+    first two entries instead of the whole list, so a theme can be added after them. Every
+    theme branch needs that same one-line change.
+  - `6d359d6` android: `paper_tube_amp` in `colors.xml`, day and night, and `"tube-amp"` in
+    `MainActivity`'s new `SHELL_THEMES` set.
+- **The look.** Light is a cream control panel with dark brown printing. Dark is the brown
+  cabinet covering at night, with cream lettering. Amber, the colour of valves and pilot lights,
+  marks what is on. Cards are raised panels with a thin straight edge. Buttons are bakelite plates
+  lit from above, with round knobs for icon buttons. The divider is the cabinet's piping. The
+  page has a faint grille-cloth weave (an SVG data URI). Slider handles are knobs with a pointer.
+  A ticked box is a lit amber jewel. The tuner's gauge is a backlit cream meter face in both
+  grounds, with a dark needle, a brass pivot, green when in tune and a red flat or sharp sign.
+  The fonts are the bundled Geologica (sharpness 0) and Spline Sans Mono (figures), so no new
+  font or licence ships.
+- **Verified on Windows** (headless Edge 158 on the browser preview, the mock engine's run):
+  - `tsc` clean. `vitest`: 920 passed, 1 skipped (82 files, 2 workers), including the
+    registry's scoping test, `colourLiterals` and `tube-amp.test.ts` (18 tests).
+    `npm run licenses` exits 0.
+  - `theme-shots --theme tube-amp` at 1440 and 640: all checks pass. `utilities-check` at 1440
+    and 640: all checks pass (142 at 1440) with `tuner-check --make-wav` as the fake microphone.
+    Without that file, the 3 microphone checks fail, as expected. `phone-shots` at 390 x 844 and
+    750 x 832, light and dark: all pass. I looked at the screenshots: mixer, tab, chords, lyrics,
+    dialogs, Settings, Utilities, tuner and focus ring. I changed two things after looking: the
+    reference-note buttons went back to Geologica (the mono face spaced "D 2" apart), and the
+    radio's amber dot is now centred and larger.
+  - Screenshots (git-ignored, in this worktree's `app/screenshots/`): `theme-tube-amp/`,
+    `theme-tube-amp-640/`, `utilities/tube-amp-1440/`, `utilities/tube-amp-640/`,
+    `phone-tube-amp-<390|750>-<light|dark>/`.
+  - Not run: `cargo`, the Android build (Kotlin untouched by any compiler here), `tauri build`.
+- **Only a Mac can confirm:** WKWebView drawing `color-mix()` (Safari 16.2 and later; older
+  WebKit drops the declarations that use it: the scrim, the plates' sheen and the glows, not
+  the colours themselves), the knob's `-webkit-slider-thumb` gradient layers, the grille weave
+  on a Retina screen, and Geologica's `SHRP` axis at 0 in WebKit.
