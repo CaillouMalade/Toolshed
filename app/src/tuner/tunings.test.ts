@@ -6,17 +6,48 @@ const reading = (midi: number, cents: number, inTune = Math.abs(cents) <= 5): Tu
 const by = (id: string) => tuningById(id);
 
 describe("tunings (proto-tuner)", () => {
-  it("has chromatic and the four string sets, lowest string first", () => {
+  it("has chromatic and the nine string sets, lowest string first", () => {
     expect(TUNINGS.map((t) => [t.label, t.strings.map((m) => `${spell(m, t.flats).name}${spell(m, t.flats).octave}`).join(" ")])).toEqual([
       ["Chromatic", ""],
       ["Guitar", "E2 A2 D3 G3 B3 E4"],
       ["Drop D", "D2 A2 D3 G3 B3 E4"],
       ["Half-step down", "E♭2 A♭2 D♭3 G♭3 B♭3 E♭4"],
+      ["DADGAD", "D2 A2 D3 G3 A3 D4"],
+      ["Open D", "D2 A2 D3 F♯3 A3 D4"],
+      ["Open E", "E2 B2 E3 G♯3 B3 E4"],
+      ["Open G", "D2 G2 D3 G3 B3 D4"],
+      ["Open C", "C2 G2 C3 G3 C4 E4"],
       ["Bass", "E1 A1 D2 G2"],
     ]);
     expect(TUNINGS.filter((t) => t.minHz < 38).map((t) => t.id)).toEqual(["bass"]); // only the bass reaches down to B0
     expect(tuningById("nonsense").id).toBe("chromatic");
     expect(tuningById(null).id).toBe("chromatic");
+  });
+
+  it("retunes each string of standard by a whole tone at most, but for open C", () => {
+    const standard = by("guitar").strings;
+    for (const id of ["dadgad", "open-d", "open-e", "open-g"]) {
+      const t = by(id);
+      expect(t.strings).toHaveLength(6);
+      t.strings.forEach((m, i) => expect(m - standard[i], `${id} string ${i}`).toBeGreaterThanOrEqual(-2));
+      t.strings.forEach((m, i) => expect(m - standard[i], `${id} string ${i}`).toBeLessThanOrEqual(2));
+      expect([...t.strings].sort((a, b) => a - b)).toEqual(t.strings); // lowest first
+    }
+    // Open C takes the low E down to C2 (65.4 Hz), still above the guitar's floor.
+    expect(by("open-c").strings[0]).toBe(36);
+    expect(440 * 2 ** ((36 - 69) / 12)).toBeGreaterThan(by("open-c").minHz);
+    // Open E and open D spell their thirds with sharps.
+    expect(spell(56, by("open-e").flats).name).toBe("G♯");
+    expect(spell(54, by("open-d").flats).name).toBe("F♯");
+  });
+
+  it("finds the string in the open tunings", () => {
+    // DADGAD's 5th string is A3, not B3: an A3 is on it, in tune.
+    expect(nearestString(by("dadgad"), reading(57, 1))).toEqual({ index: 4, midi: 57, cents: 1, inTune: true });
+    // Open G's top string is D4: an E4 left from standard is 200 cents sharp of it.
+    expect(nearestString(by("open-g"), reading(64, 0))).toMatchObject({ index: 5, midi: 62, cents: 200, inTune: false });
+    expect(nearestString(by("open-c"), reading(36, -3))).toEqual({ index: 0, midi: 36, cents: -3, inTune: true });
+    expect(nearestString(by("open-e"), reading(56, 4))).toEqual({ index: 3, midi: 56, cents: 4, inTune: true });
   });
 
   it("finds no string in chromatic", () => {

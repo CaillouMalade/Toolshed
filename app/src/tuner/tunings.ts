@@ -1,10 +1,10 @@
-// Tunings for the tuner (proto-tuner, 2026-12-09): chromatic, or one of four string sets, where
+// Tunings for the tuner (proto-tuner, 2026-12-09): chromatic, or one of nine string sets, where
 // the tuner also says which string the note is closest to and how far it is from that string.
 // No Web Audio and no React here, so the tests run it as it is.
 
 import { BASS_MIN_HZ, MIN_HZ, type TunerReading } from "./pitch.ts";
 
-export type TuningId = "chromatic" | "guitar" | "drop-d" | "half-down" | "bass";
+export type TuningId = "chromatic" | "guitar" | "drop-d" | "half-down" | "dadgad" | "open-d" | "open-e" | "open-g" | "open-c" | "bass";
 
 export interface Tuning {
   id: TuningId;
@@ -23,6 +23,13 @@ export const TUNINGS: Tuning[] = [
   { id: "guitar", label: "Guitar", strings: [40, 45, 50, 55, 59, 64], flats: false, minHz: MIN_HZ }, // E2 A2 D3 G3 B3 E4
   { id: "drop-d", label: "Drop D", strings: [38, 45, 50, 55, 59, 64], flats: false, minHz: MIN_HZ }, // D2 A2 D3 G3 B3 E4
   { id: "half-down", label: "Half-step down", strings: [39, 44, 49, 54, 58, 63], flats: true, minHz: MIN_HZ }, // E♭2 A♭2 D♭3 G♭3 B♭3 E♭4
+  // Open and modal tunings (utilities-v2, 2026-12-11): each string retuned from standard, so the
+  // lowest is still around D2 (C2 for open C, the lowest the tuner meets on a guitar, 65.4 Hz).
+  { id: "dadgad", label: "DADGAD", strings: [38, 45, 50, 55, 57, 62], flats: false, minHz: MIN_HZ }, // D2 A2 D3 G3 A3 D4
+  { id: "open-d", label: "Open D", strings: [38, 45, 50, 54, 57, 62], flats: false, minHz: MIN_HZ }, // D2 A2 D3 F♯3 A3 D4
+  { id: "open-e", label: "Open E", strings: [40, 47, 52, 56, 59, 64], flats: false, minHz: MIN_HZ }, // E2 B2 E3 G♯3 B3 E4
+  { id: "open-g", label: "Open G", strings: [38, 43, 50, 55, 59, 62], flats: false, minHz: MIN_HZ }, // D2 G2 D3 G3 B3 D4
+  { id: "open-c", label: "Open C", strings: [36, 43, 48, 55, 60, 64], flats: false, minHz: MIN_HZ }, // C2 G2 C3 G3 C4 E4
   { id: "bass", label: "Bass", strings: [28, 33, 38, 43], flats: false, minHz: BASS_MIN_HZ }, // E1 A1 D2 G2; reads a 5-string's B0 too
 ];
 
