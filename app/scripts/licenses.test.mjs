@@ -248,7 +248,7 @@ describe("the bundled fonts", () => {
   });
 
   it("ship every font's OFL text in both installers and list each font in the notices", () => {
-    expect(FONTS.map((f) => f.file)).toEqual(["ShantellSans-Variable.woff2", "Geologica-Variable.woff2", "SplineSansMono-Variable.woff2"]);
+    expect(FONTS.map((f) => f.file)).toEqual(["ShantellSans-Variable.woff2", "Geologica-Variable.woff2", "SplineSansMono-Variable.woff2", "HostGrotesk-Variable.ttf", "AzeretMono-Variable.ttf", "BitcountGridSingle-Variable.ttf"]);
     expect(fontProblems(real())).toEqual([]);
   });
 

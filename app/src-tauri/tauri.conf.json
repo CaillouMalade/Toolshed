@@ -43,6 +43,9 @@
       "../src/design/fonts/OFL.txt": "licenses/ShantellSans-OFL.txt",
       "../src/design/fonts/Geologica-OFL.txt": "licenses/Geologica-OFL.txt",
       "../src/design/fonts/SplineSansMono-OFL.txt": "licenses/SplineSansMono-OFL.txt",
+      "../src/design/fonts/HostGrotesk-OFL.txt": "licenses/HostGrotesk-OFL.txt",
+      "../src/design/fonts/AzeretMono-OFL.txt": "licenses/AzeretMono-OFL.txt",
+      "../src/design/fonts/BitcountGridSingle-OFL.txt": "licenses/BitcountGridSingle-OFL.txt",
       "licenses/": "licenses/",
       "engine-bundle/": "engine-bundle/"
     },

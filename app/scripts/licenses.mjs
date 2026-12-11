@@ -357,6 +357,9 @@ export const FONTS = [
   { file: "ShantellSans-Variable.woff2", licence: "OFL.txt", shipped: "ShantellSans-OFL.txt" },
   { file: "Geologica-Variable.woff2", licence: "Geologica-OFL.txt", shipped: "Geologica-OFL.txt" },
   { file: "SplineSansMono-Variable.woff2", licence: "SplineSansMono-OFL.txt", shipped: "SplineSansMono-OFL.txt" },
+  { file: "HostGrotesk-Variable.ttf", licence: "HostGrotesk-OFL.txt", shipped: "HostGrotesk-OFL.txt" },
+  { file: "AzeretMono-Variable.ttf", licence: "AzeretMono-OFL.txt", shipped: "AzeretMono-OFL.txt" },
+  { file: "BitcountGridSingle-Variable.ttf", licence: "BitcountGridSingle-OFL.txt", shipped: "BitcountGridSingle-OFL.txt" },
 ];
 
 /**
