@@ -90,6 +90,28 @@ describe("the theme registry", () => {
     }
   });
 
+  it("names no font that only another theme bundles", () => {
+    // @font-face is not scoped by data-theme: a family one theme declares is there for every
+    // page. A theme naming it (say as the first of a stack it means to fall back from) would
+    // be drawn in it once both themes are in the app. fonts.css's faces are for every theme.
+    const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const faces = (css: string) => [...css.matchAll(/@font-face\s*\{[^}]*?font-family:\s*"([^"]+)"/g)].map((m) => m[1]);
+    const shared = new Set(faces(strip(readFileSync(`${DESIGN}fonts.css`, "utf8"))));
+    const own = new Map(THEMES.filter((t) => t.id !== BASE_THEME).map((t) => [t.id, strip(readFileSync(stylesheet(t.id), "utf8"))]));
+    const declaredBy = new Map<string, string>();
+    for (const [id, css] of own) for (const family of faces(css)) if (!shared.has(family)) declaredBy.set(family, id);
+    expect(declaredBy.size).toBeGreaterThan(0);
+    const borrowed: string[] = [];
+    for (const [id, css] of own) {
+      const named = new Set([...css.replace(/@font-face\s*\{[^}]*\}/g, "").matchAll(/["']([^"']+)["']/g)].map((m) => m[1]));
+      for (const family of named) {
+        const owner = declaredBy.get(family);
+        if (owner && owner !== id) borrowed.push(`${id} names "${family}" (bundled by ${owner})`);
+      }
+    }
+    expect(borrowed).toEqual([]);
+  });
+
   it("marks only Pastel Hand-Drawn as sketched", () => {
     expect(THEMES.filter((t) => "sketched" in t && t.sketched).map((t) => t.id)).toEqual(["default"]);
     expect(isSketched("default")).toBe(true);

@@ -26,8 +26,8 @@
    - Fonts. The pack loads Geist, Geist Mono and Doto from Google Fonts; the app never loads
      anything from the network and bundling them touches shared files (licences, Tauri configs),
      so the stacks name them first and fall back to the system's own faces: SF Pro and SF Mono on
-     a Mac, Segoe UI Variable and Cascadia on Windows. Numbers take the mono face (the pack's
-     Doto falls back to Geist Mono the same way).
+     a Mac, Segoe UI Variable and Cascadia on Windows. Numbers take the mono face in place of
+     the pack's Doto.
    - Six parts. The pack has one colour; the mixer needs six fills that tell the parts apart. They
      are smoked tints (low chroma) of six hues, the ink reading on each.
    - In tune. The pack's signal is for live states and errors; the base theme turns the tuner
@@ -49,7 +49,9 @@
   --sgl-ease-liquid: cubic-bezier(0.34, 1.45, 0.5, 1);
   --sgl-font-sans: "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --sgl-font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, "Cascadia Mono", "Cascadia Code", Consolas, monospace;
-  --sgl-font-dots: "Doto", var(--sgl-font-mono);
+  /* Not "Doto": Ultramarine bundles a Doto (themes/ultramarine.css), and @font-face is not
+     scoped by theme, so naming it here would draw these small figures in dots. */
+  --sgl-font-dots: var(--sgl-font-mono);
   --sgl-tracking-mono: 0.12em;
 
   /* ---------- Light ground: the pack's "White" palette ---------- */
