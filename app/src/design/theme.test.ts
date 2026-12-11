@@ -39,6 +39,7 @@ describe("the theme registry", () => {
     expect(THEMES.map((t) => [t.id, t.label])).toEqual([
       ["sienna", "Sienna Grit"],
       ["default", "Pastel Hand-Drawn"],
+      ["ultramarine", "Ultramarine"],
     ]);
     expect(DEFAULT_THEME).toBe("sienna");
     expect(BASE_THEME).toBe("default");

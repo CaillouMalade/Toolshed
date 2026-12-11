@@ -1,0 +1,1153 @@
+/* Ultramarine: a theme from the "Digital Pixelated" design pack, a layer over tokens.css,
+   night.css and styles.css.
+
+   SOURCE OF TRUTH: Arthur's design pack "Digital Pixelated", palette "Ultramarine" (draft 1,
+   2026-12-05): its DESIGN.md, tokens.css and preview.html. The pack lives outside this repository
+   and is not copied into it. Everything here applies only under <html data-theme="ultramarine">
+   (design/theme.ts, chosen in Settings, Theme). docs/THEMES.md says what a theme covers.
+
+   The pack in three lines: dot-matrix headlines (Doto) and smooth reading (Atkinson Hyperlegible
+   Next), labels in a condensed mono (Martian Mono); dither instead of blur (dotted lines, a
+   checker backdrop, shadows of whole dots); every box with stepped corners, and four square
+   handles on whatever is selected.
+
+   A. The pack's tokens, as --um-*: the light ground is the pack's Ultramarine palette, value for
+      value. The pack has no dark ground for this palette, so the dark one is ours: the same
+      roles on a near-black blue screen (its ink is the pack's ink), a lighter ultramarine for
+      actions and links, the same lime, a lighter focus pink, measured to the pack's targets
+      (ultramarine.test.ts).
+   B. The app's tokens pointed at the pack's.
+   C. The components as the pack draws them: the stepped box (on ::before for cards, alerts,
+      dialogs and buttons, on the element for fields and checks), the dithered shadow (on
+      ::after; CSS masks instead of the pack's SVG filter, which needs markup in the page), the
+      handles, cells for progress, the checker backdrop, motion in frames.
+
+   Legibility rules kept from the pack, and one added for the app: Doto only for headings and the
+   tuner's note, at 24 px or more; everything read (tab numbers, notation, chord names, times,
+   fields) in Atkinson Hyperlegible Next, which the tab and chord canvases read as --font-hand.
+   Fonts are bundled (fonts/, licences in fonts/README.md); nothing is fetched. */
+
+@font-face {
+  font-family: "Doto";
+  src: url("../fonts/Doto-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Martian Mono";
+  src: url("../fonts/MartianMono-Variable.woff2") format("woff2");
+  font-weight: 100 800;
+  font-stretch: 75% 112.5%;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("../fonts/AtkinsonHyperlegibleNext-Variable.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ===================== A. The pack's tokens ===================== */
+:root[data-theme="ultramarine"] {
+  /* ---------- The pixel grid ---------- */
+  --um-px: 3px;
+  --um-steps: 2;
+  --um-handle-size: 7px;
+  --um-focus-width: 3px;
+  --um-focus-offset: 3px;
+
+  /* ---------- Type ---------- */
+  --um-font-pixel: "Doto", "Martian Mono", ui-monospace, monospace;
+  --um-font-ui: "Martian Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --um-font-body: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
+  --um-pixel-weight: 850;
+  --um-vary-pixel: "ROND" 0;
+  --um-ui-width: 87.5%;
+  --um-tracking-ui: 0.01em;
+
+  /* ---------- Motion: in frames, never a glide ---------- */
+  --um-frames-2: steps(2, jump-end);
+  --um-frames-4: steps(4, jump-end);
+
+  /* ---------- Masks: shape only, the colour comes from the background ---------- */
+  --um-mask-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath d='M9 2h2v1h-2zM8 3h3v1h-3zM7 4h3v1h-3zM1 5h2v1h-2zM6 5h3v1h-3zM1 6h3v1h-3zM5 6h3v1h-3zM2 7h5v1h-5zM3 8h3v1h-3zM4 9h1v1h-1z'/%3E%3C/svg%3E");
+  --um-dither-50: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1h-1zM1 1h1v1h-1z'/%3E%3C/svg%3E");
+
+  /* ---------- Colour: light ground (the pack's "Ultramarine", unchanged) ---------- */
+  --um-paper: #F2F1EC;
+  --um-surface: #FFFFFF;
+  --um-sunken: #E6E5DF;
+  --um-tint: #E2E3FA;
+  --um-ink: #15161C;
+  --um-ink-soft: #43465A;
+  --um-ink-muted: #5C5F70;
+  --um-line: #3A3D4C;
+  --um-line-faint: #C8C7BF;
+  --um-primary: #3437D9;
+  --um-on-primary: #FFFFFF;
+  --um-primary-hover: #2326B0;
+  --um-accent: #D4F25A;
+  --um-on-accent: #15161C;
+  --um-shadow: #3437D9;
+  --um-focus: #D0115B;
+  --um-success: #1E6B3A;
+  --um-warning: #7F4C00;
+  --um-danger: #B3261E;
+  --um-info: #2943A6;
+  /* The status backgrounds: the pack's color-mix (13 % of the colour over paper), computed. */
+  --um-success-bg: #D6E0D5;
+  --um-warning-bg: #E3DCCD;
+  --um-danger-bg: #EAD7D1;
+  --um-info-bg: #D8DAE3;
+  /* The pack's checker backdrop: ink at 45 % and 25 %. */
+  --um-backdrop-a: #15161C73;
+  --um-backdrop-b: #15161C40;
+
+  /* ---------- Derived for the app (the pack has none): pale fills that ink reads on ---------- */
+  --um-lime-wash: #E5F1AA;
+  --um-stem-vocals: #EED6DB;
+  --um-stem-drums: #EFDAC5;
+  --um-stem-bass: #D2E1E7;
+  --um-stem-guitar: #D9D9EA;
+  --um-stem-piano: #D2E4D4;
+  --um-stem-other: #E3F2A3;
+  --um-stem-vocals-hatch: #A699A2;
+  --um-stem-drums-hatch: #A79B95;
+  --um-stem-bass-hatch: #959FA9;
+  --um-stem-guitar-hatch: #999BAB;
+  --um-stem-piano-hatch: #95A19E;
+  --um-stem-other-hatch: #9FAA80;
+
+  /* Pictures that hold a colour (an SVG background cannot read a token): the select's pixel
+     chevron in ink, and the dotted rule in the faint line, one pixel on, one off. */
+  --um-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath fill='%2315161C' d='M2 3h2v1h-2zM8 3h2v1h-2zM3 4h2v1h-2zM7 4h2v1h-2zM4 5h4v1h-4zM5 6h2v1h-2z'/%3E%3C/svg%3E");
+  --um-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Cdefs%3E%3Cpattern id='d' width='6' height='6' patternUnits='userSpaceOnUse'%3E%3Crect y='1.5' width='3' height='3' fill='%23C8C7BF'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='100%25' height='100%25' fill='url(%23d)'/%3E%3C/svg%3E");
+}
+
+/* ---------- Colour: dark ground (ours; the pack defines light only for this palette) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="ultramarine"] {
+    --um-paper: #111219;
+    --um-surface: #1A1C27;
+    --um-sunken: #0A0B10;
+    --um-tint: #24275A;
+    --um-ink: #ECEDF4;
+    --um-ink-soft: #C1C3D4;
+    --um-ink-muted: #A3A6BA;
+    --um-line: #8E91A8;
+    --um-line-faint: #353849;
+    --um-primary: #8F92FF;
+    --um-on-primary: #0B0C1F;
+    --um-primary-hover: #AEB0FF;
+    --um-accent: #D4F25A;
+    --um-on-accent: #15161C;
+    --um-shadow: #4B4FE8;
+    --um-focus: #FF5C9A;
+    --um-success: #79D99A;
+    --um-warning: #F0C060;
+    --um-danger: #FF8F87;
+    --um-info: #9DB2FF;
+    --um-success-bg: #283E35;
+    --um-warning-bg: #423829;
+    --um-danger-bg: #452E31;
+    --um-info-bg: #30354C;
+    --um-backdrop-a: #000000A6;
+    --um-backdrop-b: #00000066;
+    --um-lime-wash: #383F26;
+    --um-stem-vocals: #412535;
+    --um-stem-drums: #433327;
+    --um-stem-bass: #203644;
+    --um-stem-guitar: #343659;
+    --um-stem-piano: #233930;
+    --um-stem-other: #343B22;
+    --um-stem-vocals-hatch: #5C4B5D;
+    --um-stem-drums-hatch: #5D5454;
+    --um-stem-bass-hatch: #475667;
+    --um-stem-guitar-hatch: #545675;
+    --um-stem-piano-hatch: #48585A;
+    --um-stem-other-hatch: #575D55;
+    --um-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath fill='%23ECEDF4' d='M2 3h2v1h-2zM8 3h2v1h-2zM3 4h2v1h-2zM7 4h2v1h-2zM4 5h4v1h-4zM5 6h2v1h-2z'/%3E%3C/svg%3E");
+    --um-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Cdefs%3E%3Cpattern id='d' width='6' height='6' patternUnits='userSpaceOnUse'%3E%3Crect y='1.5' width='3' height='3' fill='%23353849'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='100%25' height='100%25' fill='url(%23d)'/%3E%3C/svg%3E");
+  }
+}
+
+/* ===================== B. The app's tokens, pointed at the pack's ===================== */
+:root[data-theme="ultramarine"] {
+  color-scheme: light dark;
+
+  /* ---------- Screen, ink and lines ---------- */
+  --color-paper: var(--um-paper);
+  --color-paper-raised: var(--um-surface);
+  --color-paper-sunken: var(--um-sunken);
+  /* The pack's fields keep their fill on hover; the edge goes to ink. */
+  --color-paper-sunken-hover: var(--um-sunken);
+  --color-ink: var(--um-ink);
+  --color-ink-soft: var(--um-ink-soft);
+  --color-ink-muted: var(--um-ink-muted);
+  --color-line: var(--um-line);
+  --color-line-faint: var(--um-line-faint);
+  --color-rule: var(--um-line-faint);
+  --color-scrim: var(--um-backdrop-a);
+  --color-scrollbar: var(--um-line);
+  --color-selection: var(--um-tint);
+  --color-focus: var(--um-focus);
+  --color-pill-label: var(--um-ink-soft);
+
+  /* ---------- Actions ---------- */
+  --color-primary: var(--um-primary);
+  --color-primary-hover: var(--um-primary-hover);
+  --color-secondary: var(--um-tint);
+
+  /* ---------- The app's pastel washes, as the pack's pale fills (text on them is ink) ---------- */
+  --color-butter: var(--um-lime-wash);
+  --color-lavender: var(--um-tint);
+  --color-mint: var(--um-success-bg);
+  --color-peach: var(--um-stem-drums);
+  --color-peach-deep: var(--um-stem-drums-hatch);
+  --color-rose: var(--um-danger-bg);
+  --color-sky: var(--um-info-bg);
+  --color-hatch-butter: var(--um-stem-other-hatch);
+  --color-hatch-lavender: var(--um-stem-guitar-hatch);
+  --color-hatch-mint: var(--um-stem-piano-hatch);
+  --color-hatch-peach: var(--um-stem-drums-hatch);
+  --color-hatch-rose: var(--um-stem-vocals-hatch);
+  --color-hatch-sky: var(--um-stem-bass-hatch);
+
+  /* ---------- States: one colour for text, icon and edge, its tint behind ---------- */
+  --color-success-bg: var(--um-success-bg);
+  --color-success-fg: var(--um-success);
+  --color-warning-bg: var(--um-warning-bg);
+  --color-warning-fg: var(--um-warning);
+  --color-danger-bg: var(--um-danger-bg);
+  --color-danger-fg: var(--um-danger);
+  --color-info-bg: var(--um-info-bg);
+  --color-info-fg: var(--um-info);
+
+  /* ---------- The six parts: six pale fills (the pack's hues and three more), a deeper hatch ---------- */
+  --stem-vocals: var(--um-stem-vocals);    --stem-vocals-hatch: var(--um-stem-vocals-hatch);
+  --stem-drums: var(--um-stem-drums);      --stem-drums-hatch: var(--um-stem-drums-hatch);
+  --stem-bass: var(--um-stem-bass);        --stem-bass-hatch: var(--um-stem-bass-hatch);
+  --stem-guitar: var(--um-stem-guitar);    --stem-guitar-hatch: var(--um-stem-guitar-hatch);
+  --stem-piano: var(--um-stem-piano);      --stem-piano-hatch: var(--um-stem-piano-hatch);
+  --stem-other: var(--um-stem-other);      --stem-other-hatch: var(--um-stem-other-hatch);
+
+  /* ---------- Type: smooth for everything read; the pixel face only in the rules below ---------- */
+  --font-hand: var(--um-font-body);
+  --font-mono: var(--um-font-ui);
+  --vary-display: normal;
+  --vary-ui: normal;
+  --vary-body: normal;
+  --vary-note: normal;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2.5rem;
+  --text-3xl: 3.75rem;
+  --weight-light: 300;
+  --leading-tight: 1.05;
+  --leading-snug: 1.3;
+  --leading-body: 1.6;
+  --tracking-display: 0;
+  --content-width: 68ch;
+
+  /* ---------- Shape: square, stepped in part C; nothing off the lines ---------- */
+  --radius-box: 0;
+  --radius-wash: 0;
+  --radius-pill: 0;
+  --radius-input: 0;
+  --radius-blob: 0;
+  --overshoot: 0px;
+  --wash-x: 0px;
+  --wash-y: 0px;
+  --wash-rotate: 0deg;
+  --wash-x-alt: 0px;
+  --wash-y-alt: 0px;
+  --wash-rotate-alt: 0deg;
+  --wash-x-sm: 0px;
+  --wash-y-sm: 0px;
+  --waveform-line: 2;
+  /* No blur: what floats gets the dithered shadow in part C. */
+  --shadow-float: none;
+  --shadow-bar: 0 -2px 0 var(--um-line);
+
+  /* ---------- Motion: durations of the pack, stepped ---------- */
+  --duration-slow: 240ms;
+  --ease-out: var(--um-frames-4);
+  --ease-bounce: var(--um-frames-2);
+
+  /* ---------- Textures: flat; the drawn strokes become the pack's lines ---------- */
+  --tex-paper: none;
+  --tex-tooth: none;
+  --tex-loop: none;
+  --tex-tick: none;
+  --tex-writeline: linear-gradient(transparent 2px, var(--um-line) 2px 4px, transparent 4px);
+  --tex-writeline-focus: linear-gradient(transparent 1.5px, var(--um-primary) 1.5px 4.5px, transparent 4.5px);
+  --tex-writeline-error: linear-gradient(transparent 1.5px, var(--um-danger) 1.5px 4.5px, transparent 4.5px);
+  --tex-stroke: var(--um-dots);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="ultramarine"] {
+    --duration-slow: 0ms;
+  }
+}
+
+/* ===================== C. Components, as the pack draws them ===================== */
+
+/* ---------- Base ---------- */
+[data-theme="ultramarine"] body {
+  font-family: var(--um-font-body);
+}
+
+[data-theme="ultramarine"] ::selection {
+  background: var(--um-accent);
+  color: var(--um-on-accent);
+}
+
+/* The focus ring: square, 3 px, the colour used for nothing else. */
+[data-theme="ultramarine"] :focus-visible {
+  outline: var(--um-focus-width) solid var(--um-focus);
+  outline-offset: var(--um-focus-offset);
+  border-radius: 0;
+}
+
+/* Headings: h1 and h2 in the dot-matrix face (24 px and up), h3 smooth. */
+[data-theme="ultramarine"] h1,
+[data-theme="ultramarine"] h2 {
+  font-family: var(--um-font-pixel);
+  font-weight: var(--um-pixel-weight);
+  font-variation-settings: var(--um-vary-pixel);
+  letter-spacing: 0;
+}
+
+/* The dot-matrix face reads better a little larger than the app's 24 px panel titles. */
+[data-theme="ultramarine"] h2 {
+  font-size: 1.75rem;
+}
+
+[data-theme="ultramarine"] h3 {
+  font-family: var(--um-font-body);
+  font-weight: var(--weight-bold);
+}
+
+[data-theme="ultramarine"] .brand {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+/* A heading that holds a control (Chords, Tab): the button's words stay in the heading's face,
+   the badge beside it in the label face. */
+[data-theme="ultramarine"] h2 .badge-beta {
+  font-family: var(--um-font-ui);
+}
+
+/* UI words in the condensed mono: buttons, labels, pills, keys, the tuner's figures. */
+[data-theme="ultramarine"] .btn,
+[data-theme="ultramarine"] .label,
+[data-theme="ultramarine"] .pill,
+[data-theme="ultramarine"] .badge-beta,
+[data-theme="ultramarine"] kbd,
+[data-theme="ultramarine"] .tuner-hz,
+[data-theme="ultramarine"] .tuner-cents-value,
+[data-theme="ultramarine"] .tg-label {
+  font-family: var(--um-font-ui);
+  font-stretch: var(--um-ui-width);
+  letter-spacing: var(--um-tracking-ui);
+}
+
+[data-theme="ultramarine"] code {
+  border-radius: 0;
+}
+
+[data-theme="ultramarine"] .link {
+  color: var(--um-primary);
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+[data-theme="ultramarine"] .link:disabled,
+[data-theme="ultramarine"] .link[aria-disabled="true"] {
+  color: var(--um-ink-muted);
+  text-decoration-color: var(--um-line-faint);
+}
+
+@media (hover: hover) {
+  [data-theme="ultramarine"] .link:not(:disabled):not([aria-disabled="true"]):hover {
+    text-decoration-style: solid;
+    background: var(--um-tint);
+  }
+}
+
+/* Dotted dividers: one pixel on, one off. */
+[data-theme="ultramarine"] .divider {
+  height: var(--um-px);
+  background: repeating-linear-gradient(90deg, var(--um-line-faint) 0 var(--um-px), transparent 0 calc(2 * var(--um-px)));
+}
+
+[data-theme="ultramarine"] .note,
+[data-theme="ultramarine"] .sources-or {
+  font-style: normal;
+}
+
+[data-theme="ultramarine"] .note {
+  font-size: var(--text-md);
+}
+
+[data-theme="ultramarine"] .mark,
+[data-theme="ultramarine"] .stage-active .stage-label {
+  background-image: linear-gradient(var(--um-accent), var(--um-accent));
+  background-size: 100% 100%;
+  background-position: 0 0;
+  color: var(--um-on-accent);
+}
+
+[data-theme="ultramarine"] kbd {
+  font-size: var(--text-xs);
+  border: var(--line) solid var(--um-line);
+  border-radius: 0;
+  background: var(--um-surface);
+  transform: none;
+}
+
+[data-theme="ultramarine"] .shortcut-help span:nth-child(even) kbd {
+  transform: none;
+}
+
+/* ---------- Signature 1: the stepped box ----------
+   The pack's background stack: four handle squares, the fill as a staircase inset by the line,
+   the edge as the outer staircase. Each box sets --um-fill, --um-edge and --um-handle (and,
+   when small, --um-n steps of --um-s). Drawn on ::before for what has content (cards, alerts,
+   dialogs, buttons), on the element for fields and checks. The fill is opaque wherever the edge
+   shows, as the pack requires. */
+[data-theme="ultramarine"] .sketch::before,
+[data-theme="ultramarine"] .sketch[data-sk]::before,
+[data-theme="ultramarine"] .btn::before,
+[data-theme="ultramarine"] .btn[data-sk]::before,
+[data-theme="ultramarine"] .input,
+[data-theme="ultramarine"] .check input,
+[data-theme="ultramarine"] .model-choice input,
+[data-theme="ultramarine"] .setup-choice input[type="radio"],
+[data-theme="ultramarine"] .pill,
+[data-theme="ultramarine"] .badge-beta {
+  --b: var(--um-b, var(--line));
+  --s: var(--um-s, var(--um-px));
+  --n: var(--um-n, var(--um-steps));
+  --x0: calc(var(--n) * var(--s));
+  --x1: calc(max(var(--n) - 1, 0) * var(--s));
+  --x2: calc(max(var(--n) - 2, 0) * var(--s));
+  --x3: calc(max(var(--n) - 3, 0) * var(--s));
+  --y1: calc(min(var(--n), 1) * var(--s));
+  --y2: calc(min(var(--n), 2) * var(--s));
+  --y3: calc(min(var(--n), 3) * var(--s));
+  --h: var(--um-handle, transparent);
+  --f: var(--um-fill, var(--um-surface));
+  --e: var(--um-edge, var(--um-line));
+  border: 0;
+  border-image: none;
+  border-radius: 0;
+  box-shadow: none;
+  background:
+    linear-gradient(var(--h) 0 0) 0 0 / var(--um-handle-size) var(--um-handle-size) no-repeat,
+    linear-gradient(var(--h) 0 0) 100% 0 / var(--um-handle-size) var(--um-handle-size) no-repeat,
+    linear-gradient(var(--h) 0 0) 0 100% / var(--um-handle-size) var(--um-handle-size) no-repeat,
+    linear-gradient(var(--h) 0 0) 100% 100% / var(--um-handle-size) var(--um-handle-size) no-repeat,
+    linear-gradient(var(--f) 0 0) center / calc(100% - 2 * (var(--x0) + var(--b))) calc(100% - 2 * var(--b)) no-repeat,
+    linear-gradient(var(--f) 0 0) center / calc(100% - 2 * (var(--x1) + var(--b))) calc(100% - 2 * (var(--y1) + var(--b))) no-repeat,
+    linear-gradient(var(--f) 0 0) center / calc(100% - 2 * (var(--x2) + var(--b))) calc(100% - 2 * (var(--y2) + var(--b))) no-repeat,
+    linear-gradient(var(--f) 0 0) center / calc(100% - 2 * (var(--x3) + var(--b))) calc(100% - 2 * (var(--y3) + var(--b))) no-repeat,
+    linear-gradient(var(--e) 0 0) center / calc(100% - 2 * var(--x0)) 100% no-repeat,
+    linear-gradient(var(--e) 0 0) center / calc(100% - 2 * var(--x1)) calc(100% - 2 * var(--y1)) no-repeat,
+    linear-gradient(var(--e) 0 0) center / calc(100% - 2 * var(--x2)) calc(100% - 2 * var(--y2)) no-repeat,
+    linear-gradient(var(--e) 0 0) center / calc(100% - 2 * var(--x3)) calc(100% - 2 * var(--y3)) no-repeat;
+}
+
+/* ---------- Signature 2: the dithered shadow ----------
+   The outer staircase in the shadow colour, offset down-right by whole pixels and masked to a
+   50 % checker of --um-px cells. Never under text: it sits below the box it belongs to. */
+[data-theme="ultramarine"] .btn::after,
+[data-theme="ultramarine"] .dialog::after {
+  --s: var(--um-px);
+  --n: var(--um-steps);
+  --x0: calc(var(--n) * var(--s));
+  --x1: calc(max(var(--n) - 1, 0) * var(--s));
+  --y1: calc(min(var(--n), 1) * var(--s));
+  content: "";
+  position: absolute;
+  inset: var(--um-depth) calc(var(--um-depth) * -1) calc(var(--um-depth) * -1) var(--um-depth);
+  z-index: -2;
+  pointer-events: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  background:
+    linear-gradient(var(--um-shadow) 0 0) center / calc(100% - 2 * var(--x0)) 100% no-repeat,
+    linear-gradient(var(--um-shadow) 0 0) center / calc(100% - 2 * var(--x1)) calc(100% - 2 * var(--y1)) no-repeat,
+    linear-gradient(var(--um-shadow) 0 0) center / 100% calc(100% - 2 * var(--x0)) no-repeat;
+  -webkit-mask: var(--um-dither-50) 0 0 / calc(2 * var(--um-px)) calc(2 * var(--um-px));
+  mask: var(--um-dither-50) 0 0 / calc(2 * var(--um-px)) calc(2 * var(--um-px));
+  transition: none;
+}
+
+/* ---------- Cards, alerts, the drop zone (every .sketch): a flat stepped box ---------- */
+[data-theme="ultramarine"] .sketch {
+  --um-fill: var(--wash);
+}
+
+[data-theme="ultramarine"] .sketch::before,
+[data-theme="ultramarine"] .sketch[data-sk]::before {
+  inset: 0;
+  z-index: -1;
+  transform: none;
+}
+
+[data-theme="ultramarine"] .sketch::after,
+[data-theme="ultramarine"] .sketch.alt::after {
+  content: none;
+}
+
+/* The dialog is the one .sketch raised off the page (its shadow is drawn by the rule above). */
+[data-theme="ultramarine"] .dialog.sketch::after,
+[data-theme="ultramarine"] .dialog.sketch.alt::after {
+  content: "";
+}
+
+[data-theme="ultramarine"] .alert {
+  color: var(--um-ink);
+}
+
+[data-theme="ultramarine"] .alert-success { --um-edge: var(--um-success); }
+[data-theme="ultramarine"] .alert-warning { --um-edge: var(--um-warning); }
+[data-theme="ultramarine"] .alert-danger { --um-edge: var(--um-danger); }
+[data-theme="ultramarine"] .alert-info { --um-edge: var(--um-info); }
+[data-theme="ultramarine"] .alert-success .icon { color: var(--um-success); }
+[data-theme="ultramarine"] .alert-warning .icon { color: var(--um-warning); }
+[data-theme="ultramarine"] .alert-danger .icon { color: var(--um-danger); }
+[data-theme="ultramarine"] .alert-info .icon { color: var(--um-info); }
+
+/* ---------- Dialog: raised (the dithered shadow two pixels down), over a checker ---------- */
+[data-theme="ultramarine"] .dialog {
+  --wash: var(--um-surface);
+  --um-depth: calc(2 * var(--um-px));
+}
+
+[data-theme="ultramarine"] .dialog::backdrop {
+  background: repeating-conic-gradient(var(--um-backdrop-a) 0 25%, var(--um-backdrop-b) 0 50%) 0 0 / calc(2 * var(--um-px)) calc(2 * var(--um-px));
+  backdrop-filter: none;
+}
+
+[data-theme="ultramarine"] .dialog[open] {
+  animation: um-draw-in var(--duration-slow) var(--um-frames-4);
+}
+
+@keyframes um-draw-in {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="ultramarine"] .dialog[open] {
+    animation: none;
+  }
+}
+
+/* ---------- Buttons: the stepped box over a one-pixel dithered shadow ---------- */
+[data-theme="ultramarine"] .btn {
+  --um-fill: var(--wash);
+  --um-depth: var(--um-px);
+  font-size: 0.875rem;
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  border-radius: 0;
+  transition: transform var(--duration-fast) var(--um-frames-2);
+}
+
+[data-theme="ultramarine"] .btn-sm {
+  font-size: 0.8125rem;
+}
+
+[data-theme="ultramarine"] .btn-lg {
+  font-size: var(--text-md);
+}
+
+[data-theme="ultramarine"] .btn::before,
+[data-theme="ultramarine"] .btn[data-sk]::before,
+[data-theme="ultramarine"] .btn-icon::before {
+  display: block;
+  inset: 0;
+  z-index: -1;
+  transform: none;
+}
+
+[data-theme="ultramarine"] .btn-icon::after {
+  border-radius: 0;
+}
+
+[data-theme="ultramarine"] .btn-primary {
+  --um-edge: var(--wash);
+  color: var(--um-on-primary);
+  font-weight: var(--weight-bold);
+}
+
+[data-theme="ultramarine"] .btn-secondary {
+  --wash: var(--um-tint);
+}
+
+[data-theme="ultramarine"] .btn-danger {
+  --wash: var(--um-surface);
+  --um-edge: var(--um-danger);
+  color: var(--um-danger);
+}
+
+/* Ghost: no box and no shadow until hovered; the sunken fill then. */
+[data-theme="ultramarine"] .btn-ghost {
+  --wash: transparent;
+  --um-edge: transparent;
+}
+
+[data-theme="ultramarine"] .btn-ghost::after {
+  content: none;
+}
+
+/* Disabled: sunken fill, faint edge, muted words, no shadow. */
+[data-theme="ultramarine"] .btn:disabled,
+[data-theme="ultramarine"] .btn[aria-disabled="true"] {
+  --wash: var(--um-sunken);
+  --um-fill: var(--um-sunken);
+  --um-edge: var(--um-line-faint);
+  --um-handle: transparent;
+  color: var(--um-ink-muted);
+  transform: none;
+}
+
+[data-theme="ultramarine"] .btn:disabled::after,
+[data-theme="ultramarine"] .btn[aria-disabled="true"]::after {
+  content: none;
+}
+
+/* Press: one pixel down and right, into its shadow, which goes. */
+[data-theme="ultramarine"] .btn:not(:disabled):not([aria-disabled="true"]):active {
+  transform: translate(var(--um-px), var(--um-px));
+}
+
+[data-theme="ultramarine"] .btn:not(:disabled):not([aria-disabled="true"]):active::after {
+  transform: none;
+  opacity: 0;
+}
+
+[data-theme="ultramarine"] .btn-ghost:not(:disabled):not([aria-disabled="true"]):active {
+  transform: none;
+}
+
+/* Focused: the ring stays clean, with no dots beside it. */
+[data-theme="ultramarine"] .btn:focus-visible::after {
+  opacity: 0;
+}
+
+@media (hover: hover) {
+  [data-theme="ultramarine"] .btn:not(:disabled):not([aria-disabled="true"]):hover {
+    --um-fill: var(--um-tint);
+  }
+
+  [data-theme="ultramarine"] .btn:not(:disabled):not([aria-disabled="true"]):hover::after {
+    transform: none;
+  }
+
+  [data-theme="ultramarine"] .btn-primary:not(:disabled):not([aria-disabled="true"]):hover {
+    --wash: var(--um-primary-hover);
+    --um-fill: var(--um-primary-hover);
+  }
+
+  [data-theme="ultramarine"] .btn-danger:not(:disabled):not([aria-disabled="true"]):hover {
+    --um-fill: var(--um-danger-bg);
+  }
+
+  [data-theme="ultramarine"] .btn-ghost:not(:disabled):not([aria-disabled="true"]):hover {
+    --um-fill: var(--um-sunken);
+  }
+
+  [data-theme="ultramarine"] .btn-ghost:not(:disabled):not([aria-disabled="true"]):hover::after {
+    background-image: none;
+  }
+
+  [data-theme="ultramarine"] .input:hover,
+  [data-theme="ultramarine"] .select:hover {
+    --um-edge: var(--um-ink);
+  }
+
+  [data-theme="ultramarine"] .check input:not(:disabled):not(:checked):hover,
+  [data-theme="ultramarine"] .model-choice input:not(:checked):hover,
+  [data-theme="ultramarine"] .setup-choice input[type="radio"]:not(:checked):hover {
+    --um-fill: var(--um-tint);
+  }
+
+  [data-theme="ultramarine"] .slider:hover::-webkit-slider-thumb {
+    transform: none;
+  }
+}
+
+/* ---------- Signature 3: selection handles ----------
+   What is on or current (a preset in force, the loop on, the panel open, a reference note
+   sounding): tint fill, primary edge and four square handles. Bold too, so it does not rest on
+   colour alone. Hover keeps it. */
+[data-theme="ultramarine"] .btn-toggle-text.on,
+[data-theme="ultramarine"] .utilities-toggle[aria-expanded="true"],
+[data-theme="ultramarine"] .tuner-ref .tuner-string[aria-pressed="true"],
+[data-theme="ultramarine"] .btn-toggle-text.on:not(:disabled):not([aria-disabled="true"]):hover,
+[data-theme="ultramarine"] .utilities-toggle[aria-expanded="true"]:not(:disabled):hover,
+[data-theme="ultramarine"] .tuner-ref .tuner-string[aria-pressed="true"]:not(:disabled):hover {
+  --wash: var(--um-tint);
+  --um-fill: var(--um-tint);
+  --um-edge: var(--um-primary);
+  --um-handle: var(--um-primary);
+  font-weight: var(--weight-bold);
+}
+
+/* A part's chip: its own fill while heard (bold, the tick says it), the surface when not. */
+[data-theme="ultramarine"] .part-chip:not(.on) {
+  --wash: var(--um-surface);
+}
+
+[data-theme="ultramarine"] .part-chip.on {
+  font-weight: var(--weight-bold);
+}
+
+[data-theme="ultramarine"] .part-chip.on:not(:disabled):hover {
+  --um-fill: var(--wash);
+  --um-edge: var(--um-primary);
+}
+
+/* The tuner's reference notes: the nearest string while it listens takes the info tint, in tune
+   the success one, each with its edge. */
+[data-theme="ultramarine"] .tuner-ref .tuner-string[data-on]:not([aria-pressed="true"]) {
+  --wash: var(--um-info-bg);
+  --um-fill: var(--um-info-bg);
+  --um-edge: var(--um-info);
+}
+
+[data-theme="ultramarine"] .tuner-ref .tuner-string[data-in-tune]:not([aria-pressed="true"]) {
+  --wash: var(--um-success-bg);
+  --um-fill: var(--um-success-bg);
+  --um-edge: var(--um-success);
+  color: var(--um-success);
+}
+
+/* ---------- The top bar's Library | New track pill: one stepped box, two halves ---------- */
+[data-theme="ultramarine"] .split-pill {
+  --um-fill: var(--um-surface);
+}
+
+[data-theme="ultramarine"] .split-pill::before {
+  --b: var(--line);
+  --s: var(--um-px);
+  --n: var(--um-steps);
+  --x0: calc(var(--n) * var(--s));
+  --x1: calc(max(var(--n) - 1, 0) * var(--s));
+  --y1: calc(min(var(--n), 1) * var(--s));
+  inset: 0;
+  z-index: -1;
+  border: 0;
+  border-radius: 0;
+  transform: none;
+  background:
+    linear-gradient(var(--um-surface) 0 0) center / calc(100% - 2 * (var(--x0) + var(--b))) calc(100% - 2 * var(--b)) no-repeat,
+    linear-gradient(var(--um-surface) 0 0) center / calc(100% - 2 * (var(--x1) + var(--b))) calc(100% - 2 * (var(--y1) + var(--b))) no-repeat,
+    linear-gradient(var(--um-surface) 0 0) center / calc(100% - 2 * var(--b)) calc(100% - 2 * (var(--x0) + var(--b))) no-repeat,
+    linear-gradient(var(--um-line) 0 0) center / calc(100% - 2 * var(--x0)) 100% no-repeat,
+    linear-gradient(var(--um-line) 0 0) center / calc(100% - 2 * var(--x1)) calc(100% - 2 * var(--y1)) no-repeat,
+    linear-gradient(var(--um-line) 0 0) center / 100% calc(100% - 2 * var(--x0)) no-repeat;
+}
+
+/* The halves draw no box of their own: only a fill on hover, inside the shared edge. */
+[data-theme="ultramarine"] .split-pill .split-half {
+  --wash: transparent;
+  --um-edge: transparent;
+  --um-b: 0px;
+}
+
+[data-theme="ultramarine"] .split-pill .split-half::before {
+  display: block;
+  inset: var(--line);
+}
+
+[data-theme="ultramarine"] .split-pill .split-half::after {
+  content: none;
+}
+
+[data-theme="ultramarine"] .split-pill .split-half:not(:disabled):not([aria-disabled="true"]):active {
+  transform: none;
+}
+
+[data-theme="ultramarine"] .split-line {
+  width: var(--line);
+  height: 56%;
+  border-radius: 0;
+  background: var(--um-line);
+  transform: none;
+}
+
+/* ---------- Fields: a stepped well; focused, the surface with a primary edge and the ring ---------- */
+[data-theme="ultramarine"] .input,
+[data-theme="ultramarine"] .select {
+  --um-fill: var(--um-sunken);
+  padding: var(--space-2) var(--space-3);
+  font-family: var(--um-font-body);
+  caret-color: var(--um-primary);
+  transition: none;
+}
+
+[data-theme="ultramarine"] .input::placeholder {
+  color: var(--um-ink-muted);
+  font-style: normal;
+}
+
+[data-theme="ultramarine"] .input:focus-visible,
+[data-theme="ultramarine"] .select:focus-visible {
+  --um-fill: var(--um-surface);
+  --um-edge: var(--um-primary);
+  outline-offset: var(--um-focus-offset);
+}
+
+[data-theme="ultramarine"] .input[aria-invalid="true"],
+[data-theme="ultramarine"] .input-error {
+  --um-fill: var(--um-danger-bg);
+  --um-edge: var(--um-danger);
+}
+
+/* The select: the same box, the pack's pixel chevron on top. */
+[data-theme="ultramarine"] .select {
+  --b: var(--line);
+  --s: var(--um-px);
+  --n: var(--um-steps);
+  --x0: calc(var(--n) * var(--s));
+  --x1: calc(max(var(--n) - 1, 0) * var(--s));
+  --y1: calc(min(var(--n), 1) * var(--s));
+  --f: var(--um-fill);
+  --e: var(--um-edge, var(--um-line));
+  padding-right: 44px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background:
+    var(--um-chevron) right 12px center / 18px 18px no-repeat,
+    linear-gradient(var(--f) 0 0) center / calc(100% - 2 * (var(--x0) + var(--b))) calc(100% - 2 * var(--b)) no-repeat,
+    linear-gradient(var(--f) 0 0) center / calc(100% - 2 * (var(--x1) + var(--b))) calc(100% - 2 * (var(--y1) + var(--b))) no-repeat,
+    linear-gradient(var(--f) 0 0) center / calc(100% - 2 * var(--b)) calc(100% - 2 * (var(--x0) + var(--b))) no-repeat,
+    linear-gradient(var(--e) 0 0) center / calc(100% - 2 * var(--x0)) 100% no-repeat,
+    linear-gradient(var(--e) 0 0) center / calc(100% - 2 * var(--x1)) calc(100% - 2 * var(--y1)) no-repeat,
+    linear-gradient(var(--e) 0 0) center / 100% calc(100% - 2 * var(--x0)) no-repeat;
+}
+
+[data-theme="ultramarine"] .select option {
+  background: var(--um-surface);
+  color: var(--um-ink);
+}
+
+/* The small wells (the tuning, the beats in a bar, the steady metronome's tempo). */
+[data-theme="ultramarine"] .select.select-sm,
+[data-theme="ultramarine"] .input.steady-bpm {
+  padding-block: 4px;
+}
+
+[data-theme="ultramarine"] .select.select-sm {
+  padding-left: 10px;
+  padding-right: 34px;
+  background-position: right 9px center, center, center, center, center, center, center;
+}
+
+[data-theme="ultramarine"] .input.steady-bpm {
+  padding-inline: 8px;
+}
+
+/* ---------- Checkboxes and radios ----------
+   A checkbox: a 24 px box with one step; checked, primary with the pixel tick. A radio: three
+   small steps so it reads round; checked, a primary edge and a primary square inside. */
+[data-theme="ultramarine"] .check {
+  gap: var(--space-3);
+}
+
+[data-theme="ultramarine"] .check input,
+[data-theme="ultramarine"] .model-choice input,
+[data-theme="ultramarine"] .setup-choice input[type="radio"] {
+  --um-n: 1;
+  --um-fill: var(--um-surface);
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  transform: none;
+  transition: none;
+}
+
+[data-theme="ultramarine"] .model-choice input,
+[data-theme="ultramarine"] .setup-choice input[type="radio"] {
+  margin-top: 2px;
+}
+
+[data-theme="ultramarine"] .check input[type="checkbox"]:checked {
+  --um-fill: var(--um-primary);
+  --um-edge: var(--um-primary);
+}
+
+[data-theme="ultramarine"] .check input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  left: 0;
+  top: 0;
+  width: auto;
+  height: auto;
+  background: var(--um-on-primary);
+  -webkit-mask: var(--um-mask-check) center / 24px 24px no-repeat;
+  mask: var(--um-mask-check) center / 24px 24px no-repeat;
+}
+
+[data-theme="ultramarine"] .check input[type="radio"],
+[data-theme="ultramarine"] .model-choice input,
+[data-theme="ultramarine"] .setup-choice input[type="radio"] {
+  --um-n: 3;
+  --um-s: 2px;
+}
+
+[data-theme="ultramarine"] .check input[type="radio"]:checked,
+[data-theme="ultramarine"] .model-choice input:checked,
+[data-theme="ultramarine"] .setup-choice input[type="radio"]:checked {
+  --um-edge: var(--um-primary);
+  /* The base's checked radio is a dark fill inside an inset ring: the box above draws it here. */
+  background-color: transparent;
+  box-shadow: none;
+}
+
+[data-theme="ultramarine"] .check input[type="radio"]:checked::after,
+[data-theme="ultramarine"] .model-choice input:checked::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  background: var(--um-primary);
+}
+
+[data-theme="ultramarine"] .model-choice input {
+  position: relative;
+}
+
+[data-theme="ultramarine"] .setup-choice input[type="radio"]::before {
+  width: 10px;
+  height: 10px;
+  border-radius: 0;
+  background: var(--um-primary);
+  transition: none;
+}
+
+[data-theme="ultramarine"] .check input:disabled {
+  --um-fill: var(--um-sunken);
+  --um-edge: var(--um-line-faint);
+}
+
+/* ---------- Sliders: a sunken track with a line edge, a square knob ---------- */
+[data-theme="ultramarine"] .slider {
+  border-radius: 0;
+}
+
+[data-theme="ultramarine"] .slider::-webkit-slider-runnable-track {
+  height: 10px;
+  border: var(--line) solid var(--um-line);
+  border-radius: 0;
+  background: var(--um-sunken);
+}
+
+[data-theme="ultramarine"] .slider::-webkit-slider-thumb {
+  width: 16px;
+  height: 22px;
+  margin-top: -8px;
+  border-radius: 0;
+  background: var(--thumb, var(--um-surface));
+  box-shadow: inset 0 0 0 var(--line) var(--um-line);
+  transform: none;
+  transition: none;
+}
+
+[data-theme="ultramarine"] .slider:active::-webkit-slider-thumb {
+  transform: none;
+}
+
+[data-theme="ultramarine"] .slider:focus-visible {
+  outline-offset: 1px;
+}
+
+[data-theme="ultramarine"] .slider[style*="--mark"] {
+  background: linear-gradient(var(--um-line), var(--um-line)) no-repeat calc(8px + (100% - 16px) * var(--mark)) 50% / var(--line) 18px;
+}
+
+/* ---------- Pills and the Beta label: the pack's badge (one small step, no edge) ---------- */
+[data-theme="ultramarine"] .pill,
+[data-theme="ultramarine"] .badge-beta {
+  --um-n: 1;
+  --um-s: 2px;
+  --um-b: 0px;
+  --um-fill: var(--um-tint);
+  --um-edge: transparent;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  font-variation-settings: normal;
+  color: var(--um-ink);
+}
+
+[data-theme="ultramarine"] .pill-label {
+  font-weight: var(--weight-medium);
+}
+
+[data-theme="ultramarine"] .part-pill {
+  --um-fill: var(--wash);
+}
+
+[data-theme="ultramarine"] .badge-beta {
+  --um-fill: var(--um-accent);
+  color: var(--um-on-accent);
+  line-height: 1.5;
+}
+
+/* A part's colour dot: a square with a line. */
+[data-theme="ultramarine"] .swatch {
+  border-radius: 0;
+  background: var(--wash, var(--um-sunken));
+  box-shadow: inset 0 0 0 var(--line) var(--um-line);
+}
+
+/* ---------- Progress: the pack's meter, whole cells of primary in a sunken well ---------- */
+[data-theme="ultramarine"] .progress-bar.sketch {
+  --wash: var(--um-sunken);
+  height: 24px;
+  padding: 5px;
+}
+
+[data-theme="ultramarine"] .progress-fill {
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, var(--um-primary) 0 calc(3 * var(--um-px)), transparent 0 calc(4 * var(--um-px)));
+  transform: none;
+  clip-path: inset(0 calc(100% - var(--pct, 0%)) 0 0);
+  transition: clip-path var(--duration-base) var(--um-frames-4);
+}
+
+/* ---------- Mixer rows: square selection, the dotted rule between rows ---------- */
+[data-theme="ultramarine"] .channel::after {
+  border-radius: 0;
+  transform: none;
+}
+
+[data-theme="ultramarine"] .drop-overlay-text {
+  border-color: var(--um-line);
+  border-radius: 0;
+}
+
+/* ---------- The Utilities panel: the paper, a line on its inner edge; no blur ---------- */
+[data-theme="ultramarine"] .utilities-panel,
+[data-theme="ultramarine"] .utilities-panel[data-dock="docked"] {
+  background-color: var(--um-paper);
+  background-image: none;
+  box-shadow: calc(var(--line) * -1) 0 0 var(--um-line);
+}
+
+/* Floating over the page (the phone's drawer from 700 px, old WebKit): a band of the faint line
+   beside the edge line, flat, instead of a soft shadow. */
+[data-theme="ultramarine"] .utilities-panel:not([data-dock="docked"]) {
+  box-shadow: calc(var(--line) * -1) 0 0 var(--um-line), calc(var(--line) * -1 - var(--um-px) * 2) 0 0 var(--um-line-faint);
+}
+
+/* On the phone under 700 px it is a sheet on the screen's bottom edge (mobile/phone.css): square
+   corners, the line along its top. */
+@media (max-width: 699px) {
+  html.android[data-theme="ultramarine"] .utilities-panel {
+    border-radius: 0;
+    box-shadow: 0 calc(var(--line) * -1) 0 var(--um-line);
+  }
+}
+
+[data-theme="ultramarine"] .utilities-resize::after {
+  border-radius: 0;
+}
+
+/* ---------- The tuner: the gauge in lines, the note in the dot-matrix face ---------- */
+[data-theme="ultramarine"] .tg-arc {
+  stroke: var(--um-line);
+  stroke-width: var(--line);
+}
+
+[data-theme="ultramarine"] .tg-major,
+[data-theme="ultramarine"] .tg-centre {
+  stroke: var(--um-line);
+}
+
+[data-theme="ultramarine"] .tg-needle line {
+  stroke-linecap: square;
+}
+
+[data-theme="ultramarine"] .tg-needle circle {
+  fill: var(--um-primary);
+}
+
+[data-theme="ultramarine"] .tg-label,
+[data-theme="ultramarine"] .tuner-cents-value,
+[data-theme="ultramarine"] .tuner-hz {
+  font-variation-settings: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="ultramarine"] .tuner-note {
+  font-family: var(--um-font-pixel);
+  font-weight: var(--um-pixel-weight);
+  font-variation-settings: var(--um-vary-pixel);
+}
+
+/* The octave beside the note stays smooth: it is small. */
+[data-theme="ultramarine"] .tuner-note .tuner-octave {
+  font-family: var(--um-font-body);
+  font-weight: var(--weight-bold);
+}
+
+[data-theme="ultramarine"] .tuner-ref .tuner-string {
+  font-family: var(--um-font-ui);
+  font-stretch: var(--um-ui-width);
+}
+
+/* ---------- Windows high contrast: the boxes are backgrounds, which it drops, so each gets a
+   real border ---------- */
+@media (forced-colors: active) {
+  [data-theme="ultramarine"] .sketch::before,
+  [data-theme="ultramarine"] .btn::before,
+  [data-theme="ultramarine"] .split-pill::before,
+  [data-theme="ultramarine"] .input,
+  [data-theme="ultramarine"] .select,
+  [data-theme="ultramarine"] .check input,
+  [data-theme="ultramarine"] .model-choice input,
+  [data-theme="ultramarine"] .setup-choice input[type="radio"] {
+    border: 2px solid CanvasText;
+  }
+
+  [data-theme="ultramarine"] .btn-ghost::before,
+  [data-theme="ultramarine"] .split-pill .split-half::before {
+    border-color: transparent;
+  }
+
+  [data-theme="ultramarine"] .btn::after,
+  [data-theme="ultramarine"] .dialog::after {
+    content: none;
+  }
+
+  [data-theme="ultramarine"] .check input[type="checkbox"]:checked::after,
+  [data-theme="ultramarine"] .check input[type="radio"]:checked::after,
+  [data-theme="ultramarine"] .model-choice input:checked::after {
+    background: CanvasText;
+  }
+}

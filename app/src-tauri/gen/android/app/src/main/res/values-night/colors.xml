@@ -4,4 +4,6 @@
     <color name="paper">#FF231705</color>
     <!-- Pastel Hand-Drawn's paper at night, src/design/night.css. -->
     <color name="paper_pastel">#FF1E1B2C</color>
+    <!-- Ultramarine's paper at night, src/design/themes/ultramarine.css. -->
+    <color name="paper_ultramarine">#FF111219</color>
 </resources>

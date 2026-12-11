@@ -5,4 +5,6 @@
     <color name="paper">#FFEFE2CE</color>
     <!-- Pastel Hand-Drawn's paper, src/design/tokens.css, for whoever chose it. -->
     <color name="paper_pastel">#FFFFFBF3</color>
+    <!-- Ultramarine's paper, src/design/themes/ultramarine.css. -->
+    <color name="paper_ultramarine">#FFF2F1EC</color>
 </resources>

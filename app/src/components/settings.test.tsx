@@ -91,6 +91,7 @@ describe("the theme in Settings", () => {
     expect(radios).toEqual([
       ["sienna", false],
       ["default", true],
+      ["ultramarine", false],
     ]);
     expect(html).toMatch(/value="default"[^>]*\/>Pastel Hand-Drawn<\/label>/);
     expect(html).toMatch(/value="sienna"[^>]*\/>Sienna Grit<\/label>/);
