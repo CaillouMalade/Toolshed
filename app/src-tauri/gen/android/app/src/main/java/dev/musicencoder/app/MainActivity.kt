@@ -103,10 +103,10 @@ class MainActivity : TauriActivity() {
 
   /**
    * The window behind the page, which the system bars show, in the page's paper: Sienna Grit's
-   * ground (the default), Pastel Hand-Drawn's paper, Super Glass's scene, Analog-Digital's page or Ultramarine's paper for whoever chose
-   * one, light or dark with the night mode. The page says which theme it is in (Bridge.setTheme) and it is kept here, so
-   * the next start has it before the page is drawn. The splash, from the theme in the manifest,
-   * is always Sienna Grit's.
+   * ground (the default), or the paper of the theme chosen (Pastel Hand-Drawn, Super Glass,
+   * Analog-Digital, Ultramarine, Tube Amp), light or dark with the night mode. The page says which
+   * theme it is in (Bridge.setTheme) and it is kept here, so the next start has it before the page
+   * is drawn. The splash, from the theme in the manifest, is always Sienna Grit's.
    */
   private fun paintPaper() {
     val colour = when (getSharedPreferences(PREFS, MODE_PRIVATE).getString("theme", null)) {
@@ -114,6 +114,7 @@ class MainActivity : TauriActivity() {
       "glass" -> R.color.paper_glass
       "analog-digital" -> R.color.paper_analog_digital
       "ultramarine" -> R.color.paper_ultramarine
+      "tube-amp" -> R.color.paper_tube_amp
       else -> R.color.paper
     }
     val paper = ContextCompat.getColor(this, colour)
@@ -195,10 +196,10 @@ class MainActivity : TauriActivity() {
       out.toString()
     }
 
-    /** The page's theme, "sienna", "default", "glass", "analog-digital" or "ultramarine" (Settings, Theme; src/mobile/android.ts). */
+    /** The page's theme, one of SHELL_THEMES (Settings, Theme; src/mobile/android.ts). */
     @JavascriptInterface
     fun setTheme(theme: String) {
-      if (theme != "sienna" && theme != "default" && theme != "glass" && theme != "analog-digital" && theme != "ultramarine") return
+      if (theme !in SHELL_THEMES) return
       getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("theme", theme).apply()
       main.post { paintPaper() }
     }
@@ -240,6 +241,9 @@ class MainActivity : TauriActivity() {
     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) { }
   }
 }
+
+/** The themes whose paper the shell knows (colors.xml, day and night); any other id is ignored. */
+private val SHELL_THEMES = setOf("sienna", "default", "glass", "analog-digital", "ultramarine", "tube-amp")
 
 /** What the shell keeps of the page's choices (the theme). */
 private const val PREFS = "toolshed"

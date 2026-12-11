@@ -42,6 +42,7 @@ describe("the theme registry", () => {
       ["glass", "Super Glass"],
       ["analog-digital", "Analog-Digital"],
       ["ultramarine", "Ultramarine"],
+      ["tube-amp", "Tube Amp"],
     ]);
     expect(DEFAULT_THEME).toBe("sienna");
     expect(BASE_THEME).toBe("default");

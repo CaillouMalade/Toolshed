@@ -10,4 +10,6 @@
     <color name="paper_analog_digital">#FF0D0D0C</color>
     <!-- Ultramarine's paper at night, src/design/themes/ultramarine.css. -->
     <color name="paper_ultramarine">#FF111219</color>
+    <!-- Tube Amp's dark ground, src/design/themes/tube-amp.css. -->
+    <color name="paper_tube_amp">#FF211813</color>
 </resources>
