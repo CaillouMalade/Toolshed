@@ -1,7 +1,8 @@
 # Bundled fonts
 
-All three are under the SIL Open Font License 1.1 and none declares a Reserved Font Name. The app
-loads them from its own bundle (`../fonts.css`). Nothing is fetched from Google Fonts or any other
+All six are under the SIL Open Font License 1.1 and none declares a Reserved Font Name. The app
+loads them from its own bundle (`../fonts.css`, and `../themes/ultramarine.css` for the
+Ultramarine theme's three). Nothing is fetched from Google Fonts or any other
 server. The installer puts each licence text in the app's `licenses/` folder.
 
 ## Shantell Sans (the default theme)
@@ -46,3 +47,48 @@ axis and table is kept, nothing was subset or edited.
 
 The browser downloads a font file only when a page uses it, so the default theme never reads the
 two Sienna Grit files.
+
+## Doto, Martian Mono and Atkinson Hyperlegible Next (the Ultramarine theme)
+
+The three faces of the "Digital Pixelated" design pack, which names them and their licence. All
+from the Google Fonts repository (<https://github.com/google/fonts>), commit
+`97b86ff6f36da243cc5de16185f9e82eebec2970`, the files Google Fonts serves. The TrueType files were
+compressed to WOFF2 with wawoff2 2.0.1 (Google's woff2 encoder compiled to WebAssembly; fontTools
+was not installed on this machine): every glyph, axis and table is kept, nothing was subset or
+edited. Each WOFF2 file was decompressed again and is the same size as its source to within the
+format's padding.
+
+`Doto-Variable.woff2`: Doto, a dot-matrix display face, variable, with the axes `wght` 100..900
+and `ROND` 0..100 (square pixels to round dots). Used only for headings and the tuner's note, at
+24 px or more.
+
+- Copyright 2024 The Doto Project Authors (<https://github.com/oliverlalan/Doto>); designed by
+  Óliver Lalan
+- Licence: `Doto-OFL.txt` (the repository's `ofl/doto/OFL.txt`)
+- Source file: `ofl/doto/Doto[ROND,wght].ttf`, SHA-256
+  `6f4fe7d37853b91df3698daa84cde2dbe1c9695d88c986e6510134910337d426`
+- WOFF2 SHA-256: `1bf0ddabd71319a342289162d0a48391b02d887c8383a2e0d51582225041edab`
+
+`MartianMono-Variable.woff2`: Martian Mono, variable, with the axes `wdth` 75..112.5 and `wght`
+100..800. The theme sets its labels at 87.5 % width.
+
+- Copyright 2021 The Martian Mono Project Authors (<https://github.com/evilmartians/mono>);
+  designed by Roman Shamin and Evil Martians
+- Licence: `MartianMono-OFL.txt` (the repository's `ofl/martianmono/OFL.txt`)
+- Source file: `ofl/martianmono/MartianMono[wdth,wght].ttf`, SHA-256
+  `c3467843ec1c2574b05fbcfd7147c7bfbcf63ddca8fc2bcb9d117f1bfb1b22e7`
+- WOFF2 SHA-256: `0fec2a58d7617050c9f56d251e98a88b16abbd19f6bdc9470415abb1767b2835`
+
+`AtkinsonHyperlegibleNext-Variable.woff2`: Atkinson Hyperlegible Next, upright, variable, with the
+axis `wght` 200..800. The italic file is not bundled: the theme sets no italic.
+
+- Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors
+  (<https://github.com/googlefonts/atkinson-hyperlegible-next>); designed for the Braille
+  Institute by Applied Design Works, Elliott Scott, Megan Eiswerth and Letters From Sweden
+- Licence: `AtkinsonHyperlegibleNext-OFL.txt` (the repository's
+  `ofl/atkinsonhyperlegiblenext/OFL.txt`)
+- Source file: `ofl/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext[wght].ttf`, SHA-256
+  `5a455d1cfa099b601ab70751bb9673e8fe1854dc4500c80e1a220d0d75e31745`
+- WOFF2 SHA-256: `5b2054a9b94b839abec415985a08a5bb12f1a4ff2a0af6c538830cdcee8a98b5`
+
+Only a page in the Ultramarine theme names these three families, so no other theme reads them.

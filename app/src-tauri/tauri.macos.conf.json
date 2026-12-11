@@ -9,6 +9,9 @@
       "../src/design/fonts/OFL.txt": "licenses/ShantellSans-OFL.txt",
       "../src/design/fonts/Geologica-OFL.txt": "licenses/Geologica-OFL.txt",
       "../src/design/fonts/SplineSansMono-OFL.txt": "licenses/SplineSansMono-OFL.txt",
+      "../src/design/fonts/Doto-OFL.txt": "licenses/Doto-OFL.txt",
+      "../src/design/fonts/MartianMono-OFL.txt": "licenses/MartianMono-OFL.txt",
+      "../src/design/fonts/AtkinsonHyperlegibleNext-OFL.txt": "licenses/AtkinsonHyperlegibleNext-OFL.txt",
       "licenses/": "licenses/",
       "engine-bundle/": "engine-bundle/",
       "ffmpeg-macos/": "ffmpeg/"
