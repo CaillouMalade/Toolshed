@@ -12,7 +12,9 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { Channel } from "@tauri-apps/api/core";
 import type { AppError, EngineResult, ModelList, RunMessage, SetupStatus } from "../contract";
+import { computePeaks } from "../mixer/peaks";
 import { preparePcm } from "../mixer/pcm";
+import { decodeWav } from "../mixer/wav";
 
 const STEPS: [string, number, string][] = [
   ["start", 0, "Arguments accepted (browser preview)"],
@@ -66,6 +68,16 @@ export interface PreviewExport {
 export function installBrowserPreview(runFolder: string): void {
   const base = `/${runFolder.replace(/^\/+|\/+$/g, "")}`;
   const freshSetup = new URLSearchParams(window.location.search).get("setup") === "fresh";
+  // The page as the Android app shows it, for layout checks in a desktop browser: a script puts a
+  // stand-in for MainActivity's bridge (window.ToolshedAndroid) on the page before it loads, as
+  // the shell does (scripts/phone-shots.mjs), and the phone's native player (src-tauri/src/mobile)
+  // is answered below from the run's parts: their peaks, and a clock for the position. Nothing
+  // is heard.
+  const nativePlayer = { playing: false, from: 0, at: 0, duration: 0 };
+  // The page's back-button listeners (Tauri's app plugin), by channel, the latest last.
+  const backListeners = new Map<number, Channel<unknown>>();
+  const nativePosition = () =>
+    Math.min(nativePlayer.duration, nativePlayer.from + (nativePlayer.playing ? (performance.now() - nativePlayer.at) / 1000 : 0));
   let cancelled = false;
   let model: string | null = null;
   let pending: { path: string; chunks: Uint8Array[] } | null = null;
@@ -81,6 +93,12 @@ export function installBrowserPreview(runFolder: string): void {
     noCuda: false,
     /** Every command the UI called, in order, with the time since the page started (ms). */
     calls: [] as { cmd: string; t: number }[],
+    /** Android's back button (mobile/back.ts): true if the page listened and was told. */
+    pressBack: (): boolean => {
+      const listener = [...backListeners.values()].pop();
+      listener?.onmessage({ canGoBack: false });
+      return listener !== undefined;
+    },
   };
   (window as unknown as Record<string, unknown>).__musicEncoderPreview = preview;
   const status = () => ({
@@ -190,6 +208,44 @@ export function installBrowserPreview(runFolder: string): void {
       case "cancel_run":
         cancelled = true;
         return true;
+      // The phone's native player (with the stand-in bridge).
+      case "player_open": {
+        const result = (await (await fetch(`${base}/result.json`)).json()) as EngineResult;
+        const peaks: Record<string, number[]> = {};
+        let duration = 0;
+        for (const s of result.stems) {
+          const decoded = decodeWav(new Uint8Array(await (await fetch(`${base}/${s.path}`)).arrayBuffer()));
+          peaks[s.name] = Array.from(computePeaks(decoded.channels, Number(a.buckets) || 0));
+          duration = Math.max(duration, (decoded.channels[0]?.length ?? 0) / decoded.sampleRate);
+        }
+        Object.assign(nativePlayer, { playing: false, from: 0, at: performance.now(), duration });
+        return { duration_s: duration, peaks, original: false };
+      }
+      case "player_play":
+        Object.assign(nativePlayer, { from: nativePosition(), at: performance.now(), playing: true });
+        return null;
+      case "player_pause":
+      case "player_close":
+        Object.assign(nativePlayer, { from: nativePosition(), at: performance.now(), playing: false });
+        return null;
+      case "player_seek":
+        Object.assign(nativePlayer, { from: Number(a.seconds) || 0, at: performance.now() });
+        return null;
+      case "player_status":
+        return { playing: nativePlayer.playing, ended: false, position_s: nativePosition(), duration_s: nativePlayer.duration, failed: false };
+      case "player_set_listen":
+        return false;
+      case "mobile_resumable":
+        return [];
+      case "plugin:app|register_listener":
+        if (a.event === "back-button") {
+          const channel = a.handler as Channel<unknown>;
+          backListeners.set(channel.id, channel);
+        }
+        return null;
+      case "plugin:app|remove_listener":
+        backListeners.delete(Number(a.channelId));
+        return null;
       case "read_stem_pcm": {
         // What toolshed-pcm does in the app, in TypeScript (src/mixer/pcm.ts).
         const res = await fetch(String(a.path));

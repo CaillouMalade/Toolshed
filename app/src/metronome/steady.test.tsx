@@ -27,6 +27,7 @@ function fakeContext() {
     currentTime: 10,
     destination: {},
     resume: vi.fn(async () => {}),
+    suspend: vi.fn(async () => {}),
     createGain() {
       const g = {
         level: 0,
@@ -209,6 +210,25 @@ describe("the steady metronome", () => {
     const n = pings.length;
     advance(11);
     expect(pings.length).toBe(n);
+  });
+
+  it("out of sight (Android's background, the screen off): stops, no click left to come, the output let go until the next start", () => {
+    const { m, ctx, pings, heard, timers, advance } = setup({ bpm: 120 });
+    m.start();
+    advance(11);
+    const before = heard().length;
+    m.sleep();
+    expect(m.getSnapshot().running).toBe(false);
+    expect(timers.clearInterval).toHaveBeenCalled();
+    expect(ctx.suspend).toHaveBeenCalledTimes(1);
+    // What was put on the clock ahead is taken back: nothing sounds after.
+    expect(pings.filter((p) => !p.cancelled && p.at > ctx.currentTime)).toEqual([]);
+    advance(12);
+    expect(heard().length).toBeLessThanOrEqual(before);
+    ctx.resume.mockClear();
+    m.start();
+    expect(ctx.resume).toHaveBeenCalledTimes(1);
+    expect(m.getSnapshot().running).toBe(true);
   });
 
   it("saves each change, and ignores a change to the same value", () => {

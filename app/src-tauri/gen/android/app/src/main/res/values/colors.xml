@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The page paper colour, src/design/tokens.css -->
-    <color name="paper">#FFFFFBF3</color>
+    <!-- The page's paper behind the system bars and before the first frame: Sienna Grit's ground,
+         src/design/sienna.css (the default theme since v0.5.0-beta.3). -->
+    <color name="paper">#FFEFE2CE</color>
+    <!-- Pastel Hand-Drawn's paper, src/design/tokens.css, for whoever chose it. -->
+    <color name="paper_pastel">#FFFFFBF3</color>
 </resources>

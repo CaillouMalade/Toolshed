@@ -189,6 +189,15 @@ export class SteadyMetronome {
   }
 
   /**
+   * The app went out of sight (Android: the home screen, another app, the screen off): stop, and
+   * let the audio output go until the next start (start resumes the context).
+   */
+  sleep(): void {
+    this.stop();
+    void this.ctx?.suspend?.()?.catch?.(() => {});
+  }
+
+  /**
    * A control is on screen; the function returned says it went. When none is left a moment later
    * (one screen's card swapped for another's in the same render is not a gap), it stops.
    */

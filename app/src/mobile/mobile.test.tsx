@@ -48,8 +48,68 @@ describe("the Android shell's events", () => {
 
   it("is not there on the desktop", async () => {
     vi.stubGlobal("window", {});
-    const { isAndroidApp } = await import("./android");
+    const { isAndroidApp, tellShellTheme, openAndroidAppSettings } = await import("./android");
     expect(isAndroidApp()).toBe(false);
+    // Nothing to tell, nothing to open, nothing thrown.
+    tellShellTheme("sienna");
+    openAndroidAppSettings();
+  });
+
+  it("is told the theme, for the system bars, and opens Android's settings for Toolshed", async () => {
+    const told: string[] = [];
+    let opened = 0;
+    vi.stubGlobal("window", { ToolshedAndroid: { ready: () => "[]", pickFile: () => {}, setTheme: (t: string) => told.push(t), openAppSettings: () => opened++ } });
+    const { tellShellTheme, openAndroidAppSettings } = await import("./android");
+    tellShellTheme("sienna");
+    tellShellTheme("default");
+    openAndroidAppSettings();
+    expect(told).toEqual(["sienna", "default"]);
+    expect(opened).toBe(1);
+  });
+
+  it("an older shell without them: nothing breaks", async () => {
+    vi.stubGlobal("window", { ToolshedAndroid: { ready: () => "[]", pickFile: () => {} } });
+    const { tellShellTheme, openAndroidAppSettings } = await import("./android");
+    expect(() => tellShellTheme("sienna")).not.toThrow();
+    expect(() => openAndroidAppSettings()).not.toThrow();
+  });
+});
+
+describe("the Utilities panel and Settings on the phone (v0.5.0-beta.3)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it("the panel has a dimmed page behind it on the phone, which closes it when tapped; none on the desktop", async () => {
+    const { UtilitiesPanel } = await import("../components/UtilitiesPanel");
+    const phone = renderToStaticMarkup(<UtilitiesPanel playing={false} onListen={() => {}} onClose={() => {}} phone />);
+    expect(phone).toMatch(/^<div class="utilities-scrim" aria-hidden="true" data-testid="utilities-scrim"><\/div><aside id="utilities-panel"/);
+    const desktop = renderToStaticMarkup(<UtilitiesPanel playing={false} onListen={() => {}} onClose={() => {}} />);
+    expect(desktop).not.toContain("utilities-scrim");
+    expect(desktop).toMatch(/^<aside id="utilities-panel"/);
+  });
+
+  it("Settings offers Theme on the phone too", async () => {
+    vi.stubGlobal("window", { ToolshedAndroid: { ready: () => "[]" } });
+    const { SettingsPanel } = await import("../components/Panels");
+    const nothing = async () => {};
+    const html = renderToStaticMarkup(
+      <SettingsPanel
+        status={null}
+        models={{ status: "idle" }}
+        onSave={nothing}
+        onChooseModel={nothing}
+        onReloadModels={() => {}}
+        onClose={() => {}}
+        letterShortcuts
+        onLetterShortcuts={() => {}}
+        phone
+      />,
+    );
+    expect(html).toContain('data-testid="theme"');
+    expect(html).toContain("Sienna Grit");
+    expect(html).not.toContain("Letter keys as mixer shortcuts");
   });
 });
 

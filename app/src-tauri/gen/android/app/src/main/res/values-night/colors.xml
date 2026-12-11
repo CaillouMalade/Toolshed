@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The page paper colour at night, src/design/night.css -->
-    <color name="paper">#FF1E1B2C</color>
+    <!-- The page's paper at night: Sienna Grit's ground, src/design/sienna.css. -->
+    <color name="paper">#FF231705</color>
+    <!-- Pastel Hand-Drawn's paper at night, src/design/night.css. -->
+    <color name="paper_pastel">#FF1E1B2C</color>
 </resources>

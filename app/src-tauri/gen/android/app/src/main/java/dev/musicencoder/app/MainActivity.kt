@@ -5,11 +5,14 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -45,7 +48,7 @@ class MainActivity : TauriActivity() {
       ""
     }
     AppCompatDelegate.setDefaultNightMode(nightModeFor(saved))
-    enableEdgeToEdge()
+    edgeToEdge()
     // Back with nothing on the page to go back from puts the app away rather than closing it:
     // closed, the app's process ends, and with it a separation or the music. Added first, so the
     // page's own back (Tauri's back-button event, src/mobile/back.ts) comes before it.
@@ -55,6 +58,7 @@ class MainActivity : TauriActivity() {
       }
     })
     super.onCreate(savedInstanceState)
+    paintPaper()
     // The page stays clear of the status bar, the navigation bar and the cover screen's camera.
     val content = findViewById<View>(android.R.id.content)
     ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
@@ -72,6 +76,8 @@ class MainActivity : TauriActivity() {
    */
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
+    edgeToEdge()
+    paintPaper()
     val view = webView ?: return
     val dark = (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     val zoom = view.settings.textZoom
@@ -82,6 +88,30 @@ class MainActivity : TauriActivity() {
         if ((matches == "true") != dark && !isFinishing) recreate()
       }
     }, 300)
+  }
+
+  /**
+   * The page draws under the system bars, which show the window's paper (paintPaper) through:
+   * no scrim on the navigation bar (Android adds a pale one to the three-button bar), and the
+   * bars' icons dark on a light page, light on a dark one. Again when the night mode changes.
+   */
+  private fun edgeToEdge() {
+    enableEdgeToEdge()
+    window.navigationBarColor = Color.TRANSPARENT
+    if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+  }
+
+  /**
+   * The window behind the page, which the system bars show, in the page's paper: Sienna Grit's
+   * ground (the default), or Pastel Hand-Drawn's paper for whoever chose it, light or dark with
+   * the night mode. The page says which theme it is in (Bridge.setTheme) and it is kept here, so
+   * the next start has it before the page is drawn. The splash, from the theme in the manifest,
+   * is always Sienna Grit's.
+   */
+  private fun paintPaper() {
+    val pastel = getSharedPreferences(PREFS, MODE_PRIVATE).getString("theme", null) == "default"
+    val paper = ContextCompat.getColor(this, if (pastel) R.color.paper_pastel else R.color.paper)
+    window.setBackgroundDrawable(ColorDrawable(paper))
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -159,6 +189,29 @@ class MainActivity : TauriActivity() {
       out.toString()
     }
 
+    /** The page's theme, "sienna" or "default" (Settings, Theme; src/mobile/android.ts). */
+    @JavascriptInterface
+    fun setTheme(theme: String) {
+      if (theme != "sienna" && theme != "default") return
+      getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("theme", theme).apply()
+      main.post { paintPaper() }
+    }
+
+    /**
+     * Android's page for Toolshed's settings, where a permission refused for good (the
+     * microphone, for the tuner) can be given: Android no longer asks once it was refused twice.
+     */
+    @JavascriptInterface
+    fun openAppSettings() {
+      main.post {
+        try {
+          startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        } catch (_: Exception) {
+          // No settings app to open.
+        }
+      }
+    }
+
     @JavascriptInterface
     fun pickFile() {
       main.post {
@@ -181,6 +234,9 @@ class MainActivity : TauriActivity() {
     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) { }
   }
 }
+
+/** What the shell keeps of the page's choices (the theme). */
+private const val PREFS = "toolshed"
 
 /** Settings, Appearance as Android's night mode: light, dark, or the system's. */
 fun nightModeFor(appearance: String?): Int = when (appearance) {

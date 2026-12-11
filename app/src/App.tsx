@@ -167,12 +167,15 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [chooseZoom]);
   const [exportOpen, setExportOpen] = useState(false);
-  // The Utilities panel (the steady metronome and the tuner), over any screen; not on the phone.
+  // The Utilities panel (the steady metronome and the tuner), over any screen; on a phone, a
+  // sheet from the bottom (UtilitiesPanel.tsx).
   const [utilitiesOpen, setUtilitiesOpen] = useState(false);
+  const utilitiesOpenRef = useRef(false);
+  utilitiesOpenRef.current = utilitiesOpen;
   const closeUtilities = useCallback(() => {
     setUtilitiesOpen(false);
-    // Back to the button that opened it.
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="open-utilities"]')?.focus());
+    // Back to the button that opened it (where it is: the phone's top bar may be scrolled away).
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="open-utilities"]')?.focus({ preventScroll: ANDROID }));
   }, []);
   const [letterShortcuts, setLetterShortcuts] = useState(readLetterShortcuts);
   const [models, setModels] = useState<ModelsState>({ status: "idle" });
@@ -449,13 +452,19 @@ export function App() {
   const busyRef = useRef(busy);
   busyRef.current = busy;
 
-  // Android's back button (mobile/back.ts): an open menu or dialog first, then a track's page
-  // (or an error) goes back to the start screen, at its library. Nothing to go back from: the
-  // page does not listen, and the shell puts the app away (MainActivity.kt).
+  // Android's back button (mobile/back.ts): an open menu or dialog first, then the Utilities
+  // panel, then a track's page (or an error) goes back to the start screen, at its library.
+  // Nothing to go back from: the page does not listen, and the shell puts the app away
+  // (MainActivity.kt).
   const overlayOpen = useOverlayOpen(ANDROID);
   const backToLibrary = useRef(false);
-  useBackButton(ANDROID && (overlayOpen || state.phase === "ready" || state.phase === "error"), () => {
-    if (closeTop() || busyRef.current) return;
+  useBackButton(ANDROID && (overlayOpen || utilitiesOpen || state.phase === "ready" || state.phase === "error"), () => {
+    if (closeTop()) return;
+    if (utilitiesOpenRef.current) {
+      closeUtilities();
+      return;
+    }
+    if (busyRef.current) return;
     const phase = stateRef.current.phase;
     if (phase !== "ready" && phase !== "error") return;
     backToLibrary.current = true;
@@ -1082,19 +1091,17 @@ export function App() {
                 onNew={() => setLinkDialog("new")}
               />
             )}
-            {!ANDROID && (
-              <button
-                type="button"
-                className="btn btn-sm utilities-toggle"
-                aria-expanded={utilitiesOpen}
-                aria-controls={utilitiesOpen ? "utilities-panel" : undefined}
-                onClick={() => (utilitiesOpen ? setUtilitiesOpen(false) : setUtilitiesOpen(true))}
-                data-testid="open-utilities"
-              >
-                <Icon name="metronome" size={18} />
-                <span className="btn-words">Utilities</span>
-              </button>
-            )}
+            <button
+              type="button"
+              className="btn btn-sm utilities-toggle"
+              aria-expanded={utilitiesOpen}
+              aria-controls={utilitiesOpen ? "utilities-panel" : undefined}
+              onClick={() => (utilitiesOpen ? setUtilitiesOpen(false) : setUtilitiesOpen(true))}
+              data-testid="open-utilities"
+            >
+              <Icon name="metronome" size={18} />
+              <span className="btn-words">Utilities</span>
+            </button>
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => { refreshStatus(); setSettingsOpen(true); }} disabled={!tauri}>
               <Icon name="settings" size={18} />
               <span className="btn-words">Settings</span>
@@ -1305,7 +1312,7 @@ export function App() {
 
       {state.phase === "ready" && state.result && <PlayerBar player={player} mixer={state.mixer} dispatch={dispatch} keep={keepBar} snapBeats={snapBeats} />}
 
-      {utilitiesOpen && !ANDROID && <UtilitiesPanel playing={player.playing} onListen={pauseForTuner} onClose={closeUtilities} />}
+      {utilitiesOpen && <UtilitiesPanel playing={player.playing} onListen={pauseForTuner} onClose={closeUtilities} phone={ANDROID} />}
 
       {dragging && state.phase !== "idle" && (
         <div className="drop-overlay" aria-hidden>

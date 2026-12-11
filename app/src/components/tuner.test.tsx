@@ -111,10 +111,25 @@ describe("the Tuner box and readout", () => {
     expect(view("failed")).toContain("The microphone could not start.");
   });
 
+  it("on Android, a refused microphone offers Android's settings for Toolshed; the box can be ticked again", () => {
+    const html = renderToStaticMarkup(<TunerView status="denied" reading={null} mac={false} android onToggle={() => {}} />);
+    expect(html).toContain("Tick Listen to be asked again");
+    expect(html).toMatch(/<button type="button" class="btn btn-sm tuner-settings" data-testid="tuner-app-settings">.*Open Android settings<\/button>/);
+    expect(html).toMatch(/<input type="checkbox" data-testid="tuner-toggle"\/>/);
+    // Not on the desktop, and not before anything was refused.
+    expect(view("denied", null, false)).not.toContain("tuner-app-settings");
+    expect(renderToStaticMarkup(<TunerView status="off" reading={null} mac={false} android onToggle={() => {}} />)).not.toContain("tuner-app-settings");
+  });
+
   it("words: cents with a real minus, errors, and what a screen reader hears", () => {
     expect([formatCents(3), formatCents(-12), formatCents(0)]).toEqual(["+3", "−12", "0"]);
     expect(tunerError("on", true)).toBeNull();
     expect(tunerError("off", false)).toBeNull();
+    expect(tunerError("off", false, true)).toBeNull();
+    expect(tunerError("denied", false, true)).toBe(
+      "No microphone access. Tick Listen to be asked again, or allow the microphone in Android's settings for Toolshed (Permissions).",
+    );
+    expect(tunerError("no-mic", false, true)).toBe("No microphone found.");
     expect(spokenReading(null)).toBe("Listening");
     expect(spokenReading(reading({ midi: 49, name: "C♯", octave: 3, cents: 8 }))).toBe("C sharp3, sharp");
     expect(spokenReading(reading({ cents: -20 }))).toBe("E2, flat");

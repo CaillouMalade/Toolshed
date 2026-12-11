@@ -2308,3 +2308,69 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
     - The built Windows app with nothing saved opens in Sienna Grit, on its ground (#EFE2CE).
 - **Only a Mac can confirm:** the gauge in WKWebView (`vector-effect`, the SVG text in the
   theme fonts), and the tuner's microphone there (unchanged).
+- **Then Android: android-v0.5.0-beta.3** (Arthur: "adapt all the changes to android too, make
+  sure it works well"). beta.2's and beta.3's changes in the Android app, on `theme-sienna`
+  fast-forwarded to `nightly` at the beta.3 bump.
+  - **Sienna Grit on the phone.** It was already the page's default there (main.tsx applies
+    the theme everywhere); Settings > Theme is now shown on the phone too. Light and dark
+    follow Settings > Appearance or the phone's setting, as before, with the bundled fonts.
+    - **The system bars and the splash.** `res/values*/colors.xml`: `paper` is Sienna's
+      ground (#EFE2CE, #231705 at night), `paper_pastel` the old paper. The page tells the
+      shell its theme (`setTheme` on the bridge, `tellShellTheme` in `mobile/android.ts`), and
+      `MainActivity.kt` paints the window behind the page (which the status and navigation
+      bars show) in that theme's paper, and keeps the theme for the next start. The splash is
+      always Sienna's ground. No pale scrim on the three-button navigation bar any more
+      (`isNavigationBarContrastEnforced = false`), and the bars are set again when the night
+      mode changes while the app runs.
+  - **Utilities on the phone.** The top bar's metronome button (icons only under 720 px, as on
+    a narrow desktop window, each 44 px).
+    - **Under 700 px:** a sheet from the bottom of the screen, over the player bar, the page
+      dimmed behind it; a tap on the page, the X or back closes it. It scrolls inside when the
+      tuner's gauge makes it taller than the screen.
+    - **From 700 px** (the Fold's inner screen, a phone held sideways): the desktop's drawer on
+      the right. It starts at the top once the phone's top bar has scrolled away.
+    - **Back** closes an open menu or dialog first, then the panel, then leaves a track.
+    - **Out of sight** (the app in the background, the screen off: `visibilitychange`,
+      `pagehide`): the metronome stops and its AudioContext is suspended (`sleep()` in
+      `steady.ts`), the tuner stops and lets the microphone go. Closing the panel stops both,
+      as on the desktop.
+  - **The microphone.** `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS` in the manifest: wry's
+    webview client (0.58.2, `RustWebChromeClient.onPermissionRequest`) asks Android for both
+    when the page's `getUserMedia` wants the microphone, and grants it only if both are given;
+    the second needs no prompt. Refused, the panel says "Tick Listen to be asked again, or
+    allow the microphone in Android's settings for Toolshed", and an "Open Android settings"
+    button opens Toolshed's page there (`openAppSettings` on the bridge), for when Android no
+    longer asks.
+  - **Touch targets.** On Android every field, select, box label and slider is at least 44 px
+    (`phone.css`), and the speed's "1.00x" button 44 px wide.
+  - **Version.** versionCode 4903, versionName 0.5.0-beta.3 (from `tauri.conf.json`).
+  - **`scripts/phone-shots.mjs`:** the page as the Android app in a desktop Chromium. A
+    stand-in bridge is put on the page before it loads; the preview answers the native player
+    and Android's back button (`browserPreview.ts`). Taps are touch events. It checks the
+    theme told to the shell, the sheet or drawer, 44 px targets, back's order, the stop when
+    hidden, a refused microphone, and Theme in Settings.
+  - **Verified on Windows.**
+    - `tsc` clean. `vitest`: 871 passed, 1 skipped. New tests: the bridge's theme and settings
+      calls (and an older shell without them), the dimmed page behind the phone's sheet,
+      Theme in the phone's Settings, the Android words and button for a refused microphone,
+      the metronome's `sleep()`. `npm run licenses` passes. `cargo test -j 6`: 114 + 1 passed.
+    - **APK.** `npx tauri android build --apk --target aarch64 --target x86_64`, one heavy job
+      under a lock. `app-universal-release.apk`, 89,422,463 bytes (beta.1's: 89,033,008).
+      `apksigner verify`: v2 scheme, CN=Toolshed, the same certificate digest as beta.1's
+      build. `aapt2 dump badging`: versionCode 4903, versionName 0.5.0-beta.3, `RECORD_AUDIO`
+      and `MODIFY_AUDIO_SETTINGS` listed. Kotlin compiled `MainActivity.kt` with one warning
+      (`navigationBarColor` is deprecated on API 35+, where it does nothing; kept for 26 to
+      34). The worktree had no `src-tauri/gen/model/` (git-ignored); the two graphs and their
+      manifests (no weights) were copied from beta.1's build, the exporters being unchanged
+      since.
+    - **`phone-shots`** in headless Edge (fake microphone playing A2 14 cents flat): every
+      check passes at 390 x 844 and 750 x 832 (the Fold's inner screen), both themes, light
+      and dark, and at 360 x 780 in both themes, light. 56 screenshots of the 390 and 750
+      runs in the shared transfers folder (`toolshed-sienna/android`).
+  - **Not checked on a device** (no adb or emulator this round): Android's microphone prompt
+    and wry's permission flow (the code was read, not run), the tuner through a phone's
+    microphone, the metronome's timing on a phone's audio output, the stop when the app goes
+    to the background or the screen goes off (simulated in the browser by
+    `visibilitychange`), back and the back gesture (simulated through the preview's stand-in
+    for Tauri's back-button listener), the system bars' colours and icons, the splash, and
+    the Fold itself.

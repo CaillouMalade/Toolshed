@@ -608,12 +608,8 @@ export function SettingsPanel({
           <hr className="divider" />
         </>
       )}
-      {!phone && (
-        <>
-          <ThemeField />
-          <hr className="divider" />
-        </>
-      )}
+      <ThemeField />
+      <hr className="divider" />
       {onZoom && (
         <>
           <InterfaceSizeField value={zoom} onChange={onZoom} />

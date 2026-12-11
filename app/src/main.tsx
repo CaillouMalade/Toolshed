@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { isAndroidApp } from "./mobile/android";
+import { isAndroidApp, tellShellTheme } from "./mobile/android";
 import { afterFirstPaint } from "./design/afterFirstPaint";
 import { installSketcher, rasteriseTextures } from "./design/sketcher";
 import { TEST_HOOKS } from "./testHooks";
@@ -10,7 +10,7 @@ import "./design/tokens.css";
 import "./design/night.css";
 import "./styles.css";
 import "./design/sienna.css";
-import { applyTheme, readTheme } from "./design/theme";
+import { applyTheme, currentTheme, onThemeChange, readTheme } from "./design/theme";
 
 async function boot() {
   // Dev-only browser preview (see src/dev/browserPreview.ts); tree-shaken from production builds.
@@ -27,6 +27,9 @@ async function boot() {
   if (isAndroidApp()) {
     document.documentElement.classList.add("android");
     await import("./mobile/phone.css");
+    // The system bars and the window behind the page take the theme's paper (MainActivity.kt).
+    tellShellTheme(currentTheme());
+    onThemeChange(tellShellTheme);
   }
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

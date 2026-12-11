@@ -6,6 +6,11 @@ export interface AndroidBridge {
   /** The page listens from now on; returns the events that came before (a JSON array). */
   ready(): string;
   pickFile(): void;
+  /** The page's theme ("sienna" or "default"): the shell paints the system bars and the window
+   *  behind the page in its paper, and starts in it next time (since v0.5.0-beta.3). */
+  setTheme?(theme: string): void;
+  /** Android's settings page for Toolshed, where a refused permission (the microphone) is given. */
+  openAppSettings?(): void;
 }
 
 export type AndroidEvent =
@@ -32,6 +37,24 @@ export function androidBridge(): AndroidBridge | null {
 
 export function isAndroidApp(): boolean {
   return androidBridge() !== null;
+}
+
+/** Tell the shell the page's theme (nothing outside the Android app). */
+export function tellShellTheme(theme: string): void {
+  try {
+    androidBridge()?.setTheme?.(theme);
+  } catch {
+    // An older shell: the bars keep their colour.
+  }
+}
+
+/** Open Android's settings page for Toolshed (nothing outside the Android app). */
+export function openAndroidAppSettings(): void {
+  try {
+    androidBridge()?.openAppSettings?.();
+  } catch {
+    // Nothing to open.
+  }
 }
 
 /** What the app runs on, in "on this computer" and the like. */

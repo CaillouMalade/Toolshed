@@ -2518,8 +2518,8 @@ fieldset.field > legend {
 }
 
 /* Under 720 px Utilities and Settings keep their icon and give up the word, which stays their
-   name for a screen reader. Only where the Utilities button is (the desktop): the phone's bar
-   keeps its words. */
+   name for a screen reader. Only where the Utilities button is (the desktop, and the Android app
+   since v0.5.0-beta.3, mobile/phone.css). */
 @media (max-width: 719px) {
   .topbar-actions:has(.utilities-toggle) .btn-words {
     position: absolute;

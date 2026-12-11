@@ -11,8 +11,22 @@ html.android .btn {
   min-height: 44px;
 }
 
-html.android .btn-icon.btn-sm {
+html.android .btn-icon.btn-sm,
+html.android .pb-speed-reset {
   min-width: 44px;
+}
+
+/* The small fields (the metronome's tempo and beats, the tuner's tuning) and the boxes' labels
+   too: the whole label is the box's target. */
+html.android .input,
+html.android .select,
+html.android .check {
+  min-height: 44px;
+}
+
+/* A slider's thumb is caught anywhere across its 44 px band; the line is drawn in the middle. */
+html.android .slider {
+  height: 44px;
 }
 
 /* A phone is short: the space that centres the start card in a desktop window goes. */
@@ -71,4 +85,56 @@ html.android .resume-actions {
   display: flex;
   gap: var(--space-2);
   margin-left: auto;
+}
+
+/* The top bar's Utilities and Settings give up their words under 720 px (styles.css) and keep
+   their icons, each a thumb wide. */
+html.android .topbar-actions .btn:has(> .btn-words) {
+  min-width: 44px;
+}
+
+/* The Utilities panel (UtilitiesPanel.tsx). On the Fold's inner screen, or a phone held
+   sideways, the desktop's drawer on the right. On a phone held upright, a sheet from the bottom
+   of the screen, over the player bar, with the page dimmed behind it: a tap on the page, the X
+   or Android's back closes it. It scrolls inside when the tuner's gauge makes it taller than the
+   screen. The drawer's top and bottom are set on the element (under the top bar, over the
+   player bar), hence the !important: the sheet sits on the screen's bottom edge whatever they say. */
+html.android .utilities-scrim {
+  display: none;
+}
+
+@media (max-width: 699px) {
+  html.android .utilities-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-sticky) + 1);
+    background: var(--color-scrim);
+    touch-action: none;
+  }
+
+  html.android .utilities-panel {
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0;
+    right: 0;
+    z-index: calc(var(--z-sticky) + 2);
+    width: auto;
+    max-height: calc(100vh - 48px);
+    max-height: calc(100dvh - 48px);
+    border-radius: 20px 20px 0 0;
+    padding-bottom: var(--space-6);
+    box-shadow: 0 calc(var(--line) * -1) 0 var(--color-line), var(--shadow-float);
+    animation: utilities-sheet-in var(--duration-base) var(--ease-out);
+  }
+
+  html.android[data-theme="sienna"] .utilities-panel {
+    box-shadow: 0 calc(var(--sg-ink-line) * -1) 0 var(--sg-draw), var(--sg-shadow-float);
+  }
+}
+
+@keyframes utilities-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
 }

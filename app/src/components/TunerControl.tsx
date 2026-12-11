@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { type TunerReading } from "../tuner/pitch";
 import { nearestString, readTuning, spell, TUNINGS, tuningById, writeTuning, type StringReading, type Tuning } from "../tuner/tunings";
 import { useTuner, type TunerStatus } from "../tuner/useTuner";
+import { isAndroidApp, openAndroidAppSettings } from "../mobile/android";
 import { Icon } from "./Icon";
 import { TunerGauge } from "./TunerGauge";
 import { Notice } from "./Panels";
@@ -20,8 +21,11 @@ export function formatCents(cents: number): string {
   return "0";
 }
 
-/** The plain error under the box, or null. */
-export function tunerError(status: TunerStatus, mac: boolean): string | null {
+/** The plain error under the box, or null. On Android the box asks again when ticked, until the
+ *  microphone was refused twice: then only Android's settings for Toolshed can give it. */
+export function tunerError(status: TunerStatus, mac: boolean, android = false): string | null {
+  if (status === "denied" && android)
+    return "No microphone access. Tick Listen to be asked again, or allow the microphone in Android's settings for Toolshed (Permissions).";
   if (status === "denied")
     return mac
       ? "No microphone access. Allow Toolshed in System Settings > Privacy & Security > Microphone."
@@ -119,12 +123,14 @@ interface ViewProps {
   onTuning?: (tuning: Tuning) => void;
   /** The box's words: "Tuner", or "Listen" under a Tuner heading. */
   label?: string;
+  /** The Android app: its own words when the microphone is refused, and a way to its settings. */
+  android?: boolean;
 }
 
 /** The box (and, while it listens, the tuning beside it), the readout, and the error if the microphone would not start. */
-export function TunerView({ status, reading, mac, onToggle, tuning = TUNINGS[0], onTuning = () => {}, label = "Tuner" }: ViewProps) {
+export function TunerView({ status, reading, mac, onToggle, tuning = TUNINGS[0], onTuning = () => {}, label = "Tuner", android = false }: ViewProps) {
   const listening = status === "on" || status === "starting";
-  const error = tunerError(status, mac);
+  const error = tunerError(status, mac, android);
   return (
     <div className="practice-group tuner" data-testid="tuner">
       <span className="tuner-head">
@@ -148,6 +154,12 @@ export function TunerView({ status, reading, mac, onToggle, tuning = TUNINGS[0],
           {error}
         </Notice>
       )}
+      {status === "denied" && android && (
+        <button type="button" className="btn btn-sm tuner-settings" onClick={openAndroidAppSettings} data-testid="tuner-app-settings">
+          <Icon name="settings" size={18} />
+          Open Android settings
+        </button>
+      )}
     </div>
   );
 }
@@ -169,6 +181,7 @@ export function TunerControl({ playing, onListen, label }: { playing: boolean; o
       status={tuner.status}
       reading={tuner.reading}
       mac={isMac()}
+      android={isAndroidApp()}
       label={label}
       tuning={tuning}
       onTuning={(t) => {

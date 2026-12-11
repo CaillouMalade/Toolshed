@@ -29,6 +29,23 @@ desktop (`app/src-tauri/tests/phone_result.rs`).
   are never in the APK or the repository.
 - **The mixer and the player bar,** the same components: mute, solo, volume per part, speed with
   the pitch kept, the A-B loop, the backing-track presets, the waveforms.
+- **The theme (since android-v0.5.0-beta.3).** Sienna Grit by default, Pastel Hand-Drawn kept
+  for whoever chose it, in Settings > Theme as on the desktop, both light and dark with Settings
+  > Appearance (or the phone's setting), the same bundled fonts. The page tells the shell its
+  theme (`setTheme` on the bridge), and `MainActivity.kt` paints the window behind the page,
+  which the status and navigation bars show, in that theme's paper, and keeps it for the next
+  start; the splash (`res/values*/colors.xml`) is Sienna Grit's ground, #EFE2CE or #231705.
+- **Utilities (since android-v0.5.0-beta.3).** The top bar's metronome button opens the steady
+  metronome and the tuner's gauge. On a phone held upright it is a sheet from the bottom of the
+  screen over the dimmed page (a tap on the page, the X or back closes it); from 700 CSS px
+  (the Fold's inner screen) it is the desktop's drawer on the right. The app going to the
+  background or the screen going off stops the metronome (its audio output let go) and the
+  tuner (the microphone let go).
+- **The tuner's microphone.** `RECORD_AUDIO` (and `MODIFY_AUDIO_SETTINGS`, which the webview
+  asks for with it) in the manifest. The first tick on Listen makes the page's `getUserMedia`
+  ask, and wry's webview client asks Android for the permission; refused, the panel says so and
+  ticking Listen asks again, and once Android stops asking, "Open Android settings" opens
+  Toolshed's page in Android's settings (`openAppSettings` on the bridge).
 
 ## What a phone forces
 
@@ -49,7 +66,7 @@ desktop (`app/src-tauri/tests/phone_result.rs`).
 | the Fix menu's less bleed, undo and reset | the engine's `rework` (PyTorch's STFT), writing float WAV edits (`stems/<part>.e<N>.wav`) | the same `rework.py` in the app's Python, its STFT on NumPy (`phone_compat/torch.py`), in 6 s blocks read from the parts' raw files (QUALITY.md, loop 2); the parts it changes come back as raw floats and Rust writes them as `stems/<part>.e<N>.flac` at the run's `stem_gain`, then puts the engine's `result.json` in place | no PyTorch on Android, and only Rust writes FLAC |
 | the window's layout | two columns above 1040 px: About this track, Practice and Repeat on the side, the mixer beside them, Play along under both | one column on a phone's or a folded Fold's screen; two columns from 700 CSS px wide (a Fold's inner screen, or a phone held sideways), the side 330 to 380 px wide because Practice's volume row needs about 330 at the phone's text size (`src/mobile/phone.css`) | a phone screen is narrower than the desktop's breakpoint, a Fold's inner screen is not much narrower |
 | a run that fails or is stopped | the file stays where it was; a failed run's folder is kept (its path in Details) | the file goes back where it arrived (the phone had moved it into the run's folder) and the folder goes, partial parts and all; the free space the run needs is checked once the track is read, before separating (QUALITY.md, loop 1) | the phone keeps a picked file inside the app so a run Android stops can carry on; a phone's storage is small, and a failed run's raw parts take hundreds of MB |
-| the back button | none: a window has no back | closes an open menu or dialog, then leaves a track's page for the start screen; with nothing to go back from, it puts the app away without closing it, so a separation carries on (`MainActivity.kt`) | Android's own back button and gesture; closing the app at the start screen would stop a separation running in it |
+| the back button | none: a window has no back | closes an open menu or dialog, then the Utilities panel, then leaves a track's page for the start screen; with nothing to go back from, it puts the app away without closing it, so a separation carries on (`MainActivity.kt`) | Android's own back button and gesture; closing the app at the start screen would stop a separation running in it |
 | the A/B with the original | the O key | an Original button in the mixer's heading; the original plays as one more source of the native player, silent unless heard | no keyboard |
 
 ### What the phone does not do, and why
@@ -132,6 +149,8 @@ cargo test -j 2 -p toolshed-sep          # STFT, chunking, FLAC, activity, the p
 cargo test -j 2 -p toolshed-player       # sync, mute/solo, seek, loop, speed, pitch, peaks, metronome
 cargo test -j 2 --test phone_result      # the desktop reads a phone run folder
 cd .. && npx vitest run --maxWorkers=2   # includes src/mobile/mobile.test.tsx
+node scripts/phone-shots.mjs --url "http://localhost:1420/?preview=mock-output/<run>" --width 390 --height 844 --theme sienna --scheme light
+                                         # the page as the Android app in a desktop Chromium (see the script's header)
 cd ../engine && uv run pytest tests/test_bundled_tools.py   # yt-dlp finds QuickJS when the app gives it
 uv run pytest tests/test_phone_compat.py   # each stand-in against librosa, SciPy, pyloudnorm, soundfile; describe() identical
 uv run pytest tests/test_phone_playalong.py   # chords, sheet, drums over phone_compat; the bridge, the tab's record and replay, less bleed, undo, reset
@@ -273,6 +292,12 @@ battery, so these wait for a phone:
 - **Sharing from other apps:** a link from the YouTube app or a file from the phone's own file
   manager.
 - **The model's download** on a slow or interrupted mobile connection.
+- **Utilities (android-v0.5.0-beta.3):** Android's microphone prompt on the first Listen, a
+  refusal and "Open Android settings"; the tuner's readings through a phone's microphone; the
+  steady metronome's timing on a phone's audio output; both stopping when the app goes to the
+  background or the screen goes off; back and the back gesture closing the panel first; the
+  system bars' colours in each theme. Checked only in a desktop Chromium at phone sizes
+  (`app/scripts/phone-shots.mjs`), no emulator or phone.
 - **The Fold's inner screen** on the phone itself: the emulator only resized its screen, and a
   larger display size or font size in Android's settings narrows the page in CSS px (under
   700 it falls back to one column); unfolding and folding while a song plays.
