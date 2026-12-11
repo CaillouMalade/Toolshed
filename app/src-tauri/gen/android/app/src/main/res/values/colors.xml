@@ -5,4 +5,6 @@
     <color name="paper">#FFEFE2CE</color>
     <!-- Pastel Hand-Drawn's paper, src/design/tokens.css, for whoever chose it. -->
     <color name="paper_pastel">#FFFFFBF3</color>
+    <!-- Tube Amp's light ground, src/design/themes/tube-amp.css. -->
+    <color name="paper_tube_amp">#FFEFE4CC</color>
 </resources>

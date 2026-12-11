@@ -103,14 +103,17 @@ class MainActivity : TauriActivity() {
 
   /**
    * The window behind the page, which the system bars show, in the page's paper: Sienna Grit's
-   * ground (the default), or Pastel Hand-Drawn's paper for whoever chose it, light or dark with
-   * the night mode. The page says which theme it is in (Bridge.setTheme) and it is kept here, so
-   * the next start has it before the page is drawn. The splash, from the theme in the manifest,
-   * is always Sienna Grit's.
+   * ground (the default), or the paper of the theme chosen (Pastel Hand-Drawn, Tube Amp), light
+   * or dark with the night mode. The page says which theme it is in (Bridge.setTheme) and it is
+   * kept here, so the next start has it before the page is drawn. The splash, from the theme in
+   * the manifest, is always Sienna Grit's.
    */
   private fun paintPaper() {
-    val pastel = getSharedPreferences(PREFS, MODE_PRIVATE).getString("theme", null) == "default"
-    val paper = ContextCompat.getColor(this, if (pastel) R.color.paper_pastel else R.color.paper)
+    val paper = ContextCompat.getColor(this, when (getSharedPreferences(PREFS, MODE_PRIVATE).getString("theme", null)) {
+      "default" -> R.color.paper_pastel
+      "tube-amp" -> R.color.paper_tube_amp
+      else -> R.color.paper
+    })
     window.setBackgroundDrawable(ColorDrawable(paper))
   }
 
@@ -189,10 +192,10 @@ class MainActivity : TauriActivity() {
       out.toString()
     }
 
-    /** The page's theme, "sienna" or "default" (Settings, Theme; src/mobile/android.ts). */
+    /** The page's theme, one of SHELL_THEMES (Settings, Theme; src/mobile/android.ts). */
     @JavascriptInterface
     fun setTheme(theme: String) {
-      if (theme != "sienna" && theme != "default") return
+      if (theme !in SHELL_THEMES) return
       getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("theme", theme).apply()
       main.post { paintPaper() }
     }
@@ -234,6 +237,9 @@ class MainActivity : TauriActivity() {
     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) { }
   }
 }
+
+/** The themes whose paper the shell knows (colors.xml, day and night); any other id is ignored. */
+private val SHELL_THEMES = setOf("sienna", "default", "tube-amp")
 
 /** What the shell keeps of the page's choices (the theme). */
 private const val PREFS = "toolshed"
