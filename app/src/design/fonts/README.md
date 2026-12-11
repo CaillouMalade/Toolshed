@@ -1,6 +1,6 @@
 # Bundled fonts
 
-All three are under the SIL Open Font License 1.1 and none declares a Reserved Font Name. The app
+All of them are under the SIL Open Font License 1.1 and none declares a Reserved Font Name. The app
 loads them from its own bundle (`../fonts.css`). Nothing is fetched from Google Fonts or any other
 server. The installer puts each licence text in the app's `licenses/` folder.
 
@@ -46,3 +46,33 @@ axis and table is kept, nothing was subset or edited.
 
 The browser downloads a font file only when a page uses it, so the default theme never reads the
 two Sienna Grit files.
+
+## Host Grotesk, Azeret Mono and Bitcount Grid Single (the Analog-Digital theme)
+
+All three from the Google Fonts repository (<https://github.com/google/fonts>), commit
+`97b86ff6f36da243cc5de16185f9e82eebec2970`, the same files Google Fonts serves. They are shipped
+as the TrueType files, unmodified, only renamed (no WOFF2 compressor was at hand; the three come
+to 414 KB). The theme declares them itself (`../themes/analog-digital.css`), so only a page drawn
+in that theme reads them.
+
+`HostGrotesk-Variable.ttf`: Host Grotesk, upright, variable, with the axis `wght` 300..800.
+
+- Copyright 2023 The Host Grotesk Project Authors (<https://github.com/Element-Type/HostGrotesk>)
+- Licence: `HostGrotesk-OFL.txt` (the repository's `ofl/hostgrotesk/OFL.txt`)
+- Source file: `ofl/hostgrotesk/HostGrotesk[wght].ttf`, SHA-256
+  `74c77b8e850d58dd3d8b22e39111a73bef3450de9fb57018ef99119f2d484f5d`
+
+`AzeretMono-Variable.ttf`: Azeret Mono, upright, variable, with the axis `wght` 100..900.
+
+- Copyright 2021 The Azeret Project Authors (<https://github.com/displaay/azeret>)
+- Licence: `AzeretMono-OFL.txt` (the repository's `ofl/azeretmono/OFL.txt`)
+- Source file: `ofl/azeretmono/AzeretMono[wght].ttf`, SHA-256
+  `f13962c26c1baa864aff7768364001f9bca6e506f41b9a3037c0d6a31e2ca736`
+
+`BitcountGridSingle-Variable.ttf`: Bitcount Grid Single, a dot-matrix face on a fixed grid,
+variable, with the axes `wght` (dot size), `ELSH` (dot shape), `ELXP`, `CRSV` and `slnt`.
+
+- Copyright 1980 The Bitcount Project Authors (<https://github.com/petrvanblokland/TYPETR-Bitcount>)
+- Licence: `BitcountGridSingle-OFL.txt` (the repository's `ofl/bitcountgridsingle/OFL.txt`)
+- Source file: `ofl/bitcountgridsingle/BitcountGridSingle[CRSV,ELSH,ELXP,slnt,wght].ttf`, SHA-256
+  `f28e3429f64e9f27b32c6819a7f7b0d58164cf2716fdb9c3df8a5b35187d41a4`

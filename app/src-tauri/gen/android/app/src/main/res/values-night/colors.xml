@@ -6,4 +6,6 @@
     <color name="paper_pastel">#FF1E1B2C</color>
     <!-- Super Glass's scene at night (its "Black" palette), src/design/themes/glass.css. -->
     <color name="paper_glass">#FF000000</color>
+    <!-- Analog-Digital's page at night, src/design/themes/analog-digital.css. -->
+    <color name="paper_analog_digital">#FF0D0D0C</color>
 </resources>

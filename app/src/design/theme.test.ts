@@ -40,6 +40,7 @@ describe("the theme registry", () => {
       ["sienna", "Sienna Grit"],
       ["default", "Pastel Hand-Drawn"],
       ["glass", "Super Glass"],
+      ["analog-digital", "Analog-Digital"],
     ]);
     expect(DEFAULT_THEME).toBe("sienna");
     expect(BASE_THEME).toBe("default");

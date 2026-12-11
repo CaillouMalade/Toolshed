@@ -2513,3 +2513,52 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
   Not checked: Windows high contrast and the reduced-transparency and more-contrast fallbacks
   (written, not looked at); the Android build (no APK was built, the Kotlin change is
   untested); a real track (the mock engine's tones only).
+
+## 2026-12-11: Analog-Digital, a third theme (branch `theme-analog-digital`, from `utilities-v2` at 2e189df)
+
+- **Arthur's request:** add the "Analog-Digital" design pack (draft 3, Signal palette) as a theme,
+  following `docs/THEMES.md`, light and dark, text at WCAG AA. Three other themes were added in
+  parallel on their own branches.
+- **Commits** (local only, nothing pushed, tagged or released):
+  - `2c61388` fonts: Host Grotesk, Azeret Mono and Bitcount Grid Single from google/fonts at
+    `97b86ff`, shipped as the unmodified TTFs (414 KB; no WOFF2 compressor at hand, and no new
+    Python environment was made for one), with their OFL texts in both Tauri configs, rows in
+    `THIRD_PARTY_NOTICES.md` and `FONTS` entries in `scripts/licenses.mjs`. The theme declares
+    them itself, so `fonts.css` is untouched and other themes never load them. Bitcount Prop
+    Single was left out: the app has no heading of 40 px or more, the pack's minimum for dots.
+  - `2790310` theme: `design/themes/analog-digital.css` and one `THEMES` entry
+    (`analog-digital`, "Analog-Digital", light and dark). The pack's Signal tokens as `--ad-*`,
+    the app's tokens pointed at them, and the components: flat surfaces with hairline edges,
+    mono caps pill buttons (ink-filled primary), sunken fields, a 2 px ink focus ring, 20 px
+    checkboxes, tick-scale sliders with an accent needle and an ink knob, a dot meter for
+    progress, mono badges, the top bar on a short tick scale and the player bar hanging one, film
+    grain at 4 %, a lamp (accent dot) on pressed toggles, the open Utilities button, the sounding
+    reference note and the brand, and the tuner's note as a Bitcount readout over its unlit dots
+    with an accent needle. Not in the pack and derived: six pale part fills of one lightness
+    (OKLCH L 0.915 C 0.04; dark L 0.235 C 0.05) with hatches 45 %/40 % towards ink, faint status
+    washes, a selection wash; info is ink-soft on the sunken well (Signal has no info colour).
+    `analog-digital.test.ts` measures them all in both grounds (text 4.5:1, lines, focus and
+    accent 3:1). `theme.test.ts` and `sienna.test.ts` now check that Sienna and Pastel come
+    first, not that they are the only two themes. At an app width under 420 px small buttons
+    tighten and the player bar's stay on one line (mono caps had wrapped "Set A").
+  - this commit: the Android shell knows `analog-digital` (`setTheme`, `paintPaper`,
+    `paper_analog_digital` #F1F0EC / night #0D0D0C), and this entry.
+- **Verified on Windows** (headless Edge 158, the browser preview on the mock run):
+  - `npm run typecheck` clean; `npx vitest run` (2 workers): 921 passed, 1 skipped, 82 files;
+    `npm run licenses`: 6 fonts, each with its OFL text shipped.
+  - `theme-shots --theme analog-digital` at 1440 and 640: all checks pass.
+    `utilities-check` at 1440: all pass; at 640 one run failed the slide-in sample (x 0 instead
+    of mid-slide), the rerun and a Sienna control both passed: a timing flake, not the theme.
+    `phone-shots` at 390 x 844 and 750 x 832, light and dark: all pass.
+  - Looked at the shots: mixer, tab, chords, settings, dialogs, Utilities and tuner in both
+    grounds. Fixed the wrapped "Set A / Set B" at 640 with the panel open.
+  - Screenshots (git-ignored, `app/screenshots/`): `theme-analog-digital/`,
+    `theme-analog-digital-640/`, `utilities/analog-digital-1440/`, `utilities/analog-digital-640/`,
+    `phone-analog-digital-{390,750}-{light,dark}/`.
+- **Only a Mac can confirm:** the TTF variable fonts (Bitcount's `ELSH` axis and dot weight) in
+  WKWebView; `backdrop-filter` on the top bar, player bar and dialog backdrop in Safari; the
+  sliders' needle thumb (only `::-webkit-slider-*` is styled, as before); the grain overlay's
+  cost when scrolling on a Retina screen; how the unlit-dot grid lines up with the lit dots at
+  Retina scaling.
+- **Not checked:** an Android APK (only the browser's phone layout); Windows high contrast
+  (rules written, not looked at); `tauri build` and `cargo` (not run).
