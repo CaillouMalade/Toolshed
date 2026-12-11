@@ -360,6 +360,9 @@ export const FONTS = [
   { file: "HostGrotesk-Variable.ttf", licence: "HostGrotesk-OFL.txt", shipped: "HostGrotesk-OFL.txt" },
   { file: "AzeretMono-Variable.ttf", licence: "AzeretMono-OFL.txt", shipped: "AzeretMono-OFL.txt" },
   { file: "BitcountGridSingle-Variable.ttf", licence: "BitcountGridSingle-OFL.txt", shipped: "BitcountGridSingle-OFL.txt" },
+  { file: "Doto-Variable.woff2", licence: "Doto-OFL.txt", shipped: "Doto-OFL.txt" },
+  { file: "MartianMono-Variable.woff2", licence: "MartianMono-OFL.txt", shipped: "MartianMono-OFL.txt" },
+  { file: "AtkinsonHyperlegibleNext-Variable.woff2", licence: "AtkinsonHyperlegibleNext-OFL.txt", shipped: "AtkinsonHyperlegibleNext-OFL.txt" },
 ];
 
 /**

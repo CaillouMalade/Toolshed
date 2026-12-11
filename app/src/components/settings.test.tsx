@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { EngineModel, EngineStatus, ModelList } from "../contract";
 import type { Appearance } from "../design/scheme";
+import { THEMES } from "../design/theme";
 import { DropZone, SettingsPanel } from "./Panels";
 
 const SIX = ["drums", "bass", "other", "vocals", "guitar", "piano"];
@@ -86,12 +87,14 @@ describe("the theme in Settings", () => {
   it("offers Sienna Grit first, then Pastel Hand-Drawn, as one group, the current look picked, after Appearance", () => {
     const html = settings(one, null, {}, null, "system");
     expect(html).toContain('<fieldset class="field" data-testid="theme"><legend class="label">Theme</legend>');
-    const radios = [...html.matchAll(/<input type="radio" name="theme"( checked="")? value="(\w+)"/g)].map((m) => [m[2], !!m[1]]);
+    const radios = [...html.matchAll(/<input type="radio" name="theme"( checked="")? value="([\w-]+)"/g)].map((m) => [m[2], !!m[1]]);
     // No data-theme on this test's page: Pastel Hand-Drawn is the look drawn, so it is the one picked.
     expect(radios.slice(0, 2)).toEqual([
       ["sienna", false],
       ["default", true],
     ]);
+    // Every theme of the registry, in its order, each once.
+    expect(radios.map(([id]) => id)).toEqual(THEMES.map((t) => t.id));
     expect(radios.filter(([, picked]) => picked)).toEqual([["default", true]]);
     expect(html).toMatch(/value="default"[^>]*\/>Pastel Hand-Drawn<\/label>/);
     expect(html).toMatch(/value="sienna"[^>]*\/>Sienna Grit<\/label>/);

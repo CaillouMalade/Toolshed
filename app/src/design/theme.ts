@@ -34,6 +34,7 @@ export const THEMES = [
   { id: "default", label: "Pastel Hand-Drawn", schemes: ["light", "dark"], sketched: true },
   { id: "glass", label: "Super Glass", schemes: ["light", "dark"] },
   { id: "analog-digital", label: "Analog-Digital", schemes: ["light", "dark"] },
+  { id: "ultramarine", label: "Ultramarine", schemes: ["light", "dark"] },
 ] as const satisfies readonly ThemeInfo[];
 
 export type Theme = (typeof THEMES)[number]["id"];

@@ -9,4 +9,6 @@
     <color name="paper_glass">#FFF2F2F0</color>
     <!-- Analog-Digital's page, src/design/themes/analog-digital.css. -->
     <color name="paper_analog_digital">#FFF1F0EC</color>
+    <!-- Ultramarine's paper, src/design/themes/ultramarine.css. -->
+    <color name="paper_ultramarine">#FFF2F1EC</color>
 </resources>

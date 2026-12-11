@@ -12,6 +12,9 @@
       "../src/design/fonts/HostGrotesk-OFL.txt": "licenses/HostGrotesk-OFL.txt",
       "../src/design/fonts/AzeretMono-OFL.txt": "licenses/AzeretMono-OFL.txt",
       "../src/design/fonts/BitcountGridSingle-OFL.txt": "licenses/BitcountGridSingle-OFL.txt",
+      "../src/design/fonts/Doto-OFL.txt": "licenses/Doto-OFL.txt",
+      "../src/design/fonts/MartianMono-OFL.txt": "licenses/MartianMono-OFL.txt",
+      "../src/design/fonts/AtkinsonHyperlegibleNext-OFL.txt": "licenses/AtkinsonHyperlegibleNext-OFL.txt",
       "licenses/": "licenses/",
       "engine-bundle/": "engine-bundle/",
       "ffmpeg-macos/": "ffmpeg/"

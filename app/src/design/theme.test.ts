@@ -41,6 +41,7 @@ describe("the theme registry", () => {
       ["default", "Pastel Hand-Drawn"],
       ["glass", "Super Glass"],
       ["analog-digital", "Analog-Digital"],
+      ["ultramarine", "Ultramarine"],
     ]);
     expect(DEFAULT_THEME).toBe("sienna");
     expect(BASE_THEME).toBe("default");
