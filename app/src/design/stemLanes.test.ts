@@ -10,7 +10,7 @@ import { THEMES } from "./theme";
 // other.
 //
 // What carries the 3:1 a graphic needs (WCAG 1.4.11) differs: Pastel Hand-Drawn and Sienna Grit
-// (and, for now, Tube Amp) keep their pale washes inside a pencil line (--color-line), the crisp themes draw the waveform
+// keep their pale washes inside a pencil line (--color-line), the crisp themes draw the waveform
 // itself in the part's strong colour (--deep: --stem-<part>-deep, or the hatch where a theme
 // gives none).
 
@@ -22,7 +22,7 @@ const FILES: Record<string, string | null> = {
   ultramarine: "themes/ultramarine.css",
   "tube-amp": "themes/tube-amp.css",
 };
-const PENCIL = new Set(["default", "sienna", "tube-amp"]);
+const PENCIL = new Set(["default", "sienna"]);
 const STEMS = ["vocals", "drums", "bass", "guitar", "piano", "other"];
 const css = (file: string) => readFileSync(fileURLToPath(new URL(`./${file}`, import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -76,6 +76,12 @@ describe.each(Object.entries(FILES))("%s: the stem lanes", (id, file) => {
       it("draws each part's waveform at 3:1 or more on the card and the well", () => {
         for (const s of STEMS)
           for (const bg of lanes) expect(contrastOf(deep(r, s), r(bg)), `${s} on ${bg}`).toBeGreaterThanOrEqual(3);
+      });
+    }
+
+    if (id === "tube-amp") {
+      it("draws each waveform at 3:1 on its own region (the part's wash)", () => {
+        for (const s of STEMS) expect(contrastOf(deep(r, s), r(`--stem-${s}`)), s).toBeGreaterThanOrEqual(3);
       });
     }
 

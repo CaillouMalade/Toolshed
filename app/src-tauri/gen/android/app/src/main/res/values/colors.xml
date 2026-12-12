@@ -12,5 +12,5 @@
     <!-- Ultramarine's paper, src/design/themes/ultramarine.css. -->
     <color name="paper_ultramarine">#FFF2F1EC</color>
     <!-- Tube Amp's light ground, src/design/themes/tube-amp.css. -->
-    <color name="paper_tube_amp">#FFEFE4CC</color>
+    <color name="paper_tube_amp">#FFE8E3DB</color>
 </resources>

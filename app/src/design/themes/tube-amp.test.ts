@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest";
 import { closestPair, contrastOf, darkTokens, lightTokens, resolver } from "../../test/colour";
 import { THEMES } from "../theme";
 
-// Tube Amp (themes/tube-amp.css): every text and line pair it uses, measured in both grounds the
-// way sienna.test.ts measures Sienna Grit (text 4.5:1, lines and focus 3:1).
+// Tube Amp (themes/tube-amp.css, redrawn 2026-12-12 as a crisp, warm studio console): every text
+// and line pair it uses, measured in both grounds the way sienna.test.ts measures Sienna Grit
+// (text 4.5:1, lines and focus 3:1), and what keeps it crisp and apart from Sienna Grit.
 
 const css = readFileSync(fileURLToPath(new URL("./tube-amp.css", import.meta.url)), "utf8");
 const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -37,25 +38,36 @@ const SURFACES = ["--color-paper", "--color-paper-raised", "--color-paper-sunken
 const STEMS = ["vocals", "drums", "bass", "guitar", "piano", "other"];
 
 describe("Tube Amp: in the registry", () => {
-  it("is offered after Sienna Grit and Pastel Hand-Drawn, in both grounds, drawn in CSS", () => {
+  it("is offered after Sienna Grit and Pastel Hand-Drawn, in both grounds, drawn in CSS and crisp", () => {
     const entry = THEMES.find((t) => t.id === "tube-amp");
-    expect(entry).toEqual({ id: "tube-amp", label: "Tube Amp", schemes: ["light", "dark"] });
+    expect(entry).toEqual({ id: "tube-amp", label: "Tube Amp", schemes: ["light", "dark"], crisp: true });
     expect(THEMES.findIndex((t) => t.id === "tube-amp")).toBeGreaterThanOrEqual(2);
   });
 
   it("redefines in the dark ground every colour of the light one", () => {
     const lightOwn = [...blocks(null)].filter(([k, v]) => k.startsWith("--ta-") && /^#[0-9A-F]{6}$/i.test(v)).map(([k]) => k);
     const darkOwn = blocks("(prefers-color-scheme: dark)");
-    // The meter face is the same warm card in both grounds, on purpose.
-    expect(lightOwn.filter((k) => !darkOwn.has(k) && !k.startsWith("--ta-meter-"))).toEqual([]);
+    // The meter face and the LCD are lit from behind, the same in both grounds, on purpose.
+    expect(lightOwn.filter((k) => !darkOwn.has(k) && !k.startsWith("--ta-meter-") && !k.startsWith("--ta-lcd"))).toEqual([]);
   });
 
-  it("loads nothing from the network and names only bundled fonts", () => {
+  it("loads nothing from the network and ships no font: the system's interface face, not Sienna Grit's", () => {
     for (const m of css.matchAll(/url\(\s*["']?([^"')\s]{1,12})/g)) expect(/^(data:|#|%23)/.test(m[1]), m[1]).toBe(true);
     expect(css).not.toMatch(/@import|@font-face|fonts\.googleapis|fonts\.gstatic/);
-    const fonts = readFileSync(fileURLToPath(new URL("../fonts.css", import.meta.url)), "utf8");
-    expect(fonts).toContain('font-family: "Geologica"');
-    expect(fonts).toContain('font-family: "Spline Sans Mono"');
+    const own = blocks(null);
+    expect(own.get("--font-hand")).toMatch(/^-apple-system, BlinkMacSystemFont, .*system-ui, sans-serif$/);
+    expect(own.get("--font-mono")).toMatch(/^ui-monospace, /);
+    // Sienna Grit's faces, which made the two look alike.
+    expect(source).not.toMatch(/Geologica|Spline Sans Mono|SHRP/);
+  });
+
+  it("draws nothing by hand: no texture, no offset wash, straight lines, the lanes crisp", () => {
+    const own = blocks(null);
+    for (const t of ["--tex-paper", "--tex-tooth", "--tex-loop"]) expect(own.get(t), t).toBe("none");
+    for (const t of ["--wash-x", "--wash-y", "--wash-x-sm", "--wash-y-sm", "--overshoot"]) expect(own.get(t), t).toBe("0px");
+    for (const t of ["--wash-rotate", "--wash-rotate-alt"]) expect(own.get(t), t).toBe("0deg");
+    expect(source).not.toMatch(/rotate\((?!0deg)[^)]*deg\)/);
+    expect(source).toMatch(/\[data-theme="tube-amp"\] \.waveform-wrap \{[^}]*--wave-wobble: 0;/);
   });
 
   it("sets --duration-slow to 0ms under reduced motion", () => {
@@ -100,11 +112,16 @@ describe.each(["light", "dark"] as const)("Tube Amp, %s ground: contrast", (grou
     }
   });
 
-  it("gives the six parts six different fills, each with its own hatch", () => {
+  it("gives the six parts six different regions, each with its own strong colour for its waveform", () => {
     const fills = Object.fromEntries(STEMS.map((s) => [s, r(`--stem-${s}`)]));
     expect(new Set(Object.values(fills)).size).toBe(6);
-    expect(new Set(STEMS.map((s) => r(`--stem-${s}-hatch`))).size).toBe(6);
+    expect(new Set(STEMS.map((s) => r(`--stem-${s}-deep`))).size).toBe(6);
     expect(closestPair(fills, "normal").d).toBeGreaterThan(0.02);
+    expect(closestPair(Object.fromEntries(STEMS.map((s) => [s, r(`--stem-${s}-deep`)])), "normal").d).toBeGreaterThan(0.1);
+  });
+
+  it("puts the figures on the LCD in lit amber, 7:1 or more", () => {
+    for (const ink of ["--ta-lcd-ink", "--ta-lcd-soft"]) expect(c(ink, "--ta-lcd"), ink).toBeGreaterThanOrEqual(ink === "--ta-lcd-ink" ? 7 : 4.5);
   });
 
   it("keeps the meter face's figures, needle and signs readable (4.5:1)", () => {

@@ -1,154 +1,176 @@
-/* Tube Amp: a warm, music-room theme, a layer over tokens.css, night.css and styles.css.
+/* Tube Amp: a warm studio console, a layer over tokens.css, night.css and styles.css.
 
-   Designed for Toolshed on 2026-12-11 (docs/THEMES.md, "Tube Amp"); no outside design pack and no
-   maker's trade dress: no logos, names or copied faceplates. Everything here applies only under
+   Designed for Toolshed (2026-12-11, redrawn 2026-12-12 on Arthur's feedback: "too hand-drawn,
+   too close to Sienna Grit; crisp, warm, a GarageBand-like polish"). An original design: no
+   maker's trade dress, assets, icons or fonts are copied. Everything here applies only under
    <html data-theme="tube-amp"> (design/theme.ts), so no other theme is touched.
 
-   The idea: the front of a valve amplifier. In the light ground the page is its cream control
-   panel, with dark brown printing; in the dark ground it is the brown covering of the cabinet at
-   night, cream lettering, and the amber of the valves and the pilot light for what is on. Cards
-   are panels with a thin edge, buttons are small bakelite plates, the sliders' handles are knobs
-   with a pointer, a ticked box is a lit pilot jewel, the divider is the cabinet's piping, the
-   page carries a faint grille-cloth weave, and the tuner's gauge is a backlit meter face, the
-   same warm cream in both grounds.
+   The idea: a recording desk in a warm room. Ivory control panels with crisp edges and soft
+   depth sit on a warm aluminium ground (light) or on dark walnut and leather (dark). The top bar
+   and the transport are brushed aluminium by day and walnut at night. Controls are glossy: lit
+   from above, pressed in when on. Amber, the glow of a valve, marks what is on and what plays.
+   Figures (the time, the tuner's note) are on an amber LCD, the same in both grounds. Each part
+   is a coloured region in the mixer, its waveform drawn crisp in the part's strong colour.
+   Nothing is sketched: straight lines, no wobble, no paper grain.
 
    A. The theme's own colours as --ta-*: the light ground, then the dark one.
    B. The app's tokens pointed at them.
    C. The components.
 
-   Type: the fonts Toolshed already bundles (fonts.css), so nothing new ships: Geologica, its
-   sharpness at 0 (round and calm, like a panel's printing) for everything, Spline Sans Mono for
-   figures and engraved labels. Contrast: `tube-amp.test.ts` measures every pair (text 4.5:1,
-   lines and focus 3:1, in both grounds). */
+   Type: the system's interface face (SF Pro on a Mac, Segoe UI on Windows) and its monospace
+   for figures, so nothing new ships. Contrast: `tube-amp.test.ts` measures every pair (text
+   4.5:1, lines and focus 3:1, the parts' waveform colours 3:1 on their regions, in both grounds). */
 
 /* ===================== A. The theme's colours ===================== */
 :root[data-theme="tube-amp"] {
-  /* ---------- Light ground: the cream control panel ---------- */
-  --ta-ground: #EFE4CC;
-  --ta-raised: #FAF4E6;
-  --ta-sunken: #E3D5B8;
-  --ta-sunken-hover: #DCCCAC;
-  --ta-rule: #D3C2A2;
-  --ta-line-faint: #BFAA88;
-  --ta-ink: #2A1B12;
-  --ta-ink-soft: #553F30;
-  --ta-ink-muted: #68513F;
-  --ta-line: #7A604B;
-  --ta-pill-label: #553F30;
-  --ta-primary: #E6962F;
-  --ta-primary-hover: #F0A745;
-  --ta-on-primary: #2A1B12;
-  --ta-secondary: #7A2C27;
-  --ta-secondary-hover: #6A221E;
-  --ta-on-secondary: #FAF4E6;
-  --ta-danger: #A8342A;
-  --ta-danger-hover: #962A21;
-  --ta-on-danger: #FAF4E6;
-  --ta-primary-text: #7E4502;
-  --ta-focus: #2D5FB3;
-  --ta-tint: #F2D7A6;
-  --ta-success-bg: #DCE6CC;
-  --ta-success-fg: #3A5E1E;
-  --ta-warning-bg: #F2DDB0;
-  --ta-warning-fg: #6B4A00;
-  --ta-danger-bg: #F3D6CE;
-  --ta-danger-fg: #8C3026;
-  --ta-info-bg: #D3E3EA;
-  --ta-info-fg: #1F5470;
-  /* The six parts: pale fills of the cabinet's colours (oxblood, amber, a teal valve glass,
-     olive cloth, plum, ash), each with a deeper hatch for what has played. */
-  --ta-stem-vocals: #F0CFC6;
-  --ta-stem-drums: #F2D9AE;
-  --ta-stem-bass: #CCE0E2;
-  --ta-stem-guitar: #DCE2BF;
-  --ta-stem-piano: #E2D6E6;
-  --ta-stem-other: #E4DDD2;
-  --ta-hatch-vocals: #C98E80;
-  --ta-hatch-drums: #C99A55;
-  --ta-hatch-bass: #86AEB2;
-  --ta-hatch-guitar: #9DA872;
-  --ta-hatch-piano: #A893B0;
-  --ta-hatch-other: #A89E90;
-  /* The cabinet's piping (the divider) and the light that falls on a raised edge. */
-  --ta-piping: #A07A4E;
-  --ta-piping-shade: #F8F0DE;
+  /* ---------- Light ground: ivory panels on warm aluminium ---------- */
+  --ta-ground: #E8E3DB;
+  --ta-raised: #FBF9F5;
+  --ta-sunken: #EFEBE4;
+  --ta-sunken-hover: #E7E2D9;
+  --ta-rule: #DED7CB;
+  --ta-line-faint: #CCC3B5;
+  --ta-edge: #D6CDBF;
+  --ta-ink: #231A13;
+  --ta-ink-soft: #4C4035;
+  --ta-ink-muted: #62554A;
+  --ta-line: #887A6C;
+  --ta-pill-label: #4C4035;
+  --ta-primary: #EE9A32;
+  --ta-primary-hover: #F5AA4A;
+  --ta-on-primary: #2A1705;
+  --ta-secondary: #5C3A25;
+  --ta-secondary-hover: #6B472F;
+  --ta-on-secondary: #FBF4E8;
+  --ta-danger: #B23A2B;
+  --ta-danger-hover: #9F3023;
+  --ta-on-danger: #FFF7F2;
+  --ta-primary-text: #8A4700;
+  --ta-focus: #2D67D2;
+  --ta-tint: #F7DFB6;
+  --ta-success-bg: #DCEAD3;
+  --ta-success-fg: #2E6120;
+  --ta-warning-bg: #F6E3BC;
+  --ta-warning-fg: #6B4800;
+  --ta-danger-bg: #F6DAD3;
+  --ta-danger-fg: #922F1F;
+  --ta-info-bg: #D8E6F0;
+  --ta-info-fg: #1E5576;
+  /* The six parts: a pale region (the wash: chips, the lane) and the part's strong colour (its
+     waveform, dot and fader line), six hues of the same lightness (OKLCH L 0.915 C 0.055; strong
+     C 0.16, 3.2:1 on its region and on the panel). The hatch is the strong colour. */
+  --ta-stem-vocals: #FDD9D9;
+  --ta-stem-drums: #FADEBC;
+  --ta-stem-bass: #CEE6FC;
+  --ta-stem-guitar: #CFEDCB;
+  --ta-stem-piano: #EADBFE;
+  --ta-stem-other: #C7EEEB;
+  --ta-deep-vocals: #D0515C;
+  --ta-deep-drums: #AA6F05;
+  --ta-deep-bass: #0882CB;
+  --ta-deep-guitar: #348F2D;
+  --ta-deep-piano: #9763CC;
+  --ta-deep-other: #038E8B;
+  /* Light and shade on the materials. */
   --ta-sheen: #FFFFFF;
-  --ta-shadow: #2A1B12;
-  /* A knob: cream bakelite with a dark pointer. */
-  --ta-knob: #F6EEDC;
-  --ta-knob-pointer: #2A1B12;
-  --ta-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M5 11.5l4 4 8.5-9.5' fill='none' stroke='%232A1B12' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  --ta-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232A1B12' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
-  /* The grille cloth: a fine diagonal weave, brown thread at 5 %. */
-  --ta-weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M0 8L8 0M-2 2L2 -2M6 10L10 6' stroke='%232A1B12' stroke-opacity='.05' stroke-width='1'/%3E%3Cpath d='M0 0L8 8M-2 6L2 10M6 -2L10 2' stroke='%232A1B12' stroke-opacity='.03' stroke-width='1'/%3E%3C/svg%3E");
+  --ta-shadow: #3A2614;
+  --ta-gloss: linear-gradient(rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.25) 48%, rgba(255, 255, 255, 0) 52%, rgba(58, 38, 20, 0.05));
+  --ta-gloss-pressed: linear-gradient(rgba(58, 38, 20, 0.12), rgba(58, 38, 20, 0.02) 60%);
+  --ta-face: #F4F1EC;
+  --ta-face-bottom: #E3DDD4;
+  /* The bars: brushed aluminium, fine irregular grain over a soft top light. */
+  --ta-bar:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.28) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(0deg, rgba(58, 38, 20, 0.025) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.2) 0 2px, transparent 2px 11px),
+    linear-gradient(#F5F2ED, #E2DCD2);
+  --ta-bar-edge: #C4BAAB;
+  /* A knob or a fader cap: turned aluminium. */
+  --ta-metal: conic-gradient(from 200deg, #D9D3CA, #FBFAF8 12%, #CFC8BD 30%, #F3F0EB 48%, #C9C1B5 66%, #FAF8F5 82%, #D9D3CA);
+  --ta-cap: linear-gradient(#FDFCFA, #E6E1D9 46%, #CEC6BA 54%, #EFEBE5);
+  --ta-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M5.5 11.5l3.6 3.6 7.4-8.2' fill='none' stroke='%232A1705' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --ta-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23231A13' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
 
-  /* ---------- The meter face (the tuner), the same in both grounds: a backlit cream card ---------- */
-  --ta-meter-face: #F5E6BC;
-  --ta-meter-glow: #FBEFC9;
+  /* ---------- The LCD and the meter, the same in both grounds: lit from behind ---------- */
+  --ta-lcd: #1D1711;
+  --ta-lcd-edge: #0E0B08;
+  --ta-lcd-ink: #FFB547;
+  --ta-lcd-soft: #D8954A;
+  --ta-lcd-glow: rgba(255, 168, 56, 0.5);
+  --ta-meter-face: #F6E9C6;
+  --ta-meter-glow: #FCF3DA;
   --ta-meter-ink: #2A1B12;
-  --ta-meter-soft: #5A4430;
+  --ta-meter-soft: #574231;
   --ta-meter-red: #A3311F;
   --ta-meter-ok: #2B6A2C;
   --ta-meter-zone: #CFE3B5;
-  --ta-meter-brass: #8A6A3A;
-  --ta-meter-edge: #7A604B;
+  --ta-meter-brass: #9A7A44;
+  --ta-meter-edge: #7A6A58;
 }
 
-/* ---------- Dark ground: the cabinet's brown covering at night ---------- */
+/* ---------- Dark ground: walnut and dark leather, the panels lit softly ---------- */
 @media (prefers-color-scheme: dark) {
   :root[data-theme="tube-amp"] {
-    --ta-ground: #211813;
-    --ta-raised: #2D211A;
-    --ta-sunken: #17100C;
-    --ta-sunken-hover: #1D1511;
-    --ta-rule: #3D2F25;
-    --ta-line-faint: #57453A;
-    --ta-ink: #F3E7D0;
-    --ta-ink-soft: #D9C8A9;
-    --ta-ink-muted: #BBA88A;
-    --ta-line: #A48D70;
-    --ta-pill-label: #E6D8BE;
-    --ta-primary: #F5A740;
-    --ta-primary-hover: #FFBA63;
-    --ta-on-primary: #211813;
-    --ta-secondary: #8E3C33;
-    --ta-secondary-hover: #9E483E;
-    --ta-on-secondary: #F3E7D0;
-    --ta-danger: #F07A64;
-    --ta-danger-hover: #FF8F7A;
-    --ta-on-danger: #211813;
-    --ta-primary-text: #F5B25A;
-    --ta-focus: #8EC9F0;
-    --ta-tint: #4A3214;
-    --ta-success-bg: #24301E;
-    --ta-success-fg: #A9D68E;
-    --ta-warning-bg: #3A2B14;
-    --ta-warning-fg: #F0C877;
-    --ta-danger-bg: #3D2220;
-    --ta-danger-fg: #FFB0A0;
-    --ta-info-bg: #1C2E36;
-    --ta-info-fg: #93CBE8;
-    --ta-stem-vocals: #5A2B28;
-    --ta-stem-drums: #523914;
-    --ta-stem-bass: #1F3E42;
-    --ta-stem-guitar: #3A4320;
-    --ta-stem-piano: #3F2F4E;
-    --ta-stem-other: #3A3633;
-    --ta-hatch-vocals: #B5685E;
-    --ta-hatch-drums: #B58640;
-    --ta-hatch-bass: #5F9CA3;
-    --ta-hatch-guitar: #8C9A52;
-    --ta-hatch-piano: #9A80B3;
-    --ta-hatch-other: #8F877E;
-    --ta-piping: #C9AE7E;
-    --ta-piping-shade: #120C09;
-    --ta-sheen: #F3E7D0;
+    --ta-ground: #171310;
+    --ta-raised: #25201B;
+    --ta-sunken: #120F0C;
+    --ta-sunken-hover: #1B1713;
+    --ta-rule: #3A3129;
+    --ta-line-faint: #4F443A;
+    --ta-edge: #3C332B;
+    --ta-ink: #F4ECE0;
+    --ta-ink-soft: #D5C8B6;
+    --ta-ink-muted: #B0A391;
+    --ta-line: #948575;
+    --ta-pill-label: #E3D7C5;
+    --ta-primary: #F5A946;
+    --ta-primary-hover: #FFBC66;
+    --ta-on-primary: #21160B;
+    --ta-secondary: #7E5134;
+    --ta-secondary-hover: #8E5E3F;
+    --ta-on-secondary: #FBF4E8;
+    --ta-danger: #F08068;
+    --ta-danger-hover: #FF957F;
+    --ta-on-danger: #21160B;
+    --ta-primary-text: #F7B868;
+    --ta-focus: #7FB4FF;
+    --ta-tint: #4A3519;
+    --ta-success-bg: #213020;
+    --ta-success-fg: #A6D58E;
+    --ta-warning-bg: #3A2C13;
+    --ta-warning-fg: #F2C879;
+    --ta-danger-bg: #3D2320;
+    --ta-danger-fg: #FFB1A2;
+    --ta-info-bg: #1B2D39;
+    --ta-info-fg: #97CCEB;
+    --ta-stem-vocals: #50282A;
+    --ta-stem-drums: #48300D;
+    --ta-stem-bass: #173852;
+    --ta-stem-guitar: #223D20;
+    --ta-stem-piano: #3D2D4E;
+    --ta-stem-other: #143D3B;
+    --ta-deep-vocals: #E5747A;
+    --ta-deep-drums: #CE891A;
+    --ta-deep-bass: #3D9EE7;
+    --ta-deep-guitar: #60AC59;
+    --ta-deep-piano: #B083E0;
+    --ta-deep-other: #07ADA9;
+    --ta-sheen: #FFF4E2;
     --ta-shadow: #000000;
-    --ta-knob: #E9DCC1;
-    --ta-knob-pointer: #211813;
-    --ta-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M5 11.5l4 4 8.5-9.5' fill='none' stroke='%23211813' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-    --ta-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F3E7D0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
-    --ta-weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M0 8L8 0M-2 2L2 -2M6 10L10 6' stroke='%23F3E7D0' stroke-opacity='.035' stroke-width='1'/%3E%3Cpath d='M0 0L8 8M-2 6L2 10M6 -2L10 2' stroke='%23000000' stroke-opacity='.12' stroke-width='1'/%3E%3C/svg%3E");
+    --ta-gloss: linear-gradient(rgba(255, 244, 226, 0.14), rgba(255, 244, 226, 0.04) 48%, rgba(255, 244, 226, 0) 52%, rgba(0, 0, 0, 0.12));
+    --ta-gloss-pressed: linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.1) 60%);
+    --ta-face: #352C25;
+    --ta-face-bottom: #29221C;
+    /* Walnut: long dark grain over a warm brown, lit a little from the top. */
+    --ta-bar:
+      repeating-linear-gradient(178.6deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 9px),
+      repeating-linear-gradient(181.2deg, rgba(255, 214, 170, 0.035) 0 2px, transparent 2px 13px),
+      linear-gradient(#3A291D, #2A1C13);
+    --ta-bar-edge: #0B0806;
+    --ta-metal: conic-gradient(from 200deg, #8F877D, #D9D3CA 12%, #857D72 30%, #C9C2B8 48%, #7E766B 66%, #D2CBC1 82%, #8F877D);
+    --ta-cap: linear-gradient(#D9D3CA, #B5ADA2 46%, #958C80 54%, #BDB5AA);
+    --ta-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M5.5 11.5l3.6 3.6 7.4-8.2' fill='none' stroke='%2321160B' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --ta-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F4ECE0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
   }
 }
 
@@ -167,18 +189,18 @@
   --color-line: var(--ta-line);
   --color-line-faint: var(--ta-line-faint);
   --color-rule: var(--ta-rule);
-  --color-scrim: color-mix(in srgb, var(--ta-shadow) 55%, transparent);
+  --color-scrim: color-mix(in srgb, var(--ta-shadow) 50%, transparent);
   --color-scrollbar: var(--ta-line);
   --color-selection: var(--ta-tint);
   --color-focus: var(--ta-focus);
   --color-pill-label: var(--ta-pill-label);
 
-  /* ---------- Actions: amber for go, oxblood for the other ---------- */
+  /* ---------- Actions: amber for go, walnut for the other ---------- */
   --color-primary: var(--ta-primary);
   --color-primary-hover: var(--ta-primary-hover);
   --color-secondary: var(--ta-secondary);
 
-  /* ---------- The app's washes, as the cabinet's tints ---------- */
+  /* ---------- The app's washes: the parts' regions and the states' tints ---------- */
   --color-butter: var(--ta-warning-bg);
   --color-lavender: var(--ta-stem-piano);
   --color-mint: var(--ta-success-bg);
@@ -186,12 +208,12 @@
   --color-peach-deep: var(--ta-tint);
   --color-rose: var(--ta-danger-bg);
   --color-sky: var(--ta-info-bg);
-  --color-hatch-butter: var(--ta-hatch-drums);
-  --color-hatch-lavender: var(--ta-hatch-piano);
-  --color-hatch-mint: var(--ta-hatch-guitar);
-  --color-hatch-peach: var(--ta-hatch-drums);
-  --color-hatch-rose: var(--ta-hatch-vocals);
-  --color-hatch-sky: var(--ta-hatch-bass);
+  --color-hatch-butter: var(--ta-deep-drums);
+  --color-hatch-lavender: var(--ta-deep-piano);
+  --color-hatch-mint: var(--ta-deep-guitar);
+  --color-hatch-peach: var(--ta-deep-drums);
+  --color-hatch-rose: var(--ta-deep-vocals);
+  --color-hatch-sky: var(--ta-deep-bass);
 
   /* ---------- States ---------- */
   --color-success-bg: var(--ta-success-bg);
@@ -204,38 +226,38 @@
   --color-info-fg: var(--ta-info-fg);
 
   /* ---------- The six parts ---------- */
-  --stem-vocals: var(--ta-stem-vocals);  --stem-vocals-hatch: var(--ta-hatch-vocals);
-  --stem-drums: var(--ta-stem-drums);    --stem-drums-hatch: var(--ta-hatch-drums);
-  --stem-bass: var(--ta-stem-bass);      --stem-bass-hatch: var(--ta-hatch-bass);
-  --stem-guitar: var(--ta-stem-guitar);  --stem-guitar-hatch: var(--ta-hatch-guitar);
-  --stem-piano: var(--ta-stem-piano);    --stem-piano-hatch: var(--ta-hatch-piano);
-  --stem-other: var(--ta-stem-other);    --stem-other-hatch: var(--ta-hatch-other);
+  --stem-vocals: var(--ta-stem-vocals);  --stem-vocals-hatch: var(--ta-deep-vocals);  --stem-vocals-deep: var(--ta-deep-vocals);
+  --stem-drums: var(--ta-stem-drums);    --stem-drums-hatch: var(--ta-deep-drums);    --stem-drums-deep: var(--ta-deep-drums);
+  --stem-bass: var(--ta-stem-bass);      --stem-bass-hatch: var(--ta-deep-bass);      --stem-bass-deep: var(--ta-deep-bass);
+  --stem-guitar: var(--ta-stem-guitar);  --stem-guitar-hatch: var(--ta-deep-guitar);  --stem-guitar-deep: var(--ta-deep-guitar);
+  --stem-piano: var(--ta-stem-piano);    --stem-piano-hatch: var(--ta-deep-piano);    --stem-piano-deep: var(--ta-deep-piano);
+  --stem-other: var(--ta-stem-other);    --stem-other-hatch: var(--ta-deep-other);    --stem-other-deep: var(--ta-deep-other);
 
-  /* ---------- Type: Geologica, round (sharpness 0); figures in Spline Sans Mono ---------- */
-  --font-hand: "Geologica", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Spline Sans Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
-  --vary-display: "SHRP" 0;
-  --vary-ui: "SHRP" 0;
-  --vary-body: "SHRP" 0;
-  --vary-note: "SHRP" 0;
+  /* ---------- Type: the system's interface face; figures in its monospace ---------- */
+  --font-hand: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+  --vary-display: normal;
+  --vary-ui: normal;
+  --vary-body: normal;
+  --vary-note: normal;
   --text-xs: 0.8125rem;
   --text-sm: 0.9375rem;
   --text-md: 1.0625rem;
   --text-lg: 1.25rem;
   --text-xl: 1.4375rem;
-  --text-2xl: 2.25rem;
-  --text-3xl: clamp(2.5rem, 1.9rem + 2.6vw, 3.25rem);
+  --text-2xl: 2.125rem;
+  --text-3xl: clamp(2.375rem, 1.8rem + 2.4vw, 3.125rem);
   --weight-light: 300;
-  --leading-tight: 1.1;
+  --leading-tight: 1.12;
   --leading-snug: 1.3;
-  --leading-body: 1.6;
-  --tracking-display: 0em;
+  --leading-body: 1.55;
+  --tracking-display: -0.015em;
 
-  /* ---------- Shape: machined, square-ish corners; nothing off the lines ---------- */
-  --radius-box: 6px;
-  --radius-wash: 10px;
+  /* ---------- Shape: smooth, exact corners; nothing off the lines ---------- */
+  --radius-box: 8px;
+  --radius-wash: 12px;
   --radius-pill: 8px;
-  --radius-input: 6px;
+  --radius-input: 7px;
   --radius-blob: 50%;
   --overshoot: 0px;
   --wash-x: 0px;
@@ -246,25 +268,25 @@
   --wash-rotate-alt: 0deg;
   --wash-x-sm: 0px;
   --wash-y-sm: 0px;
-  --waveform-line: 1.5;
-  --shadow-float: 0 18px 36px -14px color-mix(in srgb, var(--ta-shadow) 45%, transparent);
-  --shadow-bar: 0 -2px 0 var(--ta-piping), 0 -10px 20px -14px color-mix(in srgb, var(--ta-shadow) 40%, transparent);
+  --waveform-line: 1;
+  --shadow-float: 0 1px 2px color-mix(in srgb, var(--ta-shadow) 14%, transparent), 0 22px 44px -18px color-mix(in srgb, var(--ta-shadow) 50%, transparent);
+  --shadow-bar: 0 -1px 0 var(--ta-bar-edge), 0 -8px 20px -14px color-mix(in srgb, var(--ta-shadow) 45%, transparent);
 
-  /* ---------- Motion: a valve warms up, it does not bounce ---------- */
-  --duration-slow: 360ms;
-  --ease-out: cubic-bezier(0.22, 0.7, 0.25, 1);
-  --ease-bounce: cubic-bezier(0.22, 0.7, 0.25, 1);
+  /* ---------- Motion: smooth, no bounce ---------- */
+  --duration-slow: 280ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-bounce: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* ---------- Textures: the grille weave on the page; every drawn line straight ---------- */
-  --tex-paper: var(--ta-weave);
+  /* ---------- Textures: none; every drawn line straight ---------- */
+  --tex-paper: none;
   --tex-tooth: none;
   --tex-loop: none;
   --tex-tick: var(--ta-tick);
   --tex-chevron: var(--ta-chevron);
-  --tex-writeline: linear-gradient(transparent 4px, var(--ta-line) 4px 5.5px, transparent 5.5px);
-  --tex-writeline-focus: linear-gradient(transparent 3px, var(--ta-focus) 3px 6px, transparent 6px);
-  --tex-writeline-error: linear-gradient(transparent 3px, var(--ta-danger-fg) 3px 6px, transparent 6px);
-  --tex-stroke: linear-gradient(transparent calc(50% - 0.5px), var(--ta-line-faint) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+  --tex-writeline: linear-gradient(transparent 2px, var(--ta-line) 2px 4px, transparent 4px);
+  --tex-writeline-focus: linear-gradient(transparent 1.5px, var(--ta-focus) 1.5px 4.5px, transparent 4.5px);
+  --tex-writeline-error: linear-gradient(transparent 1.5px, var(--ta-danger-fg) 1.5px 4.5px, transparent 4.5px);
+  --tex-stroke: linear-gradient(transparent calc(50% - 0.5px), var(--ta-rule) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -275,9 +297,17 @@
 
 /* ===================== C. Components ===================== */
 
-/* ---------- Base ---------- */
+/* ---------- Base: a soft light from above the desk ---------- */
 [data-theme="tube-amp"] body {
-  font-weight: 380;
+  background-image: radial-gradient(ellipse 90% 60% at 50% -10%, color-mix(in srgb, var(--ta-sheen) 22%, transparent), transparent 70%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+[data-theme="tube-amp"] h1,
+[data-theme="tube-amp"] h2 {
+  font-weight: 650;
+  letter-spacing: var(--tracking-display);
 }
 
 [data-theme="tube-amp"] ::selection {
@@ -289,7 +319,7 @@
   color: var(--ta-primary-text);
   font-weight: var(--weight-medium);
   text-decoration-color: currentColor;
-  text-decoration-thickness: 1.5px;
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 
@@ -301,15 +331,14 @@
 
 @media (hover: hover) {
   [data-theme="tube-amp"] .link:hover {
-    text-decoration-style: solid;
-    text-decoration-thickness: 3px;
+    text-decoration-thickness: 2px;
   }
 }
 
-/* The divider: the cabinet's piping, a bright cord with its shadow under it. */
+/* The divider: an engraved line, its shadow and its light. */
 [data-theme="tube-amp"] .divider {
-  height: 4px;
-  background: linear-gradient(var(--ta-piping) 0 2px, var(--ta-piping-shade) 2px 4px);
+  height: 2px;
+  background: linear-gradient(var(--ta-rule) 0 1px, color-mix(in srgb, var(--ta-sheen) 55%, transparent) 1px 2px);
 }
 
 [data-theme="tube-amp"] .note,
@@ -317,16 +346,14 @@
   font-style: normal;
 }
 
-[data-theme="tube-amp"] .note {
-  font-size: var(--text-md);
-}
-
 [data-theme="tube-amp"] kbd {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  border: 1px solid var(--ta-line);
-  border-radius: 4px;
-  box-shadow: 0 2px 0 var(--ta-line-faint);
+  border: 1px solid var(--ta-line-faint);
+  border-radius: 5px;
+  background: var(--ta-cap);
+  box-shadow: 0 1px 0 var(--ta-line-faint);
+  color: var(--ta-ink);
   transform: none;
 }
 
@@ -335,8 +362,8 @@
 }
 
 /* ---------- Panels: every .sketch (cards, alerts, dialogs, the drop zone) ----------
-   A raised panel with a thin straight edge and a highlight along its top: ::before is the panel,
-   ::after (the app's offset wash) is not drawn. */
+   An ivory panel with a crisp edge, a light along its top and a soft shadow under it: ::before
+   is the panel, ::after (the app's offset wash) is not drawn. */
 [data-theme="tube-amp"] .sketch {
   border-radius: var(--radius-wash);
 }
@@ -345,12 +372,15 @@
 [data-theme="tube-amp"] .sketch[data-sk]::before {
   inset: 0;
   z-index: -1;
-  border: 1.5px solid var(--ta-line-faint);
+  border: 1px solid var(--ta-edge);
   border-image: none;
   border-radius: inherit;
   transform: none;
   background: var(--wash);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ta-sheen) 22%, transparent), 0 1px 2px color-mix(in srgb, var(--ta-shadow) 14%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ta-sheen) 70%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ta-shadow) 10%, transparent),
+    0 12px 28px -18px color-mix(in srgb, var(--ta-shadow) 45%, transparent);
 }
 
 [data-theme="tube-amp"] .sketch::after,
@@ -358,14 +388,14 @@
   content: none;
 }
 
-/* Alerts: the status tint, a pilot stripe of its colour on the left. */
+/* Alerts: the status tint, a lamp stripe of its colour on the left. */
 [data-theme="tube-amp"] .alert {
   color: var(--ta-ink);
 }
 
 [data-theme="tube-amp"] .alert::before,
 [data-theme="tube-amp"] .alert[data-sk]::before {
-  border-left: 5px solid var(--alert-pilot, var(--ta-line));
+  border-left: 4px solid var(--alert-pilot, var(--ta-line));
 }
 
 [data-theme="tube-amp"] .alert-success { --alert-pilot: var(--ta-success-fg); }
@@ -377,39 +407,47 @@
 [data-theme="tube-amp"] .alert-danger .icon { color: var(--ta-danger-fg); }
 [data-theme="tube-amp"] .alert-info .icon { color: var(--ta-info-fg); }
 
-/* ---------- Dialog: a panel with the piping along its top, over a dimmed room ---------- */
+/* ---------- Dialog: a raised panel over a dimmed room ---------- */
+[data-theme="tube-amp"] .dialog {
+  border-radius: 14px;
+}
+
 [data-theme="tube-amp"] .dialog::before,
 [data-theme="tube-amp"] .dialog[data-sk]::before {
-  border-color: var(--ta-line);
-  box-shadow: inset 0 3px 0 var(--ta-piping), var(--shadow-float);
+  border-color: var(--ta-line-faint);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ta-sheen) 70%, transparent), var(--shadow-float);
 }
 
 [data-theme="tube-amp"] .dialog[open] {
-  animation: ta-warm var(--duration-slow) var(--ease-out);
+  animation: ta-rise var(--duration-slow) var(--ease-out);
 }
 
-@keyframes ta-warm {
+@keyframes ta-rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px) scale(0.985);
   }
 }
 
-/* ---------- Buttons: small bakelite plates ----------
-   ::before is the plate's edge, ::after its face: the --wash the app sets, lit from above. */
+/* ---------- Buttons: glossy plates ----------
+   ::before is the plate's edge, ::after its face: the --wash the app sets, lit from above with
+   a gloss that breaks at the middle. Pressed (and on), the gloss turns to shade. */
 [data-theme="tube-amp"] .btn {
   --edge: var(--ta-line);
   border-radius: var(--radius-pill);
+  font-weight: var(--weight-semibold);
   transition: transform var(--duration-fast) var(--ease-out);
 }
 
 [data-theme="tube-amp"] .btn::before,
 [data-theme="tube-amp"] .btn[data-sk]::before {
   inset: 0;
-  border: 1.5px solid var(--edge);
+  border: 1px solid var(--edge);
   border-image: none;
   border-radius: inherit;
   transform: none;
+  z-index: 1;
+  pointer-events: none;
 }
 
 [data-theme="tube-amp"] .btn::after {
@@ -417,8 +455,8 @@
   border-radius: inherit;
   transform: none;
   background-color: var(--wash);
-  background-image: linear-gradient(color-mix(in srgb, var(--ta-sheen) 16%, transparent), transparent 55%, color-mix(in srgb, var(--ta-shadow) 8%, transparent));
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--ta-shadow) 22%, transparent);
+  background-image: var(--ta-gloss);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ta-shadow) 22%, transparent), inset 0 1px 0 color-mix(in srgb, var(--ta-sheen) 60%, transparent);
   transition: background-color var(--duration-fast), box-shadow var(--duration-fast);
 }
 
@@ -428,31 +466,30 @@
 }
 
 [data-theme="tube-amp"] .btn-primary {
-  --edge: color-mix(in srgb, var(--ta-primary) 55%, var(--ta-ink));
+  --edge: color-mix(in srgb, var(--ta-primary) 50%, var(--ta-ink));
   color: var(--ta-on-primary);
 }
 
 [data-theme="tube-amp"] .btn-secondary {
   --wash: var(--ta-secondary);
-  --edge: var(--ta-secondary);
+  --edge: color-mix(in srgb, var(--ta-secondary) 70%, var(--ta-shadow));
   color: var(--ta-on-secondary);
 }
 
 [data-theme="tube-amp"] .btn-danger {
   --wash: var(--ta-danger);
-  --edge: var(--ta-danger);
+  --edge: color-mix(in srgb, var(--ta-danger) 70%, var(--ta-shadow));
   color: var(--ta-on-danger);
 }
 
-/* The amber of a valve: the primary plate glows a little at night. */
-@media (prefers-color-scheme: dark) {
-  [data-theme="tube-amp"] .btn-primary:not(:disabled):not([aria-disabled="true"])::after {
-    box-shadow: 0 0 14px -2px color-mix(in srgb, var(--ta-primary) 55%, transparent);
-  }
+/* The primary plate glows like a valve. */
+[data-theme="tube-amp"] .btn-primary:not(:disabled):not([aria-disabled="true"])::after {
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ta-shadow) 22%, transparent), 0 0 14px -4px color-mix(in srgb, var(--ta-primary) 70%, transparent), inset 0 1px 0 color-mix(in srgb, var(--ta-sheen) 60%, transparent);
 }
 
 [data-theme="tube-amp"] .btn-ghost {
   --wash: transparent;
+  --edge: transparent;
 }
 
 [data-theme="tube-amp"] .btn-ghost::after {
@@ -460,7 +497,7 @@
   box-shadow: none;
 }
 
-/* Disabled: a sunken plate behind a dashed faint edge (not the colour alone). */
+/* Disabled: a flat sunken plate behind a dashed faint edge (not the colour alone). */
 [data-theme="tube-amp"] .btn:disabled,
 [data-theme="tube-amp"] .btn[aria-disabled="true"] {
   --edge: var(--ta-line-faint);
@@ -485,15 +522,15 @@
   background-color: transparent;
 }
 
-/* Press: the plate goes in, its light from above becomes a shadow. */
+/* Press: the plate goes in. */
 [data-theme="tube-amp"] .btn:not(:disabled):not([aria-disabled="true"]):active {
-  transform: translateY(1px);
+  transform: translateY(0.5px);
 }
 
 [data-theme="tube-amp"] .btn:not(:disabled):not([aria-disabled="true"]):active::after {
   transform: none;
-  background-image: linear-gradient(color-mix(in srgb, var(--ta-shadow) 14%, transparent), transparent 60%);
-  box-shadow: none;
+  background-image: var(--ta-gloss-pressed);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--ta-shadow) 30%, transparent);
 }
 
 @media (hover: hover) {
@@ -518,10 +555,6 @@
     --wash: var(--ta-sunken);
   }
 
-  [data-theme="tube-amp"] .btn-ghost:not(:disabled):not([aria-disabled="true"]):hover::after {
-    background-image: none;
-  }
-
   [data-theme="tube-amp"] .input:hover,
   [data-theme="tube-amp"] .select:hover {
     border-color: var(--ta-ink-soft);
@@ -529,16 +562,11 @@
 
   [data-theme="tube-amp"] .check input:not(:disabled):not([aria-disabled="true"]):hover {
     border-color: var(--ta-ink-soft);
-    background-color: var(--ta-sunken-hover);
-  }
-
-  [data-theme="tube-amp"] .slider:hover::-webkit-slider-thumb {
-    transform: rotate(30deg);
   }
 }
 
 /* A button that stays pressed (a preset in force, the loop on, the panel open, the note
-   sounding): lit, like a pilot light: the amber tint and a glowing amber bar along its foot. */
+   sounding): pressed in and lit amber, its edge darker. */
 [data-theme="tube-amp"] .btn-toggle-text.on,
 [data-theme="tube-amp"] .utilities-toggle[aria-expanded="true"],
 [data-theme="tube-amp"] .tuner-ref .tuner-string[aria-pressed="true"] {
@@ -550,13 +578,8 @@
 [data-theme="tube-amp"] .btn-toggle-text.on::after,
 [data-theme="tube-amp"] .utilities-toggle[aria-expanded="true"]::after,
 [data-theme="tube-amp"] .tuner-ref .tuner-string[aria-pressed="true"]::after {
-  box-shadow: inset 0 -3px 0 var(--ta-primary), 0 2px 8px -3px color-mix(in srgb, var(--ta-primary) 60%, transparent);
-}
-
-[data-theme="tube-amp"] .btn-toggle-text.on::before,
-[data-theme="tube-amp"] .part-chip.on::before,
-[data-theme="tube-amp"] .tuner-ref .tuner-string[aria-pressed="true"]::before {
-  border-width: 1.5px;
+  background-image: var(--ta-gloss-pressed);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--ta-shadow) 28%, transparent), inset 0 -2px 0 var(--ta-primary), 0 0 10px -3px color-mix(in srgb, var(--ta-primary) 70%, transparent);
 }
 
 @media (hover: hover) {
@@ -567,15 +590,24 @@
   }
 }
 
-/* A part's chip: its own fill while heard, the panel when not. */
-[data-theme="tube-amp"] .part-chip:not(.on)::after {
-  background-color: var(--ta-raised);
+/* A part's chip: its region colour, edged in its strong colour, while heard; the plain plate
+   when not (its name struck out, as everywhere). */
+[data-theme="tube-amp"] .part-chip.on {
+  --edge: var(--deep);
 }
 
-/* The top bar's Library | New track: one plate, two halves, a straight line between. */
+[data-theme="tube-amp"] .part-chip.on .icon {
+  color: var(--ta-ink);
+}
+
+[data-theme="tube-amp"] .part-chip:not(.on)::after {
+  background-color: var(--ta-face);
+}
+
+/* The top bar's Library | New track: one plate, two halves, an engraved line between. */
 [data-theme="tube-amp"] .split-pill::before {
   inset: 0;
-  border: 1.5px solid var(--ta-line);
+  border: 1px solid var(--ta-line);
   border-radius: var(--radius-pill);
   transform: none;
 }
@@ -597,23 +629,23 @@
 }
 
 [data-theme="tube-amp"] .split-line {
-  width: 1.5px;
+  width: 1px;
   height: 56%;
   border-radius: 0;
   background: var(--ta-line);
   transform: none;
 }
 
-/* ---------- Fields: recessed wells with a straight edge ---------- */
+/* ---------- Fields: recessed wells with a crisp edge ---------- */
 [data-theme="tube-amp"] .input,
 [data-theme="tube-amp"] .select {
   padding: 9px 12px;
-  border: 1.5px solid var(--ta-line);
+  border: 1px solid var(--ta-line);
   border-radius: var(--radius-input);
   background-color: var(--ta-sunken);
   background-image: none;
-  box-shadow: inset 0 2px 3px color-mix(in srgb, var(--ta-shadow) 14%, transparent);
-  transition: border-color var(--duration-fast), background-color var(--duration-fast);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ta-shadow) 16%, transparent);
+  transition: border-color var(--duration-fast), background-color var(--duration-fast), box-shadow var(--duration-fast);
 }
 
 [data-theme="tube-amp"] .input::placeholder {
@@ -626,6 +658,7 @@
   border-color: var(--ta-focus);
   background-color: var(--ta-raised);
   background-image: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ta-focus) 30%, transparent);
 }
 
 [data-theme="tube-amp"] .select,
@@ -650,6 +683,7 @@
 
 [data-theme="tube-amp"] .input.steady-bpm {
   padding-inline: 8px;
+  font-family: var(--font-mono);
 }
 
 [data-theme="tube-amp"] .input[aria-invalid="true"] {
@@ -657,7 +691,7 @@
   background-color: var(--ta-danger-bg);
 }
 
-/* ---------- Checkboxes and radios: a pilot jewel, dark until it is on ---------- */
+/* ---------- Checkboxes and radios: glossy, lit amber when on ---------- */
 [data-theme="tube-amp"] .check {
   gap: var(--space-3);
 }
@@ -666,18 +700,18 @@
 [data-theme="tube-amp"] .model-choice input,
 [data-theme="tube-amp"] .setup-choice input[type="radio"] {
   margin: 0;
-  border: 1.5px solid var(--ta-line);
+  border: 1px solid var(--ta-line);
   border-radius: 5px;
   background: var(--ta-sunken);
-  box-shadow: inset 0 2px 2px color-mix(in srgb, var(--ta-shadow) 16%, transparent);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ta-shadow) 18%, transparent);
   transform: none;
   transition: background-color var(--duration-fast), box-shadow var(--duration-fast);
 }
 
 [data-theme="tube-amp"] .check input[type="checkbox"]:checked {
-  border-color: color-mix(in srgb, var(--ta-primary) 55%, var(--ta-ink));
-  background: var(--ta-tick) center / 100% 100% no-repeat, radial-gradient(circle at 40% 35%, var(--ta-primary-hover), var(--ta-primary) 70%);
-  box-shadow: 0 0 8px -1px color-mix(in srgb, var(--ta-primary) 60%, transparent);
+  border-color: color-mix(in srgb, var(--ta-primary) 50%, var(--ta-ink));
+  background: var(--ta-tick) center / 100% 100% no-repeat, var(--ta-gloss), var(--ta-primary);
+  box-shadow: 0 0 8px -2px color-mix(in srgb, var(--ta-primary) 70%, transparent);
 }
 
 [data-theme="tube-amp"] .check input[type="checkbox"]:checked::after {
@@ -693,9 +727,9 @@
 [data-theme="tube-amp"] .check input[type="radio"]:checked,
 [data-theme="tube-amp"] .model-choice input:checked,
 [data-theme="tube-amp"] .setup-choice input[type="radio"]:checked {
-  border-color: color-mix(in srgb, var(--ta-primary) 55%, var(--ta-ink));
-  background: radial-gradient(circle, var(--ta-primary-hover) 0 2.5px, var(--ta-primary) 6px, var(--ta-sunken) 6.5px);
-  box-shadow: 0 0 8px -1px color-mix(in srgb, var(--ta-primary) 60%, transparent);
+  border-color: color-mix(in srgb, var(--ta-primary) 50%, var(--ta-ink));
+  background: radial-gradient(circle, var(--ta-on-primary) 0 3px, transparent 3.5px), var(--ta-gloss), var(--ta-primary);
+  box-shadow: 0 0 8px -2px color-mix(in srgb, var(--ta-primary) 70%, transparent);
 }
 
 [data-theme="tube-amp"] .setup-choice input[type="radio"]::before {
@@ -709,37 +743,48 @@
   box-shadow: none;
 }
 
-/* ---------- Sliders: a slot in the panel and a knob with a pointer ---------- */
+/* ---------- Sliders: a groove and a turned-aluminium knob with a pointer ---------- */
 [data-theme="tube-amp"] .slider::-webkit-slider-runnable-track {
-  height: 8px;
+  height: 6px;
   border: 1px solid var(--ta-line);
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--ta-sunken);
-  box-shadow: inset 0 2px 2px color-mix(in srgb, var(--ta-shadow) 22%, transparent);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ta-shadow) 30%, transparent);
 }
 
 [data-theme="tube-amp"] .slider::-webkit-slider-thumb {
   width: 20px;
   height: 20px;
-  margin-top: -7px;
+  margin-top: -8px;
   border-radius: 50%;
   background:
-    linear-gradient(var(--ta-knob-pointer), var(--ta-knob-pointer)) 50% 2px / 2px 7px no-repeat,
-    radial-gradient(circle at 38% 30%, color-mix(in srgb, var(--ta-sheen) 55%, transparent), transparent 60%),
-    var(--thumb, var(--ta-knob));
-  box-shadow: 0 0 0 1.5px var(--ta-line), 0 2px 3px color-mix(in srgb, var(--ta-shadow) 35%, transparent);
+    linear-gradient(var(--ta-ink), var(--ta-ink)) 50% 2px / 2px 6px no-repeat,
+    radial-gradient(circle at 50% 50%, transparent 55%, color-mix(in srgb, var(--ta-shadow) 12%, transparent) 70%),
+    var(--ta-metal);
+  box-shadow: 0 0 0 1px var(--ta-line), 0 2px 3px color-mix(in srgb, var(--ta-shadow) 35%, transparent);
   transform: none;
 }
 
+/* The mixer's volume: a console fader's cap, its line in the part's colour. */
+[data-theme="tube-amp"] .slider.volume::-webkit-slider-thumb {
+  width: 14px;
+  height: 24px;
+  margin-top: -10px;
+  border-radius: 3px;
+  background:
+    linear-gradient(var(--deep), var(--deep)) 50% 50% / 100% 2px no-repeat,
+    var(--ta-cap);
+}
+
 [data-theme="tube-amp"] .slider:active::-webkit-slider-thumb {
-  transform: rotate(30deg);
+  transform: none;
 }
 
 [data-theme="tube-amp"] .slider[style*="--mark"] {
-  background: linear-gradient(var(--ta-line), var(--ta-line)) no-repeat calc(10px + (100% - 20px) * var(--mark)) 50% / 2px 18px;
+  background: linear-gradient(var(--ta-line), var(--ta-line)) no-repeat calc(10px + (100% - 20px) * var(--mark)) 50% / 1px 18px;
 }
 
-/* ---------- Tags: small printed plates (pills, the Beta label) ---------- */
+/* ---------- Tags: small engraved plates (pills, the Beta label) ---------- */
 [data-theme="tube-amp"] .pill {
   border-radius: 6px;
   background: var(--ta-sunken);
@@ -748,13 +793,14 @@
 
 [data-theme="tube-amp"] .part-pill {
   background-color: var(--wash);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--deep) 50%, transparent);
 }
 
 [data-theme="tube-amp"] .badge-beta {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ta-ink);
   background: var(--ta-tint);
@@ -762,20 +808,25 @@
   box-shadow: inset 0 0 0 1px var(--ta-line);
 }
 
-/* A part's colour dot: a round jewel with a thin rim. */
+/* A part's colour dot: a glossy bead of its strong colour. */
 [data-theme="tube-amp"] .swatch {
   border-radius: 50%;
-  background: var(--wash, var(--ta-sunken));
-  box-shadow: inset 0 0 0 1.5px var(--ta-line);
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--ta-sheen) 75%, transparent), transparent 50%), var(--deep, var(--wash, var(--ta-sunken)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ta-shadow) 30%, transparent);
 }
 
-/* ---------- Progress: an amber filament in a slot ---------- */
-[data-theme="tube-amp"] .progress-bar.sketch {
-  height: 14px;
-  border: 1px solid var(--ta-line);
-  border-radius: 7px;
+[data-theme="tube-amp"] .channel-silent .swatch {
   background: var(--ta-sunken);
-  box-shadow: inset 0 2px 2px color-mix(in srgb, var(--ta-shadow) 22%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--ta-ink-muted);
+}
+
+/* ---------- Progress: an amber filament in a glass slot ---------- */
+[data-theme="tube-amp"] .progress-bar.sketch {
+  height: 12px;
+  border: 1px solid var(--ta-line);
+  border-radius: 6px;
+  background: var(--ta-sunken);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ta-shadow) 28%, transparent);
   overflow: hidden;
 }
 
@@ -785,7 +836,8 @@
 
 [data-theme="tube-amp"] .progress-fill {
   border-radius: 0;
-  background: linear-gradient(var(--ta-primary-hover), var(--ta-primary) 60%, color-mix(in srgb, var(--ta-primary) 75%, var(--ta-shadow)));
+  background: var(--ta-gloss), var(--ta-primary);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ta-primary) 70%, transparent);
   transform: none;
   clip-path: inset(0 calc(100% - var(--pct, 0%)) 0 0);
 }
@@ -799,10 +851,81 @@
   background-repeat: no-repeat;
 }
 
-/* ---------- Mixer rows and the drop zone: straight, no misregistration ---------- */
+/* ---------- Mixer rows: a hairline between them; the row M and S act on is a selected track
+   (its outline and an amber bar on its left edge) ---------- */
 [data-theme="tube-amp"] .channel::after {
   transform: none;
   border-radius: var(--radius-box);
+}
+
+[data-theme="tube-amp"] .channel-focused::after {
+  background: color-mix(in srgb, var(--ta-sunken) 60%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ta-line), inset 3px 0 0 var(--ta-primary);
+}
+
+/* The lanes: each part is a region of its colour, a crisp waveform inside in the part's strong
+   colour (denser at its peaks, a light along its top). Once played the waveform is solid and the
+   region darkens a little behind it. The playhead is an amber line, lit, with a cap. Read by the
+   canvas (waveformPaint.ts). */
+[data-theme="tube-amp"] .waveform-wrap {
+  --wave-wobble: 0;
+  --wave-fill: color-mix(in srgb, var(--deep) 45%, var(--wash));
+  --wave-fill-edge: var(--deep);
+  --wave-line: none;
+  --wave-sheen: color-mix(in srgb, var(--ta-sheen) 55%, transparent);
+  --wave-played: fill;
+  --wave-played-fill: var(--deep);
+  --wave-played-edge: color-mix(in srgb, var(--deep) 80%, var(--ta-ink));
+  --wave-dimmed: var(--ta-ink-muted);
+  border-radius: 6px;
+  background: linear-gradient(color-mix(in srgb, var(--wash) 70%, var(--ta-sheen)), var(--wash) 40%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--deep) 60%, transparent), inset 0 1px 0 color-mix(in srgb, var(--ta-sheen) 40%, transparent);
+}
+
+[data-theme="tube-amp"] .waveform-played {
+  background: color-mix(in srgb, var(--deep) 16%, transparent);
+}
+
+[data-theme="tube-amp"] .waveform-dimmed {
+  background: var(--ta-sunken);
+  box-shadow: inset 0 0 0 1px var(--ta-line-faint);
+}
+
+[data-theme="tube-amp"] .waveform-dimmed .waveform-played {
+  background: none;
+}
+
+[data-theme="tube-amp"] .playhead {
+  border-inline-start: 2px solid var(--ta-primary);
+  margin-left: -1px;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--ta-primary) 80%, transparent));
+}
+
+[data-theme="tube-amp"] .playhead::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -6px;
+  width: 10px;
+  height: 6px;
+  border-radius: 0 0 3px 3px;
+  background: var(--ta-primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ta-primary) 50%, var(--ta-ink));
+}
+
+[data-theme="tube-amp"] .waveform-dimmed .playhead {
+  border-inline-start-color: var(--ta-ink-muted);
+  filter: none;
+}
+
+[data-theme="tube-amp"] .waveform-dimmed .playhead::before {
+  background: var(--ta-ink-muted);
+  box-shadow: none;
+}
+
+[data-theme="tube-amp"] .loop-band {
+  border-color: var(--ta-primary-text);
+  background: color-mix(in srgb, var(--ta-primary) 22%, transparent);
 }
 
 [data-theme="tube-amp"] .drop-overlay-text {
@@ -810,38 +933,67 @@
   border-radius: var(--radius-wash);
 }
 
-/* ---------- The top bar and the player bar: the cabinet's top and its foot ---------- */
-[data-theme="tube-amp"] .player-bar {
-  background-image: var(--ta-weave);
-  background-size: auto;
-  background-repeat: repeat;
+/* ---------- The top bar and the transport: brushed aluminium by day, walnut at night ---------- */
+[data-theme="tube-amp"] .topbar {
+  background-color: var(--ta-ground);
+  background-image: var(--ta-bar);
+  box-shadow: 0 1px 0 var(--ta-bar-edge), 0 6px 16px -12px color-mix(in srgb, var(--ta-shadow) 50%, transparent);
 }
 
-/* ---------- Utilities: a side panel with the piping along its inner edge ---------- */
+[data-theme="tube-amp"] .topbar .divider {
+  display: none;
+}
+
+[data-theme="tube-amp"] .topbar-inner {
+  padding-bottom: var(--space-3);
+}
+
+[data-theme="tube-amp"] .player-bar {
+  background-color: var(--ta-ground);
+  background-image: var(--ta-bar);
+  background-repeat: repeat;
+  background-size: auto;
+  background-position: 0 0;
+}
+
+/* Figures on an amber LCD: the playback time, the tempo, the tuner's note. */
+[data-theme="tube-amp"] .player-bar .time {
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: linear-gradient(color-mix(in srgb, var(--ta-lcd-ink) 6%, var(--ta-lcd)), var(--ta-lcd));
+  box-shadow: inset 0 1px 3px var(--ta-lcd-edge), 0 1px 0 color-mix(in srgb, var(--ta-sheen) 45%, transparent);
+  color: var(--ta-lcd-ink);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  text-align: center;
+  text-shadow: 0 0 6px var(--ta-lcd-glow);
+}
+
+/* ---------- Utilities: a side panel, an edge of light along its inner side ---------- */
 [data-theme="tube-amp"] .utilities-panel {
   background-color: var(--ta-raised);
-  box-shadow: -2px 0 0 var(--ta-piping), var(--shadow-float);
+  background-image: none;
+  box-shadow: -1px 0 0 var(--ta-edge), var(--shadow-float);
 }
 
 [data-theme="tube-amp"] .utilities-panel[data-dock="docked"] {
-  box-shadow: -2px 0 0 var(--ta-piping);
+  box-shadow: -1px 0 0 var(--ta-edge), inset 1px 0 0 color-mix(in srgb, var(--ta-sheen) 60%, transparent);
 }
 
-/* ---------- The tuner: a backlit meter face ----------
+/* ---------- The tuner: a backlit meter face in a metal bezel ----------
    Its own warm cream in both grounds, with its own ink, as a real meter is lit from behind
-   whatever the room. The arc, ticks and figures in the meter's ink, the needle dark with a
-   brass pivot; in tune the needle, centre and zone turn the meter's green; out of tune the sign
-   on that side lights red. */
+   whatever the room. In tune the needle, centre and zone turn the meter's green; out of tune
+   the sign on that side lights red. The note is on the LCD. */
 [data-theme="tube-amp"] .tuner-gauge {
   padding: 8px 10px 2px;
-  border-radius: 12px 12px 6px 6px;
+  border-radius: 12px 12px 8px 8px;
   background: radial-gradient(ellipse 70% 90% at 50% 100%, var(--ta-meter-glow), var(--ta-meter-face) 70%);
-  box-shadow: inset 0 0 0 1.5px var(--ta-meter-edge), inset 0 3px 8px color-mix(in srgb, var(--ta-meter-ink) 18%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ta-meter-edge), inset 0 3px 8px color-mix(in srgb, var(--ta-meter-ink) 22%, transparent), 0 0 0 3px var(--ta-face-bottom), 0 0 0 4px var(--ta-line-faint);
 }
 
 [data-theme="tube-amp"] .tg-arc {
   stroke: var(--ta-meter-ink);
-  stroke-width: 1.5px;
+  stroke-width: 1.25px;
 }
 
 [data-theme="tube-amp"] .tg-tick {
@@ -877,13 +1029,13 @@
 }
 
 [data-theme="tube-amp"] .tg-needle line {
-  stroke: var(--ta-meter-ink);
+  stroke: var(--ta-meter-red);
 }
 
 [data-theme="tube-amp"] .tg-needle circle {
   fill: var(--ta-meter-brass);
   stroke: var(--ta-meter-ink);
-  stroke-width: 1.5px;
+  stroke-width: 1px;
 }
 
 [data-theme="tube-amp"] .tuner-readout[data-state="in-tune"] .tg-zone {
@@ -899,6 +1051,21 @@
 [data-theme="tube-amp"] .tuner-readout[data-state="in-tune"] .tg-mark,
 [data-theme="tube-amp"] .tuner-readout[data-state="in-tune"] .tg-needle circle {
   fill: var(--ta-meter-ok);
+}
+
+[data-theme="tube-amp"] .tuner-note {
+  margin-top: var(--space-2);
+  padding: 2px 16px 4px;
+  border-radius: 8px;
+  background: linear-gradient(color-mix(in srgb, var(--ta-lcd-ink) 6%, var(--ta-lcd)), var(--ta-lcd));
+  box-shadow: inset 0 1px 4px var(--ta-lcd-edge), 0 1px 0 color-mix(in srgb, var(--ta-sheen) 45%, transparent);
+  color: var(--ta-lcd-ink);
+  font-weight: 600;
+  text-shadow: 0 0 10px var(--ta-lcd-glow);
+}
+
+[data-theme="tube-amp"] .tuner-readout[data-state="in-tune"] .tuner-note {
+  color: var(--ta-lcd-ink);
 }
 
 [data-theme="tube-amp"] .tuner-cents-value,
@@ -918,10 +1085,42 @@
   color: var(--ta-success-fg);
 }
 
+/* The tuner's signal dot: a pilot lamp that glows amber while it hears sound. */
+[data-theme="tube-amp"] .tuner-signal {
+  --signal: var(--ta-primary);
+  box-shadow: inset 0 0 0 1px var(--ta-line), inset 0 1px 2px color-mix(in srgb, var(--ta-shadow) 25%, transparent);
+}
+
+[data-theme="tube-amp"] .tuner-signal[data-level="1"],
+[data-theme="tube-amp"] .tuner-signal[data-level="2"],
+[data-theme="tube-amp"] .tuner-signal[data-level="3"] {
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--ta-sheen) 80%, transparent), transparent 55%), var(--signal);
+}
+
+[data-theme="tube-amp"] .tuner-signal[data-level="1"] {
+  opacity: 0.6;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ta-primary) 50%, var(--ta-ink));
+}
+
+[data-theme="tube-amp"] .tuner-signal[data-level="2"],
+[data-theme="tube-amp"] .tuner-signal[data-level="3"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ta-primary) 50%, var(--ta-ink)), 0 0 8px 1px color-mix(in srgb, var(--ta-primary) 70%, transparent);
+  animation-name: ta-signal-glow;
+}
+
+@keyframes ta-signal-glow {
+  to {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ta-primary) 50%, var(--ta-ink)), 0 0 14px 3px color-mix(in srgb, var(--ta-primary) 35%, transparent);
+  }
+}
+
 /* ---------- Windows high contrast: the plates' faces are backgrounds it removes; their edges
-   are real borders and stay. The meter face gets a border of its own. ---------- */
+   are real borders and stay. The meter face and the LCD get borders of their own. ---------- */
 @media (forced-colors: active) {
-  [data-theme="tube-amp"] .tuner-gauge {
+  [data-theme="tube-amp"] .tuner-gauge,
+  [data-theme="tube-amp"] .tuner-note,
+  [data-theme="tube-amp"] .player-bar .time,
+  [data-theme="tube-amp"] .waveform-wrap {
     border: 1px solid CanvasText;
   }
 

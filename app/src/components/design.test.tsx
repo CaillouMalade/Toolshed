@@ -87,7 +87,7 @@ describe("notices and icons", () => {
     const exact = svg(wobbledIcon("play", 22, true));
     expect(exact).toContain('d="M8.5 5.2 C 12 7.2, 15.5 9.6, 19 12 C 15.5 14.6, 12 16.8, 8.3 18.9 Z"');
     expect(svg(wobbledIcon("play", 22))).not.toBe(exact);
-    expect(THEMES.filter((t) => isCrisp(t.id)).map((t) => t.id)).toEqual(["glass", "analog-digital", "ultramarine"]);
+    expect(THEMES.filter((t) => isCrisp(t.id)).map((t) => t.id)).toEqual(["glass", "analog-digital", "ultramarine", "tube-amp"]);
   });
 });
 
