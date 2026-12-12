@@ -2747,3 +2747,14 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
   (Tube Amp); variable-font axes in WebKit (Bitcount's dot shape, Doto's roundness, Martian Mono's
   width, Geologica's sharpness); the TTF fonts of Analog-Digital in WebKit; container queries and
   the docked Utilities panel in older Safari.
+
+## 2026-12-12: v0.5.0-beta.4 released (pre-release, from `themes-all`)
+
+- Arthur said go ahead. `themes-all` (Utilities v2, open tunings, six themes) got the version bump
+  in `9af8edb`, was pushed to `nightly` (fast-forward from 9e11af9; the Gmail base 7d8ecaa is not
+  an ancestor) and tagged `v0.5.0-beta.4`. Notes: `docs/releases/v0.5.0-beta.4.md`.
+- Before the push: `npm run typecheck` clean, `vitest run --maxWorkers=2` 957 passed, 1 skipped.
+- Release run 48943193988: tests on macOS and Windows, the Apple Silicon .dmg (22.8 MB) and the
+  Windows installer all succeeded, no retry needed. Published as a pre-release, not Latest; the
+  .dmg link answers 200.
+- Not checked: the Mac look and sound (see the release notes); Android was not rebuilt.
