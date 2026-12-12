@@ -212,6 +212,15 @@
   --stem-guitar: var(--color-mint);     --stem-guitar-hatch: var(--color-hatch-mint);
   --stem-piano: var(--color-lavender);  --stem-piano-hatch: var(--color-hatch-lavender);
   --stem-other: var(--color-butter);    --stem-other-hatch: var(--color-hatch-butter);
+  /* The parts' strong colours, for the lanes' glass and the parts' beads (themes-polish): each
+     3.3:1 or more on the face and the well (dark: 4.5:1), the six apart in OKLab, also under
+     simulated colour blindness (stemLanes.test.ts). */
+  --stem-vocals-deep: #82396D;
+  --stem-drums-deep: #AB5637;
+  --stem-bass-deep: #07617C;
+  --stem-guitar-deep: #1D8C5E;
+  --stem-piano-deep: #716CBB;
+  --stem-other-deep: #605A06;
 
   /* ---------- Type: words in the sans, labels in the mono, numbers in dots (mono) ---------- */
   --font-hand: var(--sgl-font-sans);
@@ -293,6 +302,12 @@
     --color-hatch-mint: #79B192;
     --color-hatch-sky: #84A7C9;
     --color-hatch-lavender: #A396D0;
+    --stem-vocals-deep: #EE94BF;
+    --stem-drums-deep: #C26B4C;
+    --stem-bass-deep: #35B1DA;
+    --stem-guitar-deep: #669649;
+    --stem-piano-deep: #9772C0;
+    --stem-other-deep: #D2B152;
   }
 }
 
@@ -1067,6 +1082,75 @@ html.android[data-theme="glass"] .topbar {
   box-shadow: inset 0 0 0 1.5px var(--sgl-ink);
 }
 
+/* The lanes: glass tubes. Each waveform is clear glass tinted by the part (its colour denser at
+   the walls, a white highlight along the top) in a shallow glass well, and fills solid with the
+   part's colour once played, under an ink line. The playhead is the pack's one signal colour, a
+   thin lit line with a lens at its top. No pencil wobble. Read by the canvas (waveformPaint.ts). */
+[data-theme="glass"] .waveform-wrap {
+  --wave-wobble: 0;
+  --wave-fill: color-mix(in srgb, var(--deep) 18%, transparent);
+  --wave-fill-edge: color-mix(in srgb, var(--deep) 55%, transparent);
+  --wave-line: var(--deep);
+  --waveform-line: 1.25;
+  --wave-sheen: var(--sgl-spec-lo);
+  --wave-played: fill;
+  --wave-played-fill: color-mix(in srgb, var(--deep) 70%, transparent);
+  --wave-played-edge: var(--deep);
+  --wave-played-line: var(--sgl-ink);
+  --wave-dimmed: var(--sgl-ink-soft);
+  border-radius: var(--sgl-radius-sm);
+  background: var(--sgl-fill);
+  box-shadow: inset 0 0 0 1px var(--sgl-hairline), inset 0 1px 0 var(--sgl-spec-lo);
+}
+
+/* The volume's handle in the part's strong colour, like its dot. */
+[data-theme="glass"] .channel .volume {
+  --thumb: var(--deep);
+}
+
+[data-theme="glass"] .playhead {
+  border-inline-start: 1.5px solid var(--sgl-signal);
+  box-shadow: -2px 0 8px -2px var(--sgl-signal);
+}
+
+[data-theme="glass"] .playhead::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: -4.75px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sgl-signal);
+  box-shadow: 0 0 0 1.5px var(--sgl-spec-hi), 0 0 8px var(--sgl-signal);
+}
+
+[data-theme="glass"] .waveform-dimmed .playhead {
+  border-inline-start-color: var(--sgl-ink-soft);
+  box-shadow: none;
+}
+
+[data-theme="glass"] .waveform-dimmed .playhead::before {
+  background: var(--sgl-ink-soft);
+  box-shadow: 0 0 0 1.5px var(--sgl-spec-hi);
+}
+
+[data-theme="glass"] .loop-band {
+  border-color: var(--sgl-ink);
+  background: var(--sgl-lens);
+}
+
+/* A part's dot: a bead of its colour. */
+[data-theme="glass"] .channel .swatch {
+  background: var(--deep);
+  box-shadow: inset 0 1px 1px var(--sgl-spec-lo), 0 0 0 1px var(--sgl-hairline);
+}
+
+[data-theme="glass"] .channel-silent .swatch {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--sgl-ink-soft);
+}
+
 [data-theme="glass"] .drop-overlay {
   background: var(--sgl-backdrop);
   -webkit-backdrop-filter: blur(var(--sgl-blur));
@@ -1180,6 +1264,11 @@ html.android[data-theme="glass"] .utilities-panel::before {
   --wash: var(--sgl-lens);
   color: var(--color-ink);
   font-weight: var(--weight-semibold);
+}
+
+/* The tuner's signal dot: a bead of ink, its halo the glass's light. */
+[data-theme="glass"] .tuner-signal {
+  --signal: var(--sgl-ink);
 }
 
 /* ---------- Windows high contrast: the glass layers go, real borders come ---------- */

@@ -205,6 +205,12 @@
   --stem-guitar: var(--ad-stem-guitar);  --stem-guitar-hatch: var(--ad-stem-guitar-hatch);
   --stem-piano: var(--ad-stem-piano);    --stem-piano-hatch: var(--ad-stem-piano-hatch);
   --stem-other: var(--ad-stem-other);    --stem-other-hatch: var(--ad-stem-other-hatch);
+  --stem-vocals-deep: var(--ad-stem-vocals-deep);
+  --stem-drums-deep: var(--ad-stem-drums-deep);
+  --stem-bass-deep: var(--ad-stem-bass-deep);
+  --stem-guitar-deep: var(--ad-stem-guitar-deep);
+  --stem-piano-deep: var(--ad-stem-piano-deep);
+  --stem-other-deep: var(--ad-stem-other-deep);
 
   /* ---------- Type: Host Grotesk to read, Azeret Mono for labels, buttons and figures ---------- */
   --font-hand: var(--ad-font-sans);
@@ -275,6 +281,16 @@
   --ad-stem-guitar: #D1EBD5;  --ad-stem-guitar-hatch: #7B897D;
   --ad-stem-piano: #E7DDFA;   --ad-stem-piano-hatch: #878292;
   --ad-stem-other: #E6E5C7;   --ad-stem-other-hatch: #878676;
+  /* The parts' strong colours, for the bars of the lanes and the parts' lamps (themes-polish):
+     the six hues, each lightness picked so every one is 3.3:1 or more on the surface and the well
+     (dark: 4.5:1) and the six stay apart in OKLab, also under simulated protanopia, deuteranopia
+     and tritanopia (stemLanes.test.ts). */
+  --ad-stem-vocals-deep: #A83876;
+  --ad-stem-drums-deep: #903A03;
+  --ad-stem-bass-deep: #027797;
+  --ad-stem-guitar-deep: #416407;
+  --ad-stem-piano-deep: #4B46AE;
+  --ad-stem-other-deep: #99740E;
 
   /* ---------- The scale: a baseline, a major tick every 30px, a minor one every 6px ---------- */
   --ad-scale:
@@ -307,6 +323,12 @@
     --ad-stem-guitar: #092411;  --ad-stem-guitar-hatch: #667669;
     --ad-stem-piano: #221832;   --ad-stem-piano-hatch: #756E7C;
     --ad-stem-other: #221F00;   --ad-stem-other-hatch: #75735E;
+    --ad-stem-vocals-deep: #D863A0;
+    --ad-stem-drums-deep: #C27405;
+    --ad-stem-bass-deep: #0E94BA;
+    --ad-stem-guitar-deep: #14CC95;
+    --ad-stem-piano-deep: #ACA9FE;
+    --ad-stem-other-deep: #DEBB19;
     --ad-hairline-tick: rgba(111, 110, 104, 0.6);
   }
 }
@@ -1014,6 +1036,75 @@
   font-weight: 600;
 }
 
+/* The lanes: an instrument's display. Each waveform is a peak meter in a sunken well with a
+   graticule (a division every tenth, the centre line): thin bars in the part's strong colour,
+   drawn twice as thick once played, and the playhead is the accent needle with its pointer.
+   Read by the canvas (waveformPaint.ts). */
+[data-theme="analog-digital"] .waveform-wrap {
+  --wave-mode: bars;
+  --wave-bar: 1;
+  --wave-gap: 2;
+  --wave-played: fill;
+  --wave-played-bar: 2;
+  --wave-fill: var(--deep);
+  --wave-played-fill: var(--deep);
+  --wave-centre: var(--ad-line);
+  --wave-dimmed: var(--ad-ink-muted);
+  border-radius: var(--ad-radius-md);
+  background:
+    repeating-linear-gradient(90deg, var(--ad-hairline-tick) 0 1px, transparent 1px 10%) left bottom / 100% 4px no-repeat,
+    repeating-linear-gradient(90deg, var(--ad-hairline-tick) 0 1px, transparent 1px 10%) left top / 100% 4px no-repeat,
+    var(--ad-sunken);
+  box-shadow: inset 0 0 0 1px var(--color-line-faint);
+}
+
+/* The volume's handle in the part's strong colour, like its dot. */
+[data-theme="analog-digital"] .channel .volume {
+  --thumb: var(--deep);
+}
+
+[data-theme="analog-digital"] .playhead {
+  border-inline-start: 2px solid var(--ad-accent);
+  margin-left: -1px;
+}
+
+[data-theme="analog-digital"] .playhead::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -6px;
+  width: 10px;
+  height: 7px;
+  background: var(--ad-accent);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+[data-theme="analog-digital"] .waveform-dimmed .playhead {
+  border-inline-start-color: var(--ad-ink-muted);
+}
+
+[data-theme="analog-digital"] .waveform-dimmed .playhead::before {
+  background: var(--ad-ink-muted);
+}
+
+/* The A-B loop: square brackets in ink, the selection grey between. */
+[data-theme="analog-digital"] .loop-band {
+  border-color: var(--ad-ink);
+  background: color-mix(in srgb, var(--ad-ink) 10%, transparent);
+}
+
+/* The part's dot: a square lamp in the part's strong colour, dark while the part is not heard. */
+[data-theme="analog-digital"] .channel .swatch {
+  border-radius: 2px;
+  background: var(--deep);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ad-ink) 25%, transparent);
+}
+
+[data-theme="analog-digital"] .channel-silent .swatch {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ad-ink-muted);
+}
+
 [data-theme="analog-digital"] .drop-overlay-text {
   border-color: var(--ad-line);
   border-radius: var(--ad-radius-lg);
@@ -1201,6 +1292,13 @@
   [data-theme="analog-digital"] .dialog[open] {
     animation: none;
   }
+}
+
+/* The tuner's signal dot: the accent lamp. */
+[data-theme="analog-digital"] .tuner-signal {
+  --signal: var(--ad-accent);
+  width: 10px;
+  height: 10px;
 }
 
 /* ---------- Windows high contrast: no grain, no unlit dots, real borders stay ---------- */

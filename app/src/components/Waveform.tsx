@@ -1,8 +1,8 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { useScheme } from "../design/scheme";
 import { useTheme } from "../design/theme";
-import { traceWaveform, waveformShape } from "../mixer/waveformShape";
 import { usePlayheadFrame, type Playhead } from "../playhead";
+import { paintLane, paintPlayed, readWaveStyle, waveGeometry } from "./waveformPaint";
 
 interface Props {
   peaks: Float32Array | undefined;
@@ -17,18 +17,36 @@ interface Props {
   loop?: { a: number; b: number | null; on: boolean } | null;
 }
 
-/** How far the wash sits off the pencil outline, in CSS pixels: --wash-x-sm and --wash-y-sm, read
- *  from the page (Sienna Grit puts its flat colour inside the line), these when the page has none. */
-const WASH_DX = 3;
-const WASH_DY = 2;
+/** A CSS colour as the canvas can take it: the page resolves var(), color-mix() and the rest
+ *  through the canvas's own `color` (computed as rgb(), or color() for a mix), so a canvas whose
+ *  parser knows less CSS than the page still gets the colour. */
+function canvasColour(canvas: HTMLCanvasElement): (value: string) => string {
+  const cache = new Map<string, string>();
+  return (value) => {
+    let out = cache.get(value);
+    if (out !== undefined) return out;
+    out = value;
+    if (/\(/.test(value) && !/^(rgba?|hsla?)\(/i.test(value)) {
+      const before = canvas.style.color;
+      canvas.style.color = value;
+      const computed = getComputedStyle(canvas).color;
+      canvas.style.color = before;
+      if (computed) out = computed;
+    }
+    cache.set(value, out);
+    return out;
+  };
+}
 
 /**
- * Mini waveform in pencil: a drawn outline, the part's wash coloured in slightly off the
- * lines, and hatching over what has already been played. The colours come from the CSS
- * custom properties --wash and --hatch of the row (tokens.css), so the canvas follows the
- * design tokens. Both canvases are drawn once per size or state; the playhead and the
- * hatching reveal only move with transforms (set straight on the elements, on their own
- * compositor layers), so a frame of playback re-renders and repaints nothing.
+ * Mini waveform: by default in pencil (a drawn outline, the part's wash coloured in slightly off
+ * the lines, hatching over what has already been played); each theme says how it draws it in its
+ * stylesheet (waveformPaint.ts: a crisp contour, bars, LED cells, what marks the played part).
+ * The colours come from the CSS custom properties of the row (--wash, --hatch, --deep:
+ * describe.ts) and the theme, so the canvas follows the design tokens. Both canvases are drawn
+ * once per size, state, theme or light/dark; the playhead and the reveal of the played part only
+ * move with transforms (set straight on the elements, on their own compositor layers), so a frame
+ * of playback re-renders and repaints nothing.
  */
 export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimmed, onSeekFraction, label, loop }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -64,17 +82,8 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
     const { width, height } = size;
     if (!line || !shade || width <= 0 || height <= 0) return;
     const dpr = window.devicePixelRatio || 1;
-    const styles = getComputedStyle(line);
-    // A token the page lacks falls back to the canvas's own text colour, which follows the theme.
-    const token = (name: string, fallback = "currentcolor") => styles.getPropertyValue(name).trim() || fallback;
-    const offset = (name: string, fallback: number) => {
-      const v = Number.parseFloat(styles.getPropertyValue(name));
-      return Number.isFinite(v) ? v : fallback;
-    };
-    const dx = offset("--wash-x-sm", WASH_DX);
-    const dy = offset("--wash-y-sm", WASH_DY);
-    const shape = waveformShape(peaks, width - dx, height);
-    const mid = height / 2 - dy / 2;
+    const style = readWaveStyle(getComputedStyle(line), canvasColour(line));
+    const geometry = waveGeometry(style, peaks, width, height);
 
     const prepare = (canvas: HTMLCanvasElement) => {
       canvas.width = Math.max(1, Math.round(width * dpr));
@@ -86,50 +95,16 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
       return ctx;
     };
 
-    // Canvas 1: the wash, then the pencil outline over it.
+    // Canvas 1: the waveform as it is before it plays. Canvas 2: as it is once played, over it.
     const ctx = prepare(line);
-    if (ctx) {
-      if (!dimmed) {
-        ctx.beginPath();
-        traceWaveform(ctx, shape, mid, dx, dy);
-        ctx.fillStyle = token("--wash");
-        ctx.fill();
-      }
-      ctx.beginPath();
-      traceWaveform(ctx, shape, mid);
-      ctx.lineWidth = offset("--waveform-line", 1.5);
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
-      // A part that is not heard loses its colour and its line is dashed. The line stays dark
-      // enough to read (the muted ink, 5.3:1 on the card): where the part plays is still worth seeing.
-      ctx.strokeStyle = dimmed ? token("--color-ink-muted") : token("--color-line");
-      ctx.setLineDash(dimmed ? [5, 4] : []);
-      ctx.stroke();
-    }
-
-    // Canvas 2: hatching over the whole wash; only the played part of it is shown.
+    if (ctx) paintLane(ctx, style, geometry, !!dimmed);
     const shadeCtx = prepare(shade);
-    if (shadeCtx && !dimmed) {
-      shadeCtx.beginPath();
-      traceWaveform(shadeCtx, shape, mid, dx, dy);
-      shadeCtx.clip();
-      shadeCtx.beginPath();
-      // Strokes leaning like the pack's hatching (-55deg), 7px apart.
-      const lean = height / Math.tan((55 * Math.PI) / 180);
-      for (let x = -lean; x < width + lean; x += 7) {
-        shadeCtx.moveTo(x, height);
-        shadeCtx.lineTo(x + lean, 0);
-      }
-      shadeCtx.lineWidth = 1.6;
-      shadeCtx.lineCap = "round";
-      shadeCtx.strokeStyle = token("--hatch");
-      shadeCtx.stroke();
-    }
+    if (shadeCtx) paintPlayed(shadeCtx, style, geometry, !!dimmed);
   }, [peaks, dimmed, size, scheme, theme]);
 
-  // Move the playhead and the hatching: only when it moves by a pixel or more on screen.
+  // Move the playhead and the played part: only when it moves by a pixel or more on screen.
   const width = size.width;
-  usePlayheadFrame(playhead, (t) => {
+  const place = (t: number) => {
     const f = duration > 0 && Number.isFinite(t) ? Math.min(1, Math.max(0, t / duration)) : 0;
     const px = Math.round(f * width * 2) / 2;
     if (px === lastPx.current) return;
@@ -138,11 +113,16 @@ export const Waveform = memo(function Waveform({ peaks, playhead, duration, dimm
     if (playedRef.current) playedRef.current.style.transform = `translateX(${-hidden}px)`;
     if (shadeRef.current) shadeRef.current.style.transform = `translateX(${hidden}px)`;
     if (headRef.current) headRef.current.style.transform = `translateX(${px}px)`;
-  });
-  // A new size or duration places them again at once.
+  };
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  usePlayheadFrame(playhead, place);
+  // A new size or duration places them again at once, where the playhead is now (before the
+  // first measure the width is 0, and nothing else would move them until playback did).
   useEffect(() => {
     lastPx.current = -1;
-  }, [width, duration]);
+    placeRef.current(playhead.get());
+  }, [width, duration, playhead]);
 
   return (
     <div

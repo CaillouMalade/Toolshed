@@ -122,6 +122,14 @@
   --um-stem-guitar-hatch: #999BAB;
   --um-stem-piano-hatch: #95A19E;
   --um-stem-other-hatch: #9FAA80;
+  /* The parts' LED colours, for the lanes' cells (themes-polish): the six hues at OKLCH C 0.15,
+     3.3:1 or more on the surface, the paper and the well. */
+  --um-stem-vocals-deep: #C85578;
+  --um-stem-drums-deep: #AF6B00;
+  --um-stem-bass-deep: #1285A7;
+  --um-stem-guitar-deep: #6C72D6;
+  --um-stem-piano-deep: #1F8E41;
+  --um-stem-other-deep: #75830E;
 
   /* Pictures that hold a colour (an SVG background cannot read a token): the select's pixel
      chevron in ink, and the dotted rule in the faint line, one pixel on, one off. */
@@ -171,6 +179,12 @@
     --um-stem-guitar-hatch: #545675;
     --um-stem-piano-hatch: #48585A;
     --um-stem-other-hatch: #575D55;
+    --um-stem-vocals-deep: #E67897;
+    --um-stem-drums-deep: #D58A28;
+    --um-stem-bass-deep: #17A7D2;
+    --um-stem-guitar-deep: #8992F2;
+    --um-stem-piano-deep: #50AE64;
+    --um-stem-other-deep: #92A32C;
     --um-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath fill='%23ECEDF4' d='M2 3h2v1h-2zM8 3h2v1h-2zM3 4h2v1h-2zM7 4h2v1h-2zM4 5h4v1h-4zM5 6h2v1h-2z'/%3E%3C/svg%3E");
     --um-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Cdefs%3E%3Cpattern id='d' width='6' height='6' patternUnits='userSpaceOnUse'%3E%3Crect y='1.5' width='3' height='3' fill='%23353849'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='100%25' height='100%25' fill='url(%23d)'/%3E%3C/svg%3E");
   }
@@ -235,6 +249,12 @@
   --stem-guitar: var(--um-stem-guitar);    --stem-guitar-hatch: var(--um-stem-guitar-hatch);
   --stem-piano: var(--um-stem-piano);      --stem-piano-hatch: var(--um-stem-piano-hatch);
   --stem-other: var(--um-stem-other);      --stem-other-hatch: var(--um-stem-other-hatch);
+  --stem-vocals-deep: var(--um-stem-vocals-deep);
+  --stem-drums-deep: var(--um-stem-drums-deep);
+  --stem-bass-deep: var(--um-stem-bass-deep);
+  --stem-guitar-deep: var(--um-stem-guitar-deep);
+  --stem-piano-deep: var(--um-stem-piano-deep);
+  --stem-other-deep: var(--um-stem-other-deep);
 
   /* ---------- Type: smooth for everything read; the pixel face only in the rules below ---------- */
   --font-hand: var(--um-font-body);
@@ -1046,6 +1066,76 @@
   transform: none;
 }
 
+/* The lanes: an LED matrix. Each waveform is a grid of 3 px cells in the part's LED colour,
+   dithered (every other cell lit, the pack's checker) until it is played, then solid; a part not
+   heard is a checker of grey. The playhead is an ultramarine line with the pack's square
+   selection handles at both ends. Read by the canvas (waveformPaint.ts). */
+[data-theme="ultramarine"] .waveform-wrap {
+  --wave-mode: cells;
+  --wave-bar: 3;
+  --wave-gap: 1;
+  --wave-cell: 3;
+  --wave-unplayed: dither;
+  --wave-played: fill;
+  --wave-fill: var(--deep);
+  --wave-played-fill: var(--deep);
+  --wave-dimmed: var(--um-ink-muted);
+}
+
+/* The volume's handle in the part's strong colour, like its dot. */
+[data-theme="ultramarine"] .channel .volume {
+  --thumb: var(--deep);
+}
+
+[data-theme="ultramarine"] .playhead {
+  border-inline-start: 2px solid var(--um-primary);
+}
+
+[data-theme="ultramarine"] .playhead::before,
+[data-theme="ultramarine"] .playhead::after {
+  content: "";
+  position: absolute;
+  left: -4px;
+  width: 6px;
+  height: 6px;
+  background: var(--um-primary);
+}
+
+[data-theme="ultramarine"] .playhead::before {
+  top: 0;
+}
+
+[data-theme="ultramarine"] .playhead::after {
+  bottom: 0;
+}
+
+[data-theme="ultramarine"] .waveform-dimmed .playhead {
+  border-inline-start-color: var(--um-ink-muted);
+}
+
+[data-theme="ultramarine"] .waveform-dimmed .playhead::before,
+[data-theme="ultramarine"] .waveform-dimmed .playhead::after {
+  background: var(--um-ink-muted);
+}
+
+/* The A-B loop: square brackets, a checker of the selection tint between. */
+[data-theme="ultramarine"] .loop-band {
+  border-color: var(--um-primary);
+  background: repeating-conic-gradient(color-mix(in srgb, var(--um-primary) 22%, transparent) 0 25%, transparent 0 50%) 0 0 / 4px 4px;
+}
+
+/* A part's dot: a square LED; dark (an empty square) while the part is not heard. */
+[data-theme="ultramarine"] .channel .swatch {
+  border-radius: 0;
+  background: var(--deep);
+  box-shadow: none;
+}
+
+[data-theme="ultramarine"] .channel-silent .swatch {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--um-ink-muted);
+}
+
 [data-theme="ultramarine"] .drop-overlay-text {
   border-color: var(--um-line);
   border-radius: 0;
@@ -1119,6 +1209,17 @@
 [data-theme="ultramarine"] .tuner-ref .tuner-string {
   font-family: var(--um-font-ui);
   font-stretch: var(--um-ui-width);
+}
+
+/* The tuner's signal dot: a square LED in ultramarine that blinks in frames, not a glide. */
+[data-theme="ultramarine"] .tuner-signal {
+  --signal: var(--um-primary);
+  border-radius: 0;
+}
+
+[data-theme="ultramarine"] .tuner-signal[data-level="2"],
+[data-theme="ultramarine"] .tuner-signal[data-level="3"] {
+  animation-timing-function: steps(2, jump-none);
 }
 
 /* ---------- Windows high contrast: the boxes are backgrounds, which it drops, so each gets a

@@ -62,10 +62,13 @@ const drawn = () =>
       const c = document.querySelector(sel);
       if (!c || !c.width) return null;
       const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
-      // The colour that covers most of the drawing (ignoring transparent pixels).
-      const counts = new Map();
-      for (let i = 0; i < d.length; i += 16) if (d[i + 3] > 200) { const k = d[i] + "," + d[i + 1] + "," + d[i + 2]; counts.set(k, (counts.get(k) || 0) + 1); }
-      return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+      // The mean colour of the drawing, each pixel weighted by how much of it is covered. Not the
+      // most common colour, and not the mean of the opaque pixels: a gradient (Tube Amp's
+      // waveforms) has no stable most common colour, and a thin line over a see-through fill
+      // (Super Glass) has opaque pixels only where the anti-aliasing puts them.
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let i = 0; i < d.length; i += 16) { const a = d[i + 3]; r += d[i] * a; g += d[i + 1] * a; b += d[i + 2] * a; n += a; }
+      return n ? Math.round(r / n) + "," + Math.round(g / n) + "," + Math.round(b / n) : null;
     };
     return {
       // The screen (a run in progress becomes the mixer while it is photographed).
@@ -102,6 +105,13 @@ async function switchTo(value) {
   }
 }
 
+/**
+ * The same colour, give or take a few levels: a canvas drawn again after the page read its pixels
+ * back is drawn by the CPU instead of the GPU (Chromium's heuristic), so its anti-aliased edges,
+ * and so the mean colour, can move by a few levels. A theme switch moves it by far more.
+ */
+const near = (a, b) => a === b || (typeof a === "string" && typeof b === "string" && a.split(",").every((v, i) => Math.abs(Number(v) - Number(b.split(",")[i])) <= 8));
+
 /** Photograph the page in light, switch to dark, check the drawings followed, photograph again. */
 async function pair(name, { expectCanvas = false } = {}) {
   const light = await switchTo("light");
@@ -123,7 +133,7 @@ async function pair(name, { expectCanvas = false } = {}) {
   if (back.phase !== light.phase) {
     check(back.paper === light.paper, `${name}: back to light, the same paper as before (the screen went from ${light.phase} to ${back.phase} meanwhile)`);
   } else {
-    check(back.paper === light.paper && back.waveform === light.waveform && back.tab === light.tab, `${name}: back to light, the same paper, waveform and tab as before (${JSON.stringify([light.paper, light.waveform, light.tab])} / ${JSON.stringify([back.paper, back.waveform, back.tab])})`);
+    check(back.paper === light.paper && near(back.waveform, light.waveform) && near(back.tab, light.tab), `${name}: back to light, the same paper, waveform and tab as before (${JSON.stringify([light.paper, light.waveform, light.tab])} / ${JSON.stringify([back.paper, back.waveform, back.tab])})`);
   }
   return dark;
 }

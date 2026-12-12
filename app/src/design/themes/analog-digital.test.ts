@@ -38,7 +38,7 @@ const STEMS = ["vocals", "drums", "bass", "guitar", "piano", "other"];
 
 describe("Analog-Digital: the pack's values", () => {
   it("is in the registry, following Appearance", () => {
-    expect(THEMES.find((t) => t.id === "analog-digital")).toEqual({ id: "analog-digital", label: "Analog-Digital", schemes: ["light", "dark"] });
+    expect(THEMES.find((t) => t.id === "analog-digital")).toEqual({ id: "analog-digital", label: "Analog-Digital", schemes: ["light", "dark"], crisp: true });
   });
 
   it("mirrors the Signal palette's base, surface, sunken, ink, line and accent in both grounds", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { traceWaveform, WAVEFORM_MARGIN, waveformShape, type PathTarget } from "./waveformShape";
+import { traceTopEdge, traceWaveform, WAVEFORM_MARGIN, waveformBars, waveformShape, type PathTarget } from "./waveformShape";
 
 const peaksOf = (values: number[]) => Float32Array.from(values);
 
@@ -113,5 +113,73 @@ describe("tracing the outline", () => {
     expect(b.calls.length).toBe(a.calls.length);
     expect(b.calls[0][1]).toBeCloseTo((a.calls[0][1] as number) + 3, 4);
     expect(b.calls[0][2]).toBeCloseTo((a.calls[0][2] as number) + 2, 4);
+  });
+});
+
+describe("crisp outlines, bars and LED cells (themes-polish)", () => {
+  it("draws an even line with no wobble: the true height, the two lines mirror images", () => {
+    const peaks = peaksOf(new Array(200).fill(0.6));
+    const even = waveformShape(peaks, 200, 44, 3, 0);
+    const reach = 44 / 2 - WAVEFORM_MARGIN;
+    for (const v of even.top.slice(1, -1)) expect(v).toBeCloseTo(0.6 * reach, 5);
+    expect([...even.top]).toEqual([...even.bottom]);
+    // The default is the pencil's wobble, as before.
+    expect([...waveformShape(peaks, 200, 44).top]).toEqual([...waveformShape(peaks, 200, 44, 3, 1).top]);
+  });
+
+  it("lays bars on whole pixels, one every bar + gap, centred in the width", () => {
+    const bars = waveformBars(peaksOf(new Array(300).fill(0.5)), 100, 44, { bar: 2, gap: 1 });
+    expect(bars.length).toBe(33);
+    for (const b of bars) {
+      expect(Number.isInteger(b.x)).toBe(true);
+      expect(b.width).toBe(2);
+    }
+    expect(bars[1].x - bars[0].x).toBe(3);
+    const left = bars[0].x;
+    const right = 100 - (bars.at(-1)!.x + 2);
+    expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
+  });
+
+  it("makes a bar as tall as the loudest moment under it, a silent one a sliver", () => {
+    const peaks = new Float32Array(1000);
+    peaks[500] = 1;
+    const bars = waveformBars(peaks, 100, 44, { bar: 2, gap: 1 });
+    const tallest = bars.reduce((a, b) => (b.reach > a.reach ? b : a));
+    expect(tallest.reach).toBe(Math.round(44 / 2 - WAVEFORM_MARGIN / 2));
+    expect(tallest.x).toBeGreaterThan(40);
+    expect(tallest.x).toBeLessThan(60);
+    expect(bars[0].reach).toBe(1);
+    expect(waveformBars(undefined, 60, 44, { bar: 2, gap: 1 }).every((b) => b.reach === 1)).toBe(true);
+  });
+
+  it("quantises LED cells: whole cells with their gaps, at least one lit, never past the row", () => {
+    const cell = 3;
+    const gap = 1;
+    const quiet = waveformBars(peaksOf(new Array(100).fill(0)), 80, 44, { bar: 3, gap, cell });
+    const loud = waveformBars(peaksOf(new Array(100).fill(1)), 80, 44, { bar: 3, gap, cell });
+    for (const b of [...quiet, ...loud]) expect((b.reach + gap) % (cell + gap)).toBe(0);
+    expect(quiet.every((b) => b.reach === cell)).toBe(true);
+    for (const b of loud) expect(b.reach).toBeLessThanOrEqual(44 / 2 - WAVEFORM_MARGIN / 2);
+    expect(loud[0].reach).toBeGreaterThan(cell * 3);
+  });
+
+  it("never fails on a row with no width yet, or odd settings", () => {
+    expect(waveformBars(peaksOf([1]), 0, 44, { bar: 2, gap: 1 })).toEqual([]);
+    expect(waveformBars(peaksOf([1]), 10, 0, { bar: 2, gap: 1 }).length).toBeGreaterThan(0);
+    expect(waveformBars(peaksOf([1]), 10, 44, { bar: Number.NaN, gap: -3 }).every((b) => b.width >= 1)).toBe(true);
+  });
+
+  it("traces the top line alone, inside the outline, for a highlight", () => {
+    const shape = waveformShape(peaksOf(new Array(60).fill(0.8)), 60, 44, 3, 0);
+    const ys: number[] = [];
+    const target: PathTarget = {
+      moveTo: (_x, y) => ys.push(y),
+      lineTo: (_x, y) => ys.push(y),
+      quadraticCurveTo: (_cx, _cy, _x, y) => ys.push(y),
+      closePath: () => ys.push(Number.NaN),
+    };
+    traceTopEdge(target, shape, 22, 1.5);
+    expect(ys.some(Number.isNaN)).toBe(false);
+    for (const y of ys.slice(1, -1)) expect(y).toBeCloseTo(22 - (shape.top[5] - 1.5), 3);
   });
 });

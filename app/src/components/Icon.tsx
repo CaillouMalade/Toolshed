@@ -1,8 +1,10 @@
 // The app's icons: pencil strokes in the current text colour, wobbled like the drawn boxes
-// (design/wobbleSvg.tsx: once per icon and size, no live filter). All decorative: the control or
-// the text next to an icon carries the name, so every icon is hidden from assistive technology.
+// (design/wobbleSvg.tsx: once per icon and size, no live filter); in a crisp theme (theme.ts)
+// drawn as they are, without the wobble. All decorative: the control or the text next to an
+// icon carries the name, so every icon is hidden from assistive technology.
 
 import { useMemo, type ReactNode } from "react";
+import { isCrisp, useTheme } from "../design/theme";
 import { PENCIL_SM } from "../design/wobble";
 import { wobbleDrawing } from "../design/wobbleSvg";
 
@@ -64,8 +66,10 @@ export type IconName = keyof typeof PATHS;
 const ICON_PX = 22;
 const wobbled = new Map<string, ReactNode>();
 
-/** An icon's shapes wobbled for its size on screen, computed once per icon and size. */
-export function wobbledIcon(name: IconName, px: number): ReactNode {
+/** An icon's shapes wobbled for its size on screen, computed once per icon and size; as drawn
+ *  in a crisp theme. */
+export function wobbledIcon(name: IconName, px: number, crisp = false): ReactNode {
+  if (crisp) return PATHS[name];
   const key = `${name}@${px}`;
   let body = wobbled.get(key);
   if (body === undefined) {
@@ -76,6 +80,7 @@ export function wobbledIcon(name: IconName, px: number): ReactNode {
 }
 
 export function Icon({ name, size, className }: { name: IconName; size?: number; className?: string }) {
+  const crisp = isCrisp(useTheme());
   return (
     <svg
       className={className ? `icon ${className}` : "icon"}
@@ -84,14 +89,16 @@ export function Icon({ name, size, className }: { name: IconName; size?: number;
       focusable="false"
       style={size ? { width: size, height: size } : undefined}
     >
-      {wobbledIcon(name, size ?? ICON_PX)}
+      {wobbledIcon(name, size ?? ICON_PX, crisp)}
     </svg>
   );
 }
 
-/** Drop-zone drawing: a film frame on the left, an arrow, and one drawn line per part with its wash. */
+/** Drop-zone drawing: a film frame on the left, an arrow, and one drawn line per part with its
+ *  wash; in a crisp theme the same drawing made exact (straight frame, even waves). */
 export function FileToPartsDoodle() {
-  const body = useMemo(() => wobbleDrawing(doodleShapes(), 1, PENCIL_SM, 1), []);
+  const crisp = isCrisp(useTheme());
+  const body = useMemo(() => (crisp ? crispDoodleShapes() : wobbleDrawing(doodleShapes(), 1, PENCIL_SM, 1)), [crisp]);
   return (
     <svg className="doodle" viewBox="0 0 236 112" width="236" height="112" aria-hidden="true" focusable="false">
       {body}
@@ -118,6 +125,29 @@ function doodleShapes() {
       {washes.map((w, i) => {
         const y = 12 + i * 17;
         return <path key={w} d={`M146 ${y} q 6 ${i % 2 ? -7 : 7} 12 0 t 12 0 t 12 0 t 12 0 t 12 0 t 12 0`} />;
+      })}
+    </>
+  );
+}
+
+/** The drawing for a crisp theme: a rounded frame with its sprockets and a play triangle, a
+ *  straight arrow, and six even waves on their washes. */
+function crispDoodleShapes() {
+  const washes = ["rose", "peach", "sky", "mint", "lavender", "butter"];
+  return (
+    <>
+      <rect x="8" y="21" width="74" height="62" rx="7" style={{ fill: "var(--color-peach)" }} />
+      <path d="M17 30v5M17 44v5M17 58v5M17 72v5M73 30v5M73 44v5M73 58v5M73 72v5" />
+      <path d="M38 41 L54 52 L38 63 Z" style={{ strokeLinejoin: "round" }} />
+      <path d="M96 52 H127 M120 45.5 L127 52 L120 58.5" />
+      {washes.map((w, i) => {
+        const y = 12 + i * 17;
+        return (
+          <g key={w}>
+            <rect x="146" y={y - 5.5} width="76" height="11" rx="5.5" style={{ fill: `var(--color-${w})` }} stroke="none" />
+            <path d={`M150 ${y} q 5.5 ${i % 2 ? -5 : 5} 11 0 t 11 0 t 11 0 t 11 0 t 11 0 t 11 0`} />
+          </g>
+        );
       })}
     </>
   );

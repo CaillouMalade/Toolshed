@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { sampleResult } from "../test/fixtures";
 import { DescriptionPanel } from "./DescriptionPanel";
-import { Icon } from "./Icon";
+import { isCrisp, THEMES } from "../design/theme";
+import { Icon, wobbledIcon } from "./Icon";
 import { Modal } from "./Modal";
 import { Notice } from "./Panels";
 import { LoadingPanel, ProgressBar, ProgressPanel } from "./ProgressPanel";
@@ -79,6 +80,14 @@ describe("notices and icons", () => {
     expect(html).toMatch(/^<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">/);
     // No colour in the markup: .icon strokes with currentColor, so an icon follows its text.
     expect(html).not.toMatch(/stroke=|fill=/);
+  });
+
+  it("draws icons exact in the crisp themes, wobbled by the pencil in Pastel Hand-Drawn and Sienna Grit (themes-polish)", () => {
+    const svg = (body: unknown) => renderToStaticMarkup(<svg>{body as never}</svg>);
+    const exact = svg(wobbledIcon("play", 22, true));
+    expect(exact).toContain('d="M8.5 5.2 C 12 7.2, 15.5 9.6, 19 12 C 15.5 14.6, 12 16.8, 8.3 18.9 Z"');
+    expect(svg(wobbledIcon("play", 22))).not.toBe(exact);
+    expect(THEMES.filter((t) => isCrisp(t.id)).map((t) => t.id)).toEqual(["glass", "analog-digital", "ultramarine"]);
   });
 });
 

@@ -119,3 +119,31 @@ export function closestPair(colours: Record<string, string>, vision: Vision): { 
     }
   return best;
 }
+
+/**
+ * Every `:root[data-theme="<id>"] { ... }` block of a theme's stylesheet (`design/<file>`), at the
+ * top level (`media` null) or inside `@media <media>`, merged in order.
+ */
+export function themeBlocks(id: string, file: string, media: string | null): Map<string, string> {
+  const source = withoutComments(designFile(file));
+  const out = new Map<string, string>();
+  const root = new RegExp(`:root\\[data-theme="${id}"\\]\\s*\\{([^}]*)\\}`, "g");
+  for (const m of source.matchAll(root)) {
+    const before = source.slice(0, m.index);
+    const open = before.lastIndexOf("@media");
+    const inside = open >= 0 && (before.slice(open).match(/\{/g)?.length ?? 0) > (before.slice(open).match(/\}/g)?.length ?? 0);
+    const query = inside ? (/@media\s*([^{]*)\{/.exec(before.slice(open))?.[1].trim() ?? null) : null;
+    if (query === media) for (const [k, v] of declarations(m[1])) out.set(k, v);
+  }
+  return out;
+}
+
+/** A theme's tokens resolved in each ground: the base's, then the theme's own over them (Pastel
+ *  Hand-Drawn, the base, has no file: pass null). */
+export function themeGrounds(id: string, file: string | null) {
+  const own = (media: string | null) => (file ? themeBlocks(id, file, media) : new Map<string, string>());
+  return {
+    light: resolver(new Map([...lightTokens(), ...own(null)])),
+    dark: resolver(new Map([...darkTokens(), ...own(null), ...own("(prefers-color-scheme: dark)")])),
+  };
+}

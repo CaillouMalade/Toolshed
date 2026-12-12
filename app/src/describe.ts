@@ -30,9 +30,17 @@ export function stemHatch(name: string): string {
   return TOKEN_STEMS.has(key) ? `var(--stem-${key}-hatch)` : `var(--color-hatch-${pastelFor(key)})`;
 }
 
+/** The part's strong colour, for a line or a bar drawn on the panel itself (the crisp themes'
+ *  waveforms, a lamp): `--stem-<name>-deep` where the theme gives one (3:1 on its panels), else
+ *  the hatch. */
+export function stemDeep(name: string): string {
+  const key = name.toLowerCase();
+  return TOKEN_STEMS.has(key) ? `var(--stem-${key}-deep, var(--stem-${key}-hatch))` : `var(--color-hatch-${pastelFor(key)})`;
+}
+
 /** Inline custom properties that give an element (a row, a swatch) its part's colours. */
-export function stemStyle(name: string): Record<"--wash" | "--hatch", string> {
-  return { "--wash": stemColour(name), "--hatch": stemHatch(name) };
+export function stemStyle(name: string): Record<"--wash" | "--hatch" | "--deep", string> {
+  return { "--wash": stemColour(name), "--hatch": stemHatch(name), "--deep": stemDeep(name) };
 }
 
 export function stemLabel(name: string): string {

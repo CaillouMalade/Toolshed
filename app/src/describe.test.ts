@@ -23,7 +23,7 @@ describe("description helpers", () => {
     expect(PASTELS.map((p) => `var(--color-${p})`)).toContain(wash);
     expect(stemColour("theremin")).toBe(wash);
     expect(stemHatch("theremin")).toBe(wash.replace("--color-", "--color-hatch-"));
-    expect(stemStyle("bass")).toEqual({ "--wash": "var(--stem-bass)", "--hatch": "var(--stem-bass-hatch)" });
+    expect(stemStyle("bass")).toEqual({ "--wash": "var(--stem-bass)", "--hatch": "var(--stem-bass-hatch)", "--deep": "var(--stem-bass-deep, var(--stem-bass-hatch))" });
   });
 
   it("marks stages done / active / todo", () => {

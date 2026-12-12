@@ -26,15 +26,18 @@ export interface ThemeInfo {
   /** Hand-drawn: the sketcher draws pencil outlines on .sketch and .btn and rasterises the paper
    *  textures. Only Pastel Hand-Drawn; every other theme draws its outlines in CSS. */
   readonly sketched?: boolean;
+  /** Crisp: the icons and the start screen's drawing are drawn exact, without the pencil's
+   *  wobble that Pastel Hand-Drawn and Sienna Grit keep (themes-polish, 2026-12-12). */
+  readonly crisp?: boolean;
 }
 
 /** Every theme, in the order Settings offers them. To add one: docs/THEMES.md. */
 export const THEMES = [
   { id: "sienna", label: "Sienna Grit", schemes: ["light", "dark"] },
   { id: "default", label: "Pastel Hand-Drawn", schemes: ["light", "dark"], sketched: true },
-  { id: "glass", label: "Super Glass", schemes: ["light", "dark"] },
-  { id: "analog-digital", label: "Analog-Digital", schemes: ["light", "dark"] },
-  { id: "ultramarine", label: "Ultramarine", schemes: ["light", "dark"] },
+  { id: "glass", label: "Super Glass", schemes: ["light", "dark"], crisp: true },
+  { id: "analog-digital", label: "Analog-Digital", schemes: ["light", "dark"], crisp: true },
+  { id: "ultramarine", label: "Ultramarine", schemes: ["light", "dark"], crisp: true },
   { id: "tube-amp", label: "Tube Amp", schemes: ["light", "dark"] },
 ] as const satisfies readonly ThemeInfo[];
 
@@ -86,6 +89,11 @@ export function currentTheme(): Theme {
 /** The current theme draws pencil outlines and paper textures in code (sketcher.ts). */
 export function isSketched(theme: Theme = currentTheme()): boolean {
   return themeInfo(theme).sketched === true;
+}
+
+/** The current theme draws its icons and drawings exact, without the pencil's wobble. */
+export function isCrisp(theme: Theme = currentTheme()): boolean {
+  return themeInfo(theme).crisp === true;
 }
 
 /** Draw the page in `theme`: the attribute on the root element, then everything listening. */
