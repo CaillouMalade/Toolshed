@@ -2816,3 +2816,19 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
   colour (the lanes of Glass and Tube Amp use it); `-apple-system` and `ui-monospace` in Tube
   Amp; the `-webkit-slider-thumb` fader caps and conic-gradient knobs; Glass's backdrop blur over
   the new lanes; the signal dot with a real microphone and a real guitar.
+
+## 2026-12-12: v0.5.0-beta.5 released (Latest, from `themes-polish`)
+
+- `themes-polish` (themed stem lanes, Tube Amp redrawn as a crisp studio console, a tuner signal
+  dot) got the version bump in `d85d692`, was pushed to `nightly` (fast-forward from 34fd8f7; the
+  Gmail base 7d8ecaa is not an ancestor) and tagged `v0.5.0-beta.5`. Notes:
+  `docs/releases/v0.5.0-beta.5.md`.
+- Before the push: `npm run typecheck` clean, `npx vitest run --maxWorkers=2` 1022 passed,
+  1 skipped. Screenshots reviewed: Tube Amp mixer light/dark, Glass mixer dark, Tube Amp Utilities
+  panel, tuner signal strip for all six themes.
+- Release run 48951820123: tests on macOS and Windows, the Apple Silicon .dmg (22.8 MB) and the
+  Windows installer all succeeded. GitHub won't mark a pre-release as Latest, so beta.5 was
+  published as a full release marked Latest (as beta.3 was); `/releases/latest` now points to it
+  and the .dmg link answers 200.
+- Not checked: the Mac look (see the release notes) and the signal dot with a real microphone;
+  Android was not rebuilt.
