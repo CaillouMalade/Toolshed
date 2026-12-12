@@ -29,6 +29,10 @@ rules all sit under `<html data-theme="<id>">`, so without that attribute none o
    - `sketched`: leave it out. Only Pastel is sketched: the sketcher (`sketcher.ts`) draws its
      pencil outlines on `.sketch` and `.btn` and rasterises its paper textures. Every other theme
      draws its outlines in CSS.
+   - `crisp: true`: for a theme with no pencil at all. Its icons and the start page's drawing are
+     drawn exact, with no wobble (`isCrisp` in `theme.ts`, read by `Icon.tsx`). Leave it out to
+     keep the slight hand-drawn wobble that Pastel and Sienna Grit share. `stemLanes.test.ts`
+     checks that a crisp theme's waveform is crisp too, and that a pencil theme's is not.
 
 `theme.test.ts` checks both: a stylesheet exists for every entry but the base, and every selector
 in it is scoped to its `data-theme`. Nothing else in the app names a theme: `readTheme`,
@@ -58,7 +62,13 @@ ground the theme has:
 - States: `--color-success-bg/-fg`, `--color-warning-bg/-fg`, `--color-danger-bg/-fg`,
   `--color-info-bg/-fg`.
 - The six parts: `--stem-vocals`, `--stem-drums`, `--stem-bass`, `--stem-guitar`, `--stem-piano`,
-  `--stem-other` (each a fill with its ink and lines legible on it, all six distinct).
+  `--stem-other` (each a fill with its ink and lines legible on it, all six distinct). Optional, per
+  part: `--stem-<part>-hatch` (the pencil hatching over what has played; the base points it at the matching `--color-hatch-*`) and
+  `--stem-<part>-deep`, the part's strong colour for a crisp theme's waveform, dot and fader
+  (it falls back to the hatch). Each row exposes them as `--wash`, `--hatch` and `--deep`
+  (`stemStyle` in `describe.ts`). `stemLanes.test.ts` measures them in every theme and ground: a
+  crisp theme's strong colours at 3:1 on the card and the well, the six apart, also under
+  simulated red-green and blue-yellow colour blindness.
 - Type: `--font-hand` (the app's main face, also used by the tab canvas), `--font-mono`,
   `--text-xs` to `--text-3xl`, `--leading-*`, `--tracking-display`, `--vary-*`, `--weight-light`.
   A bundled font goes in `src/design/fonts/` with its licence in `licenses/`, both Tauri configs and
@@ -73,9 +83,17 @@ ground the theme has:
 - Textures: `--tex-paper`, `--tex-tooth`, `--tex-loop` (`none` for a flat theme), `--tex-tick`,
   `--tex-writeline`, `--tex-writeline-focus`, `--tex-writeline-error`, `--tex-stroke`.
 
-**Read by code**, so they must resolve to something drawable: the waveform reads `--wash`,
-`--hatch`, `--color-line`, `--color-ink-muted`, `--wash-x-sm`, `--wash-y-sm` and `--waveform-line`;
-the tab and chord canvases read `--color-ink`, `--color-ink-muted`, `--color-line`,
+**Read by code**, so they must resolve to something drawable. The waveform (`waveformPaint.ts`)
+reads the canvas's computed style: `--wash`, `--hatch`, `--deep`, `--color-line`,
+`--color-ink-muted`, `--wash-x-sm`, `--wash-y-sm`, `--waveform-line`, and the `--wave-*` tokens
+that a theme sets on `[data-theme="<id>"] .waveform-wrap` to draw its lanes its own way: the mode
+(a contour, bars or LED cells), the wobble (0 for crisp), the fill and its edge, the line, a sheen,
+a centre line, the bars' and cells' sizes, how what has played is shown (hatching or a solid fill)
+and how a silent part is drawn. They are listed at the top of `waveformPaint.ts`; a theme that sets
+none keeps the pencil lane. They are set on `.waveform-wrap`, not on `:root`, because a `var()`
+inside a custom property is resolved where the property is declared, and `--wash` and `--deep`
+are only known on the row. Any CSS colour works there, `color-mix()` included: the page resolves it
+before the canvas sees it. The tab and chord canvases read `--color-ink`, `--color-ink-muted`, `--color-line`,
 `--color-line-faint`, `--color-rule`, `--color-paper-sunken` and `--font-hand`. They redraw when the
 theme, the light or dark setting, or their size changes.
 
@@ -89,7 +107,13 @@ panel (`.utilities-panel`, its `[data-dock="docked"]` edge, `.utilities-resize` 
 the focus colour while hovered, dragged or focused), `.utilities-toggle[aria-expanded="true"]`) and
 the tuner (`.tg-arc`, `.tg-centre`, `.tg-needle`, `.tuner-hz`, and the reference notes
 `.tuner-ref .tuner-string` with `[aria-pressed="true"]` for the one sounding, `[data-on]` for the
-nearest string and `[data-in-tune]`).
+nearest string and `[data-in-tune]`, and `.tuner-signal`, the input dot, with `[data-level]` 0 to
+3: an empty ring when nothing comes in, then lit. Its pulse must stop under reduced motion; the
+base's `!important` already stops any theme's animation there). The mixer's lanes: `.channel`
+(its `::after` is the row's frame, `.channel-focused` the selected row, `.channel-silent` a part
+not heard), `.swatch`, `.channel .volume` (the fader; `--thumb` colours its knob),
+`.waveform-wrap` (the region, with the `--wave-*` tokens above), `.waveform-played`,
+`.waveform-dimmed`, `.playhead` and `.loop-band`.
 
 The page's layout rules are container queries on `.app` (`@container app (max-width: ...)`),
 so they follow the app's width when the docked panel takes some of the window. A theme that

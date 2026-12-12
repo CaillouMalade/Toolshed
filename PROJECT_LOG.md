@@ -2758,3 +2758,61 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
   Windows installer all succeeded, no retry needed. Published as a pre-release, not Latest; the
   .dmg link answers 200.
 - Not checked: the Mac look and sound (see the release notes); Android was not rebuilt.
+
+## 2026-12-12: stem lanes per theme, Tube Amp redrawn, a tuner signal dot (branch `themes-polish`, from `nightly` at 34fd8f7)
+
+- **Request:** (1) the mixer's stem lanes looked the same in every theme ("not super super
+  fitting" in Analog-Digital): make the chips, dot, fader, waveform, playhead and rows belong to
+  each theme, keep Sienna Grit and Pastel as they are, keep the parts apart with enough contrast
+  in every theme and ground; (2) redraw Tube Amp, "too hand-drawn" and too close to Sienna Grit,
+  towards "a crisp, warm, Apple GarageBand style look" (a direction, nothing copied); (3) a small
+  dot in the tuner that shows it hears the microphone before a note locks.
+- **Commits** (local only, nothing pushed, tagged or released): `78c06cd` tuner signal dot,
+  `7b92f6e` stem lanes per theme, `26d80bc` Tube Amp redrawn, then the docs commit with this
+  entry. Each of the first three was tested on its own in a temporary worktree (the relevant
+  test files; the lanes commit counts the old Tube Amp as a pencil theme until the next one).
+- **Lanes:** the waveform canvas reads `--wave-*` tokens from the theme's `.waveform-wrap`
+  (`waveformPaint.ts`): contour with or without wobble, bars, or LED cells; fill, edge gradient,
+  line, sheen, centre line; how played audio and a silent part look. Rows expose `--deep`, the
+  part's strong colour. Glass: an even contour through a glass gradient, a lens playhead.
+  Analog-Digital: thin bars in a sunken well with graticule ticks, a pointer playhead, square
+  lamps. Ultramarine: LED cells, dithered until played. Tube Amp: coloured regions, a crisp
+  gradient waveform, an amber playhead. Sienna and Pastel set nothing and draw as before (looked
+  at side by side with the shots taken before the change). A `crisp` registry flag drops the
+  icons' and start drawing's wobble in the four crisp themes.
+- **Tube Amp:** a warm studio console: ivory panels on warm aluminium (light), walnut and
+  leather (dark), brushed-metal or walnut bars, glossy buttons, amber glow, turned-metal knobs and
+  fader caps, an amber LCD for the time and the note. No textures, offsets or rotation. Type is
+  the system stack (SF Pro / SF Mono on a Mac), so no font was added and none of the bundled
+  ones is named. Android bar colours `#E8E3DB` / `#171310`. Notes: `tube-amp.md`.
+- **Signal dot:** a ring, then half lit, then lit with a pulse (a wider halo when loud); rises
+  at once, steps down every 150 ms. Steady under reduced motion; `aria-hidden`; a border and
+  `Highlight` in forced colours.
+- **Found and fixed:** before the first playhead frame, the played overlay covered the whole
+  lane. `theme-shots.mjs` compared a canvas by its most common colour, exactly: Chromium redraws
+  a canvas on the CPU once a script has read it back (a probe showed it in Sienna too), and on
+  Super Glass's 1.25 px line and Tube Amp's gradient that moved the measure by up to 10 levels
+  after a light-dark-light round trip, although the pixels differ by 1 level when no readback
+  intervenes. It now uses a coverage-weighted mean colour, within 8 levels.
+- **Checks run (measured, Windows, Edge 158 headless with the flags of the 2026-12-11 entry plus
+  a fake microphone playing `tuner-check.mjs`'s tone):**
+  - `npm run typecheck` clean; `vitest run --maxWorkers=2` 1022 passed, 1 skipped (85 files;
+    957 at beta.4). New: `stemLanes.test.ts` (every theme and ground: waveform colours at 3:1 on
+    the card and the well, Tube Amp's on its own region too, six parts apart in OKLab, at most two
+    close pairs under simulated protan, deutan or tritan vision), `waveformPaint.test.ts`, bar and
+    cell geometry, six signal-dot tests, new Tube Amp contrast tests (LCD figures 7:1).
+    `npm run build` built. `npm run licenses` 9 fonts, exit 0.
+  - `theme-shots.mjs` for all six themes, light and dark, at 1440 and 640 px: every check passes
+    (92 each, 129 for Pastel).
+  - I looked at the lanes in every theme and ground, Tube Amp's whole UI at both widths, and the
+    Utilities panel with the tuner listening in all six themes (the dot lit in each).
+- **Screenshots** (git-ignored): `app/screenshots/themes-polish/<theme>-1440/` and
+  `<theme>-640/` with a log beside each, `before/`, `iter1/`, `iter2/` (lane close-ups) and
+  `tuner-signal/`.
+- **Not verified:** no APK was built and Kotlin was not compiled (only `colors.xml` changed);
+  `cargo` and `tauri build` were not run; the phone layout (`phone-shots.mjs`) was not run; only
+  the mock engine's tones, no real tracks.
+- **Only a Mac can confirm:** how WKWebView resolves `color-mix()` through the canvas's computed
+  colour (the lanes of Glass and Tube Amp use it); `-apple-system` and `ui-monospace` in Tube
+  Amp; the `-webkit-slider-thumb` fader caps and conic-gradient knobs; Glass's backdrop blur over
+  the new lanes; the signal dot with a real microphone and a real guitar.

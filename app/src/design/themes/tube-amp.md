@@ -32,9 +32,10 @@ Each part is a coloured region: its pale wash in a soft vertical gradient, with 
 tinted in the part's strong colour. The waveform is drawn crisp (no wobble) in a gradient from the
 part's strong colour at its edges to a mix of it and the wash at the centre, with no outline and a
 faint sheen on top. What has played is filled solid in the strong colour, over a 16 % tint of it.
-A silent (muted) part's region turns to the plain well, its playhead muted. The playhead is an amber line with a soft
-glow and a small tab at the top. The swatch is a glossy bead; the "Parts heard" chips are edged in
-the part's strong colour. The selected row gets an outline and a 3 px amber bar on its left.
+The playhead is an amber line with a soft glow and a small tab at the top. A silent (muted) part's
+region turns to the plain well, its playhead muted. The swatch is a glossy bead; the "Parts heard"
+chips are edged in the part's strong colour. The selected row gets an outline and a 3 px amber bar
+on its left.
 
 ## Palette
 
