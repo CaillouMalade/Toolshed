@@ -2107,7 +2107,7 @@ dependencies = [
 
 [[package]]
 name = "music-encoder"
-version = "0.5.0-beta.3"
+version = "0.5.0-beta.4"
 dependencies = [
  "dunce",
  "flacenc",

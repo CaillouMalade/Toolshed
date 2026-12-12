@@ -16,7 +16,7 @@ describe("the app's name and version", () => {
 
   it("has one version in every file the release checks or builds from", () => {
     const v = conf.version;
-    expect(v).toBe("0.5.0-beta.3");
+    expect(v).toBe("0.5.0-beta.4");
     expect(JSON.parse(read("../package.json")).version).toBe(v);
     const lock = JSON.parse(read("../package-lock.json"));
     expect(lock.version).toBe(v);
