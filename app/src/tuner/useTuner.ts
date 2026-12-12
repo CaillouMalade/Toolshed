@@ -5,17 +5,66 @@
 // heard on its own (HumWatch), four notches on it go in front of the analyser for the rest of
 // the session (proto-tuner, 2026-12-09). While a reference note sounds (reference.ts), and a
 // moment after, what the microphone hears is the app's own tone: it is ignored, the reading
-// cleared, and the tracker starts afresh (utilities-v2, 2026-12-11).
+// cleared, and the tracker starts afresh (utilities-v2, 2026-12-11). Each block's level also
+// lights the signal dot beside the box (themes-polish, 2026-12-12): the tuner shows it hears
+// something before any note is clear enough to show.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { analysisSizes, detectPitch, HOP_SECONDS, HumWatch, mainsNotches, MIN_HZ, PitchTracker, rms, type TunerReading } from "./pitch";
 
 export type TunerStatus = "off" | "starting" | "on" | "denied" | "no-mic" | "failed";
 
+/** How much the microphone hears: 0 nothing (under the tracker's floor), 1 faint, 2 sound, 3 loud. */
+export type Signal = 0 | 1 | 2 | 3;
+
+/** The levels (RMS, full scale 1) where the signal dot steps up: about −56, −40 and −22 dBFS. The
+ *  first is a little under the level the tracker reads a note at (pitch.ts minRms, 0.002). */
+export const SIGNAL_LEVELS = [0.0016, 0.01, 0.08] as const;
+/** How long the dot holds a level before it steps down, in seconds: a pluck's quick decay or a
+ *  gap between two blocks does not make it flicker. */
+export const SIGNAL_HOLD_S = 0.15;
+
+/** The signal step for one block's level. */
+export function signalOf(level: number): Signal {
+  if (!(level >= SIGNAL_LEVELS[0])) return 0;
+  if (level < SIGNAL_LEVELS[1]) return 1;
+  if (level < SIGNAL_LEVELS[2]) return 2;
+  return 3;
+}
+
+/**
+ * The signal dot's level from block to block: it rises at once and falls one step at a time, each
+ * step held for SIGNAL_HOLD_S, so it reads as a steady light while a string rings.
+ */
+export class SignalMeter {
+  private shown: Signal = 0;
+  private since = -Infinity;
+
+  push(level: number, now: number): Signal {
+    const raw = signalOf(level);
+    if (raw >= this.shown) {
+      this.shown = raw;
+      this.since = now;
+    } else if (now - this.since >= SIGNAL_HOLD_S) {
+      this.shown = (this.shown - 1) as Signal;
+      this.since = now;
+    }
+    return this.shown;
+  }
+
+  reset(): Signal {
+    this.shown = 0;
+    this.since = -Infinity;
+    return 0;
+  }
+}
+
 export interface Tuner {
   status: TunerStatus;
   /** What to show; null while nothing clear is heard. */
   reading: TunerReading | null;
+  /** How much the microphone hears now (0 while off, or while the reference tone sounds). */
+  signal: Signal;
   /** Call from the click itself: the audio context must start inside the user's gesture. */
   start: () => void;
   stop: () => void;
@@ -54,7 +103,8 @@ export interface TunerSession {
  * failure; `onReading` gets each block's reading. Closing at any point, even before the
  * microphone answered, leaves no track running and the context closed. `minHz` is asked on
  * every block (the tuning can change while it listens); so is `muted`, true while the app's own
- * reference tone sounds: then the block is not read and nothing is shown.
+ * reference tone sounds: then the block is not read and nothing is shown. `onSignal` gets the
+ * signal dot's level when it changes (0 while muted, and when the session ends).
  */
 export function openTuner(
   env: TunerEnv,
@@ -62,13 +112,22 @@ export function openTuner(
   onReading: (r: TunerReading | null) => void,
   minHz: () => number = () => MIN_HZ,
   muted: () => boolean = () => false,
+  onSignal: (s: Signal) => void = () => {},
 ): TunerSession {
   let closed = false;
+  let signal: Signal = 0;
+  const meter = new SignalMeter();
+  const showSignal = (next: Signal) => {
+    if (next === signal) return;
+    signal = next;
+    onSignal(next);
+  };
   let stream: MediaStream | null = null;
   let ctx: AudioContext | null = null;
   let stopTimer: (() => void) | null = null;
   const release = () => {
     closed = true;
+    showSignal(meter.reset());
     stopTimer?.();
     stopTimer = null;
     stream?.getTracks().forEach((t) => t.stop());
@@ -117,14 +176,16 @@ export function openTuner(
       stopTimer = env.every(() => {
         if (closed) return;
         if (muted()) {
-          // The reference tone, not the player: not a note, not hum.
+          // The reference tone, not the player: not a note, not hum, not a signal.
           tracker.reset();
           onReading(null);
+          showSignal(meter.reset());
           return;
         }
         analyser.getFloatTimeDomainData(data);
         const estimate = detectPitch(data, audio.sampleRate, block, undefined, undefined, minHz());
         const level = rms(data.subarray(buffer - block));
+        showSignal(meter.push(level, env.now()));
         const mains = hum.push(estimate, level);
         if (mains) {
           // mic -> notch x4 -> analyser, in place of mic -> analyser.
@@ -175,6 +236,7 @@ export function useTuner(minHz = MIN_HZ, muted: () => boolean = () => false): Tu
   mute.current = muted;
   const [status, setStatus] = useState<TunerStatus>("off");
   const [reading, setReading] = useState<TunerReading | null>(null);
+  const [signal, setSignal] = useState<Signal>(0);
   const session = useRef<TunerSession | null>(null);
   // The session whose news is shown; anything from an older one is ignored.
   const active = useRef<object | null>(null);
@@ -185,6 +247,7 @@ export function useTuner(minHz = MIN_HZ, muted: () => boolean = () => false): Tu
     session.current = null;
     setStatus("off");
     setReading(null);
+    setSignal(0);
   }, []);
 
   const start = useCallback(() => {
@@ -207,6 +270,9 @@ export function useTuner(minHz = MIN_HZ, muted: () => boolean = () => false): Tu
       },
       () => floor.current,
       () => mute.current(),
+      (next) => {
+        if (active.current === token) setSignal(next);
+      },
     );
     // A failure before openTuner returned (no microphone API) already cleared the token.
     if (active.current === token) session.current = s;
@@ -219,5 +285,5 @@ export function useTuner(minHz = MIN_HZ, muted: () => boolean = () => false): Tu
     },
     [],
   );
-  return { status, reading, start, stop };
+  return { status, reading, signal, start, stop };
 }

@@ -1,10 +1,12 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { analysisSizes, HOP_SECONDS, midiToHz, type TunerReading } from "../tuner/pitch";
 import { hum, mix, pluck } from "../tuner/tones";
 import { tuningById } from "../tuner/tunings";
-import { MIC_CONSTRAINTS, micFailure, openTuner, type TunerEnv, type TunerStatus } from "../tuner/useTuner";
-import { formatCents, ReferenceNotes, spokenReading, tunerError, TunerView } from "./TunerControl";
+import { MIC_CONSTRAINTS, micFailure, openTuner, SIGNAL_HOLD_S, SIGNAL_LEVELS, SignalMeter, signalOf, type Signal, type TunerEnv, type TunerStatus } from "../tuner/useTuner";
+import { formatCents, ReferenceNotes, SignalDot, spokenReading, tunerError, TunerView } from "./TunerControl";
 import { easeStep, NEEDLE_TAU, needleAngle, SWING_DEG } from "./TunerGauge";
 
 const reading = (over: Partial<TunerReading> = {}): TunerReading => ({ midi: 40, name: "E", octave: 2, cents: -12, inTune: false, held: false, hz: 81.83, ...over });
@@ -372,6 +374,97 @@ class DOMExceptionLike extends Error {
 }
 
 /** A microphone playing `signal` at 48 kHz, an audio context and a timer the test drives. */
+describe("the signal dot (themes-polish)", () => {
+  it("steps with the level: nothing under the tracker's floor, then faint, sound and loud", () => {
+    expect(signalOf(0)).toBe(0);
+    expect(signalOf(Number.NaN)).toBe(0);
+    expect(signalOf(SIGNAL_LEVELS[0] * 0.9)).toBe(0);
+    expect(signalOf(0.002)).toBe(1); // the level the tracker reads a note at is already lit
+    expect(signalOf(0.02)).toBe(2);
+    expect(signalOf(0.3)).toBe(3);
+    expect(SIGNAL_LEVELS[0]).toBeLessThan(0.002);
+  });
+
+  it("lights at once and dims one step at a time, each held, so a ringing string does not flicker", () => {
+    const m = new SignalMeter();
+    expect(m.push(0.3, 0)).toBe(3);
+    expect(m.push(0, 0.05)).toBe(3); // a gap between two blocks
+    expect(m.push(0, SIGNAL_HOLD_S)).toBe(2);
+    expect(m.push(0, SIGNAL_HOLD_S + 0.05)).toBe(2);
+    expect(m.push(0, 2 * SIGNAL_HOLD_S)).toBe(1);
+    expect(m.push(0.02, 2 * SIGNAL_HOLD_S + 0.01)).toBe(2); // back up at once
+    expect(m.reset()).toBe(0);
+    expect(m.push(0, 10)).toBe(0);
+  });
+
+  it("is lit by sound before any note shows, dark again in silence, while the reference tone sounds and on close", async () => {
+    const sr = 48000;
+    const silence = new Float32Array(sr);
+    const tone = pluck(midiToHz(45), sr, 2, { inharmonicity: 8e-5 });
+    const mic = fakeMic(Float32Array.from([...silence, ...tone, ...new Float32Array(sr)]));
+    const signals: Signal[] = [];
+    const readings: (TunerReading | null)[] = [];
+    let muted = false;
+    const s = openTuner(mic.env, () => {}, (r) => readings.push(r), undefined, () => muted, (x) => signals.push(x));
+    await mic.answered();
+    for (let i = 0; i < 25; i++) mic.tick(); // silence: nothing to say
+    expect(signals).toEqual([]);
+    let ticks = 0;
+    while (signals.length === 0 && ticks++ < 40) mic.tick();
+    // The first block that hears the string lights the dot, before the tracker shows a note
+    // (it waits for two blocks that agree).
+    expect(signals.at(-1)).toBeGreaterThanOrEqual(1);
+    expect(readings.every((r) => r === null)).toBe(true);
+    for (let i = 0; i < 10; i++) mic.tick();
+    expect(Math.max(...signals)).toBeGreaterThanOrEqual(2);
+    expect(readings.at(-1)?.midi).toBe(45);
+    muted = true;
+    mic.tick();
+    expect(signals.at(-1)).toBe(0); // the app's own tone is not "heard"
+    muted = false;
+    for (let i = 0; i < 5; i++) mic.tick();
+    expect(signals.at(-1)).toBeGreaterThan(0);
+    s.close();
+    expect(signals.at(-1)).toBe(0);
+    // Only changes are sent: never the same level twice in a row.
+    for (let i = 1; i < signals.length; i++) expect(signals[i]).not.toBe(signals[i - 1]);
+  });
+
+  it("goes dark in silence after the hold", async () => {
+    const sr = 48000;
+    const tone = pluck(midiToHz(45), sr, 0.4, { inharmonicity: 8e-5 });
+    const mic = fakeMic(Float32Array.from([...tone, ...new Float32Array(sr * 2)]));
+    const signals: Signal[] = [];
+    openTuner(mic.env, () => {}, () => {}, undefined, undefined, (x) => signals.push(x));
+    await mic.answered();
+    for (let i = 0; i < 60; i++) mic.tick();
+    expect(Math.max(...signals)).toBeGreaterThanOrEqual(2);
+    expect(signals.at(-1)).toBe(0);
+  });
+
+  it("sits beside the box while it listens: a ring, then filled; hidden from screen readers, which hear the status line", () => {
+    expect(view("off")).not.toContain("tuner-signal");
+    const quiet = renderToStaticMarkup(<TunerView status="on" reading={null} signal={0} mac onToggle={() => {}} />);
+    expect(quiet).toMatch(/<\/label><span class="tuner-signal" data-level="0" aria-hidden="true"/);
+    expect(quiet).toContain('role="status">Listening</span>');
+    const heard = renderToStaticMarkup(<TunerView status="on" reading={null} signal={3} mac onToggle={() => {}} />);
+    expect(heard).toContain('data-level="3"');
+    // Starting: the microphone is not open yet, so it hears nothing.
+    expect(renderToStaticMarkup(<TunerView status="starting" reading={null} signal={2} mac onToggle={() => {}} />)).toContain('data-level="0"');
+    expect(renderToStaticMarkup(<SignalDot signal={1} />)).toContain('title="Hearing sound"');
+  });
+
+  it("pulses only where motion is welcome: a steady light under reduced motion, in every theme", () => {
+    const read = (f: string) => readFileSync(fileURLToPath(new URL(f, import.meta.url)), "utf8");
+    const base = read("../styles.css");
+    expect(base).toMatch(/\.tuner-signal\[data-level="2"\],\s*\.tuner-signal\[data-level="3"\] \{[^}]*animation: tuner-signal-pulse/);
+    const reduced = /@media \(prefers-reduced-motion: reduce\) \{\s*\.tuner-signal,\s*\.tuner-signal\[data-level\] \{\s*animation: none !important;\s*transition: none !important;/;
+    expect(base).toMatch(reduced);
+    // Not the colour alone: an empty ring until it hears something, filled once it does.
+    expect(base).toMatch(/\.tuner-signal \{[^}]*background: transparent;[^}]*box-shadow: inset 0 0 0 var\(--line\) var\(--color-line\);/);
+  });
+});
+
 function fakeMic(signal: Float32Array, options: { refuse?: string } = {}) {
   const sampleRate = 48000;
   const { buffer } = analysisSizes(sampleRate);

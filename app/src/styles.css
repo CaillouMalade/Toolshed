@@ -3200,6 +3200,64 @@ main > .setup-done {
   gap: var(--space-2);
 }
 
+/* The signal dot beside the tuner's box (themes-polish): a ring while nothing is heard; filled
+   while the microphone hears sound, half lit when faint, with a halo that pulses; a wider halo
+   when loud. Not the colour alone: empty or filled. Reduced motion: a steady light, no pulse. */
+.tuner-signal {
+  --signal: var(--color-success-fg);
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--line) var(--color-line);
+  transition: background-color 90ms linear, box-shadow 90ms linear;
+}
+
+.tuner-signal[data-level="1"] {
+  background: color-mix(in srgb, var(--signal) 50%, transparent);
+  box-shadow: inset 0 0 0 var(--line) var(--signal);
+}
+
+.tuner-signal[data-level="2"],
+.tuner-signal[data-level="3"] {
+  background: var(--signal);
+  box-shadow: inset 0 0 0 var(--line) var(--signal), 0 0 0 3px color-mix(in srgb, var(--signal) 28%, transparent);
+  animation: tuner-signal-pulse 700ms ease-in-out infinite alternate;
+}
+
+.tuner-signal[data-level="3"] {
+  --signal-halo: 6px;
+}
+
+@keyframes tuner-signal-pulse {
+  to {
+    box-shadow: inset 0 0 0 var(--line) var(--signal), 0 0 0 var(--signal-halo, 4px) color-mix(in srgb, var(--signal) 10%, transparent);
+  }
+}
+
+/* Important: a theme's own pulse (its keyframes on a more specific rule) stops too. */
+@media (prefers-reduced-motion: reduce) {
+  .tuner-signal,
+  .tuner-signal[data-level] {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .tuner-signal {
+    border: 1px solid CanvasText;
+  }
+
+  .tuner-signal[data-level="1"],
+  .tuner-signal[data-level="2"],
+  .tuner-signal[data-level="3"] {
+    background: Highlight;
+  }
+}
+
 /* v0.5.0-beta.3: the tuner's readout under its box, a tuner to look at. The gauge
    (TunerGauge.tsx, SVG drawn here in the theme's colours), then centred under it the note, big,
    its octave small beside it, the cents, and the frequency smaller still. In tune (5 cents each

@@ -7,12 +7,14 @@
 // Under it, reference notes (utilities-v2, 2026-12-11): the tuning's strings, or in chromatic the
 // twelve notes of the octave chosen beside the tuning. A click plays the note (reference.ts), a
 // second click stops it; while it listens, the nearest string's button is lit.
+// Beside the box while it listens, a dot that lights while the microphone hears sound
+// (themes-polish, 2026-12-12): the tuner is plainly listening before a note is clear enough to show.
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { chromaticOctave, OCTAVES, readOctave, referencePlayer, useReferenceNote, writeOctave } from "../tuner/reference";
 import { type TunerReading } from "../tuner/pitch";
 import { nearestString, readTuning, spell, TUNINGS, tuningById, writeTuning, type StringReading, type Tuning } from "../tuner/tunings";
-import { useTuner, type TunerStatus } from "../tuner/useTuner";
+import { useTuner, type Signal, type TunerStatus } from "../tuner/useTuner";
 import { isAndroidApp, openAndroidAppSettings } from "../mobile/android";
 import { Icon } from "./Icon";
 import { TunerGauge } from "./TunerGauge";
@@ -109,6 +111,14 @@ export function TunerReadout({ reading, tuning = TUNINGS[0] }: { reading: TunerR
   );
 }
 
+/** The signal dot: hollow while nothing is heard, lit (and pulsing, unless motion is reduced)
+ *  while the microphone hears sound, brighter the louder. Decorative for a screen reader, which
+ *  hears the readout's own status line instead ("Listening", then the note): a dot that changes
+ *  thirty times a second would only be noise. */
+export function SignalDot({ signal }: { signal: Signal }) {
+  return <span className="tuner-signal" data-level={signal} aria-hidden="true" title={signal > 0 ? "Hearing sound" : "Listening: no sound yet"} data-testid="tuner-signal" />;
+}
+
 /** "Play E2", "Play F sharp3": a reference button's name. */
 export const playLabel = (midi: number, flats: boolean) => {
   const n = spell(midi, flats);
@@ -167,6 +177,8 @@ export function ReferenceNotes({ tuning, octave, playing, lit, onPlay }: Referen
 interface ViewProps {
   status: TunerStatus;
   reading: TunerReading | null;
+  /** How much the microphone hears, for the signal dot (0 when nothing). */
+  signal?: Signal;
   mac: boolean;
   onToggle: (on: boolean) => void;
   tuning?: Tuning;
@@ -188,6 +200,7 @@ interface ViewProps {
 export function TunerView({
   status,
   reading,
+  signal = 0,
   mac,
   onToggle,
   tuning = TUNINGS[0],
@@ -209,6 +222,7 @@ export function TunerView({
           <input type="checkbox" checked={listening} onChange={(e) => onToggle(e.target.checked)} data-testid="tuner-toggle" />
           {label}
         </label>
+        {listening && <SignalDot signal={status === "on" ? signal : 0} />}
         <select className="select select-sm" aria-label="Tuning" value={tuning.id} onChange={(e) => onTuning(tuningById(e.target.value))} data-testid="tuner-tuning">
           {TUNINGS.map((t) => (
             <option key={t.id} value={t.id}>
@@ -268,6 +282,7 @@ export function TunerControl({ playing, onListen, label }: { playing: boolean; o
     <TunerView
       status={tuner.status}
       reading={tuner.reading}
+      signal={tuner.signal}
       mac={isMac()}
       android={isAndroidApp()}
       label={label}
