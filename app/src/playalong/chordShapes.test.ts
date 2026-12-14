@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ChordQuality, chordShape, DIAGRAM_FRETS, findBarre, INTERVALS, shapeBass, shapePitchClasses } from "./chordShapes";
+import { type ChordQuality, chordShape, withBass, DIAGRAM_FRETS, findBarre, INTERVALS, shapeBass, shapePitchClasses } from "./chordShapes";
 
 const QUALITIES = Object.keys(INTERVALS) as ChordQuality[];
 
@@ -64,4 +64,12 @@ describe("chord shapes", () => {
     expect(chordShape(3, "maj").baseFret).toBe(6); // Eb, barre at the 6th fret
     expect(chordShape(1, "min").baseFret).toBe(4); // C#m
   });
+});
+
+it("uses the indicated bass on slash chords after shifting", () => {
+  for (const [root, bass] of [[0, 4], [2, 6], [0, -8]]) {
+    const shape = withBass(chordShape(root, "maj"), bass)!;
+    expect(shapeBass(shape.frets)).toBe((bass + 12) % 12);
+    expect(shapePitchClasses(shape.frets)).toEqual(shapePitchClasses(chordShape(root, "maj").frets));
+  }
 });

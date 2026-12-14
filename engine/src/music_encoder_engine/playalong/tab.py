@@ -32,16 +32,49 @@ SAME_ONSET_S = 0.05
 STRING_NAMES = {"guitar": ["E", "A", "D", "G", "B", "e"], "bass": ["E", "A", "D", "G"]}
 
 
-def stem_for(run: common.Run, part: str) -> str:
-    """The stem to transcribe: the part's own stem when the model made one, else `other`
-    (four-stem models put the guitar there)."""
+def stem_for(run: common.Run, part: str, source: str = "auto") -> str:
+    """Prefer a usable dedicated track. Other is a fallback, never proof of a guitar."""
     names = run.stem_names
+    if part == "guitar":
+        if source == "mix" or (source in ("guitar", "other") and source in names):
+            return source
+        if source == "auto":
+            own = next((s for s in run.stems if s["name"] == part), None)
+            if own is None and "other" in names:
+                return "other"
+            weak = not run.stem_present(part) or (own or {}).get("energy_share", 1) < 0.001
+            if weak and any(s["name"] == "other" and s.get("present", True)
+                            and s.get("energy_share", 1) >= 0.01 for s in run.stems):
+                return "other"
+            # Some separators put nearly all the pitched accompaniment into Piano.
+            # In that case try the summed parts. Never route a drums/bass-only mix
+            # to the guitar transcriber just because Guitar was silent.
+            if weak and any(s["name"] == "piano" and s.get("energy_share", 0) > .5 for s in run.stems):
+                return "mix"
+    if source != "auto":
+        raise EngineError(f"cannot use {source} for the {part} tab", "input", "start")
     if part in names:
         return part
-    if part == "guitar" and "other" in names:
-        return "other"
     raise EngineError(f"this track has no {part} part to transcribe (its parts: {', '.join(names)})",
                       "input", "start")
+
+
+def has_attacks(audio) -> bool:
+    """Guard Auto against a sustained pad in Other. Never gate an explicit choice.
+
+    Require several clear attacks (6 dB rises in 40 ms, above the noise floor).
+    Short clips get a proportionally smaller requirement. This is a heuristic,
+    not instrument recognition. A quiet or legato part may need manual selection.
+    """
+    import numpy as np
+
+    width = round(.04 * SAMPLE_RATE)
+    frames = len(audio) // width
+    if frames < 2:
+        return False
+    power = np.mean(audio[:frames * width].reshape(frames, width) ** 2, axis=1)
+    rises = (power[1:] > 4 * power[:-1]) & (power[1:] > .02 * power.max())
+    return np.count_nonzero(rises) >= min(6, max(1, round(frames * .04 / 2)))
 
 
 def drop_overtones(notes: list[Note]) -> list[Note]:
@@ -87,13 +120,64 @@ def build_tab(notes: list[Note], inst: Instrument, part: str) -> tuple[list[dict
     return out, stats
 
 
-def run_tab(run_dir: Path, part: str, reporter: common.PlayAlongReporter) -> Path:
+def preserve_unreadable(path: Path, part: str) -> None:
+    """Never replace an unreadable or newer draft without preserving the original bytes."""
+    import json
+    import math
+    import shutil
+    import uuid
+
+    from .checks import check_tab
+
+    def number(value):
+        return type(value) in (int, float) and math.isfinite(value)
+
+    try:
+        with path.open("rb") as old:
+            try:
+                # Apply the same file size limit as the desktop reader before parsing.
+                if path.stat().st_size > 20 * 1024 * 1024:
+                    raise ValueError("oversized tab")
+                saved = json.load(old)
+                inst = saved["instrument"]
+                stats = saved["stats"]
+                highest = stats["highest_fret"]
+                if (not check_tab(saved) and type(saved["schema_version"]) is int and saved.get("part") == part
+                        and isinstance(saved.get("stem"), str) and saved["stem"]
+                        and isinstance(inst["string_names"], list)
+                        and len(inst["string_names"]) == len(inst["tuning"]) == len(STRING_NAMES[part])
+                        and all(isinstance(name, str) for name in inst["string_names"])
+                        and all(type(m) is int and 0 <= m <= 127 for m in inst["tuning"])
+                        and type(inst["frets"]) is int and 0 <= inst["frets"] <= 36
+                        and type(stats["notes"]) is int and stats["notes"] == len(saved["notes"])
+                        and (highest is None or type(highest) is int and 0 <= highest <= inst["frets"])
+                        and isinstance(saved["beats"], list) and all(map(number, saved["beats"]))
+                        and all(all(type(n[k]) is int for k in ("string", "fret", "midi"))
+                                and all(number(n[k]) for k in ("start", "end", "velocity"))
+                                and n["end"] > n["start"] >= 0 and 0 <= n["velocity"] <= 1 for n in saved["notes"])
+                        and number(saved["duration_s"]) and saved["duration_s"] > 0):
+                    return
+            except (ValueError, AttributeError, KeyError, TypeError, RecursionError, IndexError, OverflowError):
+                pass
+            old.seek(0)
+            backup = path.with_suffix(f".{uuid.uuid4().hex}.bak")
+            with backup.open("xb") as target:
+                shutil.copyfileobj(old, target)
+    except FileNotFoundError:
+        if not path.exists():
+            return
+        raise
+    except OSError as exc:
+        raise EngineError(f"cannot preserve the existing tab: {exc}", "io", "write") from exc
+
+
+def run_tab(run_dir: Path, part: str, reporter: common.PlayAlongReporter, source: str = "auto") -> Path:
     if part not in INSTRUMENTS:
         raise EngineError(f"unknown part {part!r}: use guitar or bass", "input", "start")
     t0 = time.perf_counter()
     reporter.update("start", 0, f"Building a {part} tab")
     run = common.load_run(run_dir)
-    stem = stem_for(run, part)
+    stem = stem_for(run, part, source)
     inst = INSTRUMENTS[part]
 
     reporter.update("load_model", 0, "Loading the note transcription model")
@@ -102,9 +186,17 @@ def run_tab(run_dir: Path, part: str, reporter: common.PlayAlongReporter) -> Pat
     t_load = time.perf_counter()
 
     reporter.update("analyse", 0, f"Reading the {stem} part")
-    audio = common.load_mono(run, [stem], SAMPLE_RATE)
-    raw = transcribe(audio, session, inst.lowest, inst.highest,
-                     progress=lambda f: reporter.update("analyse", 0.05 + 0.75 * f, "Listening for notes"))
+    audio = common.load_mono(run, run.stem_names if stem == "mix" else [stem], SAMPLE_RATE)
+    # Normalisation can turn tiny leaks into convincing-looking notes. Do not
+    # spend inference time on them. Explicit choices always bypass the guard.
+    skip = False
+    if source == "auto" and part == "guitar" and "guitar" in run.stem_names:
+        if stem in ("other", "mix"):
+            skip = not has_attacks(audio)
+        elif not run.stem_present(stem):
+            skip = any(s["name"] == stem and s.get("energy_share", 1) < .001 for s in run.stems)
+    raw = [] if skip else transcribe(audio, session, inst.lowest, inst.highest,
+                                    progress=lambda f: reporter.update("analyse", 0.05 + 0.75 * f, "Listening for notes"))
     notes = filter_notes(raw, part)
     reporter.update("analyse", 0.85, f"{len(notes)} notes found; choosing strings and frets")
     tab, stats = build_tab(notes, inst, part)
@@ -112,7 +204,7 @@ def run_tab(run_dir: Path, part: str, reporter: common.PlayAlongReporter) -> Pat
     beats = common.run_beats(run)
     t_analyse = time.perf_counter()
 
-    payload = common.header("tab") | {
+    payload = run.header("tab") | {
         "part": part,
         "stem": stem,
         "draft": True,
@@ -127,6 +219,8 @@ def run_tab(run_dir: Path, part: str, reporter: common.PlayAlongReporter) -> Pat
         "timings": {"load_model_s": round(t_load - t0, 2), "analyse_s": round(t_analyse - t_load, 2)},
     }
     reporter.update("write", 0, "Writing the tab")
-    path = common.write_json(run.out_path(f"tab-{part}.json"), payload)
+    target = run.out_path(f"tab-{part}.json")
+    preserve_unreadable(target, part)
+    path = common.write_json(target, payload)
     reporter.update("write", 1, f"{stats['notes']} notes in the tab")
     return path

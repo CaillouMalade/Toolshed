@@ -48,7 +48,7 @@ export async function loadPractice(runDir: string): Promise<PracticeLoad> {
   try {
     text = window.localStorage.getItem(practiceKey(runDir));
   } catch {
-    return { status: "none" };
+    return { status: "invalid" };
   }
   if (text === null) return { status: "none" };
   try {
@@ -71,6 +71,8 @@ export async function savePractice(runDir: string, file: PracticeFile): Promise<
     }
   }
   try {
+    const old = window.localStorage.getItem(practiceKey(runDir));
+    if (old !== null && !validPractice(JSON.parse(old))) return false;
     window.localStorage.setItem(practiceKey(runDir), JSON.stringify(file));
     return true;
   } catch {
@@ -92,15 +94,19 @@ export function onWindowClosing(write: () => Promise<unknown>): () => void {
   if (usesRunFolder()) {
     let gone = false;
     let stop: (() => void) | null = null;
-    void invoke("practice_watch_close").catch(() => {});
-    listen(FLUSH_EVENT, async () => {
+    listen<number>(FLUSH_EVENT, async ({ payload: attempt }) => {
+      let failed = true;
       try {
-        await write();
+        failed = (await write()) === false;
       } finally {
-        await invoke("practice_flushed").catch(() => {});
+        await invoke("practice_flushed", { attempt, failed }).catch(() => {});
       }
     }).then(
-      (unlisten) => (gone ? unlisten() : (stop = unlisten)),
+      (unlisten) => {
+        if (gone) return unlisten();
+        stop = unlisten;
+        void invoke("practice_watch_close").catch(() => {});
+      },
       () => {},
     );
     return () => {
@@ -131,48 +137,79 @@ export class PracticeSaver {
   private written = "";
   private waiting: PracticeFile | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private writing: Promise<void> | null = null;
+  private pending = new Map<string, PracticeFile>();
+  private failed = new Set<string>();
 
   constructor(
     private readonly save: (runDir: string, file: PracticeFile) => unknown = savePractice,
     private readonly delayMs = SAVE_DELAY_MS,
+    private readonly onFailure?: (failed: boolean) => void,
   ) {}
 
-  /** Start on a track: `loaded` is the file as it was read (nothing to write until it differs). */
+  /** Read after earlier writes. A failed write stays recoverable on a same-session reopen. */
+  async load(dir: string): Promise<PracticeLoad> {
+    await this.flush();
+    const got = await loadPractice(dir);
+    const pending = this.pending.get(dir);
+    return pending && got.status !== "invalid" ? { status: "ok", file: pending } : got;
+  }
+
   begin(runDir: string, loaded: PracticeFile | null): void {
-    void this.flush();
+    if (this.runDir) this.end();
     this.runDir = runDir;
-    this.written = loaded ? JSON.stringify(loaded) : "";
+    this.written = loaded && !this.pending.has(runDir) ? JSON.stringify(loaded) : "";
   }
 
   change(file: PracticeFile): void {
-    if (this.runDir === null) return;
-    const text = JSON.stringify(file);
-    if (text === this.written) {
-      this.cancel();
-      this.waiting = null;
-      return;
-    }
-    this.waiting = file;
+    if (!this.runDir) return;
     this.cancel();
-    this.timer = setTimeout(() => this.flush(), this.delayMs);
+    const last = this.pending.get(this.runDir);
+    this.waiting = JSON.stringify(file) === (last ? JSON.stringify(last) : this.written) ? null : file;
+    if (this.waiting) this.timer = setTimeout(() => void this.flush(), this.delayMs);
   }
 
-  /** Write now what is waiting, if anything; resolves once it is written. */
-  flush(): Promise<void> {
+  /** One writer. If a change arrives during a write it always follows that write, even
+   * when it restores the original value. Never mark a rejected snapshot as committed. */
+  async flush(): Promise<void> {
     this.cancel();
-    const file = this.waiting;
+    if (this.waiting && this.runDir) this.pending.set(this.runDir, this.waiting);
     this.waiting = null;
-    if (!file || this.runDir === null) return Promise.resolve();
-    const text = JSON.stringify(file);
-    if (text === this.written) return Promise.resolve();
-    this.written = text;
-    return Promise.resolve(this.save(this.runDir, file)).then(
-      () => {},
-      () => {},
-    );
+    if (this.writing) return this.writing;
+    if (!this.pending.size) return;
+    const drain = async () => {
+      const attempted = new Map<string, PracticeFile>();
+      for (;;) {
+        const next = [...this.pending].find(([dir, file]) => attempted.get(dir) !== file);
+        if (!next) break;
+        const [dir, file] = next;
+        attempted.set(dir, file);
+        let ok = false;
+        try {
+          ok = (await this.save(dir, file)) !== false;
+        } catch {
+          await Promise.resolve(); // also yield when save threw synchronously
+          // Leave the snapshot pending for Retry, the next edit, track change or close.
+        }
+        if (ok) {
+          if (dir === this.runDir) this.written = JSON.stringify(file);
+          if (this.pending.get(dir) === file) this.pending.delete(dir);
+          this.failed.delete(dir);
+        } else this.failed.add(dir);
+        this.onFailure?.(this.failed.size > 0);
+      }
+      this.writing = null;
+    };
+    this.writing = drain();
+    return this.writing;
   }
 
-  /** Leave the track: write what is waiting, then nothing more until the next `begin`. */
+  async close(last?: PracticeFile): Promise<boolean> {
+    if (last) this.change(last);
+    await this.flush();
+    return this.pending.size === 0;
+  }
+
   end(last?: PracticeFile): void {
     if (last) this.change(last);
     void this.flush();

@@ -4,15 +4,15 @@
 
 import { memo, useMemo } from "react";
 import { usePlayheadValue, type Playhead } from "../playhead";
-import { chordShape, DIAGRAM_FRETS, type ChordShape } from "./chordShapes";
+import { chordShape, withBass, DIAGRAM_FRETS, type ChordShape } from "./chordShapes";
 import { indexAt } from "./timeline";
 import type { ChordSegment } from "./types";
 
 const STRING_NAMES = ["low E", "A", "D", "G", "B", "high E"];
 
 /** A chord's identity after the transpose: pitch class and quality. */
-const chordKey = (c: Pick<ChordSegment, "root" | "quality">, transpose: number) =>
-  c.root === null || c.quality === null ? null : `${(((c.root + transpose) % 12) + 12) % 12}${c.quality}`;
+const chordKey = (c: Pick<ChordSegment, "root" | "quality" | "bass">, transpose: number) =>
+  c.root === null || c.quality === null ? null : `${(((c.root + transpose) % 12) + 12) % 12}${c.quality}/${c.bass ?? ""}`;
 
 /** The chords of the song, once each, in the order they first come. */
 export function distinctChords(chords: readonly ChordSegment[], transpose: number): ChordSegment[] {
@@ -52,7 +52,9 @@ export const ChordShapes = memo(function ChordShapes({
   return (
     <ul className="chord-shapes" aria-label="How to play each chord, standard tuning">
       {shapes.map((c) => {
-        const shape = chordShape(c.root!, c.quality!);
+        const base = chordShape(c.root! + transpose, c.quality!);
+        const shape = c.bass == null ? base : withBass(base, c.bass + transpose);
+        if (!shape) return null; // keep the slash chord on the line, never label a different voicing as it
         const label = name(c);
         const current = chordKey(c, transpose) === now;
         return (

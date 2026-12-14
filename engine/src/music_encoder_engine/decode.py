@@ -36,6 +36,7 @@ class ProbeInfo:
     sample_rate: int | None
     channels: int | None
     duration_s: float | None
+    tags: dict[str, str] | None = None
 
 
 def probe(path: Path) -> ProbeInfo:
@@ -59,7 +60,10 @@ def probe(path: Path) -> ProbeInfo:
         except (TypeError, ValueError):
             return None
 
+    tags = {k.lower(): v.strip()[:512] for meta in (stream, fmt) for k, v in (meta.get("tags") or {}).items()
+            if k.lower() in ("artist", "title") and isinstance(v, str) and v.strip()}
     return ProbeInfo(
+        tags=tags or None,
         container=fmt.get("format_name"),
         audio_codec=stream.get("codec_name"),
         sample_rate=num(stream.get("sample_rate"), int),

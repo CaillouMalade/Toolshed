@@ -65,3 +65,11 @@ def test_garbage_file_is_a_decode_error(tmp_path):
     with pytest.raises(EngineError) as err:
         probe(bad)
     assert err.value.error_type == "decode"
+
+
+def test_local_tags_are_limited_to_artist_and_title(tmp_path):
+    path = tmp_path / "tagged.flac"
+    src = write_wav(tmp_path / "tone.wav", synth.tone(440., .1, 44100), 44100)
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-metadata", "TITLE=Synthetic",
+                    "-metadata", "ARTIST=Test", "-metadata", "comment=ignored", str(path)], check=True)
+    assert probe(path).tags == {"title": "Synthetic", "artist": "Test"}

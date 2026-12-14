@@ -17,7 +17,7 @@ music-encoder-engine process <input> --out <dir> [--device auto|cuda|mps|cpu] [-
   **Or a link** (since 2026-12-05): a YouTube, YouTube Music, SoundCloud or Bandcamp page, or
   any page yt-dlp can read, or a Deezer track. The audio is fetched first (stage `fetch`); see
   [Links](#links).
-- `--out <dir>`: output directory. Created if missing. Existing `stems/*.wav` and
+- `--out <dir>`: output directory. Created if missing. Existing `stems/*.flac` (or legacy WAV) and
   `result.json` in it are overwritten, and (engine 0.4.0 on) `playalong/chords.json`,
   `sections.json` and `beats.json`; nothing else in it is touched.
 - `--device`: `auto` (default) uses CUDA when available, else the Apple GPU (`mps`, on a Mac
@@ -188,7 +188,7 @@ Stages, in order, with the `percent` range each covers:
 | `decode` | 0 to 5 | ffmpeg decodes the input to 44.1 kHz stereo float WAV. After a `fetch` it moves from 4 to 5, since the percent never decreases |
 | `load_model` | 5 to 10 | separator weights loaded (downloaded on first run, which can take minutes). Since V2 a download sends progress events about once per percent, with messages like `Downloading BS-Rofo-SW-Fixed.ckpt: 120 of 699 MB`; the two Demucs models still stay at 5 while they download |
 | `separate` | 10 to 85 | separation, updated after every chunk |
-| `write` | 85 to 90 | stem WAV files written, then `mix.wav` |
+| `write` | 85 to 90 | parts written, then the original mix |
 | `describe` | 90 to 99 | tempo, key, loudness and per-stem activity computed |
 | `done` | 100 | final event |
 
@@ -221,6 +221,9 @@ If the process dies without either line (killed, crash), treat it as an error.
 
 ## Output directory
 
+New desktop runs use FLAC. This example shows the older float WAV layout for compatibility.
+Read the actual filenames from `result.json`. The same rule applies to the examples below.
+
 ```
 <out>/
   result.json
@@ -247,7 +250,7 @@ If the process dies without either line (killed, crash), treat it as an error.
   fetched twice. Named by `mix.path` in `result.json`; runs made before that date have neither.
 - After a [`rework`](#rework), changed parts live in new files `stems/<name>.e<N>.wav` and
   `result.json` points at them; the first separation's `stems/<name>.wav` stay as they were.
-- **16-bit FLAC (prototype, branch `proto-storage` only, 2026-12-09; not in any release).** New
+- **16-bit FLAC (default since 0.5.0-beta.1).** New
   runs keep every file above as 16-bit FLAC instead: `mix.flac`, `stems/<name>.flac`,
   `stems/<name>.e<N>.flac`, as the Android build does. One gain for the whole run,
   `separator.stem_gain` (0 < gain <= 1), scales every part and the original so the loudest
@@ -257,9 +260,8 @@ If the process dies without either line (killed, crash), treat it as an error.
   again from, see below); otherwise the original shares `stem_gain`. Runs without
   `separator.format` are float WAV as above and keep working; a rework writes the run's own
   format. `MUSIC_ENCODER_STEM_FORMAT=wav` makes new runs float WAV again. `schema_version`
-  stays 1 in the prototype: an app from before it lists such a run but cannot play it, so
-  this needs a version bump before it ships (docs/ideas/STORAGE.md, "Prototype").
-- **A shared original (prototype).** When the input of `process` is the original another run
+  stays 1. Toolshed 0.4.1 can list these runs but cannot play them.
+- **A shared original.** When the input of `process` is the original another run
   kept (its `mix.path`, next to its `result.json`: "Try the other model"), the engine undoes
   that run's gain when it decodes it, and a FLAC original is hard-linked into the new run
   instead of written again: `mix` is then `{"path": "mix.flac", "gain": g, "shared_with":
@@ -269,10 +271,16 @@ If the process dies without either line (killed, crash), treat it as an error.
   [`chords`](#play-along) on the run, still inside the `describe` stage ("Finding the chords"),
   so the chords are there when the track opens. It writes the same files as the `chords`
   command (with `sections.json` and `beats.json`). A failure there is logged and never fails
-  the run: the file is then simply missing, as for older runs. Its time is not in
-  `timings.total_s`; `chords.json` has its own `timings`.
+  the run: the file is then simply missing, as for older runs. The final atomic manifest includes this step in
+  `timings.total_s`. The chord file has separate analysis timings.
 
 ## `result.json`
+
+For a tagged local input, optional `input.tags` contains only available `artist` and `title` strings.
+Rework, undo and reset each mint a new `stem_revision`. Derived chords, aligned sheets, tabs,
+drums, lyrics and sections must match it. Unedited older runs have no revision. For a legacy
+run with edits but no revision, only newly generated documents marked `legacy-edited` qualify.
+Manual chord edits, raw sheet text and practice state are independent of this cache.
 
 UTF-8 JSON object. All times are in seconds from the start of the track. All paths inside it
 are **relative to `<out>`** with forward slashes.
@@ -415,13 +423,13 @@ run folder is the `--out` of an earlier `process`. Actions:
 
 Rules every action keeps (reasons in `docs/justification/engine.md`, section 15):
 
-- **The parts add up to what they added up to before** (to float precision): whatever one part
+- **Parts preserve their sum** (within the storage precision): whatever one part
   gains, the others lose, cell by cell, in proportion to their energy in that cell.
 - **Nothing is overwritten.** Changed parts are written to `stems/<name>.e<N>.wav` (`N` = the
   edit's id; `.flac` at the run's `stem_gain` in a FLAC run); `result.json` is replaced in one step (written to `result.json.tmp`, then
   renamed), so a rework that is stopped leaves the run as it was. Edit files nothing points to
   (from a stopped rework, an undo or a replaced bleed setting) are deleted at the next rework.
-- The original is `mix.wav` when the run has one; otherwise the sum of the parts stands in.
+- The original is the file at `mix.path` when the run has one; otherwise the sum of the parts stands in.
 - `--device` as for `process`, with the same out-of-memory fallback and download progress.
 
 Progress: the same `--json` stream as `process` (stages `start`, `decode` while the parts are
@@ -444,7 +452,7 @@ again, because energy shares are relative), `description.summary` rewritten from
 
 `label` is safe to display; `previous_stems` is what `--undo` restores.
 
-**Only what undo needs (prototype, branch `proto-storage`, 2026-12-09).** After each change the
+**Undo history in FLAC runs.** After each change the
 engine keeps the files of the first separation (for `--reset`), of the parts before the last
 change (for one `--undo`) and of the parts now. Every edit in between loses its
 `previous_stems` (`null`) and gets `"undoable": false`; the files only it pointed to are
@@ -632,7 +640,7 @@ commands are unchanged, schema stays 1).
 
 ```
 music-encoder-engine chords <run-dir> [--model none|chordnet] [--sheet <file>] [--json]
-music-encoder-engine tab <run-dir> --part guitar|bass [--json]
+music-encoder-engine tab <run-dir> --part guitar|bass [--source auto|guitar|other|mix] [--json]
 music-encoder-engine drums <run-dir> [--json]
 music-encoder-engine lyrics <run-dir> [--artist <name>] [--title <title>] [--source auto|lrclib|transcribe] [--device auto|cuda|cpu] [--json]
 ```
@@ -754,9 +762,8 @@ each edit replaces that line between `start` and `end`, later edits over earlier
 and `quality` `null` with `label` `"N"`: no chord there).
 
 **Chords v3** (branch `chords-v3`, after engine 0.4.1; additive, schema stays 1). Nothing a
-reader does changes. Since the prototype (branch `proto-chords`, 2026-12-09) v3 is off unless
-asked for (`chords <run> --v3`); off, `chords.json` is v2's byte for byte (method
-`"chroma-templates-hmm/2"`, neither field below). With `--v3`, `chords.json` gains two fields:
+reader does changes. V3 is on by default since 0.5.0-beta.1. Use `chords --no-v3` or
+`MUSIC_ENCODER_CHORDS_V3=0` for v2. V3 adds two fields to `chords.json`.
 
 - `method` is `"chroma-templates-hmm/3"` (with `"+chordnet"` when the chord model was used).
 - `harmony_without_bass` (boolean): the chord was heard from the harmonic stems without the
@@ -783,7 +790,12 @@ asked for (`chords <run> --v3`); off, `chords.json` is v2's byte for byte (metho
  "timings": {"load_model_s": 0.34, "analyse_s": 8.85}}
 ```
 
-- `stem`: the stem transcribed: the part's own, or `other` for a guitar tab of a four-stem run.
+- `stem` records the selected source. Bass accepts only Auto. Guitar Auto prefers a detected
+  guitar with at least 0.1% of the energy. It tries present Other with at least 1% when Guitar
+  is weak, or the sum of the parts (`mix`) if Piano holds over half and Other is unusable.
+  A four-stem run uses Other. When a dedicated Guitar exists, Auto checks the fallback for
+  attacks and suppresses near-silent absent Guitar. Explicit choices bypass those checks.
+  Rebuilding writes the same tab file atomically. An unreadable draft is backed up first.
 - `notes`: sorted by `start`. `string` 0 is the lowest string; `tuning[string] + fret == midi`
   always. `velocity` is the transcriber's amplitude, 0 to 1. Standard tuning only.
 - `draft` is always true: the notes are a transcription (it misses and adds notes) and the

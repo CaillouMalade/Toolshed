@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { fixedPlayhead } from "../playhead";
 import { describe, expect, it } from "vitest";
 import type { EngineResult, StemInfo } from "../contract";
-import { initialPlayAlong, type PlayAlongState } from "../playalong/state";
+import { validTab, initialPlayAlong, type PlayAlongState } from "../playalong/state";
 import type { ChordsResult, DrumsResult, LyricsResult, SectionsResult, TabResult } from "../playalong/types";
 import { sampleResult } from "../test/fixtures";
 import { DownloadQuestion, PlayAlong, refocusTarget } from "./PlayAlong";
@@ -72,8 +72,8 @@ describe("play along: before anything is made", () => {
     expect(buttonTag(html, "Find the chords")).not.toContain("disabled");
     expect(buttonTag(html, "Build the guitar tab")).not.toContain("disabled");
     expect(buttonTag(html, "Get the lyrics")).not.toContain("disabled");
-    // The fields and buttons are folded behind "Wrong lyrics?", as in v0.4.0, with no (i) beside them.
-    expect(html).toMatch(/<details class="pa-more pa-wrong"><summary>Wrong lyrics\?<\/summary><form class="pa-lyrics-form">/);
+    // The lookup is an explicit action unless automatic lookup is enabled.
+    expect(html).toMatch(/<details class="pa-more pa-wrong"><summary>Get lyrics<\/summary><form class="pa-lyrics-form">/);
     expect(html).not.toContain("About getting the lyrics");
   });
 
@@ -443,4 +443,50 @@ describe("play along on the phone", () => {
     expect(html).not.toContain("Transcribe the singing");
     expect(render(state({ chords: CHORDS }))).toContain("Transcribe the singing");
   });
+});
+
+it("matches capo and transposed names to actual fret diagrams", () => {
+  const draw = (capo: number, transpose: number) => renderToStaticMarkup(
+    <PlayAlong runDir="d" result={bandResult()} player={player} transpose={transpose}
+      initial={state({ chords: CHORDS })} speechReady={false} initialCapo={capo} />);
+  expect(draw(2, 0)).toContain("Gm: low E fret 3, A fret 5, D fret 5");
+  expect(draw(0, 2)).toContain("Bm: low E not played, A fret 2, D fret 4");
+  expect(draw(2, 2)).toContain("Am: low E not played, A open, D fret 2");
+});
+
+it("uses the corrected chord in lyric text and accessible names", () => {
+  const html = render(state({ chords: CHORDS, lyrics: LYRICS, chordEdits: {
+    schema_version: 1, kind: "chord_edits", use: "audio",
+    edits: [{ start: 4, end: 8, root: 2, quality: "maj", label: "D" }],
+  } }));
+  expect(html).toContain('aria-label="0:04, da da da; chords D"');
+  expect(html).toContain('class="lyric-chord" aria-hidden="true">D</span>');
+});
+
+it("exposes keyboard navigation and source regeneration for an existing tab", () => {
+  const html = render(state({ tabs: { guitar: TAB, bass: null } }));
+  expect(html).toContain('aria-label="guitar tab"');
+  expect(html).toContain('aria-label="Guitar tab source"');
+  expect(html).toContain('>Rebuild tab</button>');
+  expect(html).not.toContain("Try All parts");
+});
+
+it("offers a direct All parts retry only for an empty guitar draft from an individual part", () => {
+  const empty = { ...TAB, notes: [], stats: { notes: 0, dropped: 0, highest_fret: null } };
+  const auto = render(state({ tabs: { guitar: empty, bass: null } }));
+  expect(buttonTag(auto, "Try All parts")).not.toContain("disabled");
+  expect(auto).not.toContain('data-testid="tab-draft"');
+  expect(render(state({ tabs: { guitar: { ...empty, stem: "mix" }, bass: null } }))).not.toContain("Try All parts");
+  expect(render(state({ part: "bass", tabs: { guitar: null, bass: { ...empty, part: "bass", stem: "bass" } } }))).not.toContain("Try All parts");
+});
+
+it("keeps malformed notes and instrument data out of the canvas", () => {
+  expect(validTab(TAB, "guitar")).toBe(true);
+  expect(validTab(TAB, "bass")).toBe(false);
+  for (const note of [null, { ...TAB.notes[0], midi: 99 }, { ...TAB.notes[0], string: 6 }, { ...TAB.notes[0], end: 0 }]) {
+    expect(validTab({ ...TAB, notes: [note, TAB.notes[1]] }, "guitar")).toBe(false);
+  }
+  expect(validTab({ ...TAB, stats: null }, "guitar")).toBe(false);
+  expect(validTab({ ...TAB, stats: { ...TAB.stats, highest_fret: {} } }, "guitar")).toBe(false);
+  expect(validTab({ ...TAB, instrument: {} }, "guitar")).toBe(false);
 });

@@ -232,7 +232,7 @@ def run_lyrics(run_dir: Path, reporter: common.PlayAlongReporter, artist: str | 
     run = common.load_run(run_dir)
     duration = run.duration_s
     artist, title = known_song(run, artist, title)
-    payload = common.header("lyrics") | {"artist": artist, "title": title, "duration_s": duration,
+    payload = run.header("lyrics") | {"artist": artist, "title": title, "duration_s": duration,
                                          "instrumental": False, "lrclib": None, "transcriber": None,
                                          "note": None, "word_times": None}
     entry = None

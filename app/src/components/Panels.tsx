@@ -1,3 +1,4 @@
+import { readAutoLyrics, writeAutoLyrics } from "../prefs";
 import { useState, type ReactNode } from "react";
 import type { AppError, EngineModel, EngineStatus, ModelList } from "../contract";
 import { stemLabel } from "../describe";
@@ -479,7 +480,7 @@ export function InterfaceSizeField({ value, onChange }: { value: number | null; 
 }
 
 const ACTIVITY_LOG_NOTE =
-  "A text file of what the app and the engine did recently, to attach to a bug report. It leaves out your home folder and user name. Nothing is sent anywhere. You choose where to save it.";
+  "A text file of what the app and the engine did recently, to attach to a bug report. It leaves out your home folder and user name from paths and removes web links. Track names may remain. Review it before sharing. Nothing is sent anywhere. You choose where to save it.";
 
 const ENGINE_COMMAND_NOTE =
   "The app runs <command> process <file> --out <folder> --json [--model <model>] <extra options>. Put quotes around a path with spaces.";
@@ -579,6 +580,7 @@ export function SettingsPanel({
   // The fields show what is saved, exactly as it was typed. Rebuilding them from the command
   // in use would drop the quotes around a path with spaces (saving again then broke it) and
   // would copy options that come from the environment into the settings file.
+  const [autoLyrics, setAutoLyrics] = useState(readAutoLyrics);
   const [value, setValue] = useState(status?.saved_command ?? "");
   const [extra, setExtra] = useState(status?.saved_extra_args ?? "");
   const [saving, setSaving] = useState(false);
@@ -616,6 +618,13 @@ export function SettingsPanel({
           <hr className="divider" />
         </>
       )}
+      <label className="check">
+        <input type="checkbox" checked={autoLyrics} onChange={e => {
+          if (writeAutoLyrics(e.target.checked)) setAutoLyrics(e.target.checked);
+          else setError("Could not save the lyrics preference.");
+        }} />
+        Automatically look up lyrics by artist and title on LRCLIB
+      </label>
       {!phone && (
         <>
           <div className="field">

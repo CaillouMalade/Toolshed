@@ -45,6 +45,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   invoke.mockReset();
   listen.mockReset();
@@ -78,7 +79,7 @@ describe("where the file is kept (step 1: the web view's storage)", () => {
     vi.stubGlobal("window", { localStorage: storage });
     vi.stubEnv("VITE_PRACTICE_MEMORY", "1");
     try {
-      await expect(loadPractice("/runs/one")).resolves.toEqual({ status: "none" });
+      await expect(loadPractice("/runs/one")).resolves.toEqual({ status: "invalid" });
       await expect(savePractice("/runs/one", toPractice(mixer(), 0))).resolves.toBe(false);
     } finally {
       vi.unstubAllEnvs();
@@ -86,6 +87,7 @@ describe("where the file is kept (step 1: the web view's storage)", () => {
   });
 
   it("the flag off: nothing read, nothing written", async () => {
+    vi.stubEnv("VITE_PRACTICE_MEMORY", "0");
     const before = { ...storage.calls };
     expect(await loadPractice("/runs/one")).toEqual({ status: "none" });
     expect(await savePractice("/runs/one", toPractice(mixer(), 0))).toBe(false);
@@ -229,6 +231,7 @@ describe("in the desktop app: practice.json in the run folder, through the comma
   });
 
   it("the flag off: no command is called", async () => {
+    vi.stubEnv("VITE_PRACTICE_MEMORY", "0");
     desktop();
     expect(await loadPractice("/runs/one")).toEqual({ status: "none" });
     expect(await savePractice("/runs/one", file)).toBe(false);
@@ -240,7 +243,7 @@ describe("the window closing", () => {
   it("in the desktop app: asks to be told, writes on the app's event, then lets the window go", async () => {
     vi.stubGlobal("window", { localStorage: storage, __TAURI_INTERNALS__: {} });
     invoke.mockResolvedValue(null);
-    let handler: (() => Promise<void>) | null = null;
+    let handler: ((event: { payload: number }) => Promise<void>) | null = null;
     const unlisten = vi.fn();
     listen.mockImplementation(async (name: string, h: () => Promise<void>) => {
       expect(name).toBe(FLUSH_EVENT);
@@ -255,22 +258,22 @@ describe("the window closing", () => {
     await Promise.resolve();
     expect(invoke).toHaveBeenCalledWith("practice_watch_close");
     invoke.mockImplementation(async (cmd: string) => void order.push(cmd));
-    await handler!();
+    await handler!({ payload: 1 });
     // The app is told only once the write is done.
     expect(order).toEqual(["written", "practice_flushed"]);
     stop();
     expect(unlisten).toHaveBeenCalled();
   });
 
-  it("tells the app even when the write fails, so the window still closes", async () => {
+  it("reports failure so the desktop can offer to keep the window open", async () => {
     vi.stubGlobal("window", { localStorage: storage, __TAURI_INTERNALS__: {} });
     invoke.mockResolvedValue(null);
-    let handler: (() => Promise<void>) | null = null;
+    let handler: ((event: { payload: number }) => Promise<void>) | null = null;
     listen.mockImplementation(async (_: string, h: () => Promise<void>) => ((handler = h), () => {}));
     onWindowClosing(() => Promise.reject(new Error("disk full")));
     await Promise.resolve();
-    await handler!().catch(() => {});
-    expect(invoke).toHaveBeenLastCalledWith("practice_flushed");
+    await handler!({ payload: 1 }).catch(() => {});
+    expect(invoke).toHaveBeenLastCalledWith("practice_flushed", { attempt: 1, failed: true });
   });
 
   it("in the browser preview: the page's own events, no command", () => {
@@ -307,4 +310,49 @@ describe("the window closing", () => {
     expect(resolved).toBe(true);
     await expect(saver.flush()).resolves.toBeUndefined();
   });
+});
+
+it("retries rejected and refused snapshots and waits for in-flight writes", async () => {
+  const save = vi.fn().mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("full")).mockResolvedValue(true);
+  const report = vi.fn();
+  const saver = new PracticeSaver(save, 500, report);
+  saver.begin("a", null);
+  saver.change(toPractice(mixer(), 3));
+  await saver.flush();
+  await saver.flush();
+  expect(report).toHaveBeenLastCalledWith(true);
+  await saver.flush();
+  await saver.flush();
+  expect(save).toHaveBeenCalledTimes(3);
+  expect(report).toHaveBeenLastCalledWith(false);
+});
+
+it("serializes a restore behind an unfinished save, including on close", async () => {
+  let finish!: () => void;
+  const save = vi.fn().mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; })).mockResolvedValue(true);
+  const saver = new PracticeSaver(save);
+  const original = toPractice(mixer(), 0);
+  saver.begin("one", original);
+  saver.change(toPractice(mixer(), 9));
+  const first = saver.flush();
+  saver.end(original);
+  const closing = saver.flush();
+  expect(save).toHaveBeenCalledTimes(1);
+  finish();
+  await Promise.all([first, closing]);
+  expect(save).toHaveBeenLastCalledWith("one", original);
+});
+
+it("keeps an invalid browser save even if the file changes after load", async () => {
+  flagOn();
+  storage.data.set(practiceKey("/runs/bad"), "{");
+  expect(await savePractice("/runs/bad", toPractice(mixer(), 10))).toBe(false);
+  expect(storage.data.get(practiceKey("/runs/bad"))).toBe("{");
+});
+
+it("lets the close handler distinguish a failed snapshot from a successful retry", async () => {
+  const saver = new PracticeSaver(vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true));
+  saver.begin("one", null);
+  expect(await saver.close(toPractice(mixer(), 5))).toBe(false);
+  expect(await saver.close()).toBe(true);
 });

@@ -135,7 +135,14 @@ pub struct Platform {
     pub fixed_disk: u64,
 }
 
-/// The setup for an operating system and processor (`std::env::consts::OS` / `ARCH`).
+#[cfg(any(test, target_os = "macos"))]
+pub fn check_macos(version: &str) -> Result<(), String> {
+    if version.trim().split('.').next().and_then(|s| s.parse::<u32>().ok()).is_some_and(|major| major >= 14) {
+        return Ok(());
+    }
+    Err("Toolshed needs macOS 14 or later on Apple Silicon.".into())
+}
+
 pub fn platform(os: &str, arch: &str) -> Result<Platform, String> {
     match (os, arch) {
         ("windows", "x86_64") => Ok(Platform {
@@ -602,7 +609,7 @@ pub fn explain(step: Step, output: &str) -> AppError {
     if has(&["access is denied", "os error 5", "permission denied", "os error 13", "being used by another process", "os error 32"]) {
         return failure(
             "permission",
-            "Windows refused to write a file of the engine (an antivirus scan or another copy of the app can do this). Close other copies of the app, then press Try again.",
+            "The system refused to write an engine file. Check folder permissions and free space. Close other copies of the app, then press Try again.",
             tail,
         );
     }
@@ -1229,6 +1236,9 @@ mod tests {
 
     #[test]
     fn platforms_windows_and_apple_silicon_only() {
+        assert!(check_macos("13.6.9").is_err());
+        assert!(check_macos("14.0").is_ok());
+        assert!(check_macos("26.2").is_ok());
         let w = platform("windows", "x86_64").unwrap();
         assert_eq!((w.key, w.builds, w.windows), ("windows-x86_64", &[TorchBuild::Cuda, TorchBuild::Cpu][..], true));
         assert!(w.ffmpeg.is_some() && w.uv.url.ends_with("uv-x86_64-pc-windows-msvc.zip"));

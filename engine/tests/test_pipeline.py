@@ -208,3 +208,21 @@ def test_a_failure_finding_the_chords_never_fails_the_run(monkeypatch, tmp_path)
     result_path, evs = run_process(monkeypatch, tmp_path, OomOnCuda(), device="cpu")
     assert check_result(result_path) == []
     assert not (tmp_path / "out" / "playalong" / "chords.json").exists()
+
+
+@needs_ffmpeg
+def test_total_includes_analysis_and_manifest_is_atomically_replaced(monkeypatch, tmp_path):
+    # Advance a virtual clock only after the preliminary manifest is readable.
+    elapsed = 0
+    real = pipeline.time.perf_counter
+    monkeypatch.setattr(pipeline.time, "perf_counter", lambda: real() + elapsed)
+
+    def analyse(folder):
+        nonlocal elapsed
+        assert json.loads((folder / "result.json").read_text())["stems"]
+        elapsed += 10
+
+    monkeypatch.setattr(pipeline, "precompute_chords", analyse)
+    path, _ = run_process(monkeypatch, tmp_path, OomOnCuda(), device="cpu")
+    assert json.loads(path.read_text())["timings"]["total_s"] >= 10
+    assert not (path.parent / "result.json.tmp").exists()

@@ -5,7 +5,7 @@
 // bottom of the window, always in view.
 //
 // v0.3: two tabs, Chords (the shapes, the chord line and the lyrics under them) first, and Tab,
-// marked Beta. The lyrics are looked up by themselves when the track has an artist and a title.
+// marked Beta. Automatic lyrics require an artist, a title and opt-in.
 // v0.3.2: Tab also offers the drum sheet (kick, snare, hi-hat), Beta too.
 // v0.4.1: Chords and Tab are two cards, one under the other, instead of two tabs of one card.
 
@@ -25,16 +25,17 @@ import {
   shouldFetchLyrics,
   tabStem,
   transposeAdvice,
+  validTab,
   type PlayAlongState,
 } from "../playalong/state";
 import { chordName, chordsOverLine, clock, keyName, lineEnds, namedSections, nowAndNext, sectionAt, sectionOpenedBy, tabAsText } from "../playalong/timeline";
-import type { ChordSegment, ChordsResult, DrumsResult, Job, LyricLine, LyricsQuery, LyricsResult, Section, TabPart } from "../playalong/types";
+import type { ChordSegment, ChordsResult, DrumsResult, Job, LyricLine, LyricsQuery, LyricsResult, Section, TabPart, TabSource } from "../playalong/types";
 import type { LoopState } from "../mixer/practice";
 import { ChordStrip, DrumView, LyricsList, TabView, useReducedMotion } from "../playalong/views";
 import { DRUM_ROWS, drumsAsText } from "../playalong/drumSheet";
 import { ChordShapes } from "../playalong/ChordDiagrams";
 import { chordLine } from "../playalong/chordEdits";
-import { readChordModel, writeChordModel } from "../prefs";
+import { readAutoLyrics, readChordModel, writeChordModel } from "../prefs";
 import { ChordTools } from "./ChordTools";
 import "../playalong/playalong.css";
 import { capoWords, CAPO_MAX, readCapo, shapeShift, writeCapo } from "../playalong/capo";
@@ -154,8 +155,10 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
   /** `auto`: started by itself (the lyrics lookup), so the focus is left where it is. */
   // The optional chord model, turned on by the user (a download the first time).
   const [chordModel, setChordModel] = useState(readChordModel);
+  const [source, setSource] = useState<TabSource>("auto");
   const start = async (job: Job, lyrics?: LyricsQuery, auto = false, model = chordModel) => {
     if (state.running) return;
+    if (job === "tab_guitar") lyrics = { tab_source: lyrics?.tab_source ?? source };
     if (job === "chords" && !lyrics) lyrics = { chord_model: model ? "chordnet" : null };
     const dir = runDir;
     dispatch({ type: "started", job, auto });
@@ -166,6 +169,9 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
         if (m.kind === "engine" && dirRef.current === dir) dispatch({ type: "event", event: m.event });
       }, lyrics);
       if (dirRef.current !== dir) return;
+      if ((job === "tab_guitar" || job === "tab_bass") && !validTab(value, job === "tab_guitar" ? "guitar" : "bass")) {
+        throw { kind: "bad_result", message: "The tab could not be read." };
+      }
       dispatch({ type: "finished", job, value });
       setAnnounce(READY_WORDS[job]);
       // The engine wrote the sections again with the new chords or lyrics.
@@ -220,11 +226,11 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
   );
   const busyWith = (job: Job) => (state.running && state.running.job !== job ? state.running.job : null);
 
-  // The lyrics of a named track are looked up by themselves, once per track.
+  // Only send metadata automatically when the user has enabled the lookup.
   const hasVocals = stems.some((s) => s.name === "vocals");
   const fetchedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (initial || fetchedFor.current === runDir || !shouldFetchLyrics(state, hasVocals)) return;
+    if (initial || !readAutoLyrics() || fetchedFor.current === runDir || !shouldFetchLyrics(state, hasVocals)) return;
     fetchedFor.current = runDir;
     void start("lyrics", lyricsQuery(state, "lrclib"), true);
     // Runs when the saved results are in, or once a job that was running ends.
@@ -288,7 +294,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
               state={state}
               line={line}
               playhead={player.playhead}
-              transpose={transpose}
+              transpose={shift}
               dispatch={dispatch}
               onStart={(job) => void start(job)}
               chordModel={chordModel}
@@ -303,6 +309,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
 
           {/* ---------- Lyrics ---------- */}
           <LyricsSection
+            chords={line?.chords ?? NONE}
             state={state}
             hasVocals={hasVocals}
             sections={sections}
@@ -328,7 +335,7 @@ export function PlayAlong({ runDir, result, player, transpose, initial, speechRe
       </section>
 
       {/* ---------- Tab (its own card) ---------- */}
-      <TabSection state={state} stems={stems} playhead={player.playhead} transpose={transpose} reduced={reduced} onSeek={player.seek} onStart={start} busyWith={busyWith} jobArea={jobArea} dispatch={dispatch} />
+      <TabSection source={source} onSource={setSource} state={state} stems={stems} playhead={player.playhead} transpose={transpose} reduced={reduced} onSeek={player.seek} onStart={start} busyWith={busyWith} jobArea={jobArea} dispatch={dispatch} />
     </>
   );
 }
@@ -557,6 +564,7 @@ function NowAndNext({ chords, playhead, name }: { chords: ChordSegment[]; playhe
 type Dispatch = (a: Parameters<typeof playAlongReducer>[1]) => void;
 
 function TabSection({
+  source, onSource,
   state,
   stems,
   playhead,
@@ -569,12 +577,14 @@ function TabSection({
   dispatch,
 }: {
   state: PlayAlongState;
+  source: TabSource;
+  onSource: (value: TabSource) => void;
   stems: EngineResult["stems"];
   playhead: Playhead;
   transpose: number;
   reduced: boolean;
   onSeek: (t: number) => void;
-  onStart: (job: Job) => void;
+  onStart: (job: Job, options?: LyricsQuery) => void;
   busyWith: (job: Job) => Job | null;
   jobArea: (job: Job) => ReactElement;
   dispatch: Dispatch;
@@ -648,19 +658,41 @@ function TabSection({
       {head}
       <div id="pa-tab-body" hidden={!open}>
 
+        {part === "guitar" && (
+          <div className="pa-actions">
+            <select className="select select-sm" aria-label="Guitar tab source" value={source} disabled={!!state.running}
+              onChange={e => onSource(e.target.value as TabSource)}>
+              <option value="auto">Auto</option>
+              {["guitar", "other"].filter(n => stems.some(s => s.name === n)).map(n =>
+                <option value={n} key={n}>{stemLabel(n)}</option>)}
+              <option value="mix">All parts</option>
+            </select>
+            {tab && !state.errors[job] && <button type="button" className="btn btn-sm" disabled={!!state.running} onClick={() => onStart(job)}>Rebuild tab</button>}
+          </div>
+        )}
         {tab && state.running?.job !== job ? (
           <>
-            <Notice tone="warning" testId="tab-draft">
-              A draft: expect wrong, missing and extra notes.
-            </Notice>
-            {tab.stem !== part && <p className="soft">Made from the {stemLabel(tab.stem)} part.</p>}
+            {tab.notes.length > 0 && (
+              <Notice tone="warning" testId="tab-draft">
+                A draft: expect wrong, missing and extra notes.
+              </Notice>
+            )}
+            {tab.stem !== part && <p className="soft">{tab.stem === "mix" ? "Made from all parts." : `Made from the ${stemLabel(tab.stem)} part.`}</p>}
             {advice && (
               <Notice tone="info" testId="tab-transpose">
                 {advice}
               </Notice>
             )}
             {tab.notes.length === 0 ? (
-              <p className="soft">No notes were found in this part.</p>
+              <div className="pa-actions">
+                <span className="soft">No notes were found in this part.</span>
+                {part === "guitar" && tab.stem !== "mix" && source === "auto" && !state.errors[job] && (
+                  <button type="button" className="btn btn-sm" disabled={!!state.running} onClick={() => {
+                    onSource("mix");
+                    onStart("tab_guitar", { tab_source: "mix" });
+                  }}>Try All parts</button>
+                )}
+              </div>
             ) : (
               <TabView tab={tab} playhead={playhead} onSeek={onSeek} paged={reduced} />
             )}
@@ -688,13 +720,13 @@ function TabSection({
               </details>
             )}
           </>
-        ) : !stem ? (
+        ) : !stem && !(part === "guitar" && source === "mix") ? (
           <p className="soft">This track has no {part} part.</p>
         ) : (
           state.running?.job !== job &&
           !state.errors[job] && (
             <>
-              {!stem.present && <p className="soft">No {stemLabel(stem.name).toLowerCase()} was heard in this track.</p>}
+              {stem && !stem.present && source === "auto" && <p className="soft">No {stemLabel(stem.name).toLowerCase()} was heard in this track.</p>}
               <StartJob
                 action={`Build the ${part} tab`}
                 onStart={() => onStart(job)}
@@ -722,6 +754,7 @@ const NOTE_PLURAL = new Intl.PluralRules("en");
 const noteCount = (n: number) => `${new Intl.NumberFormat("en").format(n)} ${NOTE_PLURAL.select(n) === "one" ? "note" : "notes"}`;
 
 function LyricsSection({
+  chords,
   state,
   hasVocals,
   sections,
@@ -740,6 +773,7 @@ function LyricsSection({
   onNotNow,
 }: {
   state: PlayAlongState;
+  chords: readonly ChordSegment[];
   hasVocals: boolean;
   sections: (Section & { name: string })[];
   vocalsHeard: boolean;
@@ -764,7 +798,6 @@ function LyricsSection({
   useEffect(() => {
     if (askDownload && moreRef.current) moreRef.current.open = true;
   }, [askDownload]);
-  const chords = state.chords?.chords ?? NONE;
   const lines = lyrics?.lines ?? NONE;
   const placed = useMemo(() => {
     const ends = lineEnds(lines);
@@ -795,7 +828,7 @@ function LyricsSection({
         </label>
       </div>
       <div className="pa-actions">
-        <button type="submit" className="btn btn-sm" disabled={busy || !state.loaded}>
+        <button type="submit" className="btn btn-sm" title="Look up artist and title on LRCLIB" disabled={busy || !state.loaded}>
           Get the lyrics
         </button>
         {transcribes && (
@@ -866,7 +899,7 @@ function LyricsSection({
         state.running?.job !== "lyrics" &&
         !state.errors.lyrics && (
           <details className="pa-more pa-wrong" ref={moreRef}>
-            <summary>Wrong lyrics?</summary>
+            <summary>Get lyrics</summary>
             {form}
             {download}
           </details>

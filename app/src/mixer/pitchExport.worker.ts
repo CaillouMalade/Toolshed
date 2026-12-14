@@ -7,6 +7,7 @@ import { correctPitchSteps, type PitchJob, type PitchWorkerMessage } from "./pit
 const post = (message: PitchWorkerMessage, transfer: Transferable[] = []) =>
   (self as unknown as { postMessage: (m: PitchWorkerMessage, t: Transferable[]) => void }).postMessage(message, transfer);
 
+post({ ready: true });
 self.onmessage = (e: MessageEvent<PitchJob>) => {
   try {
     const steps = correctPitchSteps(e.data);

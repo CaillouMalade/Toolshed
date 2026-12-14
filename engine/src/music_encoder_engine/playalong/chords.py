@@ -561,7 +561,7 @@ def run_chords(run_dir: Path, reporter: common.PlayAlongReporter, model: str = "
     segments, key, key_source = choose_key(run, lambda k: recognise(chroma, level, edges, bass, k, extra=extra,
                                                                     bass_weight=bass_weight, bass_tones=bass_tones,
                                                                     bass_notes=notes))
-    payload = common.header("chords") | {
+    payload = run.header("chords") | {
         "method": (METHOD_V3 if v3 else METHOD) + ("+chordnet" if model_info else ""),
         "model": model_info,
         "vocabulary": VOCABULARY,

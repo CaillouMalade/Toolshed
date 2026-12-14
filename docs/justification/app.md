@@ -1969,7 +1969,7 @@ screenshots against the `interface-review`, `better-accessibility` and `better-w
 ## 31. macOS (Apple Silicon): prepared, not built or run
 
 **What is in place.** `tauri.macos.conf.json` builds an `.app` and a `.dmg` for arm64, signed ad
-hoc (`signingIdentity: "-"`, Arthur accepts an unsigned app), for macOS 12 or later, with the
+hoc (`signingIdentity: "-"`), for macOS 14 or later, with the
 app's own FFmpeg as `Resources/ffmpeg`. `app/scripts/build-ffmpeg-macos.sh` builds that FFmpeg
 from the FFmpeg 9.1 source (its PGP signature was checked against FFmpeg's release key; the
 script pins the SHA-256), with no external library and no GPL part, keeps only PCM and FLAC

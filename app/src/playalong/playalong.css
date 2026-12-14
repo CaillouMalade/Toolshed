@@ -574,7 +574,8 @@
 
 .section-go:focus-visible,
 .section-loop:focus-visible,
-.chord-strip:focus-visible {
+.chord-strip:focus-visible,
+.tab-strip:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }

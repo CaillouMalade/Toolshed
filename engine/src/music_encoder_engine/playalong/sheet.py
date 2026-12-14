@@ -320,7 +320,7 @@ def run_sheet(run_dir: Path, sheet_path: Path, reporter: common.PlayAlongReporte
     chroma, level, bass = feats.per_frame(edges)
     reporter.update("analyse", 0.7, "Lining the chords up with the song")
     result = align(seq, chroma, level, edges, bass, capo)
-    payload = common.header("chord_sheet") | {
+    payload = run.header("chord_sheet") | {
         "method": "sheet-hmm/1",
         "capo": capo,
         "shift": result.shift,

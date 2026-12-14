@@ -91,6 +91,15 @@ class Run:
     def stem_present(self, name: str) -> bool:
         return any(s["name"] == name and s.get("present", True) for s in self.stems)
 
+    @property
+    def revision(self) -> str | None:
+        return self.result.get("stem_revision") or ("legacy-edited" if self.result.get("edits") else None)
+
+    def header(self, kind: str) -> dict:
+        # Capture the revision at read time, even if repair races the analysis.
+        revision = self.revision
+        return header(kind) | ({"stem_revision": revision} if revision else {})
+
     def out_path(self, filename: str) -> Path:
         return self.dir / FOLDER / filename
 

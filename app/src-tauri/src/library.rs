@@ -23,13 +23,15 @@ pub const RESULT_FILE: &str = "result.json";
 /// A picture larger than this is not kept in `track.json` (the listing carries every picture).
 pub const MAX_THUMBNAIL_CHARS: usize = 160_000;
 
-/// What identifies a file without reading it: its name, size and modification time. Survives
+/// Include a bounded content sample to distinguish equally sized files with identical dates. Survives
 /// the file being moved to another folder; a file that was edited is a different track.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileIdentity {
     pub name: String,
     pub size: u64,
     pub modified_s: i64,
+    #[serde(default)]
+    pub sample: Option<String>,
 }
 
 /// `track.json`: what the app knew about the track when the run started.
@@ -132,11 +134,24 @@ pub fn file_identity(path: &Path) -> Option<FileIdentity> {
     }
     let modified_s = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs() as i64;
     let name = path.file_name()?.to_string_lossy().into_owned();
-    Some(FileIdentity { name, size: meta.len(), modified_s })
+    use sha2::{Digest, Sha256};
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hash = Sha256::new();
+    let mut buf = [0u8; 16384];
+    let last = meta.len().saturating_sub(buf.len() as u64);
+    for offset in [0, last / 2, last] {
+        file.seek(SeekFrom::Start(offset)).ok()?;
+        let len = meta.len().min(buf.len() as u64) as usize;
+        file.read_exact(&mut buf[..len]).ok()?;
+        hash.update(&buf[..len]);
+    }
+    let sample = Some(hash.finalize().iter().map(|b| format!("{b:02x}")).collect());
+    Some(FileIdentity { name, size: meta.len(), modified_s, sample })
 }
 
 fn file_key(id: &FileIdentity) -> String {
-    format!("file:{}:{}:{}", id.name.to_lowercase(), id.size, id.modified_s)
+    format!("file:{}:{}:{}:{}", id.name.to_lowercase(), id.size, id.modified_s, id.sample.as_deref().unwrap_or(""))
 }
 
 /// One key per link, so that two spellings of the same page match: `youtu.be/ID`,
@@ -277,7 +292,9 @@ fn track_info_from_result(result: &EngineResult, raw: &serde_json::Value) -> Tra
         title: text("title"),
         artist: text("artist"),
         source_url: if is_link { text("url").filter(|u| *u != input) } else { None },
-        file: if is_link { None } else { file_identity(Path::new(&input)) },
+        // Legacy metadata cannot establish which content existed at separation time.
+        // Never fingerprint a possibly replaced external path while listing the library.
+        file: None,
         input,
         is_link,
         ..TrackInfo::default()
@@ -300,7 +317,10 @@ pub fn read_entry(run_dir: &Path) -> Option<LibraryEntry> {
     let text = std::fs::read_to_string(run_dir.join(RESULT_FILE)).ok()?;
     let result = load_result(&text, run_dir).ok()?;
     let raw: serde_json::Value = serde_json::from_str(&text).ok()?;
-    let info = read_track_info(run_dir).unwrap_or_else(|| track_info_from_result(&result, &raw));
+    let mut info = read_track_info(run_dir).unwrap_or_else(|| track_info_from_result(&result, &raw));
+    let tags = &raw["input"]["tags"];
+    info.title = info.title.or_else(|| tags["title"].as_str().map(str::to_owned));
+    info.artist = info.artist.or_else(|| tags["artist"].as_str().map(str::to_owned));
     let title = info.title.clone().unwrap_or_else(|| {
         if info.is_link {
             info.input.clone()
@@ -556,7 +576,12 @@ mod tests {
         std::fs::rename(&song, &moved).unwrap();
         assert!(find(root.path(), &[moved.to_string_lossy().into_owned()]).is_some());
 
-        // Same name, different content: a different track.
+        // Same length, name and modification time must still distinguish a replacement.
+        let mut replacement = info.file.clone().unwrap();
+        std::fs::write(&moved, b"more audio").unwrap();
+        let current = file_identity(&moved).unwrap();
+        replacement.modified_s = current.modified_s;
+        assert_ne!(file_key(&replacement), file_key(&current));
         std::fs::write(&moved, b"other audio, longer").unwrap();
         assert!(find(root.path(), &[moved.to_string_lossy().into_owned()]).is_none());
         assert!(find(root.path(), &["C:/nowhere/missing.wav".into()]).is_none());

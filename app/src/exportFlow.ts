@@ -45,17 +45,22 @@ export async function exportMix(req: MixExportRequest, io: ExportIo): Promise<Mi
       onProgress: (f) => req.onStep?.("rendering", f),
       isCancelled: req.isCancelled,
     });
+    if (req.isCancelled?.()) throw new RenderCancelled();
     req.onStep?.("encoding", 0);
     const encoded = encodeWav(channels, req.sampleRate, req.format);
     const seconds = channels[0].length / req.sampleRate;
     req.onStep?.("writing", 0);
+    if (req.isCancelled?.()) throw new RenderCancelled();
     // io.write cleans up after itself, so it sits outside the abort below.
     const done = await io.write(encoded.bytes, (f) => req.onStep?.("writing", f)).catch((err) => {
       throw new WriteFailed(err);
     });
     return { status: "saved", path: done.path, bytes: done.bytes, seconds, peak: encoded.peak, gain: encoded.gain };
   } catch (err) {
-    if (err instanceof WriteFailed) throw err.cause;
+    if (err instanceof WriteFailed) {
+      if (req.isCancelled?.()) return { status: "cancelled" };
+      throw err.cause;
+    }
     await io.abort().catch(() => undefined);
     if (err instanceof RenderCancelled) return { status: "cancelled" };
     throw err;

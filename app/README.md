@@ -35,7 +35,7 @@ What it does:
   from inside the mixer (elsewhere they scroll the page); M takes that row's part out or back and
   S hears it alone; `[` and `]` set the loop start and end at the playhead, L turns the loop on
   and off; - and + change the speed; O switches between the parts and the original.
-- **Export:** "Export…" saves the mix you hear (the parts heard, volumes, speed) as one
+- **Export:** "Export…" saves the full-length parts mix (volumes, speed, transpose) as one
   WAV, 16-bit or 32-bit float, or copies chosen parts to a folder as separate files.
 - **Model choice:** Settings offers two models as cards with a speed and a quality gauge:
   BS-RoFormer SW ("Slower but better") and HT Demucs 6 (quick backing tracks), with the time for
@@ -72,11 +72,11 @@ What it does:
   the lighter model in one click.
 - **Play along:** opens on Chords: a guitar shape for each chord of the song (power chords
   too), Now and Next, the chord line (a keyboard slider: left and right go chord by chord), and
-  the lyrics with the chords over the words. Lyrics come from lrclib.net by themselves when the
-  artist and title are known; "Wrong lyrics?" corrects them; a local transcription is offered
+  the lyrics with the chords over the words. Automatic LRCLIB lookup by artist and title is opt-in under
+  Settings. "Wrong lyrics?" corrects them; a local transcription is offered
   otherwise. When the lyrics show a chorus that comes back, the sections (Intro, Verse, Chorus,
   Bridge, Instrumental, Outro) sit above the chords: the name plays from there, the loop button
-  loops it. Tab (Beta) draws a guitar or bass tab.
+  loops it. Tab (Beta) draws a guitar or bass tab. Change the guitar source to rebuild it.
 - **Time estimates:** from this machine's own past runs (else the speeds measured on the
   development laptop), on a link's card before it starts, as the time left while a run goes,
   next to each fix and each model. Settings can turn the letter-key shortcuts off.
@@ -215,7 +215,7 @@ node scripts/e2e-cdp.mjs mock-output\input.mp4 --port 9222 --out screenshots\des
 ```
 
 `MUSIC_ENCODER_EXPORT_DIR` exists for this script only: native save dialogs cannot be driven.
-Delete the folder afterwards; a 3-minute run leaves about 430 MB of WAV files in it.
+A new run stores FLAC parts and the original. Folder size depends on the audio.
 
 Browser preview without Rust (dev only; the Rust commands are replaced by Tauri's `mockIPC`):
 

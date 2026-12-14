@@ -172,6 +172,14 @@ fn setup_layout(app: &AppHandle) -> Result<setup::Layout, AppError> {
 }
 
 fn setup_platform() -> Result<setup::Platform, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let version = std::process::Command::new("/usr/bin/sw_vers")
+            .arg("-productVersion")
+            .output()
+            .map_err(|_| "Could not check the macOS version.".to_string())?;
+        setup::check_macos(&String::from_utf8_lossy(&version.stdout))?;
+    }
     setup::platform(std::env::consts::OS, std::env::consts::ARCH)
 }
 

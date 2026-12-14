@@ -24,3 +24,15 @@ describe("Play along's cue", () => {
     expect(PLAY_ALONG_LEAD_S).toBeLessThan(60 / 200 / 4);
   });
 });
+
+it("wraps the real-time lead within a nonzero loop at the current speed", () => {
+  const store = new PlayheadStore();
+  const transport = { rate: .5, loopRegion: { start: 1, end: 4 } };
+  const cue = leadingPlayhead(store, () => true, .06, () => transport);
+  const seen: number[] = [];
+  cue.subscribe(t => seen.push(t));
+  store.set(3.98);
+  expect(seen.at(-1)).toBeCloseTo(1.01);
+  transport.rate = 1.5;
+  expect(cue.get()).toBeCloseTo(1.07);
+});

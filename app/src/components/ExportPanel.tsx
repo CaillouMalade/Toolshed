@@ -17,7 +17,7 @@ import { semitoneWords } from "../mixer/practice";
 import { effectiveGains, formatDb, isAudible } from "../mixer/gains";
 import { WAV_FORMATS, type WavFormat } from "../mixer/wav";
 import type { MixerState } from "../state";
-import type { Player } from "../usePlayer";
+import { playedStems, type Player } from "../usePlayer";
 import { isAndroidApp } from "../mobile/android";
 import { Icon } from "./Icon";
 import { InfoTip } from "./InfoTip";
@@ -52,7 +52,8 @@ export const READING_LABEL = "Reading the parts…";
 export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props) {
   const gains = useMemo(() => effectiveGains(mixer.channels), [mixer.channels]);
   const anySolo = mixer.channels.some((c) => c.solo);
-  const inMix = mixer.channels.filter((c) => isAudible(c, anySolo) && (gains[c.name] ?? 0) > 0);
+  const included = new Set((player.saveMix ? result.stems : playedStems(result.stems)).map(s => s.name));
+  const inMix = mixer.channels.filter((c) => included.has(c.name) && isAudible(c, anySolo) && (gains[c.name] ?? 0) > 0);
   const leftOut = mixer.channels.filter((c) => !inMix.includes(c));
   const keepPitch = mixer.keepPitch && player.pitchCorrectionAvailable;
   const unity = isUnitySpeed(mixer.speed);
@@ -63,6 +64,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
   const [selected, setSelected] = useState<string[]>(() => defaultStemSelection(result.stems, gains));
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const cancelRef = useRef(false);
+  const attempt = useRef(0);
   const working = status.kind === "working";
   // The buttons that start an export are disabled while it runs, which drops the keyboard focus
   // to the page. While it runs the focus goes to Cancel export (the parts have none: to the
@@ -96,6 +98,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
       if (outcome.status === "saved") setStatus({ kind: "done", lines: savedLines(outcome) });
       else setStatus({ kind: "idle" });
     } catch (err) {
+      if (cancelRef.current) return setStatus({ kind: "idle" });
       setStatus({ kind: "error", message: `The mix could not be saved: ${errorMessage(err)}` });
       activityNote("export", `The mix could not be saved: ${errorMessage(err)}`);
     }
@@ -105,20 +108,17 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
     starterRef.current = mixButtonRef.current;
     cancelRef.current = false;
     if (player.saveMix) return saveMixNative(player.saveMix);
+    const current = ++attempt.current;
+    const cancelled = () => current !== attempt.current || cancelRef.current;
     // When the audio device runs at another rate than the files, the parts are read again first
     // (a second or two): said at once, so the press is answered and cannot be made twice.
     setStatus({ kind: "working", what: "mix", label: READING_LABEL, fraction: null });
-    const audio = await player.audioForExport();
-    if (!audio) {
-      setStatus({ kind: "error", message: "The parts are not loaded yet." });
-      return;
-    }
-    if (cancelRef.current) {
-      setStatus({ kind: "idle" });
-      return;
-    }
-    setStatus({ kind: "working", what: "mix", label: STEP_LABELS.choosing, fraction: null });
     try {
+      const audio = await player.audioForExport(cancelled);
+      if (current !== attempt.current) return;
+      if (cancelRef.current) return setStatus({ kind: "idle" });
+      if (!audio) throw new Error("The parts are not loaded yet.");
+      setStatus({ kind: "working", what: "mix", label: STEP_LABELS.choosing, fraction: null });
       const outcome = await exportMix(
         {
           stems: audio.stems,
@@ -126,7 +126,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
           sampleRate: audio.sampleRate,
           format,
           inputPath,
-          isCancelled: () => cancelRef.current,
+          isCancelled: cancelled,
           onStep: (step, fraction) =>
             setStatus({
               kind: "working",
@@ -135,7 +135,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
               fraction: step === "rendering" || step === "writing" ? fraction : null,
             }),
         },
-        { begin: exportBegin, write: writeExport, abort: exportAbort },
+        { begin: exportBegin, write: (bytes, progress) => writeExport(bytes, progress, cancelled), abort: exportAbort },
       );
       if (outcome.status === "saved") {
         setStatus({ kind: "done", lines: savedLines(outcome) });
@@ -143,6 +143,8 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
         setStatus({ kind: "idle" });
       }
     } catch (err) {
+      if (current !== attempt.current) return;
+      if (cancelRef.current) return setStatus({ kind: "idle" });
       setStatus({ kind: "error", message: `The mix could not be saved: ${errorMessage(err)}` });
       activityNote("export", `The mix could not be saved: ${errorMessage(err)}`);
     }
@@ -171,7 +173,7 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
     <Modal titleId="export-title" closeLabel="Close export" className="export-panel" onClose={close} canClose={!working}>
       <h2 id="export-title">Export</h2>
 
-      <h3>The mix you hear, as one file</h3>
+      <h3>Full track from the mixer parts</h3>
       {inMix.length > 0 ? (
         <p data-testid="mix-summary">
           <strong>In the mix:</strong> {inMix.map((c) => `${stemLabel(c.name)} (${formatDb(c.volumeDb)})`).join(", ")}.
@@ -287,6 +289,11 @@ export function ExportPanel({ result, inputPath, mixer, player, onClose }: Props
             className="btn"
             onClick={() => {
               cancelRef.current = true;
+              if (!player.saveMix && status.label === READING_LABEL) {
+                // A native read may still settle after a retry. Ignore that attempt.
+                attempt.current++;
+                setStatus({ kind: "idle" });
+              }
               player.cancelSaveMix?.();
             }}
           >

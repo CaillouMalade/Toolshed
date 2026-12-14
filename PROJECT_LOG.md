@@ -2832,3 +2832,243 @@ of `nightly` (v0.4.1 plus the Android parity work), merged one at a time with `-
   and the .dmg link answers 200.
 - Not checked: the Mac look (see the release notes) and the signal dot with a real microphone;
   Android was not rebuilt.
+
+## 2026-12-14 — Nightly fixes after the beta.5 audit
+
+Started clean at `562f157a9f2a6d0ee71a2396588ea99b2057d3d4`. Checked with
+`git rev-parse HEAD`, `git status --short` and `git diff --name-only v0.5.0-beta.5 HEAD`.
+Only this log differed from the tag. The fixes target `nightly` with no release or version bump.
+
+### Findings, changes and evidence
+
+- **P0 · First install on Apple Silicon.** Set the bundle minimum, FFmpeg deployment target,
+  native setup check, developer installer, documentation and release workflow to macOS 14.0.
+  `engine/scripts/check_macos.py` checks the pins and dry-runs the frozen CPU group in CI.
+  With uv 0.13.9, from `engine`, set `MACOSX_DEPLOYMENT_TARGET` in turn to 12.0, 13.0
+  and 14.0 and run `uv sync --dry-run --offline --no-install-project --no-default-groups --group cpu --frozen --python 3.12 --python-platform aarch64-apple-darwin`.
+  12 and 13 failed with exit 2 at torch 2.14.1. 14 resolved 63 packages, exit 0.
+  The locked ARM64 ONNX Runtime wheel also targets 14. `UV_OFFLINE=1 python engine/scripts/check_macos.py`
+  passed on Windows. This establishes wheel availability only.
+- **P0 · Wrong chord under the fingers.** `PlayAlong.tsx`, `ChordTools.tsx`, `ChordDiagrams.tsx`
+  and `chordShapes.ts` use the corrected audio or sheet line, including above lyrics. The
+  editor converts shapes back to concert pitch, queues saves in order and resets its picker
+  when the selection changes. Shift the root and slash bass together, omit unsupported
+  inversions. Covered by `playalong.test.tsx` and `chordShapes.test.ts`. In the running
+  preview Am x02210 became Gm 355333 with capo 2. A correction at 2.35 s to D appeared
+  above the words and on the diagram, then as E after removing the capo.
+- **P1 · Empty or misleading guitar tabs.** `playalong/tab.py` considers both presence and
+  energy. A missing or weak dedicated part can use Other, or summed parts when Piano
+  dominates. Auto guards fallback audio against sustained pads and suppresses near-silent
+  absent Guitar. These are heuristics. Manual Guitar, Other and All parts bypass the guard.
+  Wired through CLI, desktop, Android, mock and the tab source selector with Rebuild.
+  `test_playalong.py` checks sources, pad rejection, re-generation and failed replacement.
+  See the paired runs below, including the Auto regression.
+- **P1 · Damaged drafts.** Nested instrument, statistics, note, beat and duration checks in
+  `playalong.rs` and `state.ts` cover loads and job completion. A bad tab is isolated from
+  the rest of the song. Before atomic replacement, `tab.py` saves an unreadable draft as
+  a unique sibling .bak or fails without replacing it. Tested incomplete and malformed
+  objects in the reducer and component suites and original bytes in the engine.
+- **P1 · Practice loss.** `practiceStore.ts` serializes writes, retains failed snapshots per
+  track, saves the newest state after an in-flight save and supports Retry. Unreadable
+  practice data is left alone. The native close gate waits for the right attempt and asks
+  before discarding on failure or timeout. `practiceStore.test.ts` covers ordering, refusal,
+  retry and reopen. Native gate tests await Cargo.
+- **P1 · Export hangs and different device rates.** `ExportPanel.tsx`, `usePlayer.ts`,
+  `exportFlow.ts`, `api.ts` and the pitch worker use the same playable parts at either
+  device rate, surface failed reads and worker errors, cancel during read/render/write,
+  ignore superseded reads and abort unfinished output. A changed part counts as loaded
+  only after replacement succeeds. Export describes a full track from the parts, independent
+  of loop and Original. Covered by export flow and worker tests and the browser checks below.
+- **P1 · Old notation after repair.** Repair, undo and reset stamp a fresh stem revision.
+  `common.py`, the notation writers, section inputs, native loader and keyed PlayAlong
+  view reject mismatched derived results, including legacy edited runs. Practice data,
+  manual chord edits and original sheet text remain separate. Engine tests check the
+  revision and phone parity. Native tests cover old and new manifests.
+- **P2 · Playability and timing.** `fretting.py` considers ringing strings and stretch
+  across attacks, choosing another string when possible and ending conflicting sustains
+  when necessary. E4/F4 and E2/F2 fixtures cover both paths. `playhead.ts` converts the
+  60 ms visual lead to song time at playback speed and wraps it at B. Covered by
+  `playhead.test.ts`. No measured hardware latency claim.
+- **P2 · Interaction and privacy.** Tab and drum timelines have keyboard seeking, focus
+  and accessible values. Kept room for the track name, used the Mac paste shortcut and
+  exposed model licence information to screen readers and on hover. Automatic LRCLIB queries require
+  opt-in in Settings. Activity logs strip HTTP(S) links on write and report export.
+  Track names may remain. Component and settings tests, preview keyboard check and
+  native redaction tests cover these changes to different degrees.
+- **P2 · Library, metadata and reporting.** `library.rs` adds three 16 KiB content samples
+  hashed with SHA-256 to file metadata. This reduces collisions, but cannot distinguish
+  changes outside the samples. Older unsampled entries remain available in the library
+  and may need manual opening. The decoder keeps selected local tags, the library and
+  lyrics form consume artist/title, and the pipeline publishes atomic manifests with total
+  time including chord precomputation. See decode, pipeline and native library tests.
+- **P2 · Documentation and test coverage.** Updated the READMEs and engine contract for
+  FLAC, one undo on new runs, older WAV runs, the chord default, setup, export, privacy and
+  evaluation scope. The harder remix subset was selected using both models, so its margin
+  is exploratory. Recomputing pooled v3 RWC scores from saved results gave 0.7806/0.5959
+  versus 0.782/0.597 previously quoted. No fresh corpus evaluation. CI now tests pull
+  requests without packaging, includes the beta practice flags and runs Rust workspace tests.
+
+### Paired end-to-end tab evaluation
+
+Windows CPU, Python 3.12, torch 2.14.1, shipping weights, 12 s generated fixtures.
+Each mix went through one real separation, then both tab implementations read the exact
+same stored parts. This controls separator variation. The audited riff reused its existing
+Demucs run. The reference row supplies true parts directly. No training, user audio or
+model files in the changes. No annotated held-out real songs found locally in the project
+or evaluation resources. These are development checks. Source thresholds were informed
+by these fixtures. They cannot establish accuracy on real bands.
+
+Run `python engine/eval/eval_tab_source.py riff <fresh-run> --separate --model htdemucs_6s`
+for a single new case. Use `bs_roformer_sw` for SW or replace the separation flags with
+`--present` for the reference riff. Re-score with
+`python engine/eval/eval_tab_source.py riff <same-run>`, first with the audited snapshot's
+`engine/src` on PYTHONPATH and then the changed source. Use the same evaluator throughout.
+Each invocation replaces only the scratch tab on an existing run. Set `--source mix`,
+`--source other` or `--source guitar` on the changed engine to force a choice.
+
+`eval_playalong.note_scores` matches exact MIDI pitch and onset within 50 ms one-to-one.
+Each score below is **hits / extras / misses / F1**. A dash means no true notes.
+HT Demucs 6 is the default on Apple Silicon and CPU. SW is the NVIDIA default.
+Both ran here on CPU. Auto is used unless labelled otherwise.
+
+| Separator | Fixture | True notes | 562f157 | Local | Local input |
+|---|---|---:|---|---|---|
+| HT Demucs 6 | riff 17, original failure | 26 | 0 / 4 / 26 / 0 | 26 / 5 / 0 / .9123 | Other |
+| HT Demucs 6 | rhythm 47, bass and drums | 0 | 0 / 4 / 0 / — | 0 / 0 / 0 / — | quiet Guitar suppressed |
+| HT Demucs 6 | pad 51, no guitar | 0 | 0 / 60 / 0 / — | 0 / 0 / 0 / — | Other gated |
+| HT Demucs 6 | lead 83, soft clipping | 26 | 14 / 14 / 12 / .5185 | 24 / 5 / 2 / .8727 | All parts |
+| HT Demucs 6 | poly 29, polyphonic | 41 | 3 / 1 / 38 / .1333 | 40 / 29 / 1 / .7273 | All parts |
+| HT Demucs 6 | strum 73, full band with sevenths | 30 | 0 / 8 / 30 / 0 | 14 / 38 / 16 / .3415 | Other |
+| HT Demucs 6 | power 93, overdriven fifths | 48 | 10 / 12 / 38 / .2857 | 46 / 4 / 2 / .9388 | All parts |
+| BS-RoFormer SW | riff 17 | 26 | 0 / 0 / 26 / 0 | 23 / 16 / 3 / .7077 | Other |
+| BS-RoFormer SW | pad 51, no guitar | 0 | 0 / 0 / 0 / — | 0 / 0 / 0 / — | gated |
+| BS-RoFormer SW | power 93 | 48 | 1 / 2 / 47 / .0392 | 0 / 0 / 48 / 0 | quiet Guitar suppressed |
+| BS-RoFormer SW | power 93, forced | 48 | 1 / 2 / 47 / .0392 | 46 / 4 / 2 / .9388 | All parts |
+| True stems | riff 17, present Guitar | 26 | 26 / 0 / 0 / 1 | 26 / 0 / 0 / 1 | Guitar |
+
+- **Regression and limits.** SW put 98.66% of power fixture energy in Bass. Auto lost
+  the one former hit. Deliberately avoided automatically treating a bass-dominated track as
+  guitar. Manual All parts recovers 46 notes. The strum still has 38 extras, and poly has
+  29. An earlier ungated SW pad fallback produced 66 extras. Sustained guitar can also be
+  gated out and keyboards can still pass. Tabs remain drafts.
+- **Fingering.** Only power has known strings and frets. Exact position hits rose from
+  7 to 28 of 48 on Demucs. SW stayed at 0 on Auto and reached 28 of 48 with All parts.
+  No emitted note violated tuning plus fret or fret bounds. Same-string overlaps fell
+  from 6 to 0 on true stems and 3 to 0 on the Demucs pad. All other rows had zero.
+  These checks do not establish a player's actual fingering, comfortable stretches or
+  correct note lengths.
+- **Regeneration.** Against the same Demucs riff, forcing Guitar gave 0 hits and 4 extras,
+  All parts 26 and 19, Other 26 and 5, and returning to Auto 26 and 5. All parts on
+  the strum gave 12 hits and 44 extras. A universal mix fallback would be worse there.
+  Also called the real CLI entry point with `tab <same-run> --part guitar --source <source> --json`
+  for guitar, mix, other and auto in sequence. All four returned 0 and the files contained
+  4, 45, 31 and 31 notes respectively.
+
+### Verification and open checks
+
+- In an isolated app copy, `npm run typecheck` passed and
+  `npm test -- --maxWorkers=2 --reporter=dot` passed 1,035 with one skip.
+  `VITE_PRACTICE_MEMORY=1 VITE_PROTO_COUNTIN=1 npm test -- --maxWorkers=2 practiceStore practiceMemory playhead repeatCard`
+  passed all 54. Used the existing audit dependencies, two workers maximum.
+- Started Vite on loopback with the beta flags and opened the generated 24 s preview in
+  a private browser session. Checked chord changes above, malformed saved tab recovery
+  to Build, source changes from All parts to Other through mock IPC, and keyboard seek
+  from 2.35 to 2.50 s. Forced a practice storage failure, retried and reopened at 7.4 s.
+  A malformed practice file received zero writes.
+- Exercised a failed part read at 48 kHz and a stalled read. Cancel enabled retry while
+  the old read was pending. Retry saved exactly once and the late 404 did not overwrite
+  success. At simulated 44.1 and 48 kHz, 0.9x exports used the same five parts excluding
+  Piano and produced 44.1 kHz 16-bit WAVs of 4,704,044 bytes each. This verifies selection
+  and format, without assuming bit identity or measuring hardware playback.
+- `TAURI_ENV_PLATFORM=macos vite build --outDir <fresh-temp-dir>` passed, with a size
+  warning for the main JS chunk (599 kB minified). This builds only the web assets.
+- From `engine` ran `pytest -q -p no:cacheprovider -m "not slow" --tb=short -rs`
+  on `tests/test_{apple_silicon,playalong,phone_playalong,pipeline,chord_sheet,rework,sections,storage,decode,chords_flag}.py`
+  in complementary `-k "not cli"` and `-k cli` runs. 187 + 9 passed, one CUDA-only
+  skip. Warnings concerned short FFT windows and repeat Numba compilation. Used Python
+  3.12 and the isolated audit packages with thread and worker limits, a 7 GiB job cap
+  and serial description analysis. Apple GPU tests here simulate device behaviour.
+  The isolated workspace including dependencies, caches and evaluation files measured
+  about 7.3 GiB. No new engine virtual environment.
+- Parsed every changed Rust file with tree-sitter-rust and checked the pinned dialog
+  API. Native compilation and `cargo test --workspace --locked -j 2` remain blocked here
+  by missing Cargo, Rust compiler and Windows SDK. CI and packaging were not run locally.
+- **Physical checks still needed.** Install a fresh Apple Silicon DMG on macOS 14,
+  verify Gatekeeper, FFmpeg, engine setup, model downloads, offline restart and real MPS
+  speed/memory. Exercise WKWebView workers, exports on actual 44.1/48 kHz devices, A–B
+  sync at different speeds, microphone consent and tuner, VoiceOver, theme rendering,
+  native file dialogs, repair/reopen, cancellation and failed/slow saves on close and
+  Cmd+Q. Also check the native Windows installer and Android build. No listening panel
+  or held-out annotated full-mix benchmark was available.
+
+## 2026-12-14 — Targeted follow-up on empty guitar tabs and rendered playback
+
+### SW power 93 and controls
+
+Kept Auto unchanged. SW marked Guitar absent at −106.2 dBFS and attributed 98.66%
+of the energy to Bass and 1.34% to Drums. A strong bass track and repeated attacks
+alone cannot identify guitar. None of the available negative controls matched that
+bass dominance. A rule based on this one example would have no independent check.
+An unconditional All parts fallback would turn the three correct empty controls
+into 149 spurious notes. The automatic regression on this fixture remains.
+
+Reused the stored parts and reference run from the paired evaluation above. In the
+isolated Python 3.12 environment, called `run_tab(..., "guitar", reporter, source=...)`
+with JSON output captured in memory, then used the same `fixture` labels and
+`note_scores` matcher. No new separation, audio writes, stem copies or training.
+Reused the existing Auto control results and checked forced All parts against each.
+The present control is a diagnostic comparison. Its nonempty Auto tab has no shortcut.
+
+| Existing run | Truth | Auto hits / extras / misses / F1 | All parts hits / extras / misses / F1 |
+|---|---:|---|---|
+| BS-RoFormer SW power 93 | 48 | 0 / 0 / 48 / 0 | 46 / 4 / 2 / .9388 |
+| HT Demucs 6 rhythm 47 | 0 | 0 / 0 / 0 / — | 0 / 10 / 0 / — |
+| HT Demucs 6 pad 51 | 0 | 0 / 0 / 0 / — | 0 / 67 / 0 / — |
+| BS-RoFormer SW pad 51 | 0 | 0 / 0 / 0 / — | 0 / 72 / 0 / — |
+| True stems riff 17 | 26 | 26 / 0 / 0 / 1 | 24 / 23 / 2 / .6575 |
+
+The earlier beta.5 SW power score was 1 hit, 2 extras and 47 misses (.0392).
+The manual retry yielded 51 raw candidates and 50 displayed notes, with 28 of 48
+exact intended string/fret matches versus zero on Auto. F1 is undefined on empty truth.
+
+### Rendered checks on Windows
+
+- Added **Try All parts** beside an empty guitar result in `PlayAlong.tsx`. The click
+  updates the selector and explicitly requests `mix` in the same event. It does not
+  wait for React to update the selection. No shortcut for a populated tab, bass or
+  an already summed result. The draft warning appears only when there are notes.
+  `npm run typecheck` passed. `npm test -- --maxWorkers=2 --reporter=dot src/components/playalong.test.tsx`
+  passed all 40 cases, including the new empty-tab test.
+- Ran Vite on loopback in the isolated app copy with
+  the beta flags, using the private browser preview. Supplied SW power presence and
+  energy values to the preview mixer. Selected Guitar and clicked Build. Its Auto
+  response drew the empty state without a tab canvas. One click on **Try All parts**
+  sent exactly one further guitar job with source `mix`. Passed that captured source
+  to the real engine on the existing SW parts and returned its JSON to the pending
+  preview request. The selector changed to All parts, the shortcut disappeared and
+  the canvas showed the 50 notes at 34 distinct onset times. The preview used its
+  generated audio for transport and a simulated IPC bridge, with no native process launch.
+- With playback running and output muted, sought from 3.75 to 3.98 s at 0.5×, 1× and
+  1.5×. On the 1–4 s loop the cue read 1.01, 1.04 and 1.07 s. On the 0–4 s loop it
+  read 0.01, 0.04 and 0.07 s. All six checks showed Am on the strip, Now and its
+  accessible value. Pausing at 3.98 s restored F. Also held the Web Audio clock at
+  the boundary to inspect the highlight. This checks rendering, not speaker latency.
+- Corrected F to D at 2.35 s and confirmed D over the words. Sent a simulated drums
+  bleed repair through the app with **unchanged directory and stem paths**, using a
+  revision from the previous engine repair test. The engine's `sections._read` revision
+  check rejected all six old preview documents. Supplied those filtered results over
+  mock IPC and retained the saved correction separately in memory. The old chord and
+  tab elements unmounted. Chords, tab and lyrics stayed absent on library reopen.
+  A fresh simulated chord line deliberately supplied G at that time. The corrected
+  diagram, highlighted chord and Now showed D after regeneration and a second library
+  reopen, with one edit save total. This exercises the UI reload and edit application.
+  Native filtering and on-disk persistence were outside this check.
+
+The earlier paired results and verification section cover unchanged code. No native
+toolchain, installer or physical Mac checks were repeated.
+
+### Final frontend verification for nightly
+
+After adding **Try All parts**, `npm run typecheck` passed and the full
+`npm test -- --maxWorkers=2 --reporter=dot` run passed 1,036 tests with one skip
+across 86 passing test files and one skipped file. This includes the new retry test.

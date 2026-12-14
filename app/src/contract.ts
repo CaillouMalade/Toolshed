@@ -107,6 +107,7 @@ export interface EngineResult {
     [setting: string]: unknown;
   };
   stems: StemInfo[];
+  stem_revision?: string;
   description: TrackDescription;
   timings?: Record<string, number>;
   resources?: { peak_vram_mb: number | null };

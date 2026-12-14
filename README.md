@@ -3,7 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/CaillouMalade/Toolshed)](https://github.com/CaillouMalade/Toolshed/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Toolshed is a desktop app for musicians on Windows and Apple Silicon Macs. Give it a song, and it splits the recording into six parts: vocals, drums, bass, guitar, piano, and other. It saves every finished track in a local library. You can build backing tracks, slow passages down without changing pitch, and play along with chords, synced lyrics, draft guitar and bass tabs, and a Beta drum sheet. After setup, local files separate offline.
+Toolshed is a desktop app for musicians on Windows and Apple Silicon Macs. Give it a song, and it splits the recording into six parts: vocals, drums, bass, guitar, piano, and other. It saves every finished track in a local library. You can build backing tracks, slow passages down without changing pitch, and play along with chords, synced lyrics, draft guitar and bass tabs, and a Beta drum sheet. Once the selected model is cached, local files separate offline. The screenshots below show earlier builds.
 
 ![Toolshed main workspace showing About this track and Practice on the left, the six-part mixer with presets, chips, waveforms, and scribbled-out missing Piano on the right, and the docked player bar at the bottom](docs/images/mixer.png)
 *The main workspace shows About this track, Practice, the six-part mixer, and the docked player bar on a synthetic demo track.*
@@ -12,7 +12,7 @@ Toolshed is a desktop app for musicians on Windows and Apple Silicon Macs. Give 
 
 ### Learn a song
 
-Start from the search and link field or drop a local file into the window. When you search by artist or song title, Toolshed queries Deezer's public catalog and matches the track to YouTube. It shows the best upload and up to four alternatives so you can check the match before downloading. You can also paste a link from YouTube, YouTube Music, SoundCloud, Bandcamp, or Deezer, press `Ctrl+V` anywhere in the window, or drop a browser `.url` or `.webloc` shortcut. For local files, Toolshed accepts any audio or video format that FFmpeg can decode, including MP3, WAV, FLAC, M4A, AAC, OGG, Opus, AIFF, MP4, MOV, MKV, and WEBM.
+Start from the search and link field or drop a local file into the window. When you search by artist or song title, Toolshed queries Deezer's public catalog and matches the track to YouTube. It shows the best upload and up to four alternatives so you can check the match before downloading. You can also paste a link from YouTube, YouTube Music, SoundCloud, Bandcamp, or Deezer, press `Ctrl+V` (`Cmd+V` on Mac) anywhere in the window, or drop a browser `.url` or `.webloc` shortcut. For local files, Toolshed accepts any audio or video format that FFmpeg can decode, including MP3, WAV, FLAC, M4A, AAC, OGG, Opus, AIFF, MP4, MOV, MKV, and WEBM.
 
 Before separation starts, Toolshed estimates how long the run will take. Once your computer has past runs in the library, Toolshed bases that estimate on your own timings. When separation finishes, the About this track card lists the key, tempo, time signature, length, and model as pills, followed by Instruments detected ordered loudest first. A part the engine did not find has no row and no chip in the mixer; the Fix menu's "A part is missing" item helps bring it back. Every separated track stays in Your library with its separation date and model. You can search saved tracks from the start screen or the Library dialog, where the loaded track has the label "In the mixer". Reopening a saved track takes a few seconds instead of another separation run.
 
@@ -26,7 +26,7 @@ Before separation starts, Toolshed estimates how long the run will take. Once yo
 
 Once a track is open, the mixer builds a backing track in one click. Pick a preset when the track has those parts: Everything, No vocals, No guitar, No drums, No bass, or Drums and bass. You can also click any chip in Parts heard to mute that part or bring it back. Double-click a chip to solo that part, and double-click again to hear the whole band.
 
-Each active part has a volume slider and a waveform. Double-click a slider to reset it to 0 dB, and click anywhere on a waveform to jump to that spot. Your volume balance stays unchanged when you mute or solo parts. Open Export to save what you hear as a 16-bit or 32-bit float WAV file, including your part balance, playback speed, pitch setting, and transposition. You can also copy chosen parts into a folder as separate 32-bit float WAV files.
+Each active part has a volume slider and a waveform. Double-click a slider to reset it to 0 dB, and click anywhere on a waveform to jump to that spot. Your volume balance stays unchanged when you mute or solo parts. Open Export to save the full-length parts mix (even while comparing the original or looping a passage) as a 16-bit or 32-bit float WAV file, including your part balance, playback speed, pitch setting, and transposition. You can also copy chosen parts into a folder as separate 32-bit float WAV files.
 
 ![The mixer configured as a backing track with the No guitar preset active, Guitar struck out and dimmed, and Other adjusted to -3.0 dB](docs/images/backing-track.png)
 *The mixer builds a backing track with presets, part chips, and per-part volume sliders on a synthetic demo track.*
@@ -60,11 +60,11 @@ To tune your guitar or bass, tick Tuner in the Utilities card (called Practice i
 
 ### Play along
 
-Below the mixer, the Chords card comes first, with the Beta Tab card under it. Both start folded: click a card's title to open or close it. Toolshed estimates major, minor, and power chords in the track's key. It draws a guitar diagram for every chord in the track from 36 standard-tuning shapes written for this project. It also highlights the current and next chord and draws a keyboard-navigable chord strip. When you transpose the track, every chord name and guitar shape updates to match. Set a capo with the - and + buttons, up to the 9th fret, and the chord names and shapes show what to play with that capo. The sound does not change.
+Below the mixer, the Chords card comes first, with the Beta Tab card under it. Both start folded: click a card's title to open or close it. Toolshed estimates chords including major, minor and seventh chords. Paste a chord sheet or correct an individual chord to change the line above the lyrics too. Diagrams use standard tuning. A slash chord without a suitable fingering stays on the chord line. It also highlights the current and next chord and draws a keyboard-navigable chord strip. When you transpose the track, every chord name and guitar shape updates to match. Set a capo with the - and + buttons, up to the 9th fret, and the chord names and shapes show what to play with that capo. The sound does not change.
 
-Lyrics appear below the chords with chord names placed over the matching words. When a link or file tags supply the artist and title, Toolshed looks up synced lyrics on lrclib.net and aligns each word to the separated vocal part so chord changes sit over the right syllable. If the match is wrong, click "Wrong lyrics?" to edit the artist and title. You can also transcribe the vocals offline on your computer with Whisper. Toolshed asks before downloading the 486 MB speech model on first use. When timed lyrics contain a repeating chorus, Toolshed names the song's sections: Intro, Verse, Chorus, Bridge, Instrumental, and Outro. They appear in the Play a part on repeat card under Utilities.
+Lyrics appear below the chords with chord names placed over the matching words. Choose Get lyrics to send the artist, title and duration to lrclib.net for a lookup. Links and local file tags can fill in the fields. Automatic lookup is opt-in under Settings. Toolshed uses the vocal part locally to estimate word timing. If the match is wrong, click "Wrong lyrics?" to edit the artist and title. You can also transcribe the vocals offline on your computer with Whisper. Toolshed asks before downloading the 486 MB speech model on first use. When timed lyrics contain a repeating chorus, Toolshed names the song's sections: Intro, Verse, Chorus, Bridge, Instrumental, and Outro. They appear in the Play a part on repeat card under Utilities.
 
-The Beta Tab card switches between Guitar, Bass, and Beta Drums. Guitar and Bass generate draft tablature in standard tuning and keep hand movement compact. Buttons let you view or copy the tab as plain text. Beta Drums extracts kick, snare, and hi-hat hits from the separated drum part through signal processing, with no neural model or extra download. It plots hit velocity and ghost notes onto sixteenth-note bars in the track's time signature, lets you click anywhere on the sheet to play from that beat, and includes a copyable text drum tab with `BD`, `SD`, and `HH` labels. It leaves out toms and other cymbals. Every Play along view stays in sync with playback across speed changes, seeks, and A-B loops. While the song plays, each chord, note and lyric lights up 60 milliseconds before you hear it, so you have a moment to get ready.
+The Beta Tab card switches between Guitar, Bass, and Beta Drums. Guitar and Bass generate draft tablature in standard tuning and keep hand movement compact. Guitar starts on Auto. If notes are missing, try Guitar, Other or All parts and choose Rebuild tab. Auto can miss sustained notes or mistake keyboards for guitar. The arrow keys step through notes and drum hits. Buttons let you view or copy the tab as plain text. Beta Drums extracts kick, snare, and hi-hat hits from the separated drum part through signal processing, with no neural model or extra download. It plots hit velocity and ghost notes onto sixteenth-note bars in the track's time signature, lets you click anywhere on the sheet to play from that beat, and includes a copyable text drum tab with `BD`, `SD`, and `HH` labels. It leaves out toms and other cymbals. Every Play along view stays in sync with playback across speed changes, seeks, and A-B loops. While the song plays, each chord, note and lyric lights up 60 milliseconds before you hear it, so you have a moment to get ready.
 
 ![Play along on Chords showing song sections to jump to or loop, guitar chord diagrams, Now and Next, the chord strip, and synced lyrics with chords above words](docs/images/play-along.png)
 *Play along on Chords shows song sections, guitar chord shapes, the chord strip, and synced placeholder lyrics on a synthetic demo track.*
@@ -80,7 +80,7 @@ The Beta Tab card switches between Guitar, Bass, and Beta Drums. Guitar and Bass
 When a separation has bleed or missing detail, the Fix menu in the top bar gives you three options:
 
 - "Try the bigger model" or "Try the smaller model" separates the whole track again with the next model by size that gives the same parts, named in brackets: from HT Demucs 6 it offers BS-RoFormer SW, and from BS-RoFormer SW it offers HT Demucs 6. Toolshed sizes the models by their weights, so a new model takes its place without a change to the app. It works from the decoded original mix saved in the run folder, so Toolshed never fetches a link twice, and opens the new version when it is done. The first version stays in your library.
-- "One part isn't separated well..." opens one repair dialog where you pick the part and answer at most one question about what sounds wrong. You can report other instruments inside the part, a thin or watery sound with gaps, or a guitar or piano still mixed into Other. Toolshed runs the matching repair while playback continues: reducing bleed, redoing that part with the other six-part model, or splitting an instrument out of Other. It keeps the sum of all parts equal to the previous mix and lists your changes at the bottom of the dialog with undo and reset buttons.
+- "One part isn't separated well..." opens one repair dialog where you pick the part and answer at most one question about what sounds wrong. You can report other instruments inside the part, a thin or watery sound with gaps, or a guitar or piano still mixed into Other. Toolshed runs the matching repair while playback continues: reducing bleed, redoing that part with the other six-part model, or splitting an instrument out of Other. The mix is preserved within storage precision. New tracks support one undo and a reset to the first separation. Older WAV runs retain their undo history. After a repair or undo, rebuild notation against the changed parts. Manual edits and pasted sheet text stay in the track folder.
 - "A part is missing..." helps when the engine found no guitar, piano or other part you can hear. It offers the same "Try the bigger model" or "Try the smaller model", a look for a guitar or piano in Other with that instrument's own model, or to show what the engine found anyway. Each choice has a small (i) note that says why it may help.
 
 Press `O` while listening to switch between the separated parts and the original mix.
@@ -111,11 +111,11 @@ The installer stays small because it omits Python, PyTorch, and model weights. I
 
 ## Requirements
 
-- Toolshed runs on 64-bit Windows 10 or 11 on Intel or AMD processors, or macOS 12 or later on Apple Silicon Macs with M1 or newer chips. PyTorch no longer supports Intel Macs.
+- Toolshed runs on 64-bit Windows 10 or 11 on Intel or AMD processors, or macOS 14 or later on Apple Silicon Macs with M1 or newer chips. PyTorch no longer supports Intel Macs.
 - You do not need a dedicated GPU. On Windows without an NVIDIA card, Toolshed defaults to HT Demucs 6. On a Ryzen 9 8945HS CPU, HT Demucs 6 separated a 2:57 track in 50 seconds and completed a full engine run on a 3:00 synthetic track in 58.4 seconds.
 - On Windows with an NVIDIA card and driver 528.33 or newer, Toolshed defaults to BS-RoFormer SW for higher separation quality. On an RTX 4050 Laptop GPU, BS-RoFormer SW separated a 2:57 track in 42.4 seconds. On a 3:00 synthetic track, the full CUDA run took 47.9 seconds in engine 0.1.0. In engine 0.3.2, with time signature detection added, the full CUDA run took 54.4 seconds total, with 41.7 seconds spent in separation. Engine 0.4.0 runs the model in half precision on NVIDIA cards, about twice as fast with the same separation quality: 21.8 seconds of separation and 36.6 seconds for the full run, chords included. On CPU, BS-RoFormer SW took 777 seconds for the 2:57 track, about 13 minutes or 4.4x slower than real time.
 - On Apple Silicon Macs, Toolshed uses PyTorch's `mps` backend with CPU fallback and defaults to HT Demucs 6. BS-RoFormer SW is available in Settings. In one test on an Apple Silicon Mac, BS-RoFormer SW on the Apple GPU took 119.6 seconds for one song, from start to finish. That is a single measurement, not a benchmark.
-- On Windows, the installed engine takes 1.43 GB measured for the processor build, shown as about 1.4 GB in setup, or 5.15 GB measured for the NVIDIA build, shown as about 5.1 GB. Plan extra disk space for downloaded models: 55 MB for HT Demucs 6, 699 MB for BS-RoFormer SW, 0.2 MB for Basic Pitch tabs, and 486 MB if you use local Whisper lyric transcription. Separated WAV files take about 0.35 MB per second per part, or about 500 MB for six parts of a 4-minute song, plus the kept original mix at the same rate.
+- On Windows, the installed engine takes 1.43 GB measured for the processor build, shown as about 1.4 GB in setup, or 5.15 GB measured for the NVIDIA build, shown as about 5.1 GB. Plan extra disk space for downloaded models: 55 MB for HT Demucs 6, 699 MB for BS-RoFormer SW, 0.2 MB for Basic Pitch tabs, and 486 MB if you use local Whisper lyric transcription. New tracks use 16-bit FLAC for the parts and the original. Storage varies with the recording. Older float WAV tracks still play. Version 0.4.1 cannot play new FLAC runs.
 
 ## Good to know
 
@@ -135,7 +135,7 @@ flowchart LR
     I["Input: file, link, or song search"] --> F["Engine fetch and decode: yt-dlp and FFmpeg to 44.1 kHz float32 WAV"]
     F --> S["Separation model: BS-RoFormer SW or HT Demucs 6, overlap-add"]
     S --> A["Analysis: key, tempo, beats, time signature, loudness, part activity, and on-demand chords, sections, lyrics, tab, drums"]
-    A --> L[("Local app library: stems/*.wav, mix.wav, result.json, playalong/*.json")]
+    A --> L[("Local app library: stems/*.flac, mix.flac, result.json, playalong/*.json")]
     L --> P["Rust toolshed-pcm resampler: 64-tap Kaiser sinc to device rate"]
     P --> M["Web Audio mixer and play-along: phase-vocoder speed and pitch, canvas waveforms, tabs, and drum sheet"]
 ```
@@ -144,7 +144,7 @@ flowchart LR
 
 Every call between the desktop shell and the Python engine follows schema version 1 in [engine/CONTRACT.md](engine/CONTRACT.md). The app runs subcommands with `--json`: `process`, `models`, `resolve`, `search`, `rework`, `chords`, `tab`, `drums`, `lyrics`, and `version`. On stdout, the engine writes newline-delimited UTF-8 JSON events. Progress events report a monotonically increasing overall `percent`, and each command ends with one `done` event with `result_path` or one `error` event with a machine-readable `error_type` and an optional `reason`. Diagnostics go to stderr.
 
-Each finished separation writes a self-contained run folder with `result.json`, the decoded original `mix.wav`, and one 44,100 Hz stereo 32-bit float WAV per part under `stems/`. On-demand play-along commands write `chords.json`, `tab-guitar.json`, `tab-bass.json`, `drums.json`, `lyrics.json`, and `sections.json` under `playalong/`. The engine writes each file to a temporary path and renames it into place. When you repair a part with `rework`, the engine writes versioned files named `stems/<name>.e<N>.wav` without modifying the original files. It keeps the sum of all parts equal to the previous sum to float precision and records `previous_stems` in `result.json` so undo and reset swap files back without running the model again.
+A new track keeps a 44.1 kHz stereo FLAC per part under `stems/`, the original `mix.flac` and an atomic `result.json` with the gain needed to restore levels. Generated notation lives under `playalong/` and carries the stem revision after changes. The beta saves practice settings, position and kept loops in `practice.json`. An unreadable file is left alone. The capo is kept separately in webview storage. Review saved activity reports before sharing them, as track names may remain.
 
 ### The two separation models and why
 
@@ -161,7 +161,7 @@ Since v0.4, BS-RoFormer SW runs in half precision on NVIDIA cards. On the same 5
 
 BS-RoFormer SW beats HT Demucs 6 by 1.8 to 3.4 dB on MUSDB18 stems, by 4.9 dB on the guitar remix test, and by 6.0 dB on the harder subset. It uses 1,656 MB of GPU memory on a 6 GB card, or 1,446 MB since v0.4. It also beats every tested ensemble and cascade on quality per minute. A vocal-specialist cascade gained 0.26 dB on drums, ran 2.1x slower, and required an extra 913 MB download, so we left it out. On CPU, BS-RoFormer SW takes 777 seconds for a 2:57 song, about 13 minutes, while HT Demucs 6 finishes in 50 seconds. Because of that gap, the engine picks the default model for your hardware and falls back to HT Demucs 6 on CPU if CUDA runs out of memory in `auto` mode.
 
-Two caveats apply to these numbers. First, the tests score 6.8-second clips rather than full songs, with no blind listening test. Second, BS-RoFormer SW does not disclose its training data, so its MUSDB18 scores may be inflated. Its lead on the GuitarSet remixes and over the MUSDB-only `scnet_xl_ihf` still shows a real margin.
+Two caveats apply to these numbers. First, the tests score 6.8-second clips rather than full songs, with no blind listening test. Second, BS-RoFormer SW does not disclose its training data, so its MUSDB18 scores may be inflated. The harder remix subset was selected using the predictions of both models being compared. Treat its margin as exploratory. GuitarSet transcription on isolated guitar measures a different task from getting a playable tab out of a full mix. See [the project log](PROJECT_LOG.md) for paired whole-pipeline results and failures.
 
 ### Performance and audio quality
 
@@ -190,12 +190,12 @@ In browser preview comparisons between v0.3.1 and v0.3.2 on the same 180-second 
 
 ### Testing
 
-As of v0.4.1, recorded in [PROJECT_LOG.md](PROJECT_LOG.md), the repository runs four test layers:
+See [PROJECT_LOG.md](PROJECT_LOG.md) for dated results across four test layers.
 
-- **Engine tests run with `uv run pytest`.** The suite runs 307 Python tests on synthetic audio with network access blocked, so link and search tests run against fakes. Real model smoke tests run when weights are already cached.
-- **Frontend tests run with `npm test`.** Vitest runs 679 TypeScript tests and skips 1 evaluation renderer that needs local audio clips. The suite checks mixer gains, export arithmetic, resampler golden samples, phase-vocoder pitch accuracy, chord shapes, keyboard shortcuts, state transitions, WCAG contrast and colour-vision token rules, and the Content Security Policy.
-- **Rust tests run with `cargo test --workspace`.** Cargo runs 113 tests: 105 in the desktop shell and 8 in `toolshed-pcm`. They check resampling, JSON contract parsing, first-launch setup pins and size calculations, redacted activity logging, runner process handling, and matching window background colours.
-- **Browser and desktop checks run over Chromium DevTools Protocol.** `app/mock-engine/mock-engine.mjs` implements the command-line contract with generated tones so interface work does not wait for PyTorch. Eighteen scripts in `app/scripts/` drive the live app end to end, including `latency-check.mjs`, which times each click to the screen and to the sound, `e2e-cdp.mjs`, `practice-check.mjs`, `playalong-check.mjs`, `fix-check.mjs`, `library-check.mjs`, `a11y-check.mjs`, `narrow-check.mjs` at 320 pixels wide, `audio-thread-check.mjs`, `contrast-audit.mjs`, `theme-shots.mjs`, `perf-check.mjs`, and `fresh-install-check.mjs` on clean Windows installs. On v0.3.2, browser preview runs passed `theme-shots` at 71 of 71 across 16 light and dark screens and `a11y-check` at 31 of 31. Desktop runs with the real engine passed `e2e-cdp` at 64 of 64, `playalong-check` at 29 of 29, and `fix-check` at 43 of 43.
+- **Engine tests run with `uv run pytest`.** The suite includes Python tests on synthetic audio with network access blocked, so link and search tests run against fakes. Real model smoke tests run when weights are already cached.
+- **Frontend tests run with `npm test`.** Vitest runs the TypeScript tests and skips an evaluation renderer that needs local audio clips. The suite checks mixer gains, export arithmetic, resampler golden samples, phase-vocoder pitch accuracy, chord shapes, keyboard shortcuts, state transitions, WCAG contrast and colour-vision token rules, and the Content Security Policy.
+- **Rust tests run with `cargo test --workspace`.** The workspace tests check resampling, JSON contract parsing, first-launch setup pins and size calculations, redacted activity logging, runner process handling, and matching window background colours.
+- **Browser and desktop checks run over Chromium DevTools Protocol.** `app/mock-engine/mock-engine.mjs` implements the command-line contract with generated tones so interface work does not wait for PyTorch. Scripts in `app/scripts/` drive the live app end to end, including `latency-check.mjs`, which times each click to the screen and to the sound, `e2e-cdp.mjs`, `practice-check.mjs`, `playalong-check.mjs`, `fix-check.mjs`, `library-check.mjs`, `a11y-check.mjs`, `narrow-check.mjs` at 320 pixels wide, `audio-thread-check.mjs`, `contrast-audit.mjs`, `theme-shots.mjs`, `perf-check.mjs`, and `fresh-install-check.mjs` on clean Windows installs. On v0.3.2, browser preview runs passed `theme-shots` at 71 of 71 across 16 light and dark screens and `a11y-check` at 31 of 31. Desktop runs with the real engine passed `e2e-cdp` at 64 of 64, `playalong-check` at 29 of 29, and `fix-check` at 43 of 43.
 
 [PROJECT_LOG.md](PROJECT_LOG.md) tracks five gaps that automated checks do not cover:
 
@@ -211,14 +211,14 @@ This repository has two folders: `engine/`, documented in [engine/README.md](eng
 
 ```sh
 cd engine
-uv sync
-uv run pytest
+uv sync --frozen --no-default-groups --group dev --group cpu
+uv run --no-sync pytest -m "not slow"
 
 cd ../app
-npm install
-npm test
+npm ci
+npm test -- --maxWorkers=2
 npm run typecheck
-cd src-tauri && cargo test --workspace && cd ..
+cd src-tauri && cargo test --workspace --locked -j 2 && cd ..
 
 npm run tauri dev     # run in development using ../engine/.venv
 npm run tauri build   # build the Windows .exe installer or macOS .dmg

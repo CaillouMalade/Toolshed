@@ -160,12 +160,14 @@ export function exportStems(stems: { name: string; path: string }[], baseName: s
 }
 
 /** Send a finished file to the Rust side in chunks. Aborts the export if a chunk fails. */
-export async function writeExport(bytes: Uint8Array, onProgress?: (fraction: number) => void): Promise<ExportDone> {
+export async function writeExport(bytes: Uint8Array, onProgress?: (fraction: number) => void, cancelled?: () => boolean): Promise<ExportDone> {
   try {
     for (let offset = 0; offset < bytes.length; offset += EXPORT_CHUNK_BYTES) {
+      if (cancelled?.()) throw new Error("Export cancelled");
       await exportChunk(bytes.subarray(offset, Math.min(bytes.length, offset + EXPORT_CHUNK_BYTES)));
       onProgress?.(Math.min(1, (offset + EXPORT_CHUNK_BYTES) / bytes.length));
     }
+    if (cancelled?.()) throw new Error("Export cancelled");
     return await exportFinish();
   } catch (err) {
     await exportAbort().catch(() => false);

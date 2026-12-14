@@ -8,8 +8,8 @@
 #   TORCH=cpu sh engine/scripts/install-for-app.sh     # Linux without an NVIDIA card
 #
 # The installed app sets the engine up by itself on first launch (app/src-tauri/src/setup.rs);
-# this script is for developers who build the app and want to skip that step. On macOS both
-# choices give the same PyTorch (processor and Apple GPU).
+# this script is for developers who build the app and want to skip that step. On macOS the cpu
+# group provides PyTorch for the processor and Apple GPU.
 #
 # It needs uv (https://docs.astral.sh/uv/). It installs exactly the versions in uv.lock,
 # without the test tools, as a copy rather than a link to this checkout. Running it again
@@ -17,7 +17,13 @@
 set -eu
 
 case "$(uname -s)" in
-  Darwin) default="$HOME/Library/Application Support/dev.musicencoder.app/engine" ;;
+  Darwin)
+    if [ "$(uname -m)" != arm64 ] || [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 14 ]; then
+      echo "Toolshed needs macOS 14 or later on Apple Silicon." >&2
+      exit 1
+    fi
+    TORCH=cpu
+    default="$HOME/Library/Application Support/dev.musicencoder.app/engine" ;;
   *) default="${XDG_DATA_HOME:-$HOME/.local/share}/dev.musicencoder.app/engine" ;;
 esac
 target="${1:-$default}"

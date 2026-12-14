@@ -50,10 +50,15 @@ export function ChordTools({ runDir, state, line, playhead, transpose, dispatch,
   const sheet = state.chordSheet;
   const edits = state.chordEdits;
 
+  const saving = useRef(Promise.resolve());
   const keep = (next: ChordEdits) => {
     dispatch({ type: "chord_edits", edits: next });
     setError(null);
-    saveChordEdits(runDir, next).catch((e: { message?: string }) => setError(`Not saved: ${e?.message ?? "the file could not be written"}.`));
+    // A fast second correction must always be the last snapshot on disk.
+    saving.current = saving.current.then(() => saveChordEdits(runDir, next)).then(
+      () => setError(null),
+      (e: { message?: string }) => setError(`Not saved: ${e?.message ?? "the file could not be written"}.`),
+    );
   };
 
   // A sheet just lined up is played from when it fits the song; otherwise the chords heard stay.
@@ -124,7 +129,7 @@ export function ChordTools({ runDir, state, line, playhead, transpose, dispatch,
       )}
       {panel === "fix" && line && (
         <FixChord
-          key={fixing ? fixing.start : -1}
+          key={`${fixing?.start}:${transpose}`}
           chord={fixing}
           edited={fixing ? isEdited(edits, fixing) : false}
           flats={keyUsesFlats(line.key, transpose)}

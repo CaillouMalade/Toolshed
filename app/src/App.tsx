@@ -43,7 +43,7 @@ import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkS
 import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
 import { readCountIn, readLetterShortcuts, readMetronomeDb, readPracticeMemory, writeCountIn, writeLetterShortcuts, writeMetronomeDb } from "./prefs";
 import { restoredPosition, runningKept, toPractice, type KeptLoop, type PracticeFile } from "./practiceMemory";
-import { loadPractice, onWindowClosing, PracticeSaver } from "./practiceStore";
+import { onWindowClosing, PracticeSaver } from "./practiceStore";
 import { isMac, stepZoom, zoomKey } from "./zoom";
 import { clampMetronomeDb, initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
@@ -380,7 +380,9 @@ export function App() {
   // left, and loops can be kept. Nothing here runs with the flag off.
   const [practiceOn] = useState(readPracticeMemory);
   const saverRef = useRef<PracticeSaver | null>(null);
-  saverRef.current ??= new PracticeSaver();
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [unreadable, setUnreadable] = useState(false);
+  saverRef.current ??= new PracticeSaver(undefined, undefined, setSaveFailed);
   /** The track whose file has been read: saving starts only after that. */
   const [practiceFor, setPracticeFor] = useState<string | null>(null);
   /** Where the playhead was at the last pause (the position is never saved while playing). */
@@ -392,7 +394,7 @@ export function App() {
     if (!practiceDir) return;
     const saver = saverRef.current!;
     let live = true;
-    void loadPractice(practiceDir).then((got) => {
+    void saver.load(practiceDir).then((got) => {
       if (!live) return;
       const p = playerRef.current;
       let at = 0;
@@ -403,6 +405,7 @@ export function App() {
       }
       setPausedAt(at);
       // A file this app cannot read is left as it is: nothing is written over it.
+      setUnreadable(got.status === "invalid");
       if (got.status !== "invalid") saver.begin(practiceDir, got.status === "ok" ? got.file : null);
       setPracticeFor(practiceDir);
     });
@@ -434,9 +437,7 @@ export function App() {
     if (!practiceOn) return;
     return onWindowClosing(() => {
       const last = practiceNow.current;
-      if (!last) return Promise.resolve();
-      saverRef.current!.change({ ...last, position_s: playerRef.current.playhead.get() });
-      return saverRef.current!.flush();
+      return saverRef.current!.close(last ? { ...last, position_s: playerRef.current.playhead.get() } : undefined);
     });
   }, [practiceOn]);
   /** Keep the loop from A to B (Keep, K), and show it in "Play a part on repeat". */
@@ -1279,6 +1280,8 @@ export function App() {
           <div className="results">
             <div className="results-side">
               <DescriptionPanel result={state.result} models={modelList} chordsKey={chords?.key ?? null} />
+              {unreadable && <small role="status">Practice file unreadable. Saving is off for this track.</small>}
+              {saveFailed && <button type="button" className="btn btn-sm" onClick={() => void saverRef.current!.flush()}>Retry saving practice</button>}
               <PracticeCard
                 mixer={practiceMixer}
                 dispatch={dispatch}
@@ -1291,6 +1294,7 @@ export function App() {
             <Mixer stems={state.result.stems} mixer={state.mixer} player={mixerPlayer} dispatch={dispatch} onExport={openExport} originalButton={ANDROID} fix={fixContext} />
             {state.runDir && (
               <PlayAlong
+                key={JSON.stringify([state.runDir, state.result.stem_revision, ...state.result.stems.map(s => s.path)])}
                 runDir={state.runDir}
                 result={state.result}
                 player={playAlongPlayer}

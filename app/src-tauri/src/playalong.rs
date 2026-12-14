@@ -82,6 +82,8 @@ pub struct LyricsQuery {
     /// only; engine/CONTRACT.md). Anything else: the engine's default.
     #[serde(default)]
     pub chord_model: Option<String>,
+    #[serde(default)]
+    pub tab_source: Option<String>,
 }
 
 /// Everything already made for a run, plus what the app knows to look the lyrics up.
@@ -172,6 +174,27 @@ fn read_sections(path: &Path) -> Option<serde_json::Value> {
     ok.then_some(v)
 }
 
+fn valid_tab(v: &serde_json::Value, part: &str, strings: usize) -> bool {
+    let inst = &v["instrument"];
+    let Some(tuning) = inst["tuning"].as_array() else { return false };
+    let Some(frets) = inst["frets"].as_u64() else { return false };
+    let Some(notes) = v["notes"].as_array() else { return false };
+    let Some(highest) = v["stats"].get("highest_fret") else { return false };
+    frets <= 36 && v["part"] == part && v["stem"].as_str().is_some_and(|s| !s.is_empty())
+        && v["stats"]["notes"].as_u64() == Some(notes.len() as u64)
+        && (highest.is_null() || highest.as_u64().is_some_and(|n| n <= frets))
+        && tuning.len() == strings && tuning.iter().all(|m| m.as_u64().is_some_and(|n| n <= 127))
+        && inst["string_names"].as_array().is_some_and(|names| names.len() == strings && names.iter().all(|n| n.is_string()))
+        && v["duration_s"].as_f64().is_some_and(|t| t > 0.) && v["beats"].as_array().is_some_and(|beats| beats.iter().all(|b| b.is_number()))
+        && notes.iter().all(|n| {
+            let Some(string) = n["string"].as_u64().filter(|s| *s < strings as u64) else { return false };
+            let Some(fret) = n["fret"].as_u64().filter(|f| *f <= frets) else { return false };
+            n["midi"].as_u64() == tuning[string as usize].as_u64().map(|open| open + fret)
+                && n["velocity"].as_f64().is_some_and(|v| (0.0..=1.0).contains(&v))
+                && n["start"].as_f64().is_some_and(|t| t >= 0. && n["end"].as_f64().is_some_and(|end| end > t))
+        })
+}
+
 fn valid(v: &serde_json::Value, job: Job) -> bool {
     let list = match job {
         Job::Chords | Job::ChordSheet => "chords",
@@ -182,6 +205,11 @@ fn valid(v: &serde_json::Value, job: Job) -> bool {
     v.get("schema_version").and_then(|x| x.as_u64()) == Some(1)
         && v.get("kind").and_then(|x| x.as_str()) == Some(job.kind())
         && v.get(list).map(|x| x.is_array()).unwrap_or(false)
+        && match job {
+            Job::TabGuitar => valid_tab(v, "guitar", 6),
+            Job::TabBass => valid_tab(v, "bass", 4),
+            _ => true,
+        }
 }
 
 // ---------- The user's chords: a pasted sheet and edits ----------
@@ -322,8 +350,10 @@ pub fn valid_practice(v: &serde_json::Value) -> bool {
 /// Read the track's practice file.
 pub fn load_practice(run_dir: &Path) -> PracticeLoad {
     let path = run_dir.join(PRACTICE_FILE);
-    let Ok(meta) = std::fs::metadata(&path) else {
-        return PracticeLoad::None;
+    let meta = match std::fs::metadata(&path) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return PracticeLoad::None,
+        Err(_) => return PracticeLoad::Invalid,
     };
     if !meta.is_file() || meta.len() > MAX_PRACTICE_BYTES as u64 {
         return PracticeLoad::Invalid;
@@ -357,8 +387,8 @@ pub fn save_practice(run_dir: &Path, file: &serde_json::Value) -> Result<(), App
 /// The page's last write before the window closes. The page writes asynchronously (a command), so
 /// once the window is gone it is too late: with practice memory on, the page asks to be told
 /// first (`practice_watch_close`), the close waits for its `practice_flushed`, at most
-/// FLUSH_WAIT. With the flag off nothing asks, and closing is as before. macOS's Quit (Cmd+Q)
-/// ends the app without asking anyone, so it is not held here.
+/// FLUSH_WAIT before asking whether to discard unsaved changes. Without practice memory
+/// there is no close interception.
 pub const FLUSH_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 /// The event the page writes on.
 pub const FLUSH_EVENT: &str = "practice-flush";
@@ -374,6 +404,8 @@ pub enum HeldClose {
 struct Gate {
     watched: bool,
     held: Option<HeldClose>,
+    attempt: u32,
+    asking: bool,
     done: bool,
 }
 
@@ -386,53 +418,74 @@ impl CloseGate {
         self.0.lock().unwrap().watched = true;
     }
 
-    /// A close or an exit was asked for: true when it must wait for the page (and it is held).
-    /// Not watched, already written, or asked again while waiting: it goes.
-    pub fn hold(&self, what: HeldClose) -> bool {
+    // None lets the window close, zero keeps waiting for the existing request.
+    fn hold(&self, what: HeldClose) -> Option<u32> {
         let mut g = self.0.lock().unwrap();
-        if !g.watched || g.done || g.held.is_some() {
-            return false;
+        if !g.watched || g.done {
+            return None;
+        }
+        if g.held.is_some() {
+            return Some(0);
         }
         g.held = Some(what);
+        g.attempt += 1;
+        Some(g.attempt)
+    }
+
+    fn ask(&self, attempt: u32) -> bool {
+        let mut g = self.0.lock().unwrap();
+        if g.attempt != attempt || g.held.is_none() || g.asking {
+            return false;
+        }
+        g.asking = true;
         true
     }
 
-    /// The page has written (or it took too long): what to close now, once.
-    pub fn release(&self) -> Option<HeldClose> {
+    fn resolve(&self, attempt: u32, close: bool) -> Option<HeldClose> {
         let mut g = self.0.lock().unwrap();
-        if g.done {
+        if g.attempt != attempt || g.held.is_none() {
             return None;
         }
-        g.done = true;
-        g.held.take()
+        g.asking = false;
+        g.done = close;
+        g.held.take().filter(|_| close)
     }
 }
 
-/// Called for a close or an exit request: true when it was held (the caller prevents it).
 pub fn hold_close(app: &tauri::AppHandle, what: HeldClose) -> bool {
     use tauri::{Emitter, Manager};
-    let Some(gate) = app.try_state::<CloseGate>() else {
-        return false;
-    };
-    if !gate.hold(what) {
-        return false;
+    let Some(gate) = app.try_state::<CloseGate>() else { return false };
+    let Some(attempt) = gate.hold(what) else { return false };
+    if attempt == 0 {
+        return true;
     }
-    if app.emit(FLUSH_EVENT, ()).is_err() {
-        // Nobody to tell: let it go now.
-        finish_close(app);
+    if app.emit(FLUSH_EVENT, attempt).is_err() {
+        ask_discard(app, attempt);
         return true;
     }
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(FLUSH_WAIT);
-        finish_close(&app);
+        ask_discard(&app, attempt);
     });
     true
 }
 
-fn finish_close(app: &tauri::AppHandle) {
+fn ask_discard(app: &tauri::AppHandle, attempt: u32) {
     use tauri::Manager;
-    let Some(held) = app.try_state::<CloseGate>().and_then(|g| g.release()) else {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    if app.state::<CloseGate>().ask(attempt) {
+        let handle = app.clone();
+        app.dialog()
+            .message("Practice changes may be unsaved. Close anyway?")
+            .buttons(MessageDialogButtons::OkCancel)
+            .show(move |ok| finish_close(&handle, attempt, ok));
+    }
+}
+
+fn finish_close(app: &tauri::AppHandle, attempt: u32, close: bool) {
+    use tauri::Manager;
+    let Some(held) = app.state::<CloseGate>().resolve(attempt, close) else {
         return;
     };
     match held {
@@ -459,12 +512,12 @@ pub fn split_artist_title(name: &str) -> Option<(String, String)> {
 }
 
 /// Artist and title to look the lyrics up with, from what the library knows of the track.
-pub fn known_song(run_dir: &Path) -> (Option<String>, Option<String>) {
-    let Some(info) = library::read_track_info(run_dir) else {
-        return (None, None);
-    };
+fn known_song(run_dir: &Path, result: Option<&serde_json::Value>) -> (Option<String>, Option<String>) {
+    let info = library::read_track_info(run_dir).unwrap_or_default();
+    let tag = |key: &str| result?["input"]["tags"][key].as_str().map(str::to_owned);
     let clean = |s: Option<String>| s.map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
-    let (artist, title) = (clean(info.artist), clean(info.title));
+    let artist = clean(info.artist).or_else(|| clean(tag("artist")));
+    let title = clean(info.title).or_else(|| clean(tag("title")));
     match (&artist, &title) {
         (None, Some(t)) => match split_artist_title(t) {
             Some((a, t)) => (Some(a), Some(t)),
@@ -474,17 +527,35 @@ pub fn known_song(run_dir: &Path) -> (Option<String>, Option<String>) {
     }
 }
 
+fn manifest(run_dir: &Path) -> Option<serde_json::Value> {
+    serde_json::from_slice(&std::fs::read(run_dir.join("result.json")).ok()?).ok()
+}
+
+fn current(result: Option<&serde_json::Value>, doc: &serde_json::Value) -> bool {
+    let Some(r) = result else { return false };
+    // An already edited beta.5 track has no revision. Only trust a fresh analysis.
+    let legacy_edit = r["edits"].as_array().is_some_and(|e| !e.is_empty());
+    let expected = r["stem_revision"].as_str().or(legacy_edit.then_some("legacy-edited"));
+    expected == doc["stem_revision"].as_str()
+}
+
+pub fn read_current(run_dir: &Path, path: &Path, job: Job) -> Option<serde_json::Value> {
+    read_result(path, job).filter(|doc| current(manifest(run_dir).as_ref(), doc))
+}
+
 pub fn load(run_dir: &Path) -> Saved {
+    let result = manifest(run_dir);
+    let fresh = |doc: &serde_json::Value| current(result.as_ref(), doc);
     let dir = run_dir.join(FOLDER);
-    let get = |job: Job| read_result(&dir.join(job.file_name()), job);
-    let (artist, title) = known_song(run_dir);
+    let get = |job: Job| read_result(&dir.join(job.file_name()), job).filter(fresh);
+    let (artist, title) = known_song(run_dir, result.as_ref());
     Saved {
         chords: get(Job::Chords),
         tab_guitar: get(Job::TabGuitar),
         tab_bass: get(Job::TabBass),
         drums: get(Job::Drums),
         lyrics: get(Job::Lyrics),
-        sections: read_sections(&dir.join(SECTIONS_FILE)),
+        sections: read_sections(&dir.join(SECTIONS_FILE)).filter(fresh),
         chord_sheet: get(Job::ChordSheet),
         chord_edits: read_chord_edits(&dir.join(CHORD_EDITS_FILE)),
         artist,
@@ -509,6 +580,11 @@ pub fn job_args(job: Job, run_dir: &Path, lyrics: &LyricsQuery) -> Vec<String> {
             run_dir.join(FOLDER).join(SHEET_TEXT_FILE).to_string_lossy().into_owned(),
         ],
     };
+    if job == Job::TabGuitar {
+        if let Some(source @ ("guitar" | "other" | "mix")) = lyrics.tab_source.as_deref() {
+            args.extend(["--source".into(), source.into()]);
+        }
+    }
     if job == Job::Chords && lyrics.chord_model.as_deref() == Some("chordnet") {
         args.extend(["--model".into(), "chordnet".into()]);
     }
@@ -659,7 +735,7 @@ pub async fn run(
         return Err(AppError::new(ErrorKind::BadResult, "The engine exited without reporting completion (no `done` event).").with_details(details));
     };
     let path = done.result_path.map(PathBuf::from).unwrap_or_else(|| run_dir.join(FOLDER).join(job.file_name()));
-    read_result(&path, job).ok_or_else(|| {
+    read_current(run_dir, &path, job).ok_or_else(|| {
         AppError::new(ErrorKind::BadResult, format!("The engine's result could not be read: {}", path.display())).with_details(details)
     })
 }
@@ -789,8 +865,12 @@ pub fn practice_watch_close(gate: tauri::State<'_, CloseGate>) {
 
 /// The page has written how the track was left: the held close goes on.
 #[tauri::command]
-pub fn practice_flushed(app: tauri::AppHandle) {
-    finish_close(&app);
+pub fn practice_flushed(app: tauri::AppHandle, attempt: u32, failed: bool) {
+    if failed {
+        ask_discard(&app, attempt);
+    } else {
+        finish_close(&app, attempt, true);
+    }
 }
 
 /// Stop the play-along job in progress; false when there is none.
@@ -959,20 +1039,19 @@ mod tests {
     #[test]
     fn a_close_waits_for_the_page_only_when_it_asked_and_only_once() {
         let gate = CloseGate::default();
-        // Flag off: nobody watches, every close goes at once.
-        assert!(!gate.hold(HeldClose::Window("main".into())));
-        assert_eq!(gate.release(), None);
-        let gate = CloseGate::default();
+        let window = HeldClose::Window("main".into());
+        assert_eq!(gate.hold(window.clone()), None);
         gate.watch();
-        assert!(gate.hold(HeldClose::Window("main".into())));
-        // Asked again while waiting (a second click on the close button): it goes.
-        assert!(!gate.hold(HeldClose::Exit(0)));
-        // The page wrote: the window closes, once; the timer finding it done does nothing.
-        assert_eq!(gate.release(), Some(HeldClose::Window("main".into())));
-        assert_eq!(gate.release(), None);
-        // The close that follows, and the app's exit after it, are not held again.
-        assert!(!gate.hold(HeldClose::Window("main".into())));
-        assert!(!gate.hold(HeldClose::Exit(0)));
+        let first = gate.hold(window.clone()).unwrap();
+        assert_eq!(gate.hold(HeldClose::Exit(0)), Some(0));
+        assert!(gate.ask(first));
+        assert!(!gate.ask(first));
+        assert_eq!(gate.resolve(first, false), None); // keep open, retry
+        let second = gate.hold(window.clone()).unwrap();
+        assert!(!gate.ask(first)); // stale timer
+        assert_eq!(gate.resolve(first, true), None);
+        assert_eq!(gate.resolve(second, true), Some(window));
+        assert_eq!(gate.hold(HeldClose::Exit(0)), None);
     }
 
     #[test]
@@ -1014,7 +1093,7 @@ mod tests {
         let none = LyricsQuery::default();
         assert_eq!(job_args(Job::Chords, dir, &none), ["chords", "runs/x", "--json"]);
         assert_eq!(job_args(Job::TabBass, dir, &none), ["tab", "runs/x", "--part", "bass", "--json"]);
-        let q = LyricsQuery { artist: Some(" Band ".into()), title: Some("".into()), source: Some("rm -rf".into()), chord_model: None };
+        let q = LyricsQuery { artist: Some(" Band ".into()), title: Some("".into()), source: Some("rm -rf".into()), ..Default::default() };
         assert_eq!(job_args(Job::Lyrics, dir, &q), ["lyrics", "runs/x", "--artist", "Band", "--json"]);
         assert_eq!(job_args(Job::Drums, dir, &q), ["drums", "runs/x", "--json"], "the lyrics query is for lyrics only");
         let model = LyricsQuery { chord_model: Some("chordnet".into()), ..Default::default() };
@@ -1022,7 +1101,7 @@ mod tests {
         assert_eq!(job_args(Job::Lyrics, dir, &model), ["lyrics", "runs/x", "--json"], "the model is for chords only");
         let odd = LyricsQuery { chord_model: Some("--sheet".into()), ..Default::default() };
         assert_eq!(job_args(Job::Chords, dir, &odd), ["chords", "runs/x", "--json"]);
-        let q = LyricsQuery { artist: None, title: Some("Song".into()), source: Some("transcribe".into()), chord_model: None };
+        let q = LyricsQuery { artist: None, title: Some("Song".into()), source: Some("transcribe".into()), ..Default::default() };
         assert_eq!(job_args(Job::Lyrics, dir, &q), ["lyrics", "runs/x", "--title", "Song", "--source", "transcribe", "--json"]);
     }
 
@@ -1048,6 +1127,23 @@ mod tests {
         let unfinished = root.join("20260101-000001-x");
         std::fs::create_dir_all(&unfinished).unwrap();
         assert!(checked_run_dir(&root, &unfinished).is_err());
+    }
+
+    #[test]
+    fn malformed_tabs_stale_results_and_untrusted_options_are_rejected() {
+        let bad = serde_json::json!({"schema_version":1,"kind":"tab","notes":[]});
+        assert!(!valid(&bad, Job::TabGuitar));
+        let revision = serde_json::json!({"stem_revision":"new"});
+        assert!(!current(Some(&revision), &bad));
+        assert!(current(Some(&revision), &revision));
+        let old = serde_json::json!({"edits":[{"id":1}]});
+        assert!(!current(Some(&old), &bad));
+        assert!(current(Some(&old), &serde_json::json!({"stem_revision":"legacy-edited"})));
+        let dir = Path::new("run");
+        let mut q = LyricsQuery { tab_source: Some("other".into()), ..Default::default() };
+        assert_eq!(job_args(Job::TabGuitar, dir, &q), ["tab", "run", "--part", "guitar", "--source", "other", "--json"]);
+        q.tab_source = Some("--model".into());
+        assert_eq!(job_args(Job::TabGuitar, dir, &q), ["tab", "run", "--part", "guitar", "--json"]);
     }
 
     #[test]
@@ -1089,6 +1185,11 @@ Am7  F  C/E  G7
                 .await
                 .unwrap_or_else(|e| panic!("{job:?}: {e:?}"));
             assert!(valid(&value, job), "{job:?}");
+            if job == Job::TabGuitar {
+                let mut damaged = value.clone();
+                damaged["stats"] = serde_json::Value::Null;
+                assert!(!valid(&damaged, job));
+            }
             assert!(run_dir.join(FOLDER).join(job.file_name()).is_file());
             assert!(seen.lock().unwrap().iter().any(|m| matches!(m, RunMessage::Engine { .. })));
         }

@@ -15,7 +15,7 @@ The rules that make these safe to try (docs/justification/engine.md, section 15)
   (`stems/<part>.e<N>.wav`, or `.flac` in a FLAC run: storage.py) and points `result.json` at
   them; `edits` in `result.json` keeps, for each edit, the stem list as it was before, so
   `--undo` and `--reset` go back exactly.
-- **Only what undo needs is kept** (prototype, branch proto-storage), in a FLAC run: the first
+- **Only what undo needs is kept**, in a FLAC run: the first
   separation (for `--reset`), the parts now, and the parts before the last change (for one
   `--undo`). The files of the steps in between are removed and their edits marked
   `"undoable": false`, so a long session of changes does not pile up a copy of every part at
@@ -31,6 +31,7 @@ import json
 import logging
 import os
 import time
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -531,6 +532,8 @@ def _finish(run_dir: Path, result: dict, reporter: Reporter, t0: float, recomput
         result["edits"][-1]["seconds"] = round(time.perf_counter() - t0, 2)
     desc = result["description"]
     desc["summary"] = summary(desc, result["stems"])
+    # Undo and reset also change the audio. Keep old notation on disk, never serve it.
+    result["stem_revision"] = uuid.uuid4().hex
     _write_result(run_dir, result)
     removed = remove_orphans(run_dir, result)
     if removed:

@@ -251,7 +251,7 @@ def run_drums(run_dir: Path, reporter: common.PlayAlongReporter) -> Path:
     t_analyse = time.perf_counter()
 
     reporter.update("write", 0, "Writing the drum sheet")
-    payload = common.header("drums") | {
+    payload = run.header("drums") | {
         "stem": "drums",
         "draft": True,
         "method": "nmf-templates",

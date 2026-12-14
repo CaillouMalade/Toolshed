@@ -295,7 +295,8 @@ def _tab_input(args: dict, job: str, progress) -> dict:
     try:
         with _Decoded(args):
             run = common.load_run(Path(args["run_dir"]))
-            audio = common.load_mono(run, [tab.stem_for(run, part)], tr.SAMPLE_RATE)
+            stem = tab.stem_for(run, part, args.get("source") or "auto")
+            audio = common.load_mono(run, run.stem_names if stem == "mix" else [stem], tr.SAMPLE_RATE)
     except EngineError:
         return {"ok": True, "skip": True}
     with _Recorder(args["out"]) as rec:

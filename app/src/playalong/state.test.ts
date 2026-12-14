@@ -41,7 +41,7 @@ describe("play-along state", () => {
     expect(s.running).toMatchObject({ job: "tab_guitar", percent: 30, message: "late" });
     s = run([{ type: "finished", job: "tab_guitar", value: { kind: "tab", notes: [] } }], s);
     expect(s.running).toBeNull();
-    expect(s.tabs.guitar).toMatchObject({ kind: "tab" });
+    expect(s.tabs.guitar).toBeNull(); // incomplete engine output
     expect(s.tabs.bass).toBeNull();
   });
 
@@ -133,4 +133,13 @@ describe("the lyrics looked up by themselves", () => {
     expect(s.running).toMatchObject({ job: "lyrics", auto: true });
     expect(playAlongReducer({ ...base }, { type: "started", job: "chords" }).running).not.toHaveProperty("auto");
   });
+});
+
+it("rejects incomplete saved tabs independently and mirrors the weak-guitar fallback", () => {
+  const bad = { schema_version: 1, kind: "tab", notes: [] } as unknown as SavedPlayAlong["tab_guitar"];
+  const s = run([{ type: "open", runDir: "d", part: "guitar" },
+    { type: "loaded", runDir: "d", saved: { ...saved, tab_guitar: bad } }]);
+  expect(s.tabs.guitar).toBeNull();
+  expect(s.artist).toBe("Some Artist");
+  expect(tabStem([{ ...stem("guitar"), energy_share: .0006 }, { ...stem("other"), energy_share: .4 }], "guitar")?.name).toBe("other");
 });

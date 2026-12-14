@@ -215,9 +215,38 @@ def assign(notes: list[Note], inst: Instrument) -> tuple[list[Placed], int]:
         j = back[i][j]
 
     placed: list[Placed] = []
+    active: list[Placed] = []
     for ev, cand_list, j in zip(events, cands, chosen):
-        for note, (string, fret) in zip(ev, cand_list[j]):
+        # The DP prices attacks. Keep ringing notes on their strings across later attacks
+        # when possible, including notes held across several intervening events.
+        start = min(n.start for n in ev)
+        active = [p for p in active if p.end > start]
+
+        def releases(combo):
+            used = {s for s, _ in combo}
+            held = [p for p in active if p.string not in used]
+            frets = tuple(f for _, f in combo)
+            # Release outliers until the fretted strings fit a single hand.
+            while stretch(frets + tuple(p.fret for p in held)) > MAX_STRETCH:
+                held.remove(min(held, key=lambda p: stretch(frets + tuple(q.fret for q in held if q is not p))))
+            return [p for p in active if p not in held]
+
+        preferred = cand_list[j]
+        chosen_combo = preferred
+        stop = releases(preferred)
+        if stop:
+            for combo in cand_list:
+                release = releases(combo)
+                if len(release) < len(stop):
+                    chosen_combo, stop = combo, release
+                    if not stop:
+                        break
+        for p in stop:
+            p.end = start
+            active.remove(p)
+        for note, (string, fret) in zip(ev, chosen_combo):
             placed.append(Placed(note.start, note.end, note.midi, note.velocity, string, fret))
+            active.append(placed[-1])
     placed.sort(key=lambda p: (p.start, p.string))
     return placed, dropped
 

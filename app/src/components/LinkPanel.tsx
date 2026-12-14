@@ -1,3 +1,4 @@
+import { isMac } from "../zoom";
 // The one field (next to "Choose a file…": a song's artist or title, or a link) and the card
 // that shows what it found: songs to pick from; for a link, thumbnail, title, artist, length and
 // source; for a Deezer track, the YouTube upload it was matched with and the other candidates;
@@ -85,7 +86,7 @@ export function LinkField({ link, label = "Search for a song, or paste a link", 
       </div>
       {/* The field's description, for screen readers; the placeholder says it on screen. */}
       <p className="visually-hidden" id="link-hint">
-        An artist or a title, or a YouTube, SoundCloud, Bandcamp or Deezer link.{isAndroidApp() ? "" : " Ctrl+V anywhere in the window pastes a link."}
+        An artist or a title, or a YouTube, SoundCloud, Bandcamp or Deezer link.{isAndroidApp() ? "" : ` ${isMac() ? "Cmd" : "Ctrl"}+V anywhere in the window pastes a link.`}
       </p>
       {/* One region, always there, says what the search is doing and what it found: the cards
           come and go, and a region that appears with its text is often not read. */}

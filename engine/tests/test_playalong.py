@@ -789,3 +789,69 @@ def test_the_roots_of_a_distorted_band_playing_power_chords(tmp_path):
         est = next((c for c in out["chords"] if c["start"] <= t < c["end"]), None)
         hits += bool(ref and est and est["root"] == ref[2])
     assert hits / len(grid) > 0.85
+
+
+def test_sustained_strings_and_unavoidable_releases():
+    guitar = fr.INSTRUMENTS["guitar"]
+    notes = [fr.Note(0, 1, 64), fr.Note(.1, .15, 45), fr.Note(.2, .9, 65)]
+    placed, dropped = fr.assign(notes, guitar)
+    assert not dropped and placed[0].end == 1 and placed[0].string != placed[2].string
+    low, dropped = fr.assign([fr.Note(0, 1, 40), fr.Note(.2, .9, 41)], guitar)
+    assert not dropped and low[0].end == low[1].start == .2
+    for n in placed + low:
+        assert guitar.tuning[n.string] + n.fret == n.midi
+
+
+def test_guitar_source_selection_and_pad_guard(tmp_path):
+    from music_encoder_engine.playalong.tab import stem_for, has_attacks, SAMPLE_RATE
+
+    own = dict(name="guitar", energy_share=.3, present=True)
+    other = dict(name="other", energy_share=.4, present=True)
+    run = common.Run(tmp_path, {"stems": [own, other]})
+    assert stem_for(run, "guitar") == "guitar"
+    own["energy_share"] = .0006
+    assert stem_for(run, "guitar") == "other"
+    own.update(present=False, energy_share=.04)
+    assert stem_for(run, "guitar") == "other"
+    for forced in ("guitar", "other", "mix"):
+        assert stem_for(run, "guitar", forced) == forced
+    other["present"] = False
+    assert stem_for(run, "guitar") == "guitar"
+    run.result["stems"].append(dict(name="piano", energy_share=.8, present=True))
+    assert stem_for(run, "guitar") == "mix"
+    with pytest.raises(EngineError):
+        stem_for(run, "bass", "mix")
+    assert not has_attacks(np.ones(SAMPLE_RATE * 5))
+    assert has_attacks(np.tile(np.repeat([0., 1.], SAMPLE_RATE // 2), 5))
+
+
+@needs_basic_pitch
+def test_rebuild_from_selected_source_keeps_previous_tab_on_error(tmp_path):
+    from music_encoder_engine.playalong.tab import run_tab
+
+    song = ts.riff_song(17, duration=6)
+    song.parts["other"] = song.parts.pop("guitar")
+    song.parts["guitar"] = np.zeros_like(song.parts["other"])
+    folder = ts.write_run(song, tmp_path / "track")
+    path = folder / "result.json"
+    result = json.loads(path.read_text())
+    result["stem_revision"] = "changed"
+    next(s for s in result["stems"] if s["name"] == "other")["energy_share"] = 1
+    common.write_json(path, result)
+    prior = folder / "playalong" / "tab-guitar.json"
+    prior.parent.mkdir(exist_ok=True)
+    prior.write_bytes(b"{")
+    out = run_tab(folder, "guitar", reporter(), "guitar")
+    assert [p.read_bytes() for p in prior.parent.glob("*.bak")] == [b"{"]
+    assert json.loads(out.read_text())["stem"] == "guitar"
+    missing_stats = json.loads(out.read_text())
+    del missing_stats["stats"]
+    original_bytes = json.dumps(missing_stats).encode()
+    prior.write_bytes(original_bytes)
+    run_tab(folder, "guitar", reporter())
+    assert original_bytes in [p.read_bytes() for p in prior.parent.glob("*.bak")]
+    rebuilt = json.loads(out.read_text())
+    assert rebuilt["stem"] == "other" and rebuilt["notes"] and rebuilt["stem_revision"] == "changed"
+    with pytest.raises(EngineError):
+        run_tab(folder, "guitar", reporter(), "missing")
+    assert json.loads(out.read_text()) == rebuilt

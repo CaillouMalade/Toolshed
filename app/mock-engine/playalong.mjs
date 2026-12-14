@@ -52,7 +52,7 @@ function parse(argv) {
   if (!opts.run) usage("missing <run-dir>");
   if (!["none", "chordnet"].includes(opts.model)) usage("argument --model: invalid choice");
   if (opts.command === "tab" && !["guitar", "bass"].includes(opts.part)) usage("argument --part: invalid choice");
-  if (!["auto", "lrclib", "transcribe"].includes(opts.source)) usage("argument --source: invalid choice");
+  if (!(opts.command === "tab" ? ["auto", "guitar", "other", "mix"] : ["auto", "lrclib", "transcribe"]).includes(opts.source)) usage("argument --source: invalid choice");
   return opts;
 }
 
@@ -165,7 +165,7 @@ export async function playAlongCommand(argv) {
       if (p) notes.push({ start: Math.round(t * 1000) / 1000, end: Math.round((t + BEAT / 2) * 1000) / 1000, midi, ...p, velocity: 0.7 });
     }
     name = `tab-${opts.part}.json`;
-    payload = { ...header, kind: "tab", part: opts.part, stem: opts.part, draft: true,
+    payload = { ...header, kind: "tab", part: opts.part, stem: opts.source === "auto" ? opts.part : opts.source, draft: true,
       instrument: { name: opts.part, tuning, string_names: bass ? ["E", "A", "D", "G"] : ["E", "A", "D", "G", "B", "e"], frets: bass ? 20 : 22, tuning_name: "standard" },
       transcriber: { name: "mock", version: "0", licence: "none" }, notes, beats, tempo_bpm: BPM, duration_s: duration,
       stats: { notes: notes.length, dropped: 0, hand_travel_frets: 0, highest_fret: Math.max(0, ...notes.map((n) => n.fret)), raw_notes: notes.length },

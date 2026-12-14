@@ -71,6 +71,24 @@ export const initialPlayAlong: PlayAlongState = {
   namesKnown: false,
 };
 
+/** Validate files at the boundary too, including previews and older desktop shells. */
+export function validTab(value: unknown, part: "guitar" | "bass"): value is TabResult {
+  const t = value as TabResult | null;
+  const count = part === "guitar" ? 6 : 4;
+  const inst = t?.instrument;
+  return t?.schema_version === 1 && t.kind === "tab" && t.part === part &&
+    typeof t.stem === "string" && !!t.stem && Number.isFinite(t.duration_s) && t.duration_s > 0 &&
+    !!inst && Array.isArray(inst.string_names) && inst.string_names.length === count &&
+    inst.string_names.every(s => typeof s === "string") && Array.isArray(inst.tuning) &&
+    inst.tuning.length === count && inst.tuning.every(n => Number.isInteger(n) && n >= 0 && n <= 127) && Number.isInteger(inst.frets) && inst.frets >= 0 && inst.frets <= 36 &&
+    Array.isArray(t.beats) && t.beats.every(Number.isFinite) &&
+    Array.isArray(t.notes) && t.stats?.notes === t.notes.length &&
+    (t.stats.highest_fret === null || (Number.isInteger(t.stats.highest_fret) && t.stats.highest_fret >= 0 && t.stats.highest_fret <= inst.frets)) &&
+    t.notes.every(n => n && Number.isInteger(n.string) && n.string >= 0 && n.string < count &&
+      Number.isInteger(n.fret) && n.fret >= 0 && n.fret <= inst.frets && inst.tuning[n.string] + n.fret === n.midi &&
+      Number.isFinite(n.velocity) && n.velocity >= 0 && n.velocity <= 1 && Number.isFinite(n.start) && n.start >= 0 && Number.isFinite(n.end) && n.end > n.start);
+}
+
 export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction): PlayAlongState {
   switch (action.type) {
     case "open":
@@ -83,7 +101,8 @@ export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction)
         chords: action.saved.chords,
         chordSheet: action.saved.chord_sheet ?? null,
         chordEdits: action.saved.chord_edits ?? null,
-        tabs: { guitar: action.saved.tab_guitar, bass: action.saved.tab_bass },
+        tabs: { guitar: validTab(action.saved.tab_guitar, "guitar") ? action.saved.tab_guitar : null,
+          bass: validTab(action.saved.tab_bass, "bass") ? action.saved.tab_bass : null },
         drums: action.saved.drums ?? null,
         lyrics: action.saved.lyrics,
         sections: action.saved.sections ?? null,
@@ -111,9 +130,9 @@ export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction)
         case "chords":
           return { ...next, chords: action.value as ChordsResult };
         case "tab_guitar":
-          return { ...next, tabs: { ...state.tabs, guitar: action.value as TabResult } };
+          return { ...next, tabs: { ...state.tabs, guitar: validTab(action.value, "guitar") ? action.value : state.tabs.guitar } };
         case "tab_bass":
-          return { ...next, tabs: { ...state.tabs, bass: action.value as TabResult } };
+          return { ...next, tabs: { ...state.tabs, bass: validTab(action.value, "bass") ? action.value : state.tabs.bass } };
         case "drums":
           return { ...next, drums: action.value as DrumsResult };
         case "lyrics":
@@ -141,8 +160,10 @@ export function playAlongReducer(state: PlayAlongState, action: PlayAlongAction)
 /** The stem a tab of `part` (or the drum sheet) would be made from, or null when the track has none. */
 export function tabStem(stems: readonly StemInfo[], part: TabPart): StemInfo | null {
   const own = stems.find((s) => s.name === part);
-  if (own) return own;
-  return part === "guitar" ? stems.find((s) => s.name === "other") ?? null : null;
+  if (part !== "guitar") return own ?? null;
+  const other = stems.find(s => s.name === "other");
+  if (!own) return other ?? null;
+  return (!own.present || own.energy_share < 0.001) && other?.present && (other.energy_share ?? 1) >= 0.01 ? other : own;
 }
 
 /** The part a tab starts on: the guitar when the track has one that was heard, else the bass. */

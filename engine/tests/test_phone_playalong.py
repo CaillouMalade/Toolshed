@@ -269,6 +269,7 @@ def comparable(result: dict) -> dict:
     for key in ("format", "stem_gain"):
         out["separator"].pop(key, None)
     out["audio"].pop("sample_format", None)
+    assert len(out.pop("stem_revision")) == 32  # independently minted on each device
     for e in out.get("edits", []):
         e["seconds"] = None
     return out
@@ -308,6 +309,7 @@ def test_less_bleed_undo_and_reset_through_the_bridge_are_the_desktops(song, tmp
 
     want = desktop("bleed", part=part, amount=-0.5)
     got = bridge("bleed", "job-r1", part=part, amount=-0.5)
+    first = got["stem_revision"]
     written = got.pop("_written")
     assert comparable(got) == comparable(want)
     assert {w["file"] for w in written} == {f.replace(".wav", ".flac") for f in want["edits"][0]["files"]}
@@ -325,5 +327,7 @@ def test_less_bleed_undo_and_reset_through_the_bridge_are_the_desktops(song, tmp
         want = desktop(action)
         got = bridge(action, f"job-{action}")
         assert got.pop("_written") == []
+        assert got["stem_revision"] != first
+        first = got["stem_revision"]
         assert comparable(got) == comparable(want)
         assert [s["path"] for s in got["stems"]] == [s["path"].replace(".wav", ".flac") for s in result["stems"]]

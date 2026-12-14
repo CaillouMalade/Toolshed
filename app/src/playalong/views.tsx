@@ -163,6 +163,35 @@ function tabColours(el: Element): { colours: TabColours; font: string } {
   };
 }
 
+/** One keyboard stop per timeline. Simultaneous notes share a single stop. */
+function useEventSlider(label: string, events: { start: number; text: string }[], playhead: Playhead, onSeek: (t: number) => void) {
+  const stops = useMemo(() => {
+    const grouped = new Map<number, string[]>();
+    for (const { start, text } of events) {
+      const group = grouped.get(start) ?? [];
+      group.push(text);
+      grouped.set(start, group);
+    }
+    return [...grouped].sort(([a], [b]) => a - b).map(([start, words]) => ({ start, text: words.join(", ") }));
+  }, [events]);
+  const index = usePlayheadValue(playhead, t => indexAt(stops, t));
+  const item = stops[index];
+  return {
+    role: "slider", tabIndex: stops.length ? 0 : -1, "aria-label": label,
+    "aria-valuemin": 0, "aria-valuemax": stops.length, "aria-valuenow": index + 1,
+    "aria-valuetext": item ? `${clock(item.start)}, ${item.text}` : "Before first note",
+    onKeyDown(e: KeyboardEvent<HTMLElement>) {
+      const i = indexAt(stops, playhead.get());
+      const to = ({ ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1,
+        Home: 0, End: stops.length - 1 } as Record<string, number>)[e.key];
+      if (to === undefined || !stops.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onSeek(stops[Math.max(0, Math.min(to, stops.length - 1))].start);
+    },
+  };
+}
+
 /**
  * The tab: one line per string (highest on top), fret numbers where notes start, how long each
  * rings, beats faint; drawn on a canvas (tabCanvas.ts) on every frame while playing.
@@ -171,6 +200,9 @@ export const TabView = memo(function TabView({ tab, playhead, onSeek, paged }: {
   const [ref, width] = useWidth<HTMLDivElement>(720);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const strings = tab.instrument.string_names.length;
+  const events = useMemo(() => tab.notes.map(n => ({ start: n.start,
+    text: `string ${strings - n.string}, fret ${n.fret}` })), [tab, strings]);
+  const slider = useEventSlider(`${tab.part} tab`, events, playhead, onSeek);
   const height = strings * TAB_ROW_PX;
   const lead = Math.min(140, width * 0.2);
   const style = useRef<{ colours: TabColours; font: string } | null>(null);
@@ -227,8 +259,8 @@ export const TabView = memo(function TabView({ tab, playhead, onSeek, paged }: {
       <div
         ref={ref}
         className="pa-strip tab-strip"
-        aria-hidden="true"
-        title="Click to play from here"
+        {...slider}
+        title="Click to play from here or use the arrow keys"
         onClick={(e: MouseEvent<HTMLElement>) => {
           const rect = e.currentTarget.getBoundingClientRect();
           onSeek(timeAtX(e.clientX - rect.left, { shift: shift.current }, TAB_PX_PER_S));
@@ -253,6 +285,8 @@ export const DrumView = memo(function DrumView({ result, playhead, onSeek, paged
   const style = useRef<{ colours: TabColours; font: string } | null>(null);
   const shift = useRef(0);
   const hits = useMemo(() => placeHits(result), [result]);
+  const events = useMemo(() => result.hits.map(h => ({ start: h.t, text: h.drum })), [result]);
+  const slider = useEventSlider("Drum sheet", events, playhead, onSeek);
 
   const draw = useCallback(
     (t: number) => {
@@ -295,8 +329,8 @@ export const DrumView = memo(function DrumView({ result, playhead, onSeek, paged
       <div
         ref={ref}
         className="pa-strip tab-strip"
-        aria-hidden="true"
-        title="Click to play from here"
+        {...slider}
+        title="Click to play from here or use the arrow keys"
         onClick={(e: MouseEvent<HTMLElement>) => {
           const rect = e.currentTarget.getBoundingClientRect();
           onSeek(timeAtX(e.clientX - rect.left, { shift: shift.current }, DRUM_PX_PER_S));

@@ -41,6 +41,25 @@ export function writeMetronomeDb(db: number): void {
   }
 }
 
+const AUTO_LYRICS = "musicEncoder.autoLyrics";
+
+export function readAutoLyrics(): boolean {
+  try {
+    return window.localStorage.getItem(AUTO_LYRICS) === "on";
+  } catch {
+    return false;
+  }
+}
+
+export function writeAutoLyrics(on: boolean): boolean {
+  try {
+    window.localStorage.setItem(AUTO_LYRICS, on ? "on" : "off");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const CHORD_MODEL = "musicEncoder.chordModel";
 
 /** The optional chord model (a download the first time, personal use only): off unless the user

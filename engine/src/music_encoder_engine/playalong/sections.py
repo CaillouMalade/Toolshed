@@ -301,14 +301,14 @@ def find_sections(duration: float, beats: list[float], chords: list[dict], lines
     return {"basis": None, "confident": False, "sections": []}
 
 
-def _read(path: Path) -> dict | None:
+def _read(path: Path, run: common.Run) -> dict | None:
     import json
 
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    return data if isinstance(data, dict) else None
+    return data if isinstance(data, dict) and data.get("stem_revision") == run.revision else None
 
 
 def run_sections(run_dir: Path) -> Path | None:
@@ -316,8 +316,8 @@ def run_sections(run_dir: Path) -> Path | None:
     description's; the synced lyrics when they are timed by line). Called at the end of the
     chords and the lyrics commands; None when the run has no beats to put bars on."""
     run = common.load_run(Path(run_dir))
-    chords_doc = _read(run.out_path("chords.json")) or {}
-    lyrics_doc = _read(run.out_path("lyrics.json")) or {}
+    chords_doc = _read(run.out_path("chords.json"), run) or {}
+    lyrics_doc = _read(run.out_path("lyrics.json"), run) or {}
     beats = chords_doc.get("beats") or (run.result.get("description") or {}).get("beats") or []
     if len(beats) < 8:
         run.out_path("sections.json").unlink(missing_ok=True)  # never sections of older chords
@@ -328,7 +328,7 @@ def run_sections(run_dir: Path) -> Path | None:
     lines = lyrics_doc.get("lines") if not lyrics_doc.get("instrumental") else None
     vocal_db = vocal_levels(run, beats) if lines else None
     found = find_sections(run.duration_s or float(beats[-1]), beats, chords, lines, vocal_db)
-    payload = common.header("sections") | {
+    payload = run.header("sections") | {
         "method": "lyrics-vocals-harmony",
         "inputs": {"chords": bool(chords), "lyrics": lyrics_doc.get("source") if lines else None},
     } | found

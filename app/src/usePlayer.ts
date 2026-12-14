@@ -43,7 +43,7 @@ export interface Player {
   /** Practice memory: put the playhead where the track was left, paused (nothing plays). */
   restore?: (seconds: number) => void;
   /** The parts' samples at the files' own rate and that rate, for the offline export; null until the mixer is ready. */
-  audioForExport: () => Promise<{ stems: StemAudio[]; sampleRate: number } | null>;
+  audioForExport: (cancelled?: () => boolean) => Promise<{ stems: StemAudio[]; sampleRate: number } | null>;
   /**
    * The phone's export of the mix (its page has no decoded parts): the same render, run by the
    * native player, saved through Android's save dialog. Absent on the desktop.
@@ -197,7 +197,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
   const playhead = playheadRef.current;
   // Play along runs a little ahead of the sound while the engine plays (the engine's own state,
   // read on each frame: no re-render on play or pause).
-  const cue = useMemo(() => leadingPlayhead(playhead, () => slot.current?.playing ?? false), [playhead, slot]);
+  const cue = useMemo(() => leadingPlayhead(playhead, () => slot.current?.playing ?? false, undefined, () => slot.current), [playhead, slot]);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [peaks, setPeaks] = useState<Record<string, Float32Array>>({});
@@ -329,7 +329,6 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
     const changed = result.stems.filter((s) => (s.name in before || played.has(s)) && before[s.name] !== s.path);
     const removed = Object.keys(before).filter((name) => !result.stems.some((s) => s.name === name));
     if (changed.length === 0 && removed.length === 0) return;
-    loadedPaths.current = Object.fromEntries(result.stems.filter((s) => s.name in before || changed.includes(s)).map((s) => [s.name, s.path]));
     let cancelled = false;
     (async () => {
       try {
@@ -339,6 +338,7 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
           changed.map((stem, i) => ({ name: stem.name, pcm: read[i] })),
           removed,
         );
+        loadedPaths.current = Object.fromEntries(result.stems.filter(s => s.name in before || changed.includes(s)).map(s => [s.name, s.path]));
         const next: Record<string, Float32Array> = {};
         for (const stem of result.stems) {
           const i = changed.indexOf(stem);
@@ -513,14 +513,21 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
     [playhead, engineRef],
   );
 
-  const audioForExport = useCallback(async () => {
+  const audioForExport = useCallback(async (cancelled?: () => boolean) => {
     const engine = engineRef.current;
-    const stems = result?.stems;
-    if (!engine || !stems) return null;
+    if (!engine || !result) return null;
+    const stems = playedStems(result.stems);
+    if (stems.some(s => loadedPaths.current[s.name] !== s.path)) throw new Error("The changed parts are still loading.");
     // The mix is exported at the files' own rate. When the device's differs, the parts in
     // memory were converted for playback: read the files again, unconverted.
-    if (engine.sampleRate === sourceRate.current) return { stems: engine.stemAudio(), sampleRate: engine.sampleRate };
-    const read = await inParallel(stems, PARALLEL_READS, (stem) => readPart(stem.path, null, 0));
+    if (engine.sampleRate === sourceRate.current) {
+      const audio = new Map(engine.stemAudio().map(s => [s.name, s]));
+      return { stems: stems.map(s => audio.get(s.name)!), sampleRate: engine.sampleRate };
+    }
+    const read = await inParallel(stems, PARALLEL_READS, (stem) => {
+      if (cancelled?.()) throw new Error("Export cancelled");
+      return readPart(stem.path, null, 0);
+    });
     return { stems: stems.map((s, i) => ({ name: s.name, channels: read[i].channels })), sampleRate: read[0]?.sampleRate ?? sourceRate.current };
   }, [result]);
 

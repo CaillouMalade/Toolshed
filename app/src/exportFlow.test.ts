@@ -130,3 +130,12 @@ describe("stem export helpers", () => {
     expect(attenuationDb(0.5)).toBe("6.0 dB");
   });
 });
+
+it("aborts before writing when cancelled after rendering, then permits a retry", async () => {
+  const fake = fakeIo();
+  let stop = false;
+  const result = await exportMix(request({ isCancelled: () => stop, onStep: step => { if (step === "writing") stop = true; } }), fake.io);
+  expect(result.status).toBe("cancelled");
+  expect(fake.calls).toEqual(["begin:song-mix.wav", "abort"]);
+  expect((await exportMix(request(), fake.io)).status).toBe("saved");
+});

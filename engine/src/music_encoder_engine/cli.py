@@ -103,6 +103,7 @@ def add_playalong_commands(sub) -> None:
     c.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
     t = sub.add_parser("tab", help="a draft tab of the guitar or bass part of a separated track")
     t.add_argument("run_dir", type=Path, help="a folder `process` has finished")
+    t.add_argument("--source", choices=["auto", "guitar", "other", "mix"], default="auto")
     t.add_argument("--part", choices=["guitar", "bass"], required=True)
     t.add_argument("--json", action="store_true", help="newline-delimited JSON events on stdout")
     dr = sub.add_parser("drums", help="a draft drum sheet (kick, snare, hi-hat) of a separated track")
@@ -141,7 +142,7 @@ def run_playalong(args) -> int:
         elif args.command == "tab":
             from .playalong.tab import run_tab
 
-            path = run_tab(args.run_dir, args.part, reporter)
+            path = run_tab(args.run_dir, args.part, reporter, args.source)
         elif args.command == "drums":
             from .playalong.drums import run_drums
 

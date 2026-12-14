@@ -7,7 +7,7 @@
 # is GPL and depends on dozens of Homebrew libraries. This builds ffmpeg and ffprobe from the
 # signed FFmpeg 9.1 release (the same version as the Windows download), with no external
 # library and none of FFmpeg's optional GPL parts, so the result is LGPL-2.1-or-later and
-# runs on any Apple Silicon Mac with macOS 12 or later. The engine only decodes audio (and
+# runs on any Apple Silicon Mac with macOS 14 or later. The engine only decodes audio (and
 # yt-dlp remuxes downloads), so encoders are limited to PCM and FLAC; every decoder, demuxer
 # and muxer stays in.
 #
@@ -20,7 +20,7 @@ VERSION=9.1
 # against the FFmpeg release signing key FCF9 86EA 15E6 E293 A564 4F10 B432 2F04 D676 58D8.
 SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 URL="https://ffmpeg.org/releases/ffmpeg-$VERSION.tar.xz"
-MIN_MACOS=12.0
+MIN_MACOS=14.0
 
 OUT=${1:-src-tauri/ffmpeg-macos}
 STAMP="ffmpeg $VERSION $SHA256 lgpl-audio-1"

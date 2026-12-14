@@ -17,6 +17,7 @@
 name: Release
 
 on:
+  pull_request:
   push:
     tags: ["v*"]
   workflow_dispatch:
@@ -29,6 +30,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  MACOSX_DEPLOYMENT_TARGET: "14.0"
   UV_VERSION: "0.13.9"
   NODE_VERSION: "24"
 
@@ -60,6 +62,10 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install ffmpeg --no-progress -y
 
+      - name: Verify the minimum macOS against the frozen first-launch environment
+        if: runner.os == 'macOS'
+        run: python3 engine/scripts/check_macos.py
+
       - name: Engine tests (processor PyTorch; on macOS this is the Apple Silicon build)
         working-directory: engine
         run: |
@@ -71,13 +77,21 @@ jobs:
         run: |
           npm ci
           npm run typecheck
-          npm test
+          npm test -- --maxWorkers=2
+
+      - name: Practice and transport with the beta build flags
+        working-directory: app
+        env:
+          VITE_PRACTICE_MEMORY: "1"
+          VITE_PROTO_COUNTIN: "1"
+        run: npm test -- --maxWorkers=2 practiceStore practiceMemory playhead repeatCard
 
       - name: Rust tests
         working-directory: app/src-tauri
-        run: cargo test --locked
+        run: cargo test --workspace --locked -j 2
 
   build:
+    if: github.event_name != 'pull_request'
     name: Build (${{ matrix.name }})
     needs: test
     strategy:
@@ -164,7 +178,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cat > notes.md <<'NOTES'
-          Toolshed for Windows (64-bit) and macOS (Apple Silicon). Both are unsigned.
+          Toolshed for Windows (64-bit) and macOS 14 or later (Apple Silicon). Both are unsigned.
 
           - **Windows**: run the `.exe` installer (it replaces a Music Encoder install, the app's earlier name, and keeps its tracks). If SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**.
           - **macOS**: open the `.dmg` and drag the app to Applications (Music Encoder.app, its earlier name, can be moved to the Bin: your tracks stay). macOS refuses to open an unsigned app the first time: open **System Settings > Privacy & Security** and choose **Open Anyway**, or run `xattr -dr com.apple.quarantine "/Applications/Toolshed.app"` in Terminal.

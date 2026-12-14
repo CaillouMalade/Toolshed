@@ -162,7 +162,10 @@ export function findBarre(frets: Frets): ChordShape["barre"] {
 
 /** The shape for a chord by pitch class (0 = C) and quality. */
 export function chordShape(root: number, quality: ChordQuality): ChordShape {
-  const frets = fretsFor(root, quality);
+  return diagram(fretsFor(root, quality));
+}
+
+function diagram(frets: Frets): ChordShape {
   const fretted = frets.filter((f) => f > 0);
   const top = Math.max(0, ...fretted);
   const baseFret = top <= DIAGRAM_FRETS ? 1 : Math.min(...fretted);
@@ -184,4 +187,26 @@ export function shapeBass(frets: Frets): number {
   const open = [4, 9, 2, 7, 11, 4];
   const s = frets.findIndex((f) => f >= 0);
   return (open[s] + frets[s]) % 12;
+}
+
+/** Keep the chord tones and change just the bottom of the shape for a slash bass. */
+export function withBass(base: ChordShape, bass: number): ChordShape | null {
+  const pc = ((bass % 12) + 12) % 12;
+  if (shapeBass(base.frets) === pc) return base;
+  const tuning = [40, 45, 50, 55, 59, 64];
+  const tones = shapePitchClasses(base.frets);
+  for (let s = 0; s < 3; s++) {
+    for (let f = (pc + 120 - tuning[s]) % 12; f <= 15; f += 12) {
+      const frets = base.frets.map((n, i) => i < s ? X : i === s ? f : n) as unknown as Frets;
+      if (frets.some((n, i) => i > s && n >= 0 && tuning[i] + n <= tuning[s] + f)) continue;
+      const held = frets.filter(n => n > 0);
+      if (Math.max(...held) - Math.min(...held) >= DIAGRAM_FRETS) continue;
+      const played = shapePitchClasses(frets);
+      if (!tones.every(t => played.includes(t))) continue;
+      const shape = diagram(frets);
+      const fingers = held.filter(n => n !== shape.barre?.fret).length + (shape.barre ? 1 : 0);
+      if (fingers <= 4) return shape;
+    }
+  }
+  return null;
 }

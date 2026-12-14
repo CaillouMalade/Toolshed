@@ -148,15 +148,14 @@ describe("model picker in Settings", () => {
   /** The model whose radio is checked, or null. */
   const checked = (html: string) => (html.match(/<input[^>]*name="separation-model"[^>]*>/g) ?? []).find((t) => t.includes("checked"))?.match(/value="([^"]*)"/)?.[1] ?? null;
   /** The facts line of one model's card. */
-  const card = (html: string, name: string) => html.split('<label class="model-choice">').find((c) => c.includes(`value="${name}"`)) ?? "";
+  const card = (html: string, name: string) => html.split('<label class="model-choice"').find((c) => c.includes(`value="${name}"`)) ?? "";
 
   it("offers the two 6-part models with gauges; with a graphics card BS-RoFormer SW is the default", () => {
     const html = settings({ default: "bs_roformer_sw", models: [{ ...sw, default: true }, demucs] });
     expect(checked(html)).toBe("bs_roformer_sw");
     expect(card(html, "bs_roformer_sw")).toContain("The default on this computer.");
     expect(card(html, "bs_roformer_sw")).toContain("Downloads about 699 MB the first time it is used.");
-    // v0.4.1: the licences are in THIRD_PARTY_NOTICES and the README, not under the models.
-    expect(html).not.toContain("Licence");
+    expect(html).toContain("Licence: No licence declared");
     expect(html).not.toContain("Slower but better.");
     expect(card(html, "htdemucs_6s")).not.toContain("The default on this computer.");
     expect(html).toContain('aria-label="Quality: 5 out of 5"');

@@ -77,8 +77,24 @@ impl ActivityLog {
     }
 }
 
+fn without_urls(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for word in text.split_inclusive(char::is_whitespace) {
+        let lower = word.to_ascii_lowercase();
+        if let Some(i) = lower.find("https://").into_iter().chain(lower.find("http://")).min() {
+            out.push_str(&word[..i]);
+            out.push_str("<url>");
+            out.push_str(&word[word.trim_end().len()..]);
+        } else {
+            out.push_str(word);
+        }
+    }
+    out
+}
+
 /// One line as kept: control characters out (an ANSI colour code from a library), cut when long.
 fn clean_line(line: &str) -> String {
+    let line = without_urls(line);
     let mut out: String = line.chars().map(|c| if c == '\t' { ' ' } else { c }).filter(|c| !c.is_control()).collect();
     // Escape sequences lose their ESC above; drop what is left of them ("[0m", "[31m").
     while let Some(start) = out.find('[') {
@@ -185,7 +201,7 @@ fn event_line(event: &EngineEvent, last_stage: &mut Option<String>) -> Option<(&
 /// user name alone only where it is a path's part (after a slash), so a name that is also a word
 /// ("Rose", "music") is not blanked out of ordinary sentences.
 pub fn redact(text: &str, home: Option<&Path>, user: Option<&str>) -> String {
-    let mut out = text.to_string();
+    let mut out = without_urls(text);
     if let Some(home) = home.map(|h| h.to_string_lossy().trim_end_matches(['/', '\\']).to_string()).filter(|h| h.len() > 3) {
         let forms = [home.clone(), home.replace('\\', "/"), home.replace('/', "\\")];
         for form in forms {
@@ -334,6 +350,14 @@ mod tests {
         assert!(!out.contains(r"\Rose\") && !out.contains("/rose/"), "{out}");
         // "Rose" as a word stays: only a path part is the user name.
         assert_eq!(redact("Rose window", None, Some("Rose")), "Rose window");
+    }
+
+    #[test]
+    fn links_are_removed_before_storage_and_when_exporting_old_logs() {
+        let line = "input=https://example.invalid/watch?track=demo ok";
+        assert_eq!(clean_line(line), "input=<url> ok");
+        assert_eq!(redact(line, None, None), "input=<url> ok");
+        assert_eq!(clean_line("http://example.invalid/?to=https://example.invalid/"), "<url>");
     }
 
     #[test]

@@ -48,4 +48,4 @@ export function* correctPitchSteps(job: PitchJob): Generator<number, Float32Arra
 }
 
 /** Messages of the export worker (pitchExport.worker.ts). */
-export type PitchWorkerMessage = { progress: number } | { done: Float32Array[] } | { failed: string };
+export type PitchWorkerMessage = { ready: true } | { progress: number } | { done: Float32Array[] } | { failed: string };

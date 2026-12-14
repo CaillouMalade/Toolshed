@@ -66,8 +66,24 @@ async function correctInWorker(
   return new Promise<Float32Array[] | null>((resolve, reject) => {
     let started = false;
     worker.onmessage = (e: MessageEvent<PitchWorkerMessage>) => {
-      started = true;
       const m = e.data;
+      if ("ready" in m) {
+        if (cancelled()) {
+          worker.terminate();
+          reject(new RenderCancelled());
+          return;
+        }
+        // Only transfer ownership after the module has loaded. Startup fallback
+        // must still have the original, attached channel buffers.
+        started = true;
+        try {
+          worker.postMessage({ ...job, block: WORKER_BLOCK_FRAMES }, job.channels.map(c => c.buffer));
+        } catch (error) {
+          worker.terminate();
+          reject(error);
+        }
+        return;
+      }
       if ("progress" in m) {
         if (cancelled()) {
           worker.terminate();
@@ -89,8 +105,10 @@ async function correctInWorker(
         resolve(null);
       } else reject(new Error(e.message || "The export worker stopped"));
     };
-    // The summed mix is handed over, not copied: it is not used here any more.
-    worker.postMessage({ ...job, block: WORKER_BLOCK_FRAMES }, job.channels.map((c) => c.buffer));
+    worker.onmessageerror = () => {
+      worker.terminate();
+      reject(new Error("The export worker returned unreadable audio."));
+    };
   });
 }
 

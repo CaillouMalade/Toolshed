@@ -1,6 +1,6 @@
 # Toolshed engine
 
-Python package and CLI that turns an audio or video file, or a link to one, into one WAV per
+Python package and CLI that turns an audio or video file, or a link to one, into one 16-bit FLAC per
 separated part plus a description of the track (duration, tempo, key, loudness, which parts
 play where).
 
@@ -70,12 +70,12 @@ anything or contacting YouTube. To use one, `resolve` or `process` its link:
 
 ## Changing the parts afterwards
 
-`process` keeps the decoded original as `mix.wav` next to the parts. `rework <run folder>`
+`process` keeps the decoded original as `mix.flac` (legacy `mix.wav`) next to the parts. `rework <run folder>`
 then changes the parts without separating everything again: `--bleed PART --amount S` (-1 less
 bleed to 1 more complete), `--redo PART --model M` (M's estimate of the part from the
 original), `--split PART --model M` (a specialist such as `melband_guitar` takes its
-instrument out of the part), `--undo`, `--reset`. The parts always add up to what they did,
-and the first separation's files are never overwritten: [CONTRACT.md](CONTRACT.md#rework),
+instrument out of the part), `--undo`, `--reset`. FLAC tracks support one undo and reset. The mix is preserved
+within storage precision. The first separation stays available. See [CONTRACT.md](CONTRACT.md#rework),
 engine.md section 15.
 
 **Downloading from YouTube and other sites may go against their terms of use.** This is for

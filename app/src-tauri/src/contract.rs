@@ -188,6 +188,8 @@ pub struct EngineResult {
     pub audio: AudioInfo,
     pub separator: SeparatorInfo,
     pub stems: Vec<StemInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stem_revision: Option<String>,
     pub description: Description,
     #[serde(default)]
     pub timings: BTreeMap<String, f64>,

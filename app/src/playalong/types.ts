@@ -206,7 +206,10 @@ export interface DrumsResult {
   stats: Record<Drum, number>;
 }
 
+export type TabSource = "auto" | "guitar" | "other" | "mix";
+
 export interface LyricsQuery {
+  tab_source?: TabSource;
   artist?: string | null;
   title?: string | null;
   source?: "auto" | "lrclib" | "transcribe";

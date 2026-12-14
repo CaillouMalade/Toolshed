@@ -249,12 +249,13 @@ fn tab_model(
     cache: &Path,
     decoded: &HashMap<String, String>,
     part: &str,
+    source: Option<&str>,
     cancel: &AtomicBool,
     on_message: &dyn Fn(RunMessage),
 ) -> Result<Option<serde_json::Value>, AppError> {
     on_message(progress("load_model", 0.0, "Loading the note transcription model".into()));
     let input = cache.join("tab-windows.f32");
-    let args = json!({"run_dir": dir.to_string_lossy(), "decoded": decoded, "sr": RATE, "part": part, "out": input.to_string_lossy()});
+    let args = json!({"run_dir": dir.to_string_lossy(), "decoded": decoded, "sr": RATE, "part": part, "source": source, "out": input.to_string_lossy()});
     let answer = analysis_job("tab_input", args, cancel, true, &mut |_| {})?;
     if answer["ok"] != true {
         return Err(model_error(answer["message"].as_str().unwrap_or("the part could not be read").to_string()));
@@ -339,7 +340,7 @@ fn run(app: &AppHandle, dir: &Path, job: Job, options: &LyricsQuery, cancel: &At
         _ => None,
     };
     if let Some(part) = part {
-        if let Some(model) = tab_model(app, dir, &cache, &decoded, part, cancel, &on_message)? {
+        if let Some(model) = tab_model(app, dir, &cache, &decoded, part, options.tab_source.as_deref(), cancel, &on_message)? {
             args["tab_model"] = model;
         }
     }
@@ -364,7 +365,7 @@ fn run(app: &AppHandle, dir: &Path, job: Job, options: &LyricsQuery, cancel: &At
     };
     on_message(RunMessage::Engine { event: done.clone() });
     let path = done.result_path.map(PathBuf::from).unwrap_or_else(|| dir.join(FOLDER).join(job.file_name()));
-    playalong::read_result(&path, job)
+    playalong::read_current(dir, &path, job)
         .ok_or_else(|| AppError::new(ErrorKind::BadResult, format!("The engine's result could not be read: {}", path.display())))
 }
 

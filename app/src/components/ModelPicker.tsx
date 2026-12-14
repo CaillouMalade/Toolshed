@@ -101,10 +101,11 @@ export function ModelPicker({
         const time = own ?? (facts ? [facts.measured, facts.mac].filter(Boolean).join("; ") : null);
         const more = extra?.(m) ?? null;
         return (
-          <label key={m.name} className="model-choice">
+          <label key={m.name} className="model-choice" title={m.licence ? `Licence: ${m.licence}` : undefined}>
             <input
               type="radio"
               name={name}
+              aria-description={m.licence ? `Licence: ${m.licence}` : undefined}
               value={m.name}
               checked={value === m.name}
               aria-disabled={disabled || undefined}

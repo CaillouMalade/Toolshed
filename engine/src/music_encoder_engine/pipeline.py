@@ -6,7 +6,6 @@ temporary folder, decoded, and deleted as soon as it has been decoded, whatever 
 from __future__ import annotations
 
 import gc
-import json
 import logging
 import tempfile
 import threading
@@ -293,6 +292,7 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
             "audio_codec": info.audio_codec,
             "original_sample_rate": info.sample_rate,
             "original_channels": info.channels,
+            **({"tags": info.tags} if not is_link and info.tags else {}),
             **({"link": link} if link else {}),
         },
         "audio": {"sample_rate": sr, "channels": int(mix.shape[0]),
@@ -310,15 +310,16 @@ def process(input_ref: Path | str, out_dir: Path, requested_device: str, model: 
                       if device.startswith("cuda") and separator.peak_memory_mb() else None},
     }
     result_path = out_dir / "result.json"
-    try:
-        result_path.write_text(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False),
-                               encoding="utf-8")
-    except (OSError, ValueError) as exc:
-        raise EngineError(f"could not write result.json: {exc}", "io", "describe") from exc
+    # Analysis reads the manifest. Publish both snapshots atomically.
+    from .rework import _write_result
+
+    _write_result(out_dir, result)
 
     # 6. the chords, so they are there when the track opens (v0.4); never fails the run
     reporter.update("describe", 0.75, "Finding the chords")
     precompute_chords(out_dir)
+    result["timings"]["total_s"] = round(time.perf_counter() - t_start, 2)
+    _write_result(out_dir, result)
     reporter.update("describe", 1.0, "Description ready")
     return result_path
 
