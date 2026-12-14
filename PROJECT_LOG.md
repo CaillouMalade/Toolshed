@@ -3072,3 +3072,7 @@ toolchain, installer or physical Mac checks were repeated.
 After adding **Try All parts**, `npm run typecheck` passed and the full
 `npm test -- --maxWorkers=2 --reporter=dot` run passed 1,036 tests with one skip
 across 86 passing test files and one skipped file. This includes the new retry test.
+
+## 2026-12-14 | Toolshed beta.6 installer preparation
+
+Release from 816d0a4 on nightly. The shared play-along UI and Android bridge changed, so the Android build uses version code 4906. Desktop requires macOS 14 on Apple Silicon or Windows. In app/, npm ci, npm run typecheck and npx vitest run src/identity.test.ts --maxWorkers=2 passed (2 tests). Desktop installers use the tagged Release workflow. Android uses npx tauri android build --apk --target aarch64 --target x86_64. Device checks remain outstanding.
