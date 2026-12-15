@@ -3076,3 +3076,41 @@ across 86 passing test files and one skipped file. This includes the new retry t
 ## 2026-12-14 | Toolshed beta.6 installer preparation
 
 Release from 816d0a4 on nightly. The shared play-along UI and Android bridge changed, so the Android build uses version code 4906. Desktop requires macOS 14 on Apple Silicon or Windows. In app/, npm ci, npm run typecheck and npx vitest run src/identity.test.ts --maxWorkers=2 passed (2 tests). Desktop installers use the tagged Release workflow. Android uses npx tauri android build --apk --target aarch64 --target x86_64. Device checks remain outstanding.
+
+## 2026-12-15 | Toolshed beta.7: Caldera Glacier and Hearth themes
+
+Branch themes-glacier-hearth from nightly 8e96743 (beta.6). Two themes from Arthur's design
+systems join Settings > Theme after the six already there; Sienna Grit stays first and the
+default. Both have light and dark grounds and are crisp. The packs' prints (Polar night, End
+grain) and Bayer-dither ramps ship as data URLs in each theme's stylesheet and sit only on the
+start card's masthead, the rule under the top bar and the Utilities panel's top edge: static,
+pixelated, never behind text, hidden in high contrast. No font is bundled: Caldera Glacier uses
+Avenir Next and DIN Alternate (macOS), Segoe UI and Bahnschrift (Windows), Roboto (Android), and
+names the iA Writer faces only for machines that have them installed (they are OFL with the reserved
+name "iA Writer", and the pack's embedded copies could not be shown to be unmodified originals).
+Hearth uses Charter, then Cambria and Georgia; Cambria comes before Georgia because Georgia's
+old-style figures made "0.0 dB" read as "o.o". The Android shell paints both papers, light and
+dark (colors.xml, paintPaper, SHELL_THEMES). Android uses version code 4907.
+
+Measured on Windows (G14), in app/:
+
+- `npm run typecheck` passed.
+- `npx vitest run --maxWorkers=2 --reporter=dot`: 1,095 tests passed and 1 skipped, in 88 passing
+  files and 1 skipped file. This includes the new caldera-glacier.test.ts and hearth.test.ts
+  (contrast in both grounds: text 4.5:1, lines and focus 3:1, part waveforms 3:1 on their regions,
+  the six parts apart for red-green and blue-yellow colour blindness).
+- `npm run licenses` passed: 9 fonts, each with its OFL text; no new font.
+- `cargo test -j 2` in src-tauri passed: 116 unit tests and 1 integration test.
+- Browser preview (mock engine run folder, Vite, headless Edge 159):
+  `node scripts/theme-shots.mjs --theme <id>` at 1440 and at `--width 640` passed 92 of 92 checks
+  for each theme at each width, light and dark. `node scripts/phone-shots.mjs --theme <id> --scheme
+  light|dark` at 390 x 844 passed 22 of 22 in each of the four runs, including the new check that
+  Settings lists all eight themes. Two problems found in the screenshots were fixed before these
+  runs: Hearth's Fix menu ran 3 px past a 640 px window, and its beats-per-bar select was 40 px wide
+  on the phone.
+
+The Android APK is built from the release commit with
+`npx tauri android build --apk --target aarch64 --target x86_64`. Not checked: a physical Mac, so
+Avenir Next, DIN Alternate and Charter were seen only through their Windows stand-ins, and
+WKWebView's handling of the masks and pixelated artwork is unconfirmed. Also not checked: a
+physical Android phone, and Windows high contrast mode in a real session.
