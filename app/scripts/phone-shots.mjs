@@ -196,6 +196,8 @@ await tap('[data-testid="utilities-close"]');
 await tap(".topbar-actions .btn-ghost");
 await waitFor(`document.querySelector('[data-testid="theme"]')`, 5000).catch(() => {});
 check(await evaluate(`!!document.querySelector('[data-testid="theme"]')`), "Settings shows Theme");
+const choices = await evaluate(`Array.from(document.querySelectorAll('input[name="theme"]'), input => input.value)`);
+check(choices.join() === "sienna,default,glass,analog-digital,ultramarine,tube-amp,caldera-glacier,hearth", "Settings lists all eight themes");
 await evaluate(`document.querySelector('[data-testid="theme"]').scrollIntoView({ block: "center" }), true`);
 await shot("07-settings-theme");
 await pressBack();

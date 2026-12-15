@@ -39,7 +39,7 @@ in it is scoped to its `data-theme`. Nothing else in the app names a theme: `rea
 `currentTheme`, `applyTheme`, `useTheme` and the canvas listeners work from the list.
 
 Not covered by the registry: the Android shell (`MainActivity.kt`) paints the system bars in the
-paper of the themes in its `SHELL_THEMES` set (all six so far); it ignores any other id and keeps
+paper of the themes in its `SHELL_THEMES` set; it ignores any other id and keeps
 the last paper it knew. A theme meant for the phone needs a colour in `res/values*/colors.xml`,
 a line in `paintPaper` and its id in `SHELL_THEMES`.
 
@@ -82,6 +82,13 @@ ground the theme has:
   `prefers-reduced-motion: reduce`, set `--duration-slow: 0ms`.
 - Textures: `--tex-paper`, `--tex-tooth`, `--tex-loop` (`none` for a flat theme), `--tex-tick`,
   `--tex-writeline`, `--tex-writeline-focus`, `--tex-writeline-error`, `--tex-stroke`.
+- Artwork (optional): a pack's prints and dither ramps go in the theme's own file as data URLs,
+  in a block at its end, so nothing is fetched. Caldera Glacier and Hearth put theirs on a large
+  field or an edge only: the start card's drawing (`.dropzone .doodle`, its shapes hidden and the
+  print as its background, cropped, never stretched), the rule under the top bar
+  (`.topbar .divider`) and the Utilities panel's top edge (`.utilities-panel::before`). Keep it
+  static (`image-rendering: pixelated`, no animation), never behind text, a label or a list row,
+  never as a status, and hide it under `forced-colors: active`.
 
 **Read by code**, so they must resolve to something drawable. The waveform (`waveformPaint.ts`)
 reads the canvas's computed style: `--wash`, `--hatch`, `--deep`, `--color-line`,
