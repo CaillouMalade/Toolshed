@@ -43,6 +43,8 @@ describe("the theme registry", () => {
       ["analog-digital", "Analog-Digital"],
       ["ultramarine", "Ultramarine"],
       ["tube-amp", "Tube Amp"],
+      ["caldera-glacier", "Caldera Glacier"],
+      ["hearth", "Hearth"],
     ]);
     expect(DEFAULT_THEME).toBe("sienna");
     expect(BASE_THEME).toBe("default");

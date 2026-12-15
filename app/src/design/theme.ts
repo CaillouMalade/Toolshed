@@ -39,6 +39,8 @@ export const THEMES = [
   { id: "analog-digital", label: "Analog-Digital", schemes: ["light", "dark"], crisp: true },
   { id: "ultramarine", label: "Ultramarine", schemes: ["light", "dark"], crisp: true },
   { id: "tube-amp", label: "Tube Amp", schemes: ["light", "dark"], crisp: true },
+  { id: "caldera-glacier", label: "Caldera Glacier", schemes: ["light", "dark"], crisp: true },
+  { id: "hearth", label: "Hearth", schemes: ["light", "dark"], crisp: true },
 ] as const satisfies readonly ThemeInfo[];
 
 export type Theme = (typeof THEMES)[number]["id"];

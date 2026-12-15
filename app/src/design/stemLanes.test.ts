@@ -21,6 +21,8 @@ const FILES: Record<string, string | null> = {
   "analog-digital": "themes/analog-digital.css",
   ultramarine: "themes/ultramarine.css",
   "tube-amp": "themes/tube-amp.css",
+  "caldera-glacier": "themes/caldera-glacier.css",
+  hearth: "themes/hearth.css",
 };
 const PENCIL = new Set(["default", "sienna"]);
 const STEMS = ["vocals", "drums", "bass", "guitar", "piano", "other"];
@@ -79,7 +81,7 @@ describe.each(Object.entries(FILES))("%s: the stem lanes", (id, file) => {
       });
     }
 
-    if (id === "tube-amp") {
+    if (["tube-amp", "caldera-glacier", "hearth"].includes(id)) {
       it("draws each waveform at 3:1 on its own region (the part's wash)", () => {
         for (const s of STEMS) expect(contrastOf(deep(r, s), r(`--stem-${s}`)), s).toBeGreaterThanOrEqual(3);
       });
