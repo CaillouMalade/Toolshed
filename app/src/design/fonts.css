@@ -38,3 +38,22 @@
   font-style: normal;
   font-display: swap;
 }
+
+/* Fraunces, the headings of Caldera Glacier and Hearth (themes/caldera-glacier.css and
+   themes/hearth.css), upright and italic. Declared here, once, because both themes name it; the
+   files are read only by a page drawn in one of them. Origin, licence and hashes:
+   fonts/README.md. Variable: opsz 9..144, wght 100..900, SOFT 0..100, WONK 0..1. */
+@font-face {
+  font-family: "Fraunces";
+  src: url("./fonts/Fraunces-Latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Fraunces";
+  src: url("./fonts/Fraunces-Italic-Latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}

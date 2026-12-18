@@ -122,3 +122,34 @@ axis `wght` 200..800. The italic file is not bundled: the theme sets no italic.
 - WOFF2 SHA-256: `5b2054a9b94b839abec415985a08a5bb12f1a4ff2a0af6c538830cdcee8a98b5`
 
 Only a page in the Ultramarine theme names these three families, so no other theme reads them.
+
+## Fraunces (the Caldera Glacier and Hearth themes)
+
+The headings of both themes, upright and italic: Arthur's design prototypes for the two themes
+(December 2026) set their titles in Fraunces and embed it. Both files were taken unmodified from
+those embeds; nothing was subset, renamed inside or edited here.
+
+- Fraunces 1.000, build `b76b70a41` (the name table's version string), variable, with the axes
+  `opsz` 9..144, `wght` 100..900, `SOFT` 0..100 (softness) and `WONK` 0..1 (the wonky
+  letterforms).
+- Copyright 2020 The Fraunces Project Authors (<https://github.com/undercasetype/Fraunces>);
+  designed by Phaedra Charles and Flavia Zimbardi (Undercase Type)
+- Licence: `Fraunces-OFL.txt`, the SIL Open Font License 1.1 with the copyright line from the
+  font's own name table. Fraunces declares no Reserved Font Name.
+- They are the Latin subset the Google Fonts web service serves (Basic Latin, Latin-1, the
+  common punctuation, the euro and the minus sign: 222 and 223 code points, 245 and 248 glyphs),
+  not the full family file. Any character outside it (♯, ♭, an arrow) falls back to the next face
+  in the theme's stack.
+
+`Fraunces-Latin.woff2` (upright), SHA-256
+`7e744849028e2219e2aa1bc467dc4032980dc4487c9c3da3010081cd72d3b103`
+
+`Fraunces-Italic-Latin.woff2` (italic), SHA-256
+`04a14ea380db53a35a3ec651934b21061234685bb604d30aac82663b5d9e539b`
+
+Both are declared once in `../fonts.css`, because two themes name the family; only a page drawn in
+one of them reads the files.
+
+Caldera Glacier also draws its dot-matrix readouts in the Doto file above, under a family name of
+its own ("Glacier Matrix", declared in `../themes/caldera-glacier.css`), so Ultramarine's stacks and
+Glacier's never meet. No new file: the same `Doto-Variable.woff2` and its licence.

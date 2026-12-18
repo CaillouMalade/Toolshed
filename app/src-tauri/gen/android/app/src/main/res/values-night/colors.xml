@@ -13,7 +13,7 @@
     <!-- Tube Amp's dark ground, src/design/themes/tube-amp.css. -->
     <color name="paper_tube_amp">#FF171310</color>
     <!-- Caldera Glacier's dark ground, src/design/themes/caldera-glacier.css. -->
-    <color name="paper_caldera_glacier">#FF0B1624</color>
+    <color name="paper_caldera_glacier">#FF060E1B</color>
     <!-- Hearth's dark ground, src/design/themes/hearth.css. -->
-    <color name="paper_hearth">#FF241A16</color>
+    <color name="paper_hearth">#FF20120F</color>
 </resources>

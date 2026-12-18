@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 import { closestPair, contrastOf, themeBlocks, themeGrounds } from "../../test/colour";
 import { THEMES } from "../theme";
 
-// Hearth (themes/hearth.css, from Arthur's Hearth design system): the pack's values where the app
-// uses them, every text and line pair measured in both grounds the way sienna.test.ts measures
-// Sienna Grit (text 4.5:1, lines and focus 3:1), and the artwork kept where the pack allows it (a
-// large field or an edge, never behind text, never a status).
+// Hearth (themes/hearth.css, from the last Hearth prototype, "hearth-woven", and Arthur's notes on
+// it, December 2026): every text and line pair measured in both grounds the way sienna.test.ts
+// measures Sienna Grit (text 4.5:1, lines and focus 3:1); Fraunces for titles; the textile only on
+// the page's ground, with every panel's face plain; no wood rings, contour lines or grain.
 
 const css = readFileSync(fileURLToPath(new URL("./hearth.css", import.meta.url)), "utf8");
 const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -32,31 +32,39 @@ describe("Hearth: in the registry", () => {
     expect(THEMES[0].id).toBe("sienna");
   });
 
-  it("takes the pack's colours: cream and walnut by day, espresso by dark", () => {
+  it("takes its colours from parchment, espresso, burnt orange and honey", () => {
     const day = own(null);
     const night = own("(prefers-color-scheme: dark)");
-    expect([day.get("--ht-ground"), day.get("--ht-raised"), day.get("--ht-ink"), day.get("--ht-ink-muted"), day.get("--ht-line"), day.get("--ht-accent")]).toEqual(["#FAF1DC", "#FFF8E9", "#39251C", "#755844", "#907559", "#A03F20"]);
-    expect([night.get("--ht-ground"), night.get("--ht-raised"), night.get("--ht-ink"), night.get("--ht-ink-muted"), night.get("--ht-line"), night.get("--ht-accent")]).toEqual(["#241A16", "#35261E", "#F8E6C6", "#CFB696", "#AB8C76", "#F2AC65"]);
+    expect([day.get("--ht-ground"), day.get("--ht-raised"), day.get("--ht-ink"), day.get("--ht-accent"), day.get("--ht-tint")]).toEqual(["#FAE8C9", "#FFF8E9", "#39251C", "#A53515", "#F7D9A0"]);
+    expect([night.get("--ht-ground"), night.get("--ht-raised"), night.get("--ht-ink"), night.get("--ht-ink-muted"), night.get("--ht-accent")]).toEqual(["#20120F", "#33201A", "#FFEBC9", "#D0AD8E", "#FFAD59"]);
     expect(day.get("--ht-selected")).toBe("linear-gradient(105deg, #72402B, #502C23 88%)");
-    expect(day.get("--ht-print-ground")).toBe("#301813");
+    expect(day.get("--ht-plate-base")).toBe("#FB9A47");
   });
 
-  it("redefines in the dark ground every colour of the light one, but the pack's inverse pigments", () => {
+  it("redefines in the dark ground every colour of the light one, but those both grounds share", () => {
     const lightOwn = [...own(null)].filter(([k, v]) => k.startsWith("--ht-") && /^#[0-9A-F]{6}$/i.test(v)).map(([k]) => k);
     const darkOwn = own("(prefers-color-scheme: dark)");
-    const same = new Set(["--ht-selected-base", "--ht-selected-ink", "--ht-signal", "--ht-glow", "--ht-print-ground"]);
+    const same = new Set(["--ht-selected-base", "--ht-selected-ink", "--ht-ember"]);
     expect(lightOwn.filter((k) => !darkOwn.has(k) && !same.has(k))).toEqual([]);
   });
 
-  it("loads nothing from the network and ships no font: Charter, Georgia, the system's serif", () => {
+  it("bundles nothing of its own and loads nothing from the network: Fraunces from fonts.css, a book serif, the system's sans", () => {
     for (const m of css.matchAll(/url\(\s*["']?([^"')\s]{1,12})/g)) expect(/^(data:|#|%23)/.test(m[1]), m[1]).toBe(true);
     expect(css).not.toMatch(/@import|@font-face|fonts\.googleapis|fonts\.gstatic/);
+    const fonts = readFileSync(fileURLToPath(new URL("../fonts.css", import.meta.url)), "utf8");
+    expect(fonts).toMatch(/font-family: "Fraunces";\s*src: url\("\.\/fonts\/Fraunces-Latin\.woff2"\)/);
     const tokens = own(null);
+    expect(tokens.get("--ht-title")).toMatch(/^Fraunces, /);
     expect(tokens.get("--font-hand")).toMatch(/^Charter, .*Cambria, Georgia, .*serif$/);
     expect(tokens.get("--ht-label")).toMatch(/^"Avenir Next", .*sans-serif$/);
-    // The pack's first choice is a proprietary face, neither named nor bundled; nor Sienna Grit's.
-    expect(css).not.toMatch(/Anthropic/);
-    expect(source).not.toMatch(/Geologica|Spline Sans Mono|Shantell/);
+    expect(tokens.get("--vary-display")).toBe('"opsz" 144, "SOFT" 100, "WONK" 1');
+    expect(source).not.toMatch(/Anthropic|iA Writer|Geologica|Spline Sans Mono|Shantell/);
+  });
+
+  it("sets the titles large in Fraunces, the open track's name, links and small headings in its italic", () => {
+    expect(rule('[data-theme="hearth"] h2')).toMatch(/font-family: var\(--ht-title\);/);
+    expect(rule('[data-theme="hearth"] .dropzone h2')).toMatch(/font-size: clamp\(2rem, [^;]*3\.25rem\);/);
+    for (const sel of ['[data-theme="hearth"] h3', '[data-theme="hearth"] .current-file', '[data-theme="hearth"] .link']) expect(rule(sel), sel).toMatch(/font-style: italic;/);
   });
 
   it("draws nothing by hand: no paper texture, no offset wash, straight lines, the lanes crisp", () => {
@@ -65,28 +73,40 @@ describe("Hearth: in the registry", () => {
     for (const t of ["--wash-x", "--wash-y", "--wash-x-sm", "--wash-y-sm", "--overshoot"]) expect(tokens.get(t), t).toBe("0px");
     for (const t of ["--wash-rotate", "--wash-rotate-alt"]) expect(tokens.get(t), t).toBe("0deg");
     expect(rule('[data-theme="hearth"] .waveform-wrap')).toMatch(/--wave-wobble: 0;/);
-    expect([tokens.get("--radius-pill"), tokens.get("--radius-input"), tokens.get("--radius-box")]).toEqual(["0px", "0px", "5px"]);
+    expect([tokens.get("--radius-pill"), tokens.get("--radius-input"), tokens.get("--radius-box")]).toEqual(["7px", "6px", "10px"]);
   });
 
-  it("makes its actions serif words on a fine baseline, quiet ones in italics", () => {
-    expect(rule('[data-theme="hearth"] .btn-primary::before')).toMatch(/border-width: 0 0 1px;/);
-    expect(rule('[data-theme="hearth"] .btn-primary')).toMatch(/color: var\(--ht-accent-text\);/);
-    expect(rule('[data-theme="hearth"] .btn-ghost')).toMatch(/font-style: italic;/);
+  it("keeps the main action a honey plate with an espresso label, and the others quiet", () => {
+    expect(rule('[data-theme="hearth"] .btn-primary::after')).toMatch(/background-image: var\(--ht-plate\);/);
+    expect(rule('[data-theme="hearth"] .btn-primary')).toMatch(/color: var\(--ht-plate-ink\);/);
+    expect(rule('[data-theme="hearth"] .btn-ghost')).toMatch(/--edge: transparent;/);
   });
 
-  it("keeps the artwork static, pixelated and off the text: a masthead, an edge, a panel's top", () => {
-    const art = own(null);
-    expect(art.get("--ht-print")).toMatch(/^url\("data:image\/png;base64,[A-Za-z0-9+/=]{120000,}"\)$/);
-    expect(art.get("--ht-wide-dither")).toMatch(/^url\("data:image\/png;base64,[A-Za-z0-9+/=]+"\)$/);
-    const used = [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /var\(--ht-(?:print|wide-dither)\)/.test(m[2])).map((m) => m[1].trim());
-    expect(used.sort()).toEqual(['[data-theme="hearth"] .dropzone .doodle', '[data-theme="hearth"] .topbar .divider', '[data-theme="hearth"] .utilities-panel::before'].sort());
-    for (const sel of used) {
-      const body = rule(sel);
-      expect(body, sel).toMatch(/image-rendering: pixelated;/);
-      expect(body, sel).not.toMatch(/animation|transition/);
+  it("puts the textile on the page's ground only, faint, and every panel's face plain: no rings, contours or grain", () => {
+    expect(rule('[data-theme="hearth"] body')).toMatch(/var\(--ht-textile\);[\s\S]*background-attachment: fixed;/);
+    const used = [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /var\(--ht-textile(?:-art)?\)/.test(m[2])).map((m) => m[1].trim());
+    expect(used.sort()).toEqual(['[data-theme="hearth"] .dropzone .doodle', '[data-theme="hearth"] body'].sort());
+    expect(rule('[data-theme="hearth"] .sketch::before')).toMatch(/background: var\(--wash\);/);
+    // Faint: the repeat is drawn at a low opacity in each ground.
+    for (const media of [null, "(prefers-color-scheme: dark)"]) {
+      const url = own(media).get("--ht-textile") ?? "";
+      const opacity = Number(/opacity='([.0-9]+)'/.exec(decodeURIComponent(url))?.[1]);
+      expect(opacity, String(media)).toBeGreaterThan(0);
+      expect(opacity, String(media)).toBeLessThanOrEqual(0.12);
     }
+    // No raster print at all: no end grain, no contour map, no grain or dither.
+    expect(source).not.toMatch(/data:image\/png|dither|feTurbulence|grain/i);
+  });
+
+  it("deals the start card a hand of three cards, static and gone in high contrast", () => {
+    const hand = decodeURIComponent(own(null).get("--ht-hand") ?? "");
+    expect(hand).toMatch(/^url\("data:image\/svg\+xml,<svg xmlns='http:\/\/www\.w3\.org\/2000\/svg' viewBox='0 0 600 300'>/);
+    expect(hand.match(/<rect width='128' height='178' rx='12'/g)?.length).toBe(3);
+    const body = rule('[data-theme="hearth"] .dropzone .doodle');
+    expect(body).toMatch(/var\(--ht-hand\) center \/ contain no-repeat/);
+    expect(body).not.toMatch(/animation|transition/);
     expect(rule('[data-theme="hearth"] .dropzone .doodle > *')).toMatch(/display: none;/);
-    expect(source).toMatch(/@media \(forced-colors: active\) \{[\s\S]*\.dropzone \.doodle,\s*\[data-theme="hearth"\] \.utilities-panel::before \{\s*display: none;/);
+    expect(source).toMatch(/@media \(forced-colors: active\) \{[\s\S]*\.dropzone \.doodle,\s*\[data-theme="hearth"\] \.utilities-panel::before,/);
   });
 
   it("sets --duration-slow to 0ms under reduced motion", () => {
@@ -104,8 +124,14 @@ describe.each(["light", "dark"] as const)("Hearth, %s ground: contrast", (ground
   });
 
   it("keeps the label on each filled face at 4.5:1, hovered too", () => {
+    for (const face of ["--ht-plate-base", "--ht-plate-hover", "#FCA757", "#F48D3A"]) expect(contrastOf(r("--ht-plate-ink"), face.startsWith("#") ? face : r(face)), face).toBeGreaterThanOrEqual(4.5);
+    for (const face of ["--ht-danger", "--ht-danger-hover"]) expect(c("--ht-on-danger", face), face).toBeGreaterThanOrEqual(4.5);
     for (const face of ["#72402B", "#502C23", "--ht-selected-base"]) expect(contrastOf(r("--ht-selected-ink"), face.startsWith("#") ? face : r(face)), face).toBeGreaterThanOrEqual(4.5);
     for (const face of ["--ht-accent", "--ht-accent-hover"]) expect(c("--ht-on-accent", face), face).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("sets the honey plate apart from the surfaces it sits on at 3:1", () => {
+    for (const bg of ["--color-paper", "--color-paper-raised", "--color-paper-sunken"]) expect(c("--ht-plate-edge", bg), bg).toBeGreaterThanOrEqual(3);
   });
 
   it("keeps ink on the tint at 7:1, and ink and each state's colour on its tint at 4.5:1", () => {
@@ -117,7 +143,7 @@ describe.each(["light", "dark"] as const)("Hearth, %s ground: contrast", (ground
     }
   });
 
-  it("keeps the control line, the focus ring and the accent baseline at 3:1 on every surface and on the tint", () => {
+  it("keeps the control line, the focus ring and the accent at 3:1 on every surface and on the tint", () => {
     for (const line of ["--color-line", "--color-focus", "--ht-accent"])
       for (const bg of [...SURFACES, "--ht-tint"]) expect(c(line, bg), `${line} on ${bg}`).toBeGreaterThanOrEqual(3);
   });

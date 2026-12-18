@@ -82,13 +82,15 @@ ground the theme has:
   `prefers-reduced-motion: reduce`, set `--duration-slow: 0ms`.
 - Textures: `--tex-paper`, `--tex-tooth`, `--tex-loop` (`none` for a flat theme), `--tex-tick`,
   `--tex-writeline`, `--tex-writeline-focus`, `--tex-writeline-error`, `--tex-stroke`.
-- Artwork (optional): a pack's prints and dither ramps go in the theme's own file as data URLs,
-  in a block at its end, so nothing is fetched. Caldera Glacier and Hearth put theirs on a large
-  field or an edge only: the start card's drawing (`.dropzone .doodle`, its shapes hidden and the
-  print as its background, cropped, never stretched), the rule under the top bar
-  (`.topbar .divider`) and the Utilities panel's top edge (`.utilities-panel::before`). Keep it
-  static (`image-rendering: pixelated`, no animation), never behind text, a label or a list row,
-  never as a status, and hide it under `forced-colors: active`.
+- Artwork (optional): a theme's prints, sprites and patterns go in its own file as data URLs,
+  in a block at its end, so nothing is fetched. Caldera Glacier puts its Polar Night print on the
+  start card only (`.dropzone .doodle`, its shapes hidden, the print cropped with `cover`, never
+  stretched, `image-rendering: pixelated`), with the card's dot-matrix title set over the print's
+  dark foot, and draws a 7x7 pixel familiar per stem on each mixer channel's swatch. Hearth puts a
+  faint woven textile on the page's ground (`body`, fixed) and, stronger, around the start card's
+  hand of three cards; every panel, row and field keeps a plain face over it. Keep artwork
+  static (no animation), never as a status, never under a list row's or a field's text, and hide
+  it under `forced-colors: active`.
 
 **Read by code**, so they must resolve to something drawable. The waveform (`waveformPaint.ts`)
 reads the canvas's computed style: `--wash`, `--hatch`, `--deep`, `--color-line`,
