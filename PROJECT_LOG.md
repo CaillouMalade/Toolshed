@@ -3114,3 +3114,25 @@ The Android APK is built from the release commit with
 Avenir Next, DIN Alternate and Charter were seen only through their Windows stand-ins, and
 WKWebView's handling of the masks and pixelated artwork is unconfirmed. Also not checked: a
 physical Android phone, and Windows high contrast mode in a real session.
+
+## 2026-12-18 | Toolshed beta.8: Caldera Glacier and Hearth redesigned
+
+Glacier keeps Polar Night and adds a soft aurora, dot-matrix readouts and a pixel character
+for each stem. Hearth replaces the wood print with illustrated cards and a woven pattern
+around plain panels. Both use upright and italic Fraunces from the prototype under the SIL
+Open Font License. Glacier reuses Doto. No iA Writer fonts were bundled. The Android system
+bar colours follow the new grounds. Theme IDs, defaults and the other six themes stay the same.
+
+Local checks with mock tracks:
+
+- `npm run typecheck` passed. Vitest with two workers passed 1,109 tests, with one skipped,
+  including checks for 4.5:1 text contrast and 3:1 focus contrast in both appearances.
+- `npm run licenses` passed for 11 font files, 278 crates and five npm packages, with 24
+  crate flags. `cargo test -j 2` passed 116 unit tests and one integration test.
+- `theme-shots` passed 92 checks per theme and width at 1440 and 640 px, light and dark.
+  `phone-shots` passed 22 checks per theme and appearance at 390 x 844. Review caught an
+  8 px overhang on either side of Glacier's phone start card. The artwork and status strip
+  now match the card padding. The final runs produced 172 screenshots and passed 456 checks.
+
+Version 0.5.0-beta.8 uses Android versionCode 4908. The screenshots use Edge, not a physical
+Android device or macOS. No audio separation or model evaluation was run.
