@@ -40,6 +40,9 @@ windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
 toolshed-sep = { path = "sep" }
 toolshed-player = { path = "player" }
 
+[target."cfg(any(windows, target_os = \"macos\"))".dependencies]
+tauri-plugin-updater = "2"
+
 [dev-dependencies]
 tempfile = "3"
 # The phone's result.json is read by the desktop's contract (tests/phone_result.rs).

@@ -3136,3 +3136,7 @@ Local checks with mock tracks:
 
 Version 0.5.0-beta.8 uses Android versionCode 4908. The screenshots use Edge, not a physical
 Android device or macOS. No audio separation or model evaluation was run.
+
+## 2026-12-23 | Desktop updates (local desktop-updates branch)
+Extended the version-tag workflow to publish signed Windows x64 and Mac ARM64 packages and latest.json. Stable feed only. The button is on the idle start screen to avoid interrupting a track. See docs/DESKTOP_UPDATES.md for key setup and release commands. No push, tags, secrets or publication.
+Verified in app/: npm ci, npm run engine-bundle, npm run build, npm test -- --maxWorkers=2 (1109 passed, one skipped), node scripts/licenses.mjs --check for Windows and with --target aarch64-apple-darwin, and in src-tauri/ cargo check --locked -j 2 (CARGO_PROFILE_DEV_DEBUG=0). Parsed workflow YAML and exercised node app/scripts/update-feed.mjs <fixture-folder> v0.5.0 CaillouMalade/Toolshed in a temporary directory with disposable Tauri CLI signatures on fixture files. No native launch, live update, installer or GitHub run tested.

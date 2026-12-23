@@ -60,6 +60,7 @@ import { PlayAlong } from "./components/PlayAlong";
 import { Icon } from "./components/Icon";
 import { LogoMark } from "./components/Logo";
 import { LoadingPanel, ProgressPanel } from "./components/ProgressPanel";
+import { UpdateButton } from "./components/UpdateButton";
 import { ACCEPTED_EXTENSIONS, DropZone, ErrorPanel, SettingsPanel, type ModelsState } from "./components/Panels";
 import { LinkCard, LinkField } from "./components/LinkPanel";
 import { LibraryPanel, type LibraryState } from "./components/Library";
@@ -1097,6 +1098,7 @@ export function App() {
             </span>
           )}
           <div className="topbar-actions">
+            {tauri && !ANDROID && <UpdateButton idle={state.phase === "idle" && !setupScreen} />}
             {state.phase === "ready" && fixContext && (
               <FixMenu fix={fixContext} onPick={setFixMode} />
             )}

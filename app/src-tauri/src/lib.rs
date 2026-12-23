@@ -946,9 +946,15 @@ pub fn run() {
     desktop();
 }
 
+#[cfg(any(windows, target_os = "macos"))]
+mod updates;
+
 #[cfg(not(target_os = "android"))]
 fn desktop() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(any(windows, target_os = "macos"))]
+    let builder = updates::register(builder);
+    builder
         .plugin(tauri_plugin_dialog::init())
         .manage(RunState::default())
         .manage(ExportState::default())
@@ -997,6 +1003,10 @@ fn desktop() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(any(windows, target_os = "macos"))]
+            updates::check_update,
+            #[cfg(any(windows, target_os = "macos"))]
+            updates::install_update,
             engine_status,
             set_engine_command,
             set_engine_model,

@@ -158,6 +158,22 @@
         }
       ]
     },
+    "crate:objc2-osa-kit": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT, permissive. macOS build only. The published package has no licence file; the texts below are the objc2 repository's. That repository's LICENSE.md also says these crates are derived from Apple's SDK headers and that it is unclear whether Apple's Xcode licence allows distributing such derived works; it uses the normal licence identifiers because the crates can only be used with Xcode. Every Tauri app for macOS links them. Not settled here.",
+      "texts": [
+        {
+          "file": "objc2-LICENSE.md",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE.md"
+        },
+        {
+          "file": "objc2-LICENSE-MIT.txt",
+          "source": "https://github.com/madsmtm/objc2/blob/b98d2a3e0f7b7adf83cf12c16e834752f16b0b51/LICENSE-MIT.txt"
+        }
+      ]
+    },
     "crate:dispatch2": {
       "flags": [
         "no licence text in the package"
