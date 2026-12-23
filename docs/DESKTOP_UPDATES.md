@@ -4,7 +4,7 @@ Install the first updater-enabled release manually. On launch it checks GitHub's
 latest stable release for `latest.json`. On the start screen, **Update available**
 downloads the package, verifies its Tauri signature and version, installs it and
 restarts Toolshed. Checks time out quietly offline. No audio or library data is
-sent. Beta tags publish as prereleases and stay outside this feed. Android has
+sent. Use one release channel from `main` with plain `vX.Y.Z` tags. Android has
 its own release process.
 
 ## Set up once
@@ -31,7 +31,7 @@ its own release process.
 2. After approval, from that commit run `git tag v0.5.0` and
    `git push origin refs/tags/v0.5.0`, substituting the actual version.
    The workflow tests, builds and publishes the EXE, DMG, Mac app archive,
-   both signatures and manifest. A tag like `v0.5.1-beta.1` won't become Latest.
+   both signatures and manifest.
 3. Verify both URLs in the published manifest, then launch the previous
    updater-enabled version on each OS, click the button and check the new
    version and saved tracks after restart.

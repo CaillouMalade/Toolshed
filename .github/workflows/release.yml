@@ -4,7 +4,7 @@ name: Release
 on:
   pull_request:
   push:
-    tags: ["v*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
 
 permissions:
@@ -192,9 +192,5 @@ jobs:
 
           On first launch the app downloads its engine (Python, PyTorch and the other libraries): about 0.4 GB for the processor version, 2.9 GB for the NVIDIA version, 0.3 GB on a Mac. Separation models download the first time each one is used.
           NOTES
-          prerelease=()
-          case "$GITHUB_REF_NAME" in
-            *-*) prerelease=(--prerelease --latest=false) ;;
-          esac
-          gh release create "$GITHUB_REF_NAME" --verify-tag "${prerelease[@]}" \
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
             --title "Toolshed $GITHUB_REF_NAME" --notes-file notes.md release/*
