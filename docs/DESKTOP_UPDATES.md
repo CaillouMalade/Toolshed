@@ -4,8 +4,7 @@ Install the first updater-enabled release manually. On launch it checks GitHub's
 latest stable release for `latest.json`. On the start screen, **Update available**
 downloads the package, verifies its Tauri signature and version, installs it and
 restarts Toolshed. Checks time out quietly offline. No audio or library data is
-sent. Use one release channel from `main` with plain `vX.Y.Z` tags. Android has
-its own release process.
+sent. Use one release channel from `main` with plain `vX.Y.Z` tags. Attach Android to the same release as described below.
 
 ## Set up once
 
@@ -48,3 +47,21 @@ distribution, replace the ad-hoc identity in `tauri.macos.conf.json`, import
 the certificate in CI using `APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD`,
 and configure notarization with `APPLE_ID`, `APPLE_PASSWORD` (app-specific)
 and `APPLE_TEAM_ID`. These optional steps aren't enabled in this workflow.
+
+## Android on the same release
+
+Build the universal signed APK as described in mobile/ANDROID.md. Increase
+bundle.android.versionCode for each release. Verify the package name,
+version name, code (aapt dump badging) and signing certificate (apksigner
+verify --print-certs). Include Toolshed-X.Y.Z-android.apk alongside the
+desktop assets when running the feed script and pass the verified Android
+version code as its fourth argument after the repository name. For example:
+
+    node app/scripts/update-feed.mjs dist v0.5.0 CaillouMalade/Toolshed 5000
+
+The desktop workflow alone does not build the APK. For a manual addition,
+upload the APK first and replace latest.json last. Preserve both signed
+desktop entries. Android reads the android field in the same manifest,
+offers higher version codes, and checks the downloaded APK hash, package,
+version and signing certificate before handing off to the system installer.
+The user must allow installs from Toolshed and confirm the update.

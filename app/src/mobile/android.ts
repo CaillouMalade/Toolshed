@@ -6,6 +6,8 @@ export interface AndroidBridge {
   /** The page listens from now on; returns the events that came before (a JSON array). */
   ready(): string;
   pickFile(): void;
+  checkUpdate?(): void;
+  installUpdate?(): void;
   /** The page's theme (an id of design/theme.ts's THEMES; the shell knows "sienna", "default", "glass", "analog-digital",
    *  "ultramarine", "tube-amp", "caldera-glacier" and "hearth" (SHELL_THEMES in MainActivity.kt) and ignores the others,
    *  keeping the last paper it knew): the shell paints the system bars and the window behind the page in its paper, and
@@ -16,6 +18,7 @@ export interface AndroidBridge {
 }
 
 export type AndroidEvent =
+  | { type: "update"; version: string; state: "ready" | "permission" | "downloading" | "failed" }
   | { type: "file_arriving" }
   | { type: "file"; path: string; name: string }
   | { type: "file_failed"; message: string }

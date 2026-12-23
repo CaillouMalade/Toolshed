@@ -799,11 +799,13 @@ export function App() {
 
   // Android: a file picked or shared to the app (copied into it), or text shared to it: a link
   // is looked up as if pasted, other words are searched for.
+  const [phoneUpdate, setPhoneUpdate] = useState<Extract<import("./mobile/android").AndroidEvent, {type: "update"}> | null>(null);
   const androidHandlers = useRef({ processFile, openLink, search });
   androidHandlers.current = { processFile, openLink, search };
   useEffect(() => {
     if (!ANDROID) return;
-    return onAndroidEvent((ev) => {
+    const unsubscribe = onAndroidEvent((ev) => {
+      if (ev.type === "update") { setPhoneUpdate(ev); return; }
       const h = androidHandlers.current;
       if (ev.type === "file") void h.processFile(ev.path);
       else if (ev.type === "file_failed") setLibraryProblem(`The file could not be read: ${ev.message}`);
@@ -816,6 +818,8 @@ export function App() {
         }
       }
     });
+    androidBridge()?.checkUpdate?.();
+    return unsubscribe;
   }, []);
 
   // Android may stop the app during a long separation: those runs can carry on from where they were.
@@ -1098,6 +1102,16 @@ export function App() {
             </span>
           )}
           <div className="topbar-actions">
+            {ANDROID && phoneUpdate && state.phase === "idle" && !setupScreen && (
+              <button type="button" className="btn btn-sm btn-ghost"
+                disabled={phoneUpdate.state === "downloading"}
+                onClick={() => androidBridge()?.installUpdate?.()}>
+                {phoneUpdate.state === "downloading" ? "Downloading update..."
+                  : phoneUpdate.state === "failed" ? "Update failed - Retry"
+                  : phoneUpdate.state === "permission" ? "Continue update"
+                  : "Update available"}
+              </button>
+            )}
             {tauri && !ANDROID && <UpdateButton idle={state.phase === "idle" && !setupScreen} />}
             {state.phase === "ready" && fixContext && (
               <FixMenu fix={fixContext} onPick={setFixMode} />

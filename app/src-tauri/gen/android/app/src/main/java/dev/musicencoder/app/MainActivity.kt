@@ -188,7 +188,16 @@ class MainActivity : TauriActivity() {
   }
 
   /** The page's way in. Called on a binder thread: everything that touches views is posted. */
+  private val updates by lazy { AppUpdates(this) }
+
   inner class Bridge {
+    @JavascriptInterface
+    fun checkUpdate() = updates.checkLatest()
+
+    @JavascriptInterface
+    fun installUpdate() = updates.install()
+
+
     /** The page listens from now on; returns what arrived before (a JSON array). */
     @JavascriptInterface
     fun ready(): String = synchronized(pending) {

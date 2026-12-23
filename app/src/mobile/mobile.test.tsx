@@ -46,6 +46,29 @@ describe("the Android shell's events", () => {
     expect(seen).toEqual(["file", "text"]);
   });
 
+  it("delivers an update offer without installing it until requested", async () => {
+    const installUpdate = vi.fn();
+    const offer = { type: "update", version: "0.5.1", state: "ready" };
+    const win = {
+      __toolshedAndroid: (_event: unknown) => {},
+      ToolshedAndroid: {
+        ready: () => "[]",
+        checkUpdate: () => win.__toolshedAndroid(offer),
+        installUpdate,
+      },
+    };
+    vi.stubGlobal("window", win);
+    const { androidBridge, onAndroidEvent } = await import("./android");
+    const seen = vi.fn();
+    const off = onAndroidEvent(seen);
+    androidBridge()?.checkUpdate?.();
+    expect(seen).toHaveBeenCalledWith(offer);
+    expect(installUpdate).not.toHaveBeenCalled();
+    androidBridge()?.installUpdate?.();
+    expect(installUpdate).toHaveBeenCalledOnce();
+    off();
+  });
+
   it("is not there on the desktop", async () => {
     vi.stubGlobal("window", {});
     const { isAndroidApp, tellShellTheme, openAndroidAppSettings } = await import("./android");

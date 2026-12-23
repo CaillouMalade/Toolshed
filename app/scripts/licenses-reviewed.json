@@ -518,6 +518,22 @@
         }
       ]
     },
+    "crate:rustls-platform-verifier-android": {
+      "flags": [
+        "no licence text in the package"
+      ],
+      "note": "MIT OR Apache-2.0. Android certificate verification support. Both texts match the upstream source commit recorded by crate 0.2.0.",
+      "texts": [
+        {
+          "file": "rustls-platform-verifier-LICENSE-MIT.txt",
+          "source": "https://github.com/rustls/rustls-platform-verifier/blob/252e25161a91af476cbea620e29d277592d27ec7/LICENSE-MIT"
+        },
+        {
+          "file": "rustls-platform-verifier-LICENSE-APACHE.txt",
+          "source": "https://github.com/rustls/rustls-platform-verifier/blob/252e25161a91af476cbea620e29d277592d27ec7/LICENSE-APACHE"
+        }
+      ]
+    },
     "crate:symphonia": {
       "flags": [
         "weak copyleft: MPL-2.0"
