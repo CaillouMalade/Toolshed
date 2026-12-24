@@ -127,6 +127,7 @@ chaquopy {
                 "music_encoder_engine/playalong/vendor/chordnet_spec.py", "music_encoder_engine/separation/__init__.py",
                 "music_encoder_engine/separation/base.py", "music_encoder_engine/separation/weights.py",
                 // The tabs (Basic Pitch's network runs in Rust: sep/src/basicpitch.rs) and the drum sheet.
+                "music_encoder_engine/playalong/acoustic.py", "music_encoder_engine/playalong/ranking.py",
                 "music_encoder_engine/playalong/tab.py", "music_encoder_engine/playalong/transcribe.py",
                 "music_encoder_engine/playalong/fretting.py", "music_encoder_engine/playalong/drums.py",
                 "music_encoder_engine/playalong/vendor/basic_pitch/__init__.py",

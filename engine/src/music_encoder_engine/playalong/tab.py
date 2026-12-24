@@ -7,6 +7,7 @@ fingering is one plausible choice, not the one the player used.
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 
@@ -109,8 +110,13 @@ def filter_notes(notes: list[Note], part: str) -> list[Note]:
     return sorted(out, key=lambda n: (n.start, n.midi))
 
 
-def build_tab(notes: list[Note], inst: Instrument, part: str) -> tuple[list[dict], dict]:
-    placed, dropped = assign(notes, inst)
+def build_tab(notes: list[Note], inst: Instrument, part: str, *, acoustic_audio=None) -> tuple[list[dict], dict]:
+    if acoustic_audio is None:
+        placed, dropped = assign(notes, inst)
+    else:
+        from .acoustic import place
+        placed = place(notes, acoustic_audio)
+        dropped = len(notes) - len(placed)
     out = [{"start": round(p.start, 3), "end": round(p.end, 3), "midi": p.midi, "string": p.string,
             "fret": p.fret, "velocity": round(p.velocity, 3)} for p in placed]
     frets = [p.fret for p in placed]
@@ -199,7 +205,12 @@ def run_tab(run_dir: Path, part: str, reporter: common.PlayAlongReporter, source
                                     progress=lambda f: reporter.update("analyse", 0.05 + 0.75 * f, "Listening for notes"))
     notes = filter_notes(raw, part)
     reporter.update("analyse", 0.85, f"{len(notes)} notes found; choosing strings and frets")
-    tab, stats = build_tab(notes, inst, part)
+    if notes and part == "guitar" and stem in ("guitar", "other") and os.getenv("TOOLSHED_ACOUSTIC") == "1":
+        from .acoustic import SR
+        tab, stats = build_tab(notes, inst, part, acoustic_audio=common.load_mono(run, [stem], SR))
+        stats["placement"] = "acoustic-v1"
+    else:
+        tab, stats = build_tab(notes, inst, part)
     reporter.update("analyse", 0.9, "Finding the beat")
     beats = common.run_beats(run)
     t_analyse = time.perf_counter()

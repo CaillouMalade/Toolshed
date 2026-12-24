@@ -28,6 +28,8 @@ _lock = threading.Lock()
 
 def setup(cache_dir: str, quickjs: str) -> None:
     """Once, before anything else: where temporary files and yt-dlp's cache go, and the runtime."""
+    os.environ.setdefault("TOOLSHED_ACOUSTIC", "1")
+    os.environ.setdefault("MUSIC_ENCODER_CACHE", cache_dir)
     os.environ.setdefault("TMPDIR", cache_dir)
     os.environ.setdefault("XDG_CACHE_HOME", cache_dir)
     if Path(quickjs).is_file():

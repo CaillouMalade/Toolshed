@@ -643,6 +643,7 @@ pub async fn run(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
+        .env("TOOLSHED_ACOUSTIC", std::env::var("TOOLSHED_ACOUSTIC").unwrap_or_else(|_| "1".into()))
         .env("PYTHONUNBUFFERED", "1")
         .env("PYTHONIOENCODING", "utf-8");
     for (k, v) in extra_env {

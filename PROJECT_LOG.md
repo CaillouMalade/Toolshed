@@ -3141,3 +3141,7 @@ Android device or macOS. No audio separation or model evaluation was run.
 Extended the version-tag workflow to publish signed Windows x64 and Mac ARM64 packages and latest.json. Stable feed only. The button is on the idle start screen to avoid interrupting a track. See docs/DESKTOP_UPDATES.md for key setup and release commands. No push, tags, secrets or publication.
 Verified in app/: npm ci, npm run engine-bundle, npm run build, npm test -- --maxWorkers=2 (1109 passed, one skipped), node scripts/licenses.mjs --check for Windows and with --target aarch64-apple-darwin, and in src-tauri/ cargo check --locked -j 2 (CARGO_PROFILE_DEV_DEBUG=0). Parsed workflow YAML and exercised node app/scripts/update-feed.mjs <fixture-folder> v0.5.0 CaillouMalade/Toolshed in a temporary directory with disposable Tauri CLI signatures on fixture files. No native launch, live update, installer or GitHub run tested.
 2026-12-23: One release channel on main from 0.5.0. Only plain vX.Y.Z tags trigger publishing. Existing nightly branch retained for history.
+
+## 2026-12-24 | Guitar rankings, 0.5.1
+
+Trained both tasks on Sim and selected boosted string trees and a guarded chord network. See docs/ACOUSTIC_RESEARCH.md for splits and limits. On Windows, npm run build passed. With a local authorized recording and cached parameters, python -m pytest -q tests/test_acoustic.py passed all eight tests including CLI transcription. Confirmed combined rankings matched the two training exports on 50 rows per task. The parameter archive ships as a release asset.

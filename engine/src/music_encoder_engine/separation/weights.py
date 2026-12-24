@@ -57,7 +57,7 @@ def is_cached(weight: WeightFile) -> bool:
     return path.is_file() and path.stat().st_size == weight.size
 
 
-def fetch(weight: WeightFile, progress: Callable[[float, str], None] | None = None) -> Path:
+def fetch(weight: WeightFile, progress: Callable[[float, str], None] | None = None, *, timeout: float = 60) -> Path:
     """Return the cached path of `weight`, downloading and verifying it first if needed.
 
     `progress(fraction, message)` is called about once per percent while downloading, so the
@@ -78,7 +78,7 @@ def fetch(weight: WeightFile, progress: Callable[[float, str], None] | None = No
     done, reported = 0, -1
     try:
         request = urllib.request.Request(weight.url, headers={"User-Agent": "music-encoder-engine"})
-        with os.fdopen(handle, "wb") as out, urllib.request.urlopen(request, timeout=60) as response:
+        with os.fdopen(handle, "wb") as out, urllib.request.urlopen(request, timeout=timeout) as response:
             while block := response.read(_CHUNK):
                 out.write(block)
                 digest.update(block)

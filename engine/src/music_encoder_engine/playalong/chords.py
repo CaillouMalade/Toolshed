@@ -561,6 +561,17 @@ def run_chords(run_dir: Path, reporter: common.PlayAlongReporter, model: str = "
     segments, key, key_source = choose_key(run, lambda k: recognise(chroma, level, edges, bass, k, extra=extra,
                                                                     bass_weight=bass_weight, bass_tones=bass_tones,
                                                                     bass_notes=notes))
+    acoustic = (v3 and loaded is None and any(s in stems for s in ("guitar", "other"))
+                and os.getenv("TOOLSHED_ACOUSTIC") == "1")
+    if acoustic:
+        from .acoustic import SR, adjust
+        harmony = [s for s in stems if s != "bass"]
+        segments = adjust(common.load_mono(run, harmony, SR), segments)
+        if key_source == "chords":
+            key = chord_line_key(segments)
+            if key is None:
+                key_source = None
+        segments = finish(segments, uses_flats(key))
     payload = run.header("chords") | {
         "method": (METHOD_V3 if v3 else METHOD) + ("+chordnet" if model_info else ""),
         "model": model_info,
@@ -568,6 +579,8 @@ def run_chords(run_dir: Path, reporter: common.PlayAlongReporter, model: str = "
         "stems": stems,
         "bass_stem": "bass" if bass is not None else None,
     }
+    if acoustic:
+        payload["method"] += "+acoustic-v1"
     if v3:  # v2's file has neither field (CONTRACT.md, chords v3)
         payload |= {"harmony_without_bass": feats.harmony is not None,
                     "bass_trust": None if trust is None else round(trust, 2)}
