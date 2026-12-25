@@ -166,6 +166,21 @@ describe("play along: results follow the player", () => {
     expect(list.match(/data-index="\d+" tabindex="0"/g)).toHaveLength(1);
     expect(html).toContain("Follow the music");
   });
+
+  it("draws every chord over a held word, the ones still to come paler, and reads them all", () => {
+    const c = (start: number, end: number, label: string) => ({ start, end, root: 0, quality: "maj" as const, label });
+    const chords = { ...CHORDS, chords: [c(0, 1, "C"), c(1, 2, "G"), c(2, 9, "F")] };
+    const lyrics = { ...LYRICS, lines: [{ start: 0, end: 5, text: "hold on", words: [{ start: 0, end: 3, text: "hold" }, { start: 3, end: 5, text: "on" }] }] };
+    const html = render(state({ chords, lyrics }), { position: 1.5 });
+    expect(html).toContain('aria-label="0:00, hold on; chords C, G, F"');
+    const words = [...html.matchAll(/<span class="(lyric-word[^"]*)"><span class="lyric-chord" aria-hidden="true">([^<]*)<\/span>(?:<span>([^<]*)<\/span>)?/g)].map((m) => [m[1], m[2].trim(), m[3] ?? ""]);
+    expect(words).toEqual([
+      ["lyric-word", "C", "hold"],
+      ["lyric-word lyric-pause", "G", ""],
+      ["lyric-word lyric-pause lyric-word-ahead", "F", ""],
+      ["lyric-word lyric-word-ahead", "", "on"],
+    ]);
+  });
 });
 
 describe("play along: after the interface review", () => {

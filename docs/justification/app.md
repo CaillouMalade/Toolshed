@@ -2958,7 +2958,15 @@ running app or a screen reader.
   and each line button is named "0:12, When I find; chords A, Em". Writing that test found a bug:
   a chord that changes in the last half second of a line, after its last word, was drawn over that
   word instead of on the next line (`timeline.ts chordsOverLine`). Test: `playalong.test.tsx`,
-  `timeline.test.ts`.
+  `timeline.test.ts`. (2026-12-25: a word held one chord, so of two changes over one word the
+  later replaced the earlier: with words at 0 and 3 s and chords at 0, 1 and 2 s, one was lost.
+  Now a word carries the change nearest its start, and every other change gets its own place in
+  the line, in order of time, with no text under it. It is paler until its time comes, like the
+  words, and the line's spoken name lists every chord. A change belongs to one line only.
+  *Alternative:* two chords stacked over one word, which hides when the second one comes. A
+  change more than 1 s after a line's last word is still not drawn in the lyrics; the chord
+  strip shows it. Checked on 200 generated songs in `timeline.test.ts`, and in the browser
+  preview with that example.)
 - **M1. Focus dropped to the page, silently, at every stage of a separation.** One status region,
   always on the page (`runAnnounce.ts`), says "Separating x.", "Ready: 6 parts in the mixer.",
   "Stopped." or the error's title and message, and the new screen's heading takes the focus when

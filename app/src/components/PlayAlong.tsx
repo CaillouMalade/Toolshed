@@ -801,7 +801,7 @@ function LyricsSection({
   const lines = lyrics?.lines ?? NONE;
   const placed = useMemo(() => {
     const ends = lineEnds(lines);
-    return lines.map((l, i) => chordsOverLine(l, ends[i], chords, name));
+    return lines.map((l, i) => chordsOverLine(l, ends[i], chords, name, i === lines.length - 1));
   }, [lines, chords, name]);
   const withChords = chords.length > 0;
   const opens = useMemo(() => sectionOpenedBy(lines, sections), [lines, sections]);
@@ -968,7 +968,7 @@ export function DownloadQuestion({
  * among them (an "A" chord read as the word "a").
  */
 export function lyricLineName(time: string, words: readonly { text: string; chord?: string | null }[], withChords: boolean): string {
-  const text = words.map((w) => w.text).join(" ");
+  const text = words.map((w) => w.text).filter(Boolean).join(" "); // a chord between words has no text
   const chords = withChords ? words.map((w) => w.chord).filter((c): c is string => !!c && c.trim() !== "") : [];
   return `${time}, ${text}${chords.length > 0 ? `; chords ${chords.join(", ")}` : ""}`;
 }

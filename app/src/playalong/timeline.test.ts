@@ -110,7 +110,80 @@ describe("chords over lyric lines", () => {
     expect(chordsOverLine(line, 4.1, chords, name).map((w) => w.chord)).toEqual([null, "Am"]);
     // A change during the line's last word still goes on it.
     const longer: LyricLine = { ...line, words: [{ start: 1, end: 1.5, text: "la" }, { start: 3.8, end: 4.3, text: "la" }] };
-    expect(chordsOverLine(longer, 6, chords, name).map((w) => w.chord)).toEqual(["Am", "F"]);
+    // Am changes at 2.0, half a second after the first "la" stopped: a place of its own between them.
+    expect(chordsOverLine(longer, 6, chords, name).map((w) => [w.text, w.chord, w.start])).toEqual([["la", null, 1], ["", "Am", 2], ["la", "F", 3.8]]);
+  });
+
+  const at = (list: [number, string][], end = 100): ChordSegment[] =>
+    list.map(([start, label], i) => seg(start, list[i + 1]?.[0] ?? end, label === "N" ? null : 0, label === "N" ? null : "maj", label));
+  const placed = (words: [number, number, string][], lineEnd: number, list: [number, string][], last = false) =>
+    chordsOverLine(
+      { start: words[0][0], end: words[words.length - 1][1], text: words.map((w) => w[2]).join(" "), words: words.map(([start, end, text]) => ({ start, end, text })) },
+      lineEnd, at(list), name, last,
+    ).map((w) => [w.text, w.chord, w.start]);
+
+  it("keeps every change over a held word or a pause, each at its own time", () => {
+    const three: [number, string][] = [[0, "C"], [1, "G"], [2, "Am"]];
+    const want = [["hold", "C", 0], ["", "G", 1], ["", "Am", 2], ["on", null, 3]];
+    expect(placed([[0, 3, "hold"], [3, 3.5, "on"]], 5, three)).toEqual(want); // held up to the next word
+    expect(placed([[0, 0.5, "hold"], [3, 3.5, "on"]], 5, three)).toEqual(want); // a pause between them
+  });
+
+  it("keeps two quick changes around one word in order: the nearest on it, the other beside it", () => {
+    const words: [number, number, string][] = [[0, 0.5, "one"], [2, 2.6, "two"]];
+    expect(placed(words, 5, [[0, "C"], [1.7, "G"], [1.95, "Am"]])).toEqual([["one", "C", 0], ["", "G", 1.7], ["two", "Am", 2]]);
+    expect(placed(words, 5, [[0, "C"], [2.05, "G"], [2.4, "Am"]])).toEqual([["one", "C", 0], ["two", "G", 2], ["", "Am", 2.4]]);
+  });
+
+  it("lets a chord from long before the line give way to a change as the line starts", () => {
+    const words: [number, number, string][] = [[4, 4.5, "one"], [5, 5.5, "two"]];
+    expect(placed(words, 8, [[0, "C"], [4.1, "G"]])).toEqual([["one", "G", 4], ["two", null, 5]]);
+    // One that changed just before the line was left to it by the line before: both are kept.
+    expect(placed(words, 8, [[3.7, "C"], [4.1, "G"]])).toEqual([["one", "C", 4], ["", "G", 4.1], ["two", null, 5]]);
+  });
+
+  it("leaves to the next line only what that line shows, and nothing after the last line", () => {
+    const words: [number, number, string][] = [[0, 0.5, "one"], [2, 3.9, "two"]];
+    // Two changes in the last half second: the next line (at 4.0) starts on Am; G would be lost.
+    expect(placed(words, 4, [[0, "C"], [3.6, "G"], [3.8, "Am"]])).toEqual([["one", "C", 0], ["two", null, 2], ["", "G", 3.6]]);
+    expect(placed(words, 4, [[0, "C"], [3.6, "G"], [3.8, "N"]])).toEqual([["one", "C", 0], ["two", null, 2], ["", "G", 3.6]]);
+    expect(placed(words, 3.9, [[0, "C"], [3.6, "G"], [4.5, "F"]], true)).toEqual([["one", "C", 0], ["two", null, 2], ["", "G", 3.6], ["", "F", 4.5]]);
+  });
+
+  it("shows every change in sung time exactly once, in order, whatever the lines and chords", () => {
+    let s = 7;
+    const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let song = 0; song < 200; song++) {
+      let t = rnd();
+      const lines: LyricLine[] = [];
+      for (let l = 0; l < 6; l++) {
+        const words = Array.from({ length: 1 + Math.floor(rnd() * 6) }, (_, i) => {
+          const start = t;
+          t += 0.1 + rnd() * (rnd() < 0.2 ? 3 : 0.5);
+          const end = start + (t - start) * (0.3 + 0.7 * rnd());
+          return { start, end, text: `w${l}.${i}` };
+        });
+        lines.push({ start: words[0].start, end: words[words.length - 1].end, text: words.map((w) => w.text).join(" "), words });
+        t += rnd() * 0.8;
+      }
+      const list: [number, string][] = [];
+      for (let c = lines[0].start + 0.01, i = 0; c < t; c += 0.05 + rnd() * 2, i++) list.push([c, `X${i}`]);
+      const ends = lineEnds(lines);
+      const all = lines.map((l, i) => chordsOverLine(l, ends[i], at(list), name, i === lines.length - 1));
+      all.forEach((out, i) => {
+        expect(out.filter((w) => w.text).map((w) => w.text).join(" ")).toBe(lines[i].text);
+        const starts = out.map((w) => w.start);
+        expect(starts).toEqual([...starts].sort((a, b) => a - b));
+        for (const w of out) if (w.chord) expect(Math.abs(w.start - list[Number(w.chord.slice(1))][0]) <= 0.6 || w.start === lines[i].start).toBe(true);
+      });
+      const shown = new Set(all.flat().map((w) => w.chord));
+      // Only the band's turn (over 1 s after the last word, still the documented rule) may be left out.
+      const sung = ([c]: [number, string]) => c <= lines.filter((l) => l.start <= c).at(-1)!.end + 1;
+      expect(list.filter((c) => sung(c) && !shown.has(c[1]))).toEqual([]);
+      // In order through the song; a chord in force may be repeated on a new line, never go back.
+      const order = all.flat().flatMap((w) => (w.chord ? [Number(w.chord.slice(1))] : []));
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+    }
   });
 
   it("works with no chords and ends lines at the next one", () => {

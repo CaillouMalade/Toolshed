@@ -561,14 +561,14 @@ const LyricLineView = memo(function LyricLineView({
       <span className="lyric-words">
         {words.map((w, j) => (
           <Fragment key={j}>
-            {j > 0 && " "}
-            <span className={current && j >= ahead ? "lyric-word lyric-word-ahead" : "lyric-word"}>
+            {j > 0 && w.text && " "}
+            <span className={`lyric-word${w.text ? "" : " lyric-pause"}${current && j >= ahead ? " lyric-word-ahead" : ""}`}>
               {withChords && (
                 <span className="lyric-chord" aria-hidden="true">
                   {w.chord ?? " "}
                 </span>
               )}
-              <span>{w.text}</span>
+              {w.text && <span>{w.text}</span>}
             </span>
           </Fragment>
         ))}

@@ -3160,3 +3160,12 @@ folder with a `result.json`. See `docs/justification/app.md` 23.1. The mock engi
 
 Checks: `cargo test --workspace --locked -j 2` passed 194 tests with three ignored, on the GNU
 toolchain, not CI's MSVC. The Android copy of the guard in `mobile/mod.rs` was not compiled.
+
+### Every chord change over a lyric line is drawn
+
+A word could show one chord, so a second change over a held word replaced the first. Each other
+change now has its own place in the line. See `docs/justification/app.md`, H1.
+
+Checks: `npm run typecheck` passed; `npm test -- --maxWorkers=2` passed 1,117 tests with one
+skipped; the run with both beta flags passed 54. In the browser preview, words at 0 and 3 s with
+chords at 0, 1 and 2 s showed all three chords, each lit at its time while playing.
