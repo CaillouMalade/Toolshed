@@ -3169,3 +3169,22 @@ change now has its own place in the line. See `docs/justification/app.md`, H1.
 Checks: `npm run typecheck` passed; `npm test -- --maxWorkers=2` passed 1,117 tests with one
 skipped; the run with both beta flags passed 54. In the browser preview, words at 0 and 3 s with
 chords at 0, 1 and 2 s showed all three chords, each lit at its time while playing.
+
+### Word times from the voice, for held words and breaths too
+
+`playalong/wordtimes.py` now finds the best path of a line's words through the vocal onsets
+instead of snapping an even share. Word times in an enhanced LRC are kept, and an unreadable
+vocal part falls back to syllables. Contract (`lyrics.json`, schema stays 1): `word_times` is
+also `null` when the LRC timed every word, because nothing was estimated. `BRIDGE_CHORDS` went
+from 0.5 to 0.55. Method and table: `docs/justification/engine.md` 22.3 and 22.4.
+
+On generated singing (2,904 words, seeds not used for tuning) the median error went from 0.160
+to 0.011 s, and the words within 0.15 s from 49 to 88 %. Legato with 15 % bleed has a worse
+median (0.021 to 0.046 s). Singing with several notes a syllable stays weak (64 to 70 % within
+0.15 s). No real singing was measured. Saved lyrics keep their old times until fetched again.
+
+Checks: `python -m pytest -q -m "not slow"` passed 408 tests, 7 skipped and 9 failed, in a
+borrowed Python 3.13 with newer libraries, not the locked 3.12 environment. The nine failures
+need packages missing there (`faster_whisper`, `yt_dlp`, `deno`, `rotary_embedding_torch`), and
+`test_fast_roformer.py` was left out for the same reason. `eval_sections.py` was not run (it writes
+audio and the disk was nearly full), so the table in 22.4 predates the new threshold.

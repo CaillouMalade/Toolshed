@@ -6,19 +6,56 @@ from __future__ import annotations
 import difflib
 import re
 import unicodedata
+from typing import Callable
 
 _TIME = re.compile(r"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]")
+_WORD_TIME = re.compile(r"<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>")  # "enhanced" LRC: a time before a word
 _TAG = re.compile(r"^\[[a-zA-Z]+:.*\]$")  # [ar:...], [ti:...], [offset:...]
 _OFFSET = re.compile(r"^\[offset:\s*([+-]?\d+)\]$", re.IGNORECASE)
 
 MIN_ALIGNED_SHARE = 0.3  # below this share of matched words, plain lyrics are not used
 
 
+def _seconds(m: re.Match) -> float:
+    frac = m.group(3) or "0"
+    return int(m.group(1)) * 60 + int(m.group(2)) + int(frac) / (10 ** len(frac))
+
+
+def _timed_words(text: str, offset: float) -> tuple[str, list[dict] | None]:
+    """An LRC line's text without its `<mm:ss.xx>` word times, and its words with them when every
+    word has one (`end` is None for a last word with no time after it). A time inside a word
+    is a syllable's: the word keeps its first."""
+    tags = list(_WORD_TIME.finditer(text))
+    if not tags:
+        return text, None
+    plain = " ".join(_WORD_TIME.sub("", text).split())
+    words: list[dict] = []
+    complete = not text[: tags[0].start()].strip()
+    joined = False
+    for i, m in enumerate(tags):
+        chunk = text[m.end(): tags[i + 1].start() if i + 1 < len(tags) else len(text)]
+        at = round(max(0.0, _seconds(m) - offset), 3)
+        if words and words[-1]["end"] is None:
+            words[-1]["end"] = at
+        parts = chunk.split()
+        if not parts:
+            joined = False
+            continue
+        if joined and not chunk[0].isspace():
+            words[-1] |= {"text": words[-1]["text"] + parts[0], "end": None}
+        else:
+            words.append({"start": at, "end": None, "text": parts[0]})
+        complete = complete and len(parts) == 1
+        joined = not chunk[-1].isspace()
+    return plain, words if complete and words else None
+
+
 def parse_lrc(text: str) -> list[dict]:
     """LRC text to lines [{start, end, text}] sorted by time. A line with several time tags
     is repeated at each. `end` is the next line's start (the last line ends 5 s later, or at
-    an empty-line marker). The `[offset:ms]` tag is applied (positive = earlier)."""
-    stamped: list[tuple[float, str]] = []
+    an empty-line marker). The `[offset:ms]` tag is applied (positive = earlier). `words` is None
+    unless the line times every word itself."""
+    stamped: list[tuple[float, str, list[dict] | None]] = []
     offset = 0.0
     for raw in text.splitlines():
         raw = raw.strip()
@@ -30,17 +67,21 @@ def parse_lrc(text: str) -> list[dict]:
         times = list(_TIME.finditer(raw))
         if not times:
             continue
-        words = raw[times[-1].end():].strip()
-        for m in times:
-            frac = m.group(3) or "0"
-            seconds = int(m.group(1)) * 60 + int(m.group(2)) + int(frac) / (10 ** len(frac))
-            stamped.append((max(0.0, seconds - offset), words))
+        words, timed = _timed_words(raw[times[-1].end():].strip(), offset)
+        for m in times:  # a line sung several times is only word-timed for one of them
+            stamped.append((max(0.0, _seconds(m) - offset), words, timed if len(times) == 1 else None))
     stamped.sort(key=lambda x: x[0])
     lines = []
-    for i, (start, words) in enumerate(stamped):
+    for i, (start, words, timed) in enumerate(stamped):
         end = stamped[i + 1][0] if i + 1 < len(stamped) else start + 5.0
         if words:
-            lines.append({"start": round(start, 3), "end": round(max(end, start), 3), "text": words, "words": None})
+            start, end = round(start, 3), round(max(end, start), 3)
+            if timed and timed[-1]["end"] is None:
+                timed[-1]["end"] = max(end, timed[-1]["start"])
+            # Word times outside their own line are not to be trusted.
+            if timed and not (start - 0.5 <= timed[0]["start"] and timed[-1]["start"] <= end):
+                timed = None
+            lines.append({"start": start, "end": end, "text": words, "words": timed})
     return lines
 
 
@@ -59,11 +100,13 @@ def tokens(line: str) -> list[str]:
     return [t for t in line.split() if norm_word(t)]
 
 
-def align_plain(lines: list[str], heard: list[dict], duration: float) -> tuple[list[dict], float]:
+def align_plain(lines: list[str], heard: list[dict], duration: float,
+                place: Callable[[list[str], float, float], list[float] | None] | None = None) -> tuple[list[dict], float]:
     """Time plain lyric lines with transcribed words [{start, end, text}].
 
     The two word sequences are matched (difflib, on normalised words); matched lyric words take
-    the heard word's time, the others are placed linearly between their matched neighbours.
+    the heard word's time. The others go between their matched neighbours: where `place` (texts,
+    the end of the word before, the start of the word after) hears them, else linearly.
     Returns (lines [{start, end, text, words}], share of lyric words matched)."""
     lyric = [(li, t) for li, line in enumerate(lines) for t in tokens(line)]
     if not lyric:
@@ -101,6 +144,10 @@ def align_plain(lines: list[str], heard: list[dict], duration: float) -> tuple[l
                 starts[i] = min(duration, times[prev][1] + 0.4 * (i - prev - 1))
             else:
                 starts[i] = max(0.0, times[nxt][0] - 0.4 * (nxt - i))
+        for prev, nxt in zip(anchors, anchors[1:]):
+            found = place([t for _, t in lyric[prev + 1: nxt]], times[prev][1], times[nxt][0]) if place and nxt > prev + 1 else None
+            if found:
+                starts[prev + 1: nxt] = found
     # Keep the sequence non-decreasing (a stray match must not send a word back in time).
     for i in range(1, len(starts)):
         starts[i] = max(starts[i], starts[i - 1])

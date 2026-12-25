@@ -3,6 +3,7 @@
 1. When the artist and the title are known, LRCLIB (lrclib.net, a free lyrics database with no
    key) is asked first. Synced lyrics (LRC) are used as they are; LRC times lines only, so
    each word's time is estimated from the vocal stem (wordtimes.py), for the chords over it.
+   An LRC that times its words too keeps those times.
 2. Otherwise the vocal stem is transcribed with Whisper (faster-whisper, model `small`), with
    a time for every word.
 3. When LRCLIB only has plain lyrics (no times), the words Whisper heard give them their times
@@ -36,7 +37,7 @@ from ..links.errors import LinkError
 from ..links.http import http_status_error, network_error
 from . import common, sections
 from .lrc import MIN_ALIGNED_SHARE, align_plain, lines_from_segments, norm_word, parse_lrc, plain_lines
-from .wordtimes import time_words
+from .wordtimes import NO_VOICE, Voice, has_times, listen, place_between, time_lines
 
 log = logging.getLogger(__name__)
 
@@ -259,12 +260,13 @@ def run_lyrics(run_dir: Path, reporter: common.PlayAlongReporter, artist: str | 
             return _write(run, payload, reporter, t0)
         if entry.get("syncedLyrics"):
             lines = parse_lrc(entry["syncedLyrics"])
-            vocals = None
-            if "vocals" in run.stem_names and run.stem_present("vocals"):
+            estimated = not all(has_times(ln["words"]) for ln in lines)
+            voice = NO_VOICE
+            if estimated and "vocals" in run.stem_names and run.stem_present("vocals"):
                 reporter.update("analyse", 0, "Timing the words with the vocals")
-                vocals = common.load_mono(run, ["vocals"], WHISPER_SR)
-            payload |= {"source": "lrclib", "lines": time_words(lines, vocals, WHISPER_SR),
-                        "word_times": "vocals" if vocals is not None else "syllables"}
+                voice = _hear(run)
+            how = "vocals" if len(voice.level) else "syllables"
+            payload |= {"source": "lrclib", "lines": time_lines(lines, voice), "word_times": how if estimated else None}
             return _write(run, payload, reporter, t0)
         plain = plain_lines(entry.get("plainLyrics") or "") or None
     elif source == "lrclib":
@@ -306,7 +308,8 @@ def run_lyrics(run_dir: Path, reporter: common.PlayAlongReporter, artist: str | 
     payload["transcriber"] = {"name": "faster-whisper", "model": WHISPER_MODEL, "device": dev, **info}
     heard = [w for s in segments for w in s["words"]]
     if plain:
-        lines, share = align_plain(plain, heard, duration)
+        voice = listen(audio, WHISPER_SR)
+        lines, share = align_plain(plain, heard, duration, lambda texts, a, b: place_between(texts, a, b, voice))
         payload["aligned_share"] = share
         if share >= MIN_ALIGNED_SHARE:
             payload |= {"source": "lrclib_timed", "lines": lines}
@@ -315,6 +318,16 @@ def run_lyrics(run_dir: Path, reporter: common.PlayAlongReporter, artist: str | 
                            "so these are the transcribed words.")
     payload |= {"source": "transcribed", "lines": lines_from_segments(segments)}
     return _write(run, payload, reporter, t0)
+
+
+def _hear(run: common.Run) -> Voice:
+    """What the run's vocal stem says about the singing. A stem that cannot be read costs the
+    words' times, not the lyrics."""
+    try:
+        return listen(common.load_mono(run, ["vocals"], WHISPER_SR), WHISPER_SR)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("the vocal part could not be read, words are timed by syllables: %s", exc)
+        return NO_VOICE
 
 
 def _write(run: common.Run, payload: dict, reporter: common.PlayAlongReporter, t0: float) -> Path:

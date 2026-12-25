@@ -45,7 +45,9 @@ STANZA_GAP_S = 3.0  # a pause this long between two sung lines starts a new bloc
 LINE_SIMILAR = 0.85  # two lines with this share of their words in common, in order, are the same line
 BLOCK_SIMILAR = 0.5  # two repeated blocks sharing this share of their lines are the same part
 UNSUNG_DB = 8.0  # a gap is unsung when the vocal part is this much quieter there than in the lines
-BRIDGE_CHORDS = 0.5  # a bridge shares less than this of its chords with every verse
+# A bridge shares less than this of its chords with every verse. Half of them (two chords of
+# four) is still a bridge: the margin is for where the singing is heard to stop.
+BRIDGE_CHORDS = 0.55
 LABELS = ("Intro", "Verse", "Chorus", "Bridge", "Instrumental", "Outro")
 
 

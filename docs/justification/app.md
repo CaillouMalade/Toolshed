@@ -3382,7 +3382,8 @@ and what only a Mac can confirm. The engine side (key, chords, word times, secti
    from the vocal part (voiced spans shared by syllables, snapped to onsets): on generated singing
    the median word-start error falls from 0.955 s to 0.009 s clean, 0.012 s with 15 % bleed, 0.122 s
    with 30 % (`eval/eval_wordtimes.py`). Without word times the app spreads words by syllables, and
-   a change in the gap after a line no longer lands on its last word (`engine.md` 22.3).
+   a change in the gap after a line no longer lands on its last word (`engine.md` 22.3, which has
+   the rule and numbers that replaced these on 2026-12-25).
 
 **Features**
 

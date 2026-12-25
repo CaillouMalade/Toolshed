@@ -846,8 +846,10 @@ reader does changes. V3 is on by default since 0.5.0-beta.1. Use `chords --no-v3
 
 - `source`: `lrclib` (synced lyrics from lrclib.net, used as published; LRC times lines only,
   so since engine 0.3.0 each word's time is estimated and `word_times` says from what: `vocals`
-  (where the vocal stem is sung: the line's voiced span shared by syllables, each word moved to
-  the nearest vocal onset) or `syllables` (no vocal stem); before 0.3.0 `words` was `null`),
+  (from the vocal stem: where the line is sung, its vocal onsets and the words' syllables) or
+  `syllables` (no vocal stem, or one that cannot be read); before 0.3.0 `words` was `null`. Since
+  2026-12-25, times the LRC gives to words (`<mm:ss.xx>`) are kept as published, and
+  `word_times` is `null` when it timed them all),
   `lrclib_timed` (lrclib.net had the text without times: each word was given the time
   Whisper heard it at; `aligned_share` is the share of words matched), or `transcribed`
   (Whisper's own words, from the vocal stem).

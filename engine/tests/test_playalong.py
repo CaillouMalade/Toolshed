@@ -494,6 +494,130 @@ def test_words_of_synced_lines_are_timed_with_the_voice():
     assert np.median(spread_errors) > 0.5
 
 
+def lrc_of(truth: list[dict]) -> list[dict]:
+    """The true lines as an LRC gives them: line starts only."""
+    return [{"start": l["start"], "end": truth[i + 1]["start"] if i + 1 < len(truth) else l["start"] + 8,
+             "text": l["text"], "words": None} for i, l in enumerate(truth)]
+
+
+def start_errors(truth: list[dict], timed: list[dict]) -> np.ndarray:
+    return np.array([abs(g["start"] - w["start"]) for t, l in zip(truth, timed) for w, g in zip(t["words"], l["words"])])
+
+
+@pytest.mark.parametrize("style, median, share", [
+    # The rule before (one even spread, then the nearest onset) had 0.56 s and 26 % within
+    # 0.15 s on held words, 0.29 s and 37 % on melisma, 0.32 s and 36 % on breaths.
+    ("held", 0.05, 0.85), ("melisma", 0.12, 0.5), ("legato", 0.05, 0.8), ("breaths", 0.05, 0.9),
+])
+def test_words_are_found_through_held_notes_breaths_and_legato(style, median, share):
+    errors = []
+    for seed in (201, 202, 203):
+        audio, truth = ts.sung_lines(seed, style=style)
+        timed = wt.time_words(lrc_of(truth), audio, ts.SR)
+        for line in timed:
+            starts = [w["start"] for w in line["words"]]
+            assert starts == sorted(starts) and all(w["end"] >= w["start"] for w in line["words"])
+            assert starts[0] >= line["start"] - 1e-6 and line["words"][-1]["end"] <= line["end"] + 1e-6
+        errors.append(start_errors(truth, timed))
+    errors = np.concatenate(errors)
+    assert np.median(errors) < median and np.mean(errors < 0.15) > share
+
+
+def test_the_band_left_in_the_vocal_part_does_not_move_the_words():
+    audio, truth = ts.sung_lines(204)
+    rng = np.random.default_rng(0)
+    t = np.arange(len(audio)) / ts.SR
+    band = 0.05 * (np.sin(2 * np.pi * 110 * t) + np.sin(2 * np.pi * 165 * t))  # 12 dB under the voice, all along
+    for at in np.arange(0, len(audio) / ts.SR - 0.2, 0.5):  # a hit on every beat, also between the lines
+        ts.place(band, 0.15 * ts.noise_burst(ts.SR, 0.1, 40, rng), float(at), ts.SR)
+    timed = wt.time_words(lrc_of(truth), (audio + band).astype(np.float32), ts.SR)
+    errors = start_errors(truth, timed)
+    assert np.median(errors) < 0.05 and np.mean(errors < 0.15) > 0.8
+    # A line still ends with its singer, not with the band.
+    assert np.median([abs(g["words"][-1]["end"] - l["words"][-1]["end"]) for l, g in zip(truth, timed)]) < 0.15
+
+
+def test_a_word_before_a_pause_ends_with_the_voice():
+    audio, truth = ts.sung_lines(205, style="breaths")
+    timed = wt.time_words(lrc_of(truth), audio, ts.SR)
+    gaps = [(g["end"], w["end"]) for t, l in zip(truth, timed) for w, g, after in zip(t["words"], l["words"], t["words"][1:])
+            if after["start"] - w["end"] > 0.4]
+    assert len(gaps) == len(truth)
+    assert np.median([abs(got - true) for got, true in gaps]) < 0.1
+
+
+def test_word_times_that_are_already_there_are_kept():
+    audio, truth = ts.sung_lines(206)
+    lines = lrc_of(truth)
+    given = [{"start": lines[1]["start"] + 0.31 * k, "end": lines[1]["start"] + 0.31 * k + 0.2, "text": w}
+             for k, w in enumerate(lines[1]["text"].split())]
+    lines[1]["words"] = given
+    lines[2]["words"] = [{"start": 5.0, "end": 5.0, "text": w} for w in lines[2]["text"].split()]  # all at once: no times
+    timed = wt.time_words(lines, audio, ts.SR)
+    assert timed[1] is lines[1] and timed[1]["words"] is given
+    assert start_errors(truth[2:3], timed[2:3]).max() < 0.5
+    assert not wt.has_times([{"start": 2.0, "end": 2.5}, {"start": 1.0, "end": 1.5}])
+    assert not wt.has_times([{"start": float("nan"), "end": 1.0}]) and not wt.has_times([{"text": "x"}])
+
+
+def test_words_a_transcription_missed_are_found_in_the_voice():
+    """Plain lyrics timed with the words heard: the ones between two heard words come from the
+    voice there, not from an even spread."""
+    linear, placed = [], []
+    for seed in (207, 208, 209):
+        audio, truth = ts.sung_lines(seed, style="held")
+        words = [w for l in truth for w in l["words"]]
+        rng = np.random.default_rng(seed)
+        kept = np.array([0 < i < len(words) - 1 and rng.random() < 0.5 for i in range(len(words))])
+        heard = [w | {"text": f"{w['text']}{i}"} for i, w in enumerate(words) if not kept[i]]
+        numbered = iter(f"{w['text']}{i}" for i, w in enumerate(words))
+        plain = [" ".join(next(numbered) for _ in l["words"]) for l in truth]
+        voice = wt.listen(audio, ts.SR)
+        place = lambda texts, a, b: wt.place_between([t.rstrip("0123456789") for t in texts], a, b, voice)  # noqa: E731
+        for how, out in ((None, linear), (place, placed)):
+            lines, share = lrc.align_plain(plain, heard, len(audio) / ts.SR, how)
+            got = np.array([w["start"] for l in lines for w in l["words"]])
+            true = np.array([w["start"] for w in words])
+            assert np.array_equal(got[~kept], true[~kept])  # what was heard stays where it was heard
+            assert np.all(np.diff(got) >= 0) and 0.3 < share < 1
+            out.extend(np.abs(got - true)[kept])
+    assert np.median(placed) < 0.06 and np.median(placed) < 0.25 * np.median(linear)
+
+
+def test_a_vocal_part_that_cannot_be_used_costs_only_the_word_times(tmp_path, monkeypatch):
+    lines = [{"start": 1.0, "end": 4.0, "text": "remember the night", "words": None}]
+    want = wt.time_words(lines, None, 16000)
+    audio = np.zeros(5 * 16000, dtype=np.float32)
+    assert wt.time_words(lines, audio, 16000) == want
+    audio[16000] = np.nan
+    assert wt.time_words(lines, audio, 16000) == want
+    monkeypatch.setattr(wt, "_listen", lambda *a: 1 / 0)
+    assert wt.time_words(lines, audio, 16000) == want
+
+    run = vocal_run(tmp_path)
+    entry = {"id": 9, "artistName": "The Band", "trackName": "Song", "duration": 8.0, "syncedLyrics": "[00:01.00]One more\n[00:03.00]Two"}
+    monkeypatch.setattr(ly.common, "load_mono", lambda *a, **k: (_ for _ in ()).throw(OSError("unreadable")))
+    out = json.loads(ly.run_lyrics(run, reporter(), "The Band", "Song", get=lambda url: entry).read_text(encoding="utf-8"))
+    assert out["word_times"] == "syllables" and all(l["words"] for l in out["lines"])
+
+
+def test_an_lrc_that_times_its_words_keeps_them(tmp_path):
+    synced = ("[offset:+500]\n[00:01.50]<00:01.50>Hel<00:01.80>lo <00:02.10>big <00:02.60>world<00:03.00>\n"
+              "[00:04.50]<00:04.50>two words <00:05.00>here\n[00:06.50]plain")
+    lines = lrc.parse_lrc(synced)
+    assert [l["text"] for l in lines] == ["Hello big world", "two words here", "plain"]
+    assert lines[0]["words"] == [{"start": 1.0, "end": 1.6, "text": "Hello"}, {"start": 1.6, "end": 2.1, "text": "big"},
+                                 {"start": 2.1, "end": 2.5, "text": "world"}]
+    assert lines[1]["words"] is None and lines[2]["words"] is None  # a time for only some of its words
+    assert lrc.parse_lrc("[00:09.00]<00:01.00>wrong <00:02.00>place")[0]["words"] is None
+
+    run = vocal_run(tmp_path)
+    entry = {"id": 9, "artistName": "The Band", "trackName": "Song", "duration": 8.0, "syncedLyrics": synced.splitlines()[1]}
+    out = json.loads(ly.run_lyrics(run, reporter(), "The Band", "Song", get=lambda url: entry).read_text(encoding="utf-8"))
+    assert checks.check_lyrics(out) == []
+    assert out["word_times"] is None and out["lines"][0]["words"][0] == {"start": 1.5, "end": 2.1, "text": "Hello"}
+
+
 def test_a_line_with_no_voice_is_timed_by_syllables():
     lines = [{"start": 2.0, "end": 9.0, "text": "remember the night", "words": None}]
     words = wt.time_words(lines, np.zeros(10 * 16000, dtype=np.float32), 16000)[0]["words"]

@@ -2109,32 +2109,59 @@ words by letters over the time to the next line, so a chord change was put under
 word happened to be there. v0.3 (`playalong/wordtimes.py`) times the words from the vocal stem
 when there is one:
 
-1. The voice's activity: the RMS of the vocal stem in 10 ms frames, voiced above 12 % of the
-   stem's loud level (its 95th percentile); and its onsets (librosa).
-2. Each line's sung span: from the line's start (or the first voiced frame, when the singer
-   comes in up to 1 s late) to the last voiced frame before the next line; a silence longer
-   than 0.7 s ends it.
-3. The words share the span by syllables (a vowel-group count), and each start snaps to an
-   onset within 0.18 s.
-4. A line with no voice under it, or a track with no vocal stem, gets the syllable share with
-   0.3 s a syllable from the line's start.
+1. **Where the voice is.** The RMS of the vocal stem in 10 ms frames, judged line by line: when
+   a line has a loud and a quiet layer at least 6 dB apart, the quiet one is what the separation
+   left of the band. Bursts under 80 ms are not words.
+2. **The sung span.** From the line's start (or the first voiced moment, when the singer comes
+   in up to 1 s late) to the silence that ends the line. A breath between words does not end it.
+3. **Places a word can start.** Vocal onsets (librosa) and the voice coming back after a
+   silence, each weighted by how far the voice dipped before it and how sharp it is.
+4. **The best path** through those places, one a word, in order (dynamic programming). A word
+   is expected to last its syllables' share of the voiced time. An onset can move it, a held
+   word may last longer, and a word with no onset near keeps the expected time. Where the voice
+   hardly dips between words, onsets are as likely the band's, so the shares weigh more.
+5. Without a voice under the line, or a vocal stem that can be read, the words get 0.3 s a
+   syllable from the line's start. Nothing here needs a network or a model.
 
-`lyrics.word_times` says which (`vocals`, `syllables`). In the app, a chord change more than
-1 s after a line's last word is no longer drawn over that word.
+Word times that already exist are kept: Whisper's, and those of an enhanced LRC
+(`<mm:ss.xx>`). Only the words Whisper missed are placed, between the two it heard around them.
 
-**Results** (`eval/eval_wordtimes.py`, 10 songs of `testsignals.sung_lines`, 489 words; the
-error of each word's start):
+`lyrics.word_times` says which (`vocals`, `syllables`, or null when the LRC timed every word).
+In the app, a chord change more than 1 s after a line's last word is not drawn in the lyrics.
 
-| rule | median | 90th percentile | within 0.15 s |
+**What changed on 2026-12-25.** The first rule shared the whole span by syllables and snapped
+each word to an onset within 0.18 s. One held word or one breath put every later word of the
+line outside that reach. *Alternatives:* a wider snap (picks the wrong onset); a forced aligner
+(a speech model of hundreds of MB, not on the phone, and trained on speech).
+
+**Results** (`uv run python eval/eval_wordtimes.py --songs 4 --first-seed 300`: 2,904 words of
+`testsignals.sung_lines` with seeds not used for tuning; the error of each word's start as
+median | 90th percentile | within 0.15 s; bleed is the band's share in the vocal stem):
+
+| singing | bleed | first rule | now |
 |---|---|---|---|
-| v0.2 (spread by letters) | 0.955 s | 2.265 s | 21 % |
-| v0.3, clean vocal stem | 0.009 s | 0.197 s | 86 % |
-| v0.3, 15 % bleed | 0.012 s | 0.229 s | 82 % |
-| v0.3, 30 % bleed | 0.122 s | 0.497 s | 54 % |
+| plain | 0 % | 0.010 s, 0.196 s, 84 % | 0.008 s, 0.024 s, 99 % |
+| plain | 15 % | 0.013 s, 0.197 s, 83 % | 0.010 s, 0.062 s, 99 % |
+| plain | 30 % | 0.076 s, 0.351 s, 64 % | 0.010 s, 0.074 s, 98 % |
+| held words | 0 % | 0.442 s, 1.347 s, 24 % | 0.010 s, 0.026 s, 97 % |
+| held words | 15 % | 0.455 s, 1.357 s, 25 % | 0.010 s, 0.137 s, 90 % |
+| held words | 30 % | 0.659 s, 1.531 s, 21 % | 0.010 s, 0.258 s, 87 % |
+| several notes a syllable | 0 % | 0.244 s, 0.642 s, 41 % | 0.013 s, 0.605 s, 70 % |
+| several notes a syllable | 15 % | 0.244 s, 0.621 s, 37 % | 0.019 s, 0.648 s, 68 % |
+| several notes a syllable | 30 % | 0.235 s, 0.691 s, 38 % | 0.025 s, 0.654 s, 64 % |
+| legato | 0 % | 0.010 s, 0.133 s, 90 % | 0.010 s, 0.134 s, 90 % |
+| legato | 15 % | 0.021 s, 0.169 s, 86 % | 0.046 s, 0.168 s, 86 % |
+| legato | 30 % | 0.128 s, 0.316 s, 54 % | 0.071 s, 0.197 s, 81 % |
+| breaths between words | 0 % | 0.402 s, 2.566 s, 33 % | 0.009 s, 0.026 s, 100 % |
+| breaths between words | 15 % | 0.432 s, 2.552 s, 32 % | 0.010 s, 0.068 s, 100 % |
+| breaths between words | 30 % | 0.264 s, 2.023 s, 37 % | 0.010 s, 0.093 s, 97 % |
+| **all** | | **0.160 s, 1.133 s, 49 %** | **0.011 s, 0.210 s, 88 %** |
 
-The generated singing has clear gaps between words; real singing runs words together, holds
-vowels and has backing vocals in the same stem, so these are an upper bound. Not measured on
-real songs (no synced-lyrics data set with word times and a licence that allows it was used).
+Legato with 15 % bleed has a worse median than before, and singing with several notes a syllable stays
+the weak case: a third of its words are more than 0.15 s off. The generator starts every syllable
+with an onset, which suits this rule. Real singing has backing vocals and reverb in the same
+stem, so read these as an upper bound. Not measured on real songs (no synced-lyrics data set with
+word times and a licence that allows it was used).
 
 ### 22.4 Sections: verse, chorus and the rest
 
@@ -2151,7 +2178,9 @@ has, and writes `playalong/sections.json` at the end of the chords and the lyric
    group by sung time that comes back at least twice, with two lines or more a time on average,
    is the Chorus. Other sung blocks
    are Verses, or a Bridge when one sits after the second chorus and before a last one and
-   shares less than half of its chord time with every verse.
+   shares less than 0.55 of its chord time with every verse. (0.5 until 2026-12-25: the more
+   accurate line ends of 22.3 moved a generated bridge just over it. Over 12 seeds 0.55 is equal
+   or better on each; the table below was measured with 0.5 and not run again.)
 2. **The vocal part.** Two bars or more with no singing make an Intro, an Outro or an
    Instrumental. "No singing" is relative: 8 dB under the vocal part's median level in the
    sung lines, since a separated vocal part still hears the band. A block ends where the voice

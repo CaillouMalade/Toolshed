@@ -568,11 +568,18 @@ _WORDS = ("love", "the", "river", "running", "home", "tonight", "and", "I", "rem
           "open", "window", "a", "summer", "evening", "we", "were", "dancing", "under", "lights")
 
 
-def sung_lines(seed: int, n_lines: int = 8, sr: int = SR) -> tuple[np.ndarray, list[dict]]:
+SINGING = ("plain", "held", "melisma", "legato", "breaths")
+
+
+def sung_lines(seed: int, n_lines: int = 8, sr: int = SR, style: str = "plain") -> tuple[np.ndarray, list[dict]]:
     """A voice singing lines of words, each syllable a vowel-like tone (a pitch with harmonics
     and a soft attack), short breaths between words, and 1.5 to 4 s of silence (the band's
     turn) between lines. Returns (audio, the true lines [{start, end, text, words}]); the LRC a
-    site publishes would carry each line's start only."""
+    site publishes would carry each line's start only.
+
+    `style` makes the words harder to place: `held` holds one word of each line and its last for
+    0.6 to 2 s more, `melisma` sings 2 to 4 more notes on its last vowel, `legato` runs the words together (soft attacks, no breath), `breaths` stops
+    for 0.4 to 1.1 s in the middle of a line."""
     from .wordtimes import syllables
 
     rng = np.random.default_rng(seed)
@@ -583,19 +590,29 @@ def sung_lines(seed: int, n_lines: int = 8, sr: int = SR) -> tuple[np.ndarray, l
         words = [str(w) for w in rng.choice(_WORDS, size=int(rng.integers(4, 9)))]
         line_words = []
         line_start = t
-        for w in words:
+        special = int(rng.integers(1, len(words) - 1)) if style != "plain" else -1
+        for wi, w in enumerate(words):
             w_start = t
-            for _syl in range(syllables(w)):
+            n_syl = syllables(w)
+            notes = n_syl + (int(rng.integers(2, 5)) if style == "melisma" and wi == special else 0)
+            for syl in range(notes):
                 dur = float(rng.uniform(0.18, 0.4))
+                if style == "held" and syl == n_syl - 1 and wi in (special, len(words) - 1):
+                    dur += float(rng.uniform(0.6, 2.0))
                 n = int(dur * sr)
                 tt = np.arange(n) / sr
                 f0 = midi_to_hz(int(rng.integers(57, 69)))
-                env = np.minimum(1, tt / 0.02) * np.minimum(1, (dur - tt) / 0.04)
+                attack, release = (0.05, 0.05) if style == "legato" else (0.02, 0.04)
+                env = np.minimum(1, tt / attack) * np.minimum(1, (dur - tt) / release)
                 sig = sum(np.sin(2 * np.pi * f0 * h * tt) / h for h in range(1, 6)) * env * 0.25
                 chunks.append((t, sig.astype(np.float32)))
-                t += dur + float(rng.uniform(0.01, 0.05))
+                # Legato: each vowel starts while the last one fades.
+                t += dur + (float(rng.uniform(0.01, 0.05)) if style != "legato" else -0.03)
             line_words.append({"start": round(w_start, 3), "end": round(t, 3), "text": w})
-            t += float(rng.uniform(0.03, 0.15))
+            if style != "legato":
+                t += float(rng.uniform(0.03, 0.15))
+            if style == "breaths" and wi == special:
+                t += float(rng.uniform(0.4, 1.1))
         lines.append({"start": round(line_start, 3), "end": round(t, 3), "text": " ".join(words), "words": line_words})
         t += float(rng.uniform(1.5, 4.0))
     audio = np.zeros(int((t + 1) * sr), dtype=np.float32)
