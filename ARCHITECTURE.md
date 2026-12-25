@@ -72,6 +72,7 @@ Without `--model`, the engine picks `bs_roformer_sw` on CUDA and `htdemucs_6s` e
 | `playalong/*.json` results | Engine | Chords, sections, tabs, drums, lyrics, and a beat cache |
 | `playalong/chord-sheet.txt`, `playalong/chord-edits.json` | App | User work; the engine must not write them |
 | `practice.json` | App | Practice memory |
+| `drills.json` | App | "Build up speed" ladders of the kept loops (`app/src/drills.ts`, checked again in `playalong.rs`) |
 
 The library sorts folders by what they hold:
 

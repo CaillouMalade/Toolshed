@@ -349,20 +349,24 @@ pub fn valid_practice(v: &serde_json::Value) -> bool {
 
 /// Read the track's practice file.
 pub fn load_practice(run_dir: &Path) -> PracticeLoad {
-    let path = run_dir.join(PRACTICE_FILE);
-    let meta = match std::fs::metadata(&path) {
+    load_user_file(&run_dir.join(PRACTICE_FILE), MAX_PRACTICE_BYTES, valid_practice)
+}
+
+/// A small JSON file of the user's in the run folder: absent, usable, or not (then left alone).
+fn load_user_file(path: &Path, max_bytes: usize, valid: fn(&serde_json::Value) -> bool) -> PracticeLoad {
+    let meta = match std::fs::metadata(path) {
         Ok(meta) => meta,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return PracticeLoad::None,
         Err(_) => return PracticeLoad::Invalid,
     };
-    if !meta.is_file() || meta.len() > MAX_PRACTICE_BYTES as u64 {
+    if !meta.is_file() || meta.len() > max_bytes as u64 {
         return PracticeLoad::Invalid;
     }
-    let Ok(bytes) = std::fs::read(&path) else {
+    let Ok(bytes) = std::fs::read(path) else {
         return PracticeLoad::Invalid;
     };
     match serde_json::from_slice::<serde_json::Value>(&bytes) {
-        Ok(file) if valid_practice(&file) => PracticeLoad::Ok { file },
+        Ok(file) if valid(&file) => PracticeLoad::Ok { file },
         _ => PracticeLoad::Invalid,
     }
 }
@@ -382,6 +386,66 @@ pub fn save_practice(run_dir: &Path, file: &serde_json::Value) -> Result<(), App
         return Err(AppError::new(ErrorKind::InvalidInput, "The practice file is too large to save."));
     }
     write_atomically(&run_dir.join(PRACTICE_FILE), &bytes)
+}
+
+// ---------- Practice drills ("Build up speed") ----------
+
+/// The track's speed ladders (app `drills.ts`), beside `practice.json` rather than in it: apps
+/// before the drills rebuild that file from what they know, and would drop them. Written by the
+/// app, never by the engine.
+pub const DRILLS_FILE: &str = "drills.json";
+const MAX_DRILLS_BYTES: usize = 64 * 1024;
+const MAX_DRILLS: usize = 12;
+/// Decimal speeds and times are compared with this much slack.
+const DRILL_SLACK: f64 = 1e-9;
+
+fn valid_drill(d: &serde_json::Value) -> bool {
+    let within = |key: &str, min: f64, max: f64| finite(d.get(key)).filter(|x| (min - DRILL_SLACK..=max + DRILL_SLACK).contains(x));
+    let (Some(from), Some(to), Some(now)) = (within("from_speed", 0.5, 1.5), within("to_speed", 0.5, 1.5), within("current_speed", 0.5, 1.5)) else {
+        return false;
+    };
+    let passes = d.get("passes_per_step").and_then(|x| x.as_u64()).filter(|n| (1..=16).contains(n));
+    let done = d.get("passes_at_speed").and_then(|x| x.as_u64());
+    d.get("id").and_then(|x| x.as_str()).is_some_and(|id| !id.is_empty() && id.len() <= 64)
+        && matches!((finite(d.get("start")), finite(d.get("end"))), (Some(a), Some(b)) if a >= 0.0 && b - a >= 0.25 - DRILL_SLACK)
+        && from <= now + DRILL_SLACK
+        && now <= to + DRILL_SLACK
+        && within("step", 0.01, 0.25).is_some()
+        && matches!((passes, done), (Some(all), Some(done)) if done < all)
+        && matches!(d.get("count_in").and_then(|x| x.as_str()), Some("every_pass" | "on_step"))
+        && d.get("best_speed").is_some_and(|b| b.is_null() || within("best_speed", 0.5, 1.5).is_some())
+        && d.get("updated_utc").and_then(|x| x.as_str()).is_some_and(|t| t.len() <= 64)
+}
+
+/// The file as the app writes it: schema 1, kind "drills", at most twelve, each with its own id.
+pub fn valid_drills(v: &serde_json::Value) -> bool {
+    let mut ids = std::collections::HashSet::new();
+    v.get("schema_version").and_then(|x| x.as_u64()) == Some(1)
+        && v.get("kind").and_then(|x| x.as_str()) == Some("drills")
+        && v.get("drills")
+            .and_then(|x| x.as_array())
+            .is_some_and(|ds| ds.len() <= MAX_DRILLS && ds.iter().all(|d| valid_drill(d) && ids.insert(d["id"].as_str())))
+}
+
+/// Read the track's drills.
+pub fn load_drills(run_dir: &Path) -> PracticeLoad {
+    load_user_file(&run_dir.join(DRILLS_FILE), MAX_DRILLS_BYTES, valid_drills)
+}
+
+/// Write the track's drills, under `save_practice`'s rules: a file this version cannot read is
+/// left as it is.
+pub fn save_drills(run_dir: &Path, file: &serde_json::Value) -> Result<(), AppError> {
+    if !valid_drills(file) {
+        return Err(AppError::new(ErrorKind::InvalidInput, "These drills cannot be saved: they are not in the expected form."));
+    }
+    if load_drills(run_dir) == PracticeLoad::Invalid {
+        return Err(AppError::new(ErrorKind::InvalidInput, "The track's drills file is not one this version can read; it was left as it is."));
+    }
+    let bytes = serde_json::to_vec(file).map_err(|e| AppError::new(ErrorKind::InvalidInput, e.to_string()))?;
+    if bytes.len() > MAX_DRILLS_BYTES {
+        return Err(AppError::new(ErrorKind::InvalidInput, "The drills file is too large to save."));
+    }
+    write_atomically(&run_dir.join(DRILLS_FILE), &bytes)
 }
 
 /// The page's last write before the window closes. The page writes asynchronously (a command), so
@@ -858,6 +922,24 @@ pub fn practice_save(app: tauri::AppHandle, run_dir: String, file: serde_json::V
     save_practice(&dir, &file)
 }
 
+/// The drills of the track in `run_dir` (`drills.json`).
+/// The phone has its own, over its library (mobile/playalong.rs).
+#[cfg(not(target_os = "android"))]
+#[tauri::command(async)]
+pub fn drills_load(app: tauri::AppHandle, run_dir: String) -> Result<PracticeLoad, AppError> {
+    let dir = checked_run_dir(&crate::runs_root(&app)?, Path::new(&run_dir))?;
+    Ok(load_drills(&dir))
+}
+
+/// Keep the drills of the track in `run_dir` (`drills.json`).
+/// The phone has its own, over its library (mobile/playalong.rs).
+#[cfg(not(target_os = "android"))]
+#[tauri::command(async)]
+pub fn drills_save(app: tauri::AppHandle, run_dir: String, file: serde_json::Value) -> Result<(), AppError> {
+    let dir = checked_run_dir(&crate::runs_root(&app)?, Path::new(&run_dir))?;
+    save_drills(&dir, &file)
+}
+
 /// Practice memory is on: tell the page before the window closes (see CloseGate).
 #[tauri::command]
 pub fn practice_watch_close(gate: tauri::State<'_, CloseGate>) {
@@ -1035,6 +1117,121 @@ mod tests {
         assert!(saved(&root.join("20261209-000000-generated").join("..").join("..").join("elsewhere")).is_err());
         assert!(!outside.join(PRACTICE_FILE).exists());
         assert!(!run.join("stems").join(PRACTICE_FILE).exists());
+    }
+
+    fn drills(over: serde_json::Value) -> serde_json::Value {
+        let mut d = serde_json::json!({"id": "d1", "start": 72.41, "end": 84.02, "from_speed": 0.70, "to_speed": 1.00, "step": 0.05,
+            "passes_per_step": 4, "count_in": "every_pass", "current_speed": 0.75, "passes_at_speed": 1, "best_speed": 0.70,
+            "updated_utc": "2026-12-25T06:40:00Z"});
+        for (k, x) in over.as_object().unwrap() {
+            d[k] = x.clone();
+        }
+        serde_json::json!({"schema_version": 1, "kind": "drills", "drills": [d]})
+    }
+
+    #[test]
+    fn drills_are_checked_saved_and_read_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let run = tmp.path().join("run");
+        finished_run(&run);
+        assert_eq!(load_drills(&run), PracticeLoad::None);
+        let good = drills(serde_json::json!({}));
+        save_drills(&run, &good).unwrap();
+        assert_eq!(load_drills(&run), PracticeLoad::Ok { file: good.clone() });
+        assert!(!run.join(format!(".{DRILLS_FILE}.part")).exists(), "the temporary file is renamed");
+        assert_eq!(load_practice(&run), PracticeLoad::None, "a file of its own");
+        for ok in [
+            serde_json::json!({"best_speed": null, "count_in": "on_step"}),
+            serde_json::json!({"start": 0, "end": 0.25}),
+            serde_json::json!({"start": 1.1, "end": 1.35}),
+            serde_json::json!({"from_speed": 0.5, "to_speed": 1.5, "current_speed": 1.5, "step": 0.25, "passes_per_step": 16, "passes_at_speed": 15}),
+            serde_json::json!({"from_speed": 0.75, "to_speed": 0.75, "step": 0.01, "passes_per_step": 1, "passes_at_speed": 0}),
+            serde_json::json!({"a_later_field": true}),
+        ] {
+            let v = drills(ok);
+            save_drills(&run, &v).unwrap();
+            assert_eq!(load_drills(&run), PracticeLoad::Ok { file: v });
+        }
+        save_drills(&run, &serde_json::json!({"schema_version": 1, "kind": "drills", "drills": []})).unwrap();
+        save_drills(&run, &good).unwrap();
+        let many = |n: usize| {
+            let one = good["drills"][0].clone();
+            let all: Vec<_> = (0..n)
+                .map(|i| {
+                    let mut d = one.clone();
+                    d["id"] = format!("d{i}").into();
+                    d
+                })
+                .collect();
+            serde_json::json!({"schema_version": 1, "kind": "drills", "drills": all})
+        };
+        assert!(valid_drills(&many(12)));
+        let mut twins = many(2);
+        twins["drills"][1]["id"] = "d0".into();
+        let mut bad = vec![
+            many(13),
+            twins,
+            serde_json::json!(null),
+            serde_json::json!({"schema_version": 2, "kind": "drills", "drills": []}),
+            serde_json::json!({"schema_version": 1, "kind": "practice", "drills": []}),
+        ];
+        bad.extend(
+            [
+                serde_json::json!({"id": ""}),
+                serde_json::json!({"start": -1.0}),
+                serde_json::json!({"start": 84.0}),
+                serde_json::json!({"end": null}),
+                serde_json::json!({"from_speed": 0.4}),
+                serde_json::json!({"from_speed": 0.8}),
+                serde_json::json!({"to_speed": 0.72}),
+                serde_json::json!({"to_speed": 1.6}),
+                serde_json::json!({"step": 0.0}),
+                serde_json::json!({"step": 0.3}),
+                serde_json::json!({"passes_per_step": 0}),
+                serde_json::json!({"passes_per_step": 17}),
+                serde_json::json!({"passes_per_step": 2.5}),
+                serde_json::json!({"passes_at_speed": 4}),
+                serde_json::json!({"passes_at_speed": -1}),
+                serde_json::json!({"count_in": "never"}),
+                serde_json::json!({"best_speed": "0.7"}),
+                serde_json::json!({"best_speed": 2}),
+                serde_json::json!({"updated_utc": 5}),
+            ]
+            .map(drills),
+        );
+        for v in bad {
+            assert!(save_drills(&run, &v).is_err(), "{v}");
+            assert_eq!(load_drills(&run), PracticeLoad::Ok { file: good.clone() });
+        }
+        let huge = drills(serde_json::json!({"note": "x".repeat(MAX_DRILLS_BYTES)}));
+        assert!(save_drills(&run, &huge).is_err());
+        assert_eq!(load_drills(&run), PracticeLoad::Ok { file: good });
+    }
+
+    #[test]
+    fn drills_it_cannot_read_are_never_written_over() {
+        let tmp = tempfile::tempdir().unwrap();
+        let run = tmp.path().join("run");
+        finished_run(&run);
+        let good = drills(serde_json::json!({}));
+        let newer = r#"{ "schema_version": 2, "kind": "drills", "ladders": [] }"#;
+        for text in ["", "{\"schema_version\": 1, \"ki", newer, "[]"] {
+            std::fs::write(run.join(DRILLS_FILE), text).unwrap();
+            assert_eq!(load_drills(&run), PracticeLoad::Invalid, "{text}");
+            assert!(save_drills(&run, &good).is_err());
+            assert_eq!(std::fs::read_to_string(run.join(DRILLS_FILE)).unwrap(), text, "left as it was");
+        }
+        std::fs::write(run.join(DRILLS_FILE), vec![b' '; MAX_DRILLS_BYTES + 1]).unwrap();
+        assert_eq!(load_drills(&run), PracticeLoad::Invalid);
+        assert!(save_drills(&run, &good).is_err());
+        std::fs::remove_file(run.join(DRILLS_FILE)).unwrap();
+        std::fs::create_dir(run.join(DRILLS_FILE)).unwrap();
+        assert_eq!(load_drills(&run), PracticeLoad::Invalid);
+        assert!(save_drills(&run, &good).is_err());
+        // The same rule keeps them inside the library.
+        let root = tmp.path().join("runs");
+        std::fs::create_dir_all(&root).unwrap();
+        assert!(checked_run_dir(&root, &run).is_err());
     }
 
     #[test]

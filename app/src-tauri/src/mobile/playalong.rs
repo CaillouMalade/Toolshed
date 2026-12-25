@@ -435,6 +435,21 @@ pub fn practice_save(app: AppHandle, run_dir: String, file: serde_json::Value) -
     playalong::save_practice(&dir, &file)
 }
 
+/// The drills of the track in `run_dir` (`drills.json`), as the desktop's `drills_load`. The phone's
+/// page does not ask yet: its player has no passes.
+#[tauri::command(async)]
+pub fn drills_load(app: AppHandle, run_dir: String) -> Result<playalong::PracticeLoad, AppError> {
+    let dir = checked_run_dir(&runs_root(&app)?, Path::new(&run_dir))?;
+    Ok(playalong::load_drills(&dir))
+}
+
+/// Keep the drills of the track in `run_dir` (`drills.json`), as the desktop's `drills_save`.
+#[tauri::command(async)]
+pub fn drills_save(app: AppHandle, run_dir: String, file: serde_json::Value) -> Result<(), AppError> {
+    let dir = checked_run_dir(&runs_root(&app)?, Path::new(&run_dir))?;
+    playalong::save_drills(&dir, &file)
+}
+
 #[tauri::command]
 pub fn playalong_cancel() -> bool {
     let busy = BUSY.load(Ordering::SeqCst);

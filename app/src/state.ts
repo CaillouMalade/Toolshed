@@ -7,9 +7,11 @@ import { SUPPORTED_SCHEMA_VERSION } from "./contract";
 import { applyPreset, PRESETS, toggleHeard, type PresetId } from "./mixer/backing";
 import { isAudible } from "./mixer/gains";
 import { ChannelState, clampDb, clampSpeed, SPEED_STEP } from "./mixer/gains";
-import { clampSemitones, NO_LOOP, setLoopPoint, snapToBeat, toggleLoop, type LoopState } from "./mixer/practice";
+import { clampSemitones, loopRegion, NO_LOOP, setLoopPoint, snapToBeat, toggleLoop, type LoopState } from "./mixer/practice";
 import type { ReworkChange } from "./fixes";
-import { applyPractice, keepLoop, removeKeptLoop, runningKept, type KeptLoop, type PracticeFile } from "./practiceMemory";
+import { applyPractice, keepLoop, keptIndex, removeKeptLoop, runningKept, type KeptLoop, type PracticeFile } from "./practiceMemory";
+import { putDrill, sameLoop } from "./drills";
+import type { Drill } from "./mixer/drill";
 
 /** The metronome slider's ends (audioEngine.ts METRONOME_MIN_DB, METRONOME_MAX_DB). */
 export const METRONOME_DB_RANGE = { min: -30, max: 12 } as const;
@@ -50,6 +52,17 @@ export interface AddedPart {
   share: number;
 }
 
+/** "Build up speed" on the loop. */
+export interface ActiveDrill {
+  drill: Drill;
+  /** Grows with each start, so the player knows a new one from the one it plays. */
+  run: number;
+  /** Kept with its loop; false when no more loops can be kept. */
+  saved: boolean;
+  /** The speed was set by hand: the loop plays on at it, and the ladder waits. */
+  override: boolean;
+}
+
 export interface MixerState {
   channels: ChannelState[];
   speed: number;
@@ -69,6 +82,12 @@ export interface MixerState {
   /** Loops kept in "Play a part on repeat" (practice memory, a prototype behind a flag); belongs
    * to the track, absent for a new one. */
   keptLoops?: KeptLoop[];
+  /** The speed ladders kept with those loops (drills.json), and the one being climbed. */
+  drills?: Drill[];
+  drill?: ActiveDrill | null;
+  drillRuns?: number;
+  /** The kept loop removed last, with its ladder, until it is brought back or forgotten. */
+  removedLoop?: { loop: KeptLoop; drill: Drill | null } | null;
 }
 
 export interface AppState {
@@ -141,7 +160,20 @@ export type Action =
   | { type: "practice_restored"; practice: PracticeFile; duration: number }
   /** Keep the loop from A to B, at the speed now. */
   | { type: "keep_loop" }
-  | { type: "remove_kept_loop"; index: number };
+  | { type: "remove_kept_loop"; index: number }
+  | { type: "undo_remove_loop" }
+  | { type: "forget_removed_loop" }
+  /** The track's drills file, read when it opened (drills.ts). */
+  | { type: "drills_restored"; drills: Drill[] }
+  /** Play the loop as this ladder, keeping the loop first. */
+  | { type: "drill_start"; drill: Drill }
+  /** A pass of start number `run` was heard from A to B: the ladder as it stands now. */
+  | { type: "drill_pass_done"; run: number; drill: Drill }
+  | { type: "drill_stop" }
+  /** The speed set by hand while a ladder is climbed. */
+  | { type: "drill_override"; speed: number }
+  /** A ladder's settings, while it is not being climbed. */
+  | { type: "drill_settings"; drill: Drill };
 
 const emptyProgress: Progress = { stage: "start", percent: 0, message: "", stages: [], durationS: null };
 
@@ -220,6 +252,30 @@ function updateChannel(
 }
 
 export function reducer(state: AppState, action: Action): AppState {
+  return drillWithLoop(state, reduce(state, action));
+}
+
+/** A ladder lasts as long as its loop: gone when the loop is off or moved, started again from A when it was only nudged. */
+function drillWithLoop(before: AppState, state: AppState): AppState {
+  const { drill, loop } = state.mixer;
+  if (!drill || loop === before.mixer.loop || drill !== before.mixer.drill) return state;
+  const region = loopRegion(loop);
+  if (!region || !sameLoop(drill.drill, region.start, region.end)) return withMixer(state, { drill: null });
+  if (region.start === drill.drill.start && region.end === drill.drill.end) return state;
+  return withDrill(state, { ...drill, drill: { ...drill.drill, start: region.start, end: region.end }, run: nextRun(state) });
+}
+
+function nextRun(state: AppState): number {
+  return (state.mixer.drillRuns ?? 0) + 1;
+}
+
+/** `drill` as the one being climbed, and as kept. */
+function withDrill(state: AppState, drill: ActiveDrill): AppState {
+  const { drills = [], keptLoops = [] } = state.mixer;
+  return withMixer(state, { drill, drillRuns: drill.run, drills: drill.saved ? putDrill(drills, drill.drill, keptLoops) : state.mixer.drills });
+}
+
+function reduce(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "run_requested":
       return {
@@ -382,10 +438,12 @@ export function reducer(state: AppState, action: Action): AppState {
     }
 
     case "set_speed":
+      if (state.mixer.drill) return reduce(state, { type: "drill_override", speed: action.speed });
       return withSpeed({ ...state, mixer: { ...state.mixer, speed: clampSpeed(action.speed) } });
 
     case "step_speed": {
       const speed = clampSpeed(Math.round((state.mixer.speed + action.delta * SPEED_STEP) / SPEED_STEP) * SPEED_STEP);
+      if (state.mixer.drill) return reduce(state, { type: "drill_override", speed });
       return speed === state.mixer.speed ? state : withSpeed(withMixer(state, { speed }));
     }
 
@@ -469,8 +527,59 @@ export function reducer(state: AppState, action: Action): AppState {
     case "remove_kept_loop": {
       const kept = state.mixer.keptLoops ?? [];
       if (action.index < 0 || action.index >= kept.length) return state;
-      return withMixer(state, { keptLoops: removeKeptLoop(kept, action.index) });
+      const loop = kept[action.index];
+      const { drills = [], drill } = state.mixer;
+      const own = drills.find((d) => sameLoop(d, loop.start, loop.end)) ?? null;
+      return withMixer(state, {
+        keptLoops: removeKeptLoop(kept, action.index),
+        removedLoop: { loop, drill: own },
+        ...(own ? { drills: drills.filter((d) => d !== own) } : {}),
+        ...(drill && sameLoop(drill.drill, loop.start, loop.end) ? { drill: null } : {}),
+      });
     }
+
+    case "undo_remove_loop": {
+      const removed = state.mixer.removedLoop;
+      if (!removed) return state;
+      const keptLoops = keepLoop(state.mixer.keptLoops ?? [], removed.loop);
+      const back = removed.drill && keptIndex(keptLoops, removed.loop.start, removed.loop.end) >= 0 ? removed.drill : null;
+      return withMixer(state, { keptLoops, removedLoop: null, ...(back ? { drills: putDrill(state.mixer.drills ?? [], back, keptLoops) } : {}) });
+    }
+
+    case "forget_removed_loop":
+      return state.mixer.removedLoop ? withMixer(state, { removedLoop: null }) : state;
+
+    case "drills_restored":
+      return state.phase === "ready" ? withMixer(state, { drills: action.drills }) : state;
+
+    case "drill_start": {
+      if (state.phase !== "ready") return state;
+      const { drill } = action;
+      const speed = drill.current_speed;
+      const keptLoops = keepLoop(state.mixer.keptLoops ?? [], { start: drill.start, end: drill.end, speed });
+      const saved = keptIndex(keptLoops, drill.start, drill.end) >= 0;
+      const next = withMixer(state, { loop: { a: drill.start, b: drill.end, on: true }, speed, keptLoops });
+      return withDrill(next, { drill, run: nextRun(state), saved, override: false });
+    }
+
+    case "drill_pass_done": {
+      const { drill } = state.mixer;
+      if (!drill || drill.run !== action.run || drill.override) return state;
+      return withSpeed(withDrill(withMixer(state, { speed: action.drill.current_speed }), { ...drill, drill: action.drill }));
+    }
+
+    case "drill_stop":
+      return state.mixer.drill ? withMixer(state, { drill: null }) : state;
+
+    case "drill_override": {
+      const { drill } = state.mixer;
+      const speed = clampSpeed(action.speed);
+      if (!drill || (!drill.override && speed === drill.drill.current_speed)) return state;
+      return withSpeed(withMixer(state, { speed, drill: { ...drill, override: true } }));
+    }
+
+    case "drill_settings":
+      return withMixer(state, { drills: putDrill(state.mixer.drills ?? [], action.drill, state.mixer.keptLoops ?? []) });
   }
 }
 

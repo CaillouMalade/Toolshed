@@ -16,6 +16,8 @@ import { loopRegion } from "./mixer/practice";
 import { leadingPlayhead, PlayheadStore, type Playhead } from "./playhead";
 import type { Action, AppState } from "./state";
 import type { StemInfo } from "./contract";
+import { DEFAULT_COUNT } from "./mixer/drill";
+import { utcNow } from "./drills";
 import { TEST_HOOKS } from "./testHooks";
 
 const WAVEFORM_BUCKETS = 600;
@@ -371,9 +373,40 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
   useEffect(() => {
     engineRef.current?.setGains(effectiveGains(channels));
   }, [channels, hasMixer]);
+  // Build up speed: before the speed below, so the ladder's first speed comes with its first pass
+  // instead of changing what still plays. While it climbs, the speed is the ladder's.
+  const { drill } = state.mixer;
+  const drillRun = drill && !drill.override ? drill.run : 0;
+  const drillRef = useRef(drill);
+  drillRef.current = drill;
+  const beatsPerBar = result?.description.meter?.beats_per_bar ?? DEFAULT_COUNT;
   useEffect(() => {
-    engineRef.current?.setRate(speed);
-  }, [speed, hasMixer]);
+    const engine = engineRef.current;
+    if (!engine) return;
+    const climbed = drillRun ? drillRef.current?.drill : null;
+    if (!climbed) return engine.setDrill(null);
+    engine.setLoop({ start: climbed.start, end: climbed.end });
+    engine.setDrill(climbed, {
+      beatsPerBar,
+      onNews: (news) => {
+        if (news.type === "pass") {
+          dispatch({ type: "drill_pass_done", run: drillRun, drill: { ...news.run.drill, updated_utc: utcNow() } });
+          return;
+        }
+        setPlaying(false);
+        publish();
+        activityNote("playback", "Paused: the sound device stopped");
+      },
+    });
+    setPlaying(true);
+    activityNote("playback", `Building up speed from ${climbed.current_speed.toFixed(2)}x`);
+    void engine.play().then(() => {
+      if (engineRef.current === engine) setPlaying(engine.playing);
+    });
+  }, [drillRun, hasMixer, beatsPerBar, dispatch, publish, engineRef]);
+  useEffect(() => {
+    if (!drillRun) engineRef.current?.setRate(speed);
+  }, [speed, hasMixer, drillRun]);
   useEffect(() => {
     engineRef.current?.setKeepPitch(keepPitch);
   }, [keepPitch, hasMixer]);
@@ -487,6 +520,8 @@ export function usePlayer(state: AppState, dispatch: Dispatch<Action>, beats: re
     (delta: number) => {
       const engine = engineRef.current;
       if (!engine) return;
+      // Back, in a drill: this pass over again.
+      if (delta < 0 && engine.drillPhase !== "idle" && engine.loopRegion) return seek(engine.loopRegion.start);
       seek(Math.min(Math.max(0, playhead.get() + delta), Math.max(0, engine.duration - 0.05)));
     },
     [seek, playhead],

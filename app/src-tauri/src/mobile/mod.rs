@@ -1141,6 +1141,8 @@ pub fn run() {
             playalong::chord_edits_save,
             playalong::practice_load,
             playalong::practice_save,
+            playalong::drills_load,
+            playalong::drills_save,
             playalong::playalong_cancel
         ])
         .run(tauri::generate_context!())

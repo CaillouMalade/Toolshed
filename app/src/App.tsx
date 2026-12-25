@@ -43,7 +43,10 @@ import { chosenMeta, chosenUpload, initialLinkState, linkReducer } from "./linkS
 import { outsideMixer, shortcutFor, SKIP_SECONDS } from "./mixer/shortcuts";
 import { readCountIn, readLetterShortcuts, readMetronomeDb, readPracticeMemory, writeCountIn, writeLetterShortcuts, writeMetronomeDb } from "./prefs";
 import { restoredPosition, runningKept, toPractice, type KeptLoop, type PracticeFile } from "./practiceMemory";
-import { onWindowClosing, PracticeSaver } from "./practiceStore";
+import { DrillsSaver, onWindowClosing, PracticeSaver } from "./practiceStore";
+import { continuedFrom, drillFor, newDrill, toDrillsFile, type DrillsFile } from "./drills";
+import type { Drill } from "./mixer/drill";
+import { clickLevel } from "./mixer/click";
 import { isMac, stepZoom, zoomKey } from "./zoom";
 import { clampMetronomeDb, initialState, reducer, type AppState } from "./state";
 import { usePlayer } from "./usePlayer";
@@ -93,6 +96,8 @@ function focusVisible(el: Element): boolean {
  * parts, other models, the export) or a keyboard is not shown.
  */
 const ANDROID = isAndroidApp();
+/** How long a removed loop can be brought back. */
+const UNDO_LOOP_MS = 10_000;
 const usePlatformPlayer = ANDROID ? useNativePlayer : usePlayer;
 
 /** How long after launch the start screen asks the engine for its models. */
@@ -433,12 +438,52 @@ export function App() {
     practiceNow.current = file;
     saverRef.current!.change(file);
   }, [practiceDir, practiceFor, state.mixer, pausedAt]);
+
+  // Build up speed: the ladders of the track's kept loops, a file of their own (drills.ts).
+  const drillsOn = practiceOn && !ANDROID;
+  const drillsSaverRef = useRef<DrillsSaver | null>(null);
+  const [drillsSaveFailed, setDrillsSaveFailed] = useState(false);
+  const [drillsUnreadable, setDrillsUnreadable] = useState(false);
+  drillsSaverRef.current ??= new DrillsSaver(undefined, undefined, setDrillsSaveFailed);
+  const [drillsFor, setDrillsFor] = useState<string | null>(null);
+  const drillsNow = useRef<DrillsFile | null>(null);
+  const drillsDir = drillsOn ? practiceDir : null;
+  useEffect(() => {
+    if (!drillsDir) return;
+    const saver = drillsSaverRef.current!;
+    let live = true;
+    void saver.load(drillsDir).then((got) => {
+      if (!live) return;
+      const file = got.status === "ok" ? got.file : toDrillsFile([]);
+      dispatch({ type: "drills_restored", drills: file.drills });
+      setDrillsUnreadable(got.status === "invalid");
+      // Without a ladder there is nothing to write: no file until the first one.
+      if (got.status !== "invalid") saver.begin(drillsDir, file);
+      setDrillsFor(drillsDir);
+    });
+    return () => {
+      live = false;
+      saver.end(drillsNow.current ?? undefined);
+      drillsNow.current = null;
+      setDrillsFor(null);
+    };
+  }, [drillsDir]);
+  const { drills } = state.mixer;
+  useEffect(() => {
+    if (!drillsDir || drillsFor !== drillsDir || !drills) return;
+    drillsNow.current = toDrillsFile(drills);
+    drillsSaverRef.current!.change(drillsNow.current);
+  }, [drillsDir, drillsFor, drills]);
   // The window closing: written first, with where the playhead is.
   useEffect(() => {
     if (!practiceOn) return;
-    return onWindowClosing(() => {
+    return onWindowClosing(async () => {
       const last = practiceNow.current;
-      return saverRef.current!.close(last ? { ...last, position_s: playerRef.current.playhead.get() } : undefined);
+      const written = await Promise.all([
+        saverRef.current!.close(last ? { ...last, position_s: playerRef.current.playhead.get() } : undefined),
+        drillsSaverRef.current!.close(drillsNow.current ?? undefined),
+      ]);
+      return written.every(Boolean);
     });
   }, [practiceOn]);
   /** Keep the loop from A to B (Keep, K), and show it in "Play a part on repeat". */
@@ -462,9 +507,59 @@ export function App() {
   const removeKept = useCallback((index: number) => dispatch({ type: "remove_kept_loop", index }), []);
   const keptLoops = state.mixer.keptLoops;
   const keepBar = useMemo(() => (practiceOn ? { loops: keptLoops ?? [], onKeep: keepLoopNow } : undefined), [practiceOn, keptLoops, keepLoopNow]);
+  const { drill: activeDrill = null, removedLoop = null } = state.mixer;
+  useEffect(() => {
+    if (!removedLoop) return;
+    const timer = setTimeout(() => dispatch({ type: "forget_removed_loop" }), UNDO_LOOP_MS);
+    return () => clearTimeout(timer);
+  }, [removedLoop]);
+  const startDrill = useCallback((drill: Drill) => dispatch({ type: "drill_start", drill }), []);
+  const stopDrill = useCallback(() => dispatch({ type: "drill_stop" }), []);
+  /** Build up speed on the loop from A to B, from where its ladder was left; again: stop (D). */
+  const toggleDrill = useCallback(() => {
+    const { mixer } = stateRef.current;
+    if (mixer.drill) return stopDrill();
+    const { a, b } = mixer.loop;
+    if (a === null || b === null) return;
+    startDrill(drillFor(mixer.drills, a, b) ?? newDrill(a, b, mixer.speed, mixer.drills));
+  }, [startDrill, stopDrill]);
+  const hasBeats = beats !== null;
+  const clicksOff = clickLevel(metronomeDb) === 0;
   const keptCard = useMemo(
-    () => (practiceOn ? { loops: keptLoops ?? [], onLoop: loopKept, onRemove: removeKept } : undefined),
-    [practiceOn, keptLoops, loopKept, removeKept],
+    () =>
+      practiceOn
+        ? {
+            loops: keptLoops ?? [],
+            onLoop: loopKept,
+            onRemove: removeKept,
+            removed: removedLoop?.loop ?? null,
+            onUndo: () => dispatch({ type: "undo_remove_loop" }),
+            drill: drillsOn
+              ? { drills: drills ?? [], active: activeDrill, hasBeats, clicksOff, onStart: startDrill, onStop: stopDrill, onChange: (drill: Drill) => dispatch({ type: "drill_settings", drill }) }
+              : undefined,
+          }
+        : undefined,
+    [practiceOn, keptLoops, loopKept, removeKept, removedLoop, drillsOn, drills, activeDrill, hasBeats, clicksOff, startDrill, stopDrill],
+  );
+  const drillBar = useMemo(
+    () =>
+      drillsOn
+        ? {
+            active: activeDrill,
+            clicksOff: clicksOff && hasBeats,
+            onStart: toggleDrill,
+            onStop: stopDrill,
+            onContinue: () => {
+              const { drill, speed } = stateRef.current.mixer;
+              if (drill) startDrill(continuedFrom(drill.drill, speed));
+            },
+            onBack: () => {
+              const { drill } = stateRef.current.mixer;
+              if (drill) startDrill(drill.drill);
+            },
+          }
+        : undefined,
+    [drillsOn, activeDrill, clicksOff, hasBeats, toggleDrill, startDrill, stopDrill],
   );
 
   // A change to the parts runs the engine too: one engine run at a time.
@@ -861,6 +956,7 @@ export function App() {
         letters: letterShortcuts,
         outsideMixer: outsideMixer(target),
         keep: practiceOn,
+        drill: drillsOn,
       });
       if (!shortcut) return;
       e.preventDefault();
@@ -895,11 +991,13 @@ export function App() {
           return dispatch({ type: "set_listen", listen: stateRef.current.mixer.listen === "original" ? "parts" : "original" });
         case "keep_loop":
           return keepLoopNow();
+        case "toggle_drill":
+          return toggleDrill();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.phase, dialogOpen, letterShortcuts, practiceOn, keepLoopNow]);
+  }, [state.phase, dialogOpen, letterShortcuts, practiceOn, keepLoopNow, drillsOn, toggleDrill]);
 
   // The export dialog belongs to the loaded track: close it when the track goes away.
   useEffect(() => {
@@ -1297,7 +1395,8 @@ export function App() {
             <div className="results-side">
               <DescriptionPanel result={state.result} models={modelList} chordsKey={chords?.key ?? null} />
               {unreadable && <small role="status">Practice file unreadable. Saving is off for this track.</small>}
-              {saveFailed && <button type="button" className="btn btn-sm" onClick={() => void saverRef.current!.flush()}>Retry saving practice</button>}
+              {drillsUnreadable && <small role="status">Build up speed file unreadable. Its progress is not saved for this track.</small>}
+              {(saveFailed || drillsSaveFailed) && <button type="button" className="btn btn-sm" onClick={() => void Promise.all([saverRef.current!.flush(), drillsSaverRef.current!.flush()])}>Retry saving practice</button>}
               <PracticeCard
                 mixer={practiceMixer}
                 dispatch={dispatch}
@@ -1348,7 +1447,7 @@ export function App() {
         )}
       </main>
 
-      {state.phase === "ready" && state.result && <PlayerBar player={player} mixer={state.mixer} dispatch={dispatch} keep={keepBar} snapBeats={snapBeats} />}
+      {state.phase === "ready" && state.result && <PlayerBar player={player} mixer={state.mixer} dispatch={dispatch} keep={keepBar} snapBeats={snapBeats} drill={drillBar} />}
 
       {/* Put beside the app in the page (a portal into <body>), not in it: the app's layout
           follows its own width (a container, styles.css), which the panel takes from it when

@@ -1068,6 +1068,8 @@ fn desktop() {
             playalong::chord_edits_save,
             playalong::practice_load,
             playalong::practice_save,
+            playalong::drills_load,
+            playalong::drills_save,
             playalong::practice_watch_close,
             playalong::practice_flushed,
             playalong::speech_model_ready,

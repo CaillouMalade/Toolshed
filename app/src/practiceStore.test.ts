@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NO_LOOP } from "./mixer/practice";
 import { toPractice, type PracticeMixer } from "./practiceMemory";
-import { FLUSH_EVENT, loadPractice, onWindowClosing, practiceKey, PracticeSaver, savePractice, SAVE_DELAY_MS, usesRunFolder } from "./practiceStore";
+import { newDrill, toDrillsFile } from "./drills";
+import { completePass } from "./mixer/drill";
+import { DrillsSaver, drillsKey, FLUSH_EVENT, loadDrills, loadPractice, saveDrills, onWindowClosing, practiceKey, PracticeSaver, savePractice, SAVE_DELAY_MS, usesRunFolder } from "./practiceStore";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class {} }));
@@ -355,4 +357,69 @@ it("lets the close handler distinguish a failed snapshot from a successful retry
   saver.begin("one", null);
   expect(await saver.close(toPractice(mixer(), 5))).toBe(false);
   expect(await saver.close()).toBe(true);
+});
+
+describe("drills.json, the speed ladders", () => {
+  const drill = { ...newDrill(10, 20, 1), updated_utc: "2026-12-25T06:40:00Z" };
+  const file = toDrillsFile([drill]);
+
+  it("a file of its own: its commands in the desktop app, its key in the preview", async () => {
+    flagOn();
+    expect(await saveDrills("/runs/one", file)).toBe(true);
+    expect([...storage.data.keys()]).toContain(drillsKey("/runs/one"));
+    expect(await loadDrills("/runs/one")).toEqual({ status: "ok", file });
+    expect(await loadPractice("/runs/one")).toEqual({ status: "none" });
+
+    vi.stubGlobal("window", { localStorage: storage, __TAURI_INTERNALS__: {} });
+    invoke.mockResolvedValueOnce({ status: "ok", file }).mockResolvedValueOnce(null);
+    expect(await loadDrills("/runs/one")).toEqual({ status: "ok", file });
+    expect(await saveDrills("/runs/one", file)).toBe(true);
+    expect(invoke.mock.calls).toEqual([
+      ["drills_load", { runDir: "/runs/one" }],
+      ["drills_save", { runDir: "/runs/one", file }],
+    ]);
+  });
+
+  it("a newer or broken file is invalid, and stays byte for byte as it was", async () => {
+    flagOn();
+    for (const text of ['{"schema_version":2,"kind":"drills","drills":[]}', '{"schema_version":1,"kind":"dri', JSON.stringify(toDrillsFile([{ ...drill, step: 9 }]))]) {
+      storage.data.set(drillsKey("/runs/one"), text);
+      const saver = new DrillsSaver();
+      expect(await saver.load("/runs/one")).toEqual({ status: "invalid" });
+      // As the app does: nothing begun, so nothing a drill does is written; nor by a direct save.
+      saver.change(file);
+      await saver.close(file);
+      expect(await saveDrills("/runs/one", file)).toBe(false);
+      expect(storage.data.get(drillsKey("/runs/one"))).toBe(text);
+    }
+  });
+
+  it("passes that come faster than the delay are still saved, at most once in half a second", async () => {
+    vi.useFakeTimers();
+    const saves: { at: number; passes: number }[] = [];
+    const saver = new DrillsSaver((_, f) => void saves.push({ at: Date.now(), passes: f.drills[0].passes_at_speed }));
+    saver.begin("/runs/one", toDrillsFile([]));
+    let d = { ...drill, passes_per_step: 16 };
+    const first = Date.now();
+    for (let i = 0; i < 12; i++) {
+      saver.change(toDrillsFile([(d = completePass(d))]));
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    expect(saves[0].at - first).toBe(SAVE_DELAY_MS);
+    for (let i = 1; i < saves.length; i++) expect(saves[i].at - saves[i - 1].at).toBeGreaterThanOrEqual(SAVE_DELAY_MS);
+    expect(saves.length).toBeGreaterThanOrEqual(5);
+    expect(await saver.close(toDrillsFile([d]))).toBe(true);
+    expect(saves.at(-1)?.passes).toBe(12);
+  });
+
+  it("a track without a ladder gets no file", () => {
+    vi.useFakeTimers();
+    const save = vi.fn();
+    const saver = new DrillsSaver(save);
+    saver.begin("/runs/one", toDrillsFile([]));
+    saver.change(toDrillsFile([]));
+    vi.advanceTimersByTime(SAVE_DELAY_MS * 2);
+    saver.end(toDrillsFile([]));
+    expect(save).not.toHaveBeenCalled();
+  });
 });

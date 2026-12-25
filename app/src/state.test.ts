@@ -4,6 +4,8 @@ import { sampleResult } from "./test/fixtures";
 import { isAudible } from "./mixer/gains";
 import { libraryEntry } from "./test/linkFixtures";
 import type { PracticeFile } from "./practiceMemory";
+import { newDrill } from "./drills";
+import { completePass } from "./mixer/drill";
 
 const apply = (actions: Action[], from: AppState = initialState) => actions.reduce(reducer, from);
 const ev = (stage: string, percent: number, message = "") => ({ type: "engine_event" as const, event: { event: "progress" as const, stage, percent, message } });
@@ -445,5 +447,102 @@ describe("practice memory (prototype)", () => {
     expect(reducer(s, { type: "run_requested", inputPath: "y" }).mixer.keptLoops).toBeUndefined();
     expect(reducer(s, { type: "reset" }).mixer.keptLoops).toBeUndefined();
     expect(reducer(s, { type: "library_opened", outcome: { run_dir: "e", result: sampleResult() }, entry: libraryEntry(), inputPath: "z", label: null }).mixer.keptLoops).toBeUndefined();
+  });
+});
+
+describe("build up speed", () => {
+  const D = 183.42;
+  const ready = () =>
+    apply([
+      { type: "run_requested", inputPath: "x" },
+      { type: "run_succeeded", outcome: { run_dir: "d", result: sampleResult() } },
+      { type: "audio_loaded" },
+      { type: "drills_restored", drills: [] },
+    ]);
+  const loopAB = (a: number, b: number): Action[] => [
+    { type: "set_loop_point", which: "a", time: a, duration: D },
+    { type: "set_loop_point", which: "b", time: b, duration: D },
+  ];
+  const start = (from = apply(loopAB(10, 20), ready())): AppState => reducer(from, { type: "drill_start", drill: newDrill(10, 20, 1) });
+  const pass = (s: AppState, n = 1): AppState =>
+    Array.from({ length: n }).reduce<AppState>((x) => reducer(x, { type: "drill_pass_done", run: x.mixer.drill!.run, drill: completePass(x.mixer.drill!.drill) }), s);
+
+  it("keeps the loop first, turns it on and sets the ladder's speed", () => {
+    const s = start(reducer(apply(loopAB(10, 20), ready()), { type: "toggle_loop" }));
+    expect(s.mixer).toMatchObject({ loop: { a: 10, b: 20, on: true }, speed: 0.7, keptLoops: [{ start: 10, end: 20, speed: 0.7 }] });
+    expect(s.mixer.drill).toMatchObject({ run: 1, saved: true, override: false });
+    expect(s.mixer.drills).toHaveLength(1);
+  });
+
+  it("twelve loops kept already: it runs, and is not saved", () => {
+    let s = ready();
+    for (let i = 0; i < 12; i++) s = apply([...loopAB(40 + i * 10, 45 + i * 10), { type: "keep_loop" }], s);
+    s = pass(start(apply(loopAB(10, 20), s)));
+    expect(s.mixer.drill).toMatchObject({ saved: false, drill: { passes_at_speed: 1 } });
+    expect(s.mixer.keptLoops).toHaveLength(12);
+    expect(s.mixer.drills).toEqual([]);
+  });
+
+  it("each pass is kept, the speed and the kept loop's follow, and stopping keeps the progress", () => {
+    let s = pass(start(), 5);
+    expect(s.mixer.speed).toBe(0.75);
+    expect(s.mixer.keptLoops?.[0].speed).toBe(0.75);
+    expect(s.mixer.drills?.[0]).toMatchObject({ current_speed: 0.75, passes_at_speed: 1, best_speed: 0.7 });
+    s = reducer(s, { type: "drill_stop" });
+    expect(s.mixer.drill).toBeNull();
+    expect(s.mixer.drills?.[0]).toMatchObject({ current_speed: 0.75, passes_at_speed: 1 });
+    expect(s.mixer.loop.on).toBe(true);
+  });
+
+  it("a pass from a run that is over changes nothing", () => {
+    const first = start();
+    const late: Action = { type: "drill_pass_done", run: 1, drill: completePass(first.mixer.drill!.drill) };
+    const again = reducer(first, { type: "drill_start", drill: newDrill(10, 20, 1) });
+    expect(reducer(again, late)).toBe(again);
+    const stopped = reducer(first, { type: "drill_stop" });
+    expect(reducer(stopped, late)).toBe(stopped);
+  });
+
+  it("a speed set by hand makes the ladder wait, where it stood", () => {
+    for (const by of [{ type: "set_speed", speed: 0.8 }, { type: "step_speed", delta: 1 }] as Action[]) {
+      const s = reducer(pass(start(), 5), by);
+      expect(s.mixer.speed).toBe(0.8);
+      expect(s.mixer.drill).toMatchObject({ override: true, drill: { current_speed: 0.75, passes_at_speed: 1 } });
+      expect(s.mixer.drills?.[0].current_speed).toBe(0.75);
+      expect(reducer(s, { type: "drill_pass_done", run: s.mixer.drill!.run, drill: s.mixer.drill!.drill })).toBe(s);
+      const back = reducer(s, { type: "drill_start", drill: s.mixer.drill!.drill });
+      expect(back.mixer).toMatchObject({ speed: 0.75, drill: { run: 2, override: false } });
+    }
+  });
+
+  it("the loop off, cleared or moved ends it, progress kept; nudged by a tenth, it starts again from A", () => {
+    const ends: Action[][] = [[{ type: "toggle_loop" }], [{ type: "loop_off" }], [{ type: "clear_loop" }], [{ type: "set_loop_point", which: "a", time: 10.2, duration: D }]];
+    for (const end of ends) {
+      const s = apply(end, pass(start(), 2));
+      expect(s.mixer.drill).toBeNull();
+      expect(s.mixer.drills?.[0].passes_at_speed).toBe(2);
+    }
+    const s = reducer(pass(start(), 2), { type: "set_loop_point", which: "a", time: 10.05, duration: D });
+    expect(s.mixer.drill).toMatchObject({ run: 2, drill: { start: 10.05, passes_at_speed: 2 } });
+    expect(s.mixer.drills).toHaveLength(1);
+  });
+
+  it("removing the loop removes its ladder, and one Undo brings both back", () => {
+    let s = pass(start(), 2);
+    const kept = s.mixer.keptLoops![0];
+    s = reducer(s, { type: "remove_kept_loop", index: 0 });
+    expect(s.mixer).toMatchObject({ keptLoops: [], drills: [], drill: null });
+    const undone = reducer(s, { type: "undo_remove_loop" });
+    expect(undone.mixer.keptLoops).toEqual([kept]);
+    expect(undone.mixer.drills?.[0].passes_at_speed).toBe(2);
+    expect(undone.mixer.removedLoop).toBeNull();
+    const later = reducer(s, { type: "forget_removed_loop" });
+    expect(reducer(later, { type: "undo_remove_loop" })).toBe(later);
+  });
+
+  it("another track starts with none", () => {
+    const s = reducer(start(), { type: "library_opened", outcome: { run_dir: "e", result: sampleResult() }, entry: libraryEntry(), inputPath: "z", label: null });
+    expect(s.mixer.drill ?? null).toBeNull();
+    expect(s.mixer.drills).toBeUndefined();
   });
 });

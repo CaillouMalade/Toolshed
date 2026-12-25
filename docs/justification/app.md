@@ -3887,3 +3887,70 @@ is now placed against the window, so a dialog's scroller or a card cannot cut it
 - "Try the bigger model" with a real separation, and the (i) notes' placement in WKWebView.
 - Interface size and Ctrl/Cmd with -, + and 0 in WKWebView.
 - `Toolshed.app` and the `.dmg` for 0.4.1.
+
+## 54. Build up speed (2026-12-25)
+
+A loop played as a speed ladder: four passes at 0.70x, four at 0.75x, up to 1.00x, each after a
+count-in, taken up again another day where it stopped. Pure rules in `app/src/mixer/drill.ts`,
+the file's in `app/src/drills.ts`, the sound in `audioEngine.ts`, the screen in
+`DrillPanel.tsx`. The app only counts passes heard from A to B. It never says one was played well.
+
+### 54.1 The sound
+
+- **Each pass is its own set of sources**, all started at one time, with 2 ms in and 10 ms out.
+  They read the parts where they are, so a pass costs no copy. Changing `playbackRate` on the
+  running loop was rejected: there would be no room for a count-in, and the corrector's delay
+  would let the old pass be heard at the new speed.
+- **One pass ahead.** The next pass and its clicks are given to the audio clock when the current
+  one starts. A 50 ms timer keeps it so, never the animation frame, which allocates nothing.
+  Whether a pass is over is read from the audio clock, less the output latency.
+- **The speed changes in silence.** The pitch corrector still rings when its delay is over: at
+  that moment tones of 82, 440 and 3000 Hz are 12 dB (0.5x) to 37 dB (0.95x) down, and take 20
+  to 127 ms to fall under -60 dB. Waiting for it would lengthen every gap, so its output is
+  faded out over the pass's last 10 ms. The new ratio and an emptied corrector come after that.
+- **Count-in at speed changes only** plays the passes at one speed as the seamless loop copy that
+  loops already used. Without beats it does the same, with half a second of silence between speeds.
+- **Clicks turned off** (volume Off) would leave a silent count-in: it keeps the usual level, and
+  the screen says so.
+- **The sound lost** (device gone, computer asleep): the context is not running, or its clock has
+  stood still for a second. The drill pauses at A and that pass is not counted.
+
+Measured in the app's own WebView2, offline at 48 kHz, 100 passes from 0.50x to 1.49x
+(`node scripts/drill-check.mjs <app.exe> <empty folder> --render-only`):
+
+| | Worst |
+|---|---|
+| Music from the plan, keep pitch off | 0.0002 ms |
+| Four parts from each other | 0.012 of a sample |
+| 400 clicks from the plan | 0.079 ms |
+| Music from the plan, keep pitch on | 1.83 ms |
+| Level while the speed changes (82, 440, 3000 Hz) | -180 dBFS, the measure's floor |
+| Pitch at the end of a pass | 0.016 % off |
+
+The 1.83 ms is the corrector's own: given the same tone burst with no drill, it puts its centre
+between 1.8 ms early and 0.7 ms late from 0.50x to 0.95x, and within 0.02 ms above 1.00x.
+Every speed below 1.00x has always had this. Nothing here changes the corrector's sound.
+
+### 54.2 The file
+
+`drills.json`, beside `practice.json` and not in it: the apps already installed rebuild
+`practice.json` from the fields they know, and would drop the ladders. It holds at most 12, in
+64 KB, checked in TypeScript and again in Rust. A file that is newer or does not read is never
+written over, even by a direct save, and the app says that progress is not saved. A loop is
+kept first, and its ladder is found by its times (0.1 s). With 12 loops kept, the ladder runs
+unsaved and says so. Removing a loop removes its ladder, with one Undo for both, for ten seconds.
+
+`PracticeSaver`'s one writer, retry and flush now serve both files. The practice file waits for
+changes to stop. Passes of a short loop can come faster than that wait, so the ladder is written
+half a second after the *first* change waiting. A crash loses at most the last pass.
+
+### 54.3 The controls
+
+- The player bar has the way in, then `0.75x · pass 2 of 4` and the way out. The settings are
+  under the kept loop. **D** starts and stops, with the other letter keys' setting.
+- A speed set by hand makes the ladder wait rather than fight it: "Continue from" or "Back to".
+- The left arrow goes back to A only while a ladder is climbed. Elsewhere it is still 10 seconds.
+- A screen reader hears each new speed and the end, not each pass.
+- The phone does not show it: it plays in Rust, without this scheduling. Its two commands exist.
+
+Listening on real songs, macOS (WKWebView) and a real sleep or unplugged device are *unmeasured*.

@@ -6,6 +6,23 @@ export interface FakeSource {
   loop: boolean;
   startedWith: { when: number; offset: number } | null;
   stoppedAt: number | null;
+  playbackRate: { value: number; setValueAtTime(): void };
+  /** Its fades, in the order they were scheduled (the gain it was connected to first). */
+  envelope?: GainEvent[];
+}
+
+export interface GainEvent {
+  kind: "set" | "ramp" | "smooth" | "cancel";
+  value: number;
+  at: number;
+}
+
+/** A click, with when it stops: its own end, or 0 when it was taken back. */
+export interface FakeClick {
+  at: number;
+  stoppedAt: number;
+  /** The loudest its envelope gets. */
+  level: number;
 }
 
 /** A decoded buffer: 10 s of stereo at 44.1 kHz, every sample equal to its index (a ramp). */
@@ -30,12 +47,15 @@ export class FakeContext {
   started = 0;
   sources: FakeSource[] = [];
   clicks: { frequency: number; at: number }[] = [];
+  oscillators: FakeClick[] = [];
   /** Resolve functions of the resume() calls still waiting. */
   resumes: (() => void)[] = [];
   audioWorklet: { addModule: () => Promise<unknown> } = { addModule: () => Promise.reject(new Error("no worklet in this test")) };
 
   createGain() {
+    const events: GainEvent[] = [];
     return {
+      events,
       connect() {},
       disconnect() {},
       // A smoothed change lands on its target here: the tests read where each gain is going.
@@ -43,16 +63,21 @@ export class FakeContext {
         value: 1,
         /** How the value was last changed: "smoothed" or "at once". */
         lastChange: null as string | null,
-        setTargetAtTime(v: number) {
+        setTargetAtTime(v: number, at = 0) {
+          events.push({ kind: "smooth", value: v, at });
           this.value = v;
           this.lastChange = "smoothed";
         },
-        setValueAtTime(v: number) {
+        setValueAtTime(v: number, at = 0) {
+          events.push({ kind: "set", value: v, at });
           this.value = v;
           this.lastChange = "at once";
         },
-        cancelScheduledValues() {},
-        linearRampToValueAtTime(v: number) {
+        cancelScheduledValues(at = 0) {
+          events.push({ kind: "cancel", value: 0, at });
+        },
+        linearRampToValueAtTime(v: number, at = 0) {
+          events.push({ kind: "ramp", value: v, at });
           this.value = v;
         },
         exponentialRampToValueAtTime() {},
@@ -66,7 +91,9 @@ export class FakeContext {
       startedWith: null,
       stoppedAt: null,
       playbackRate: { value: 1, setValueAtTime() {} },
-      connect() {},
+      connect(to?: { events?: GainEvent[] }) {
+        source.envelope ??= to?.events;
+      },
       disconnect() {},
       start: (when: number, offset: number) => {
         this.started++;
@@ -81,11 +108,22 @@ export class FakeContext {
     return source;
   }
   createOscillator() {
+    const click: FakeClick = { at: 0, stoppedAt: Infinity, level: 0 };
+    let envelope: GainEvent[] = [];
     const osc = {
       frequency: { value: 0 },
-      connect() {},
-      start: (at: number) => this.clicks.push({ frequency: osc.frequency.value, at }),
-      stop() {},
+      connect: (to?: { events?: GainEvent[] }) => {
+        envelope = to?.events ?? [];
+      },
+      start: (at: number) => {
+        this.clicks.push({ frequency: osc.frequency.value, at });
+        click.at = at;
+        click.level = Math.max(0, ...envelope.filter((e) => e.kind === "ramp").map((e) => e.value));
+        this.oscillators.push(click);
+      },
+      stop: (at = 0) => {
+        click.stoppedAt = at;
+      },
       onended: null,
     };
     return osc;

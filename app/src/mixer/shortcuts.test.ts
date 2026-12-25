@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KEEP_HELP, outsideMixer, seekKeyTarget, SHORTCUT_HELP, shortcutFor, SKIP_SECONDS, type KeyPress } from "./shortcuts";
+import { DRILL_HELP, KEEP_HELP, outsideMixer, seekKeyTarget, SHORTCUT_HELP, shortcutFor, SKIP_SECONDS, type KeyPress } from "./shortcuts";
 
 const on = (tagName: string, type?: string) => ({ tagName, type });
 const press = (key: string, extra: Partial<KeyPress> = {}): KeyPress => ({ key, code: key === " " ? "Space" : undefined, ...extra });
@@ -129,5 +129,19 @@ describe("K keeps the loop (practice memory, a prototype)", () => {
     expect(shortcutFor(press("k", { repeat: true }), { keep: true })).toBeNull();
     expect(shortcutFor(press("k", { metaKey: true }), { keep: true })).toBeNull();
     expect(shortcutFor(press("k"), { keep: true, letters: false })).toBeNull();
+  });
+});
+
+describe("D, build up speed", () => {
+  it("only where the app offers it, and as the other letters", () => {
+    expect(shortcutFor(press("d"))).toBeNull();
+    expect(shortcutFor(press("d"), { drill: true })).toBe("toggle_drill");
+    expect(shortcutFor(press("D"), { drill: true })).toBe("toggle_drill");
+    expect(shortcutFor(press("d", { repeat: true }), { drill: true })).toBeNull();
+    expect(shortcutFor(press("d", { ctrlKey: true }), { drill: true })).toBeNull();
+    expect(shortcutFor(press("d", { target: on("INPUT", "text") }), { drill: true })).toBeNull();
+    expect(shortcutFor(press("d", { target: on("SELECT") }), { drill: true })).toBeNull();
+    expect(shortcutFor(press("d"), { drill: true, letters: false })).toBeNull();
+    expect(SHORTCUT_HELP).not.toContainEqual(DRILL_HELP);
   });
 });

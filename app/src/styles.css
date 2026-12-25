@@ -4177,6 +4177,66 @@ main > .setup-done {
   margin-block-start: var(--space-2);
 }
 
+.repeat-removed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+/* Build up speed (DrillPanel.tsx): one kept loop's ladder, under the pills. */
+.drill-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-block-start: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.drill-line,
+.drill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.drill-progress {
+  flex: 1 1 64px;
+  min-width: 48px;
+  height: 8px;
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-line-faint);
+  overflow: hidden;
+}
+
+.drill-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.drill-progress::-webkit-progress-value {
+  background: var(--color-line);
+}
+
+.drill-words {
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.drill-note {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.pb-drill {
+  flex-wrap: wrap;
+}
+
 /* The (i) note (InfoTip.tsx): moved from playalong.css in v0.4.1, used beyond Play along. */
 .info-tip {
   position: relative;

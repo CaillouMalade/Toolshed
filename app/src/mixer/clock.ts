@@ -12,6 +12,9 @@ export interface ClockAnchor {
   playing: boolean;
   /** While looping: playback wraps from `end` back to `start` (both in track seconds). */
   loop?: { start: number; end: number } | null;
+  /** What takes over at context time `at`, already scheduled (the next pass of a drill). Until its
+   * own `ctxTime`, a count-in, the position waits at its `offset`. */
+  queued?: { at: number; anchor: ClockAnchor } | null;
 }
 
 export function stoppedAt(offset: number, rate = 1): ClockAnchor {
@@ -20,6 +23,7 @@ export function stoppedAt(offset: number, rate = 1): ClockAnchor {
 
 /** Track position (seconds) at AudioContext time `now`, clamped to [0, duration]. */
 export function positionAt(anchor: ClockAnchor, now: number, duration: number): number {
+  if (anchor.playing && anchor.queued && now >= anchor.queued.at) return positionAt(anchor.queued.anchor, now, duration);
   let raw = anchor.playing
     ? anchor.offset + Math.max(0, now - anchor.ctxTime) * anchor.rate
     : anchor.offset;

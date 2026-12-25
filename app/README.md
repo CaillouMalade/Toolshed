@@ -258,6 +258,16 @@ node scripts/practice-check.mjs package.json --port 9222 --out screenshots/pract
 node scripts/practice-check.mjs <CC-licensed link> --port 9222 --out screenshots/practice-link --export-dir <dir>
 ```
 
+"Build up speed" has its own, on Windows. It starts the debug app itself, muted, on an empty
+folder, with parts made in memory (nothing is written as audio), clicks and types, reads
+`drills.json` back, closes the window and opens it again. With `--render-only` it renders the
+ladder offline through the real pitch corrector and measures it. `npm run dev` must be running:
+
+```sh
+node scripts/drill-check.mjs <debug app .exe> <empty folder> --port 9222 --shots screenshots/drill
+node scripts/drill-check.mjs <debug app .exe> <another empty folder> --port 9222 --render-only
+```
+
 The library and the search have their own script. It separates the file, opens it again and a
 moved copy of it from the library, filters the list, removes an unfinished run (a folder it
 makes), searches, separates a link and opens it again from the library, checks the keyboard and

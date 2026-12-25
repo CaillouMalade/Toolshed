@@ -16,6 +16,7 @@ import { usePlayheadFrame, usePlayheadValue, type Playhead } from "../playhead";
 import type { Action, MixerState } from "../state";
 import type { Player } from "../usePlayer";
 import { canKeep, type KeptLoop } from "../practiceMemory";
+import { DrillBar, type DrillBarProps } from "./DrillPanel";
 import { Icon } from "./Icon";
 
 interface Props {
@@ -27,6 +28,8 @@ interface Props {
   keep?: { loops: readonly KeptLoop[]; onKeep: () => void };
   /** Prototype PROTO_COUNTIN: the beats A and B snap to (null or absent: no snapping, as released). */
   snapBeats?: readonly number[] | null;
+  /** "Build up speed" on the loop (absent on a phone, and without practice memory). */
+  drill?: Omit<DrillBarProps, "ready" | "speed">;
 }
 
 /**
@@ -50,7 +53,7 @@ function SpeedSaid({ speed }: { speed: number }) {
   );
 }
 
-export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch, keep, snapBeats }: Props) {
+export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch, keep, snapBeats, drill }: Props) {
   const { a, b, on } = mixer.loop;
   const loopReady = a !== null && b !== null;
   const slowest = mixer.speed <= MIN_SPEED + 1e-9;
@@ -91,7 +94,7 @@ export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch, keep
 
         <div className="pb-group pb-seek">
           <PlayerTime playhead={player.playhead} duration={player.duration} />
-          <SeekLine playhead={player.playhead} duration={player.duration} loop={mixer.loop} onSeek={player.seek} />
+          <SeekLine playhead={player.playhead} duration={player.duration} loop={mixer.loop} onSeek={player.seek} onBack={drill?.active && !drill.active.override ? () => player.skip(-SKIP_SECONDS) : undefined} />
         </div>
 
         <div className="pb-group pb-speed" role="group" aria-label="Speed">
@@ -179,6 +182,7 @@ export const PlayerBar = memo(function PlayerBar({ player, mixer, dispatch, keep
           )}
         </div>
 
+        {drill && <DrillBar {...drill} ready={loopReady} speed={mixer.speed} />}
       </div>
     </div>
   );
@@ -339,11 +343,14 @@ function SeekLine({
   duration,
   loop,
   onSeek,
+  onBack,
 }: {
   playhead: Playhead;
   duration: number;
   loop: MixerState["loop"];
   onSeek: (seconds: number) => void;
+  /** What ← does instead of 10 s back: this pass over again, while a ladder is climbed. */
+  onBack?: () => void;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const dragging = useRef(false);
@@ -407,6 +414,10 @@ function SeekLine({
       onChange={(e) => onSeek(Number(e.target.value))}
       onKeyDown={(e) => {
         if (e.ctrlKey || e.altKey || e.metaKey) return;
+        if (e.key === "ArrowLeft" && onBack) {
+          e.preventDefault();
+          return onBack();
+        }
         const to = seekKeyTarget(e.key, Number(e.currentTarget.value), duration);
         if (to === null) return;
         e.preventDefault();

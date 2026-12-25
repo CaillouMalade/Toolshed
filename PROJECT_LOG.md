@@ -3195,3 +3195,25 @@ Added both, for agents and new contributors: rules, commands, pitfalls, checks b
 of the modules and invariants. Written against this version of `main`: CI triggers, tags that
 publish directly, and the hand-built Android APK. Every repository path they name was looked up.
 The macOS, Windows installer and Android commands in them were not run.
+
+### Build up speed (practice drills)
+
+Added a speed ladder on an A-B loop, on the desktop: `drill.ts`, `drills.ts`, `DrillPanel.tsx`,
+scheduled passes in `audioEngine.ts`, `drills_load` and `drills_save` in Rust, and `drills.json` in
+the run folder. The engine contract is unchanged. Decisions and measurements:
+`docs/justification/app.md` 54. Removing a kept loop now offers Undo.
+
+Checks, on Windows with Node 22 (the guide asks for 24):
+
+- `npm run typecheck`, and `npm test -- --maxWorkers=2`: 1,174 passed, 1 skipped. With both beta
+  flags on, `practiceStore practiceMemory playhead repeatCard drill`: 102 passed. `vite build` passed.
+- `scripts/drill-check.mjs` in the native debug app, twice: 34 of 34 each time. It covers clicks,
+  keys, the saved file, closing and reopening, Undo, and unreadable files left byte for byte.
+  With `--render-only`: 11 of 11, with 2 ms allowed for the music with keep pitch on.
+- `cargo test --lib`, run without the tests that write audio: 89 passed, 34 left out.
+
+The Rust build used a borrowed GNU toolchain, not MSVC, and the app was built from a copy with
+`crate-type = ["rlib"]`, because that linker cannot export the debug DLL. Its parts were generated in
+memory. Not run: Rust tests that write audio (runner, export, some of `lib.rs`, `pcm`, `player`,
+`sep`), because the disk was nearly full; the engine suite, as no Python changed; the Android build,
+so `mobile/playalong.rs` was not compiled; macOS; and listening.

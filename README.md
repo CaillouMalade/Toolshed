@@ -144,7 +144,7 @@ flowchart LR
 
 Every call between the desktop shell and the Python engine follows schema version 1 in [engine/CONTRACT.md](engine/CONTRACT.md). The app runs subcommands with `--json`: `process`, `models`, `resolve`, `search`, `rework`, `chords`, `tab`, `drums`, `lyrics`, and `version`. On stdout, the engine writes newline-delimited UTF-8 JSON events. Progress events report a monotonically increasing overall `percent`, and each command ends with one `done` event with `result_path` or one `error` event with a machine-readable `error_type` and an optional `reason`. Diagnostics go to stderr.
 
-A new track keeps a 44.1 kHz stereo FLAC per part under `stems/`, the original `mix.flac` and an atomic `result.json` with the gain needed to restore levels. Generated notation lives under `playalong/` and carries the stem revision after changes. The beta saves practice settings, position and kept loops in `practice.json`. An unreadable file is left alone. The capo is kept separately in webview storage. Review saved activity reports before sharing them, as track names may remain.
+A new track keeps a 44.1 kHz stereo FLAC per part under `stems/`, the original `mix.flac` and an atomic `result.json` with the gain needed to restore levels. Generated notation lives under `playalong/` and carries the stem revision after changes. The beta saves practice settings, position and kept loops in `practice.json`, and the "Build up speed" progress of each loop in `drills.json`. An unreadable file is left alone. The capo is kept separately in webview storage. Review saved activity reports before sharing them, as track names may remain.
 
 ### The two separation models and why
 

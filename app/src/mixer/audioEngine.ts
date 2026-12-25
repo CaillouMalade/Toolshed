@@ -32,12 +32,17 @@
 // thread, at the same sample. A loop change, a seek, a changed part or a switch to the original
 // while playing hands over from the old sources to the new ones at one scheduled instant: the
 // old ones stop exactly where the new ones start, so nothing drops out.
+//
+// Drill (drill.ts, docs/justification/app.md section 54): each pass of the loop is its own set of
+// sources with its own speed, scheduled one pass ahead with its count-in, so a busy page never
+// delays one. The speed and the pitch corrector change in the silence between two passes.
 
 import { ClockAnchor, positionAt, stoppedAt, withRate, clamp } from "./clock";
 import type { StemAudio } from "./exportMix";
 import { limiterCurve, LIMITER_HEADROOM } from "./limiter";
 import { isUnityRatio, shifterLatencyFrames } from "./phaseVocoder";
 import { clickLevel, METRONOME_HZ, METRONOME_LEVEL, METRONOME_SECONDS, ping } from "./click";
+import { completePass, DEFAULT_COUNT, drillReducer, heardEnd, passEnd, passesLeft, planPass, runsOn, SPEED_GAP_S, type Drill, type DrillPhase, type DrillRun, type PassPlan } from "./drill";
 import { countInClicks, loopFrames, loopSeam, METRONOME_LOOKAHEAD_S, metronomeTimes, pitchRatio, sameRegion, startInLoop, type LoopRegion } from "./practice";
 import workletUrl from "./pitchCorrector.worklet.ts?worker&url";
 import { TEST_HOOKS } from "../testHooks";
@@ -57,6 +62,14 @@ export const CORRECTOR_FADE_S = 0.02;
 export { METRONOME_MAX_DB, METRONOME_MIN_DB } from "./click";
 /** How often the metronome's scheduler looks ahead (the clicks themselves are on the audio clock). */
 const METRONOME_PUMP_MS = 50;
+/** A drill's pass fades in and out: no click at A or B. */
+export const PASS_FADE_IN_S = 0.002;
+export const PASS_FADE_OUT_S = 0.01;
+/** The corrector takes a new speed within one render block (128 frames) of its time: it is let
+ *  back in after that, and long before its own delay lets the new pass through. */
+const CORRECTOR_SETTLE_S = 0.005;
+/** The audio clock this far behind the computer's: it slept, or the audio device went away. */
+const CLOCK_STALL_S = 1;
 
 /** Decoded samples of one file, at `sampleRate`. */
 export interface PcmAudio {
@@ -74,6 +87,44 @@ interface Track {
   scheduled: { when: number; offset: number } | null;
 }
 
+/** What a drill tells the player: a pass was heard to its end, or the sound stopped by itself. */
+export type DrillNews = { type: "pass"; run: DrillRun } | { type: "interrupted" };
+
+export interface DrillOptions {
+  beatsPerBar?: number;
+  onNews?: (news: DrillNews) => void;
+}
+
+/** A pass (or a run of passes) on the audio clock. */
+interface LivePass {
+  plan: PassPlan;
+  /** The ladder as this pass starts. */
+  drill: Drill;
+  /** When the pass before it is over and its speed is set. */
+  silent: number;
+  /** Its first time round is heard from A. */
+  whole: boolean;
+  /** Times round heard to B so far. */
+  heard: number;
+  anchor: ClockAnchor;
+  sources: { track: Track; source: AudioBufferSourceNode; fade: GainNode }[];
+  clicks: OscillatorNode[];
+}
+
+interface DrillPlayback {
+  run: DrillRun;
+  options: DrillOptions;
+  /** The pass being heard and the one after it. Empty while paused. */
+  live: LivePass[];
+  /** Where play starts from, and whether that pass will count. */
+  offset: number;
+  whole: boolean;
+  timer: ReturnType<typeof setInterval> | null;
+  /** The computer's clock and the audio clock at the last look. */
+  wall: number;
+  ctxAt: number;
+}
+
 export class AudioEngine {
   readonly ctx: BaseAudioContext;
   private readonly mixBus: GainNode;
@@ -86,6 +137,15 @@ export class AudioEngine {
   /** The corrector is in the sound (connected, crossfaded in). */
   private wetOn = false;
   private unplugTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The corrector hears the mix (it may still be faded out). */
+  private plugged = false;
+  private drill: DrillPlayback | null = null;
+  /** Counts the plans made and dropped: a pass from an older one is over. */
+  private drillToken = 0;
+  /** What was last scheduled for a drill's pass: the pitch ratio (null when none is), and whether
+   *  the corrector is heard. */
+  private drillRatio: number | null = null;
+  private drillWet = false;
   private readonly tracks = new Map<string, Track>();
   /** The original track, when the run kept one and it was loaded; never exported, never mixed by gains. */
   private original: Track | null = null;
@@ -248,6 +308,18 @@ export class AudioEngine {
       return;
     }
     const when = this.startTime();
+    if (this.drill) {
+      // It joins the passes already scheduled; faded out, it ends with them.
+      if (on) {
+        for (const pass of this.drill.live) {
+          if (pass.sources.some((s) => s.track === original)) continue;
+          if (when <= pass.plan.musicAt) this.startPassTrack(pass, original, pass.plan.musicAt, pass.plan.offset);
+          else if (when < pass.plan.endsAt) this.startPassTrack(pass, original, when, positionAt({ ...pass.anchor, queued: null }, when, this.duration));
+        }
+      }
+      this.applyGains(when);
+      return;
+    }
     if (on && !original.source) this.startTrack(original, when, this.offsetAt(when), this.anchor.rate);
     this.applyGains(when);
     if (!on && original.source) {
@@ -264,10 +336,13 @@ export class AudioEngine {
   swapStems(changed: { name: string; pcm: PcmAudio }[], removed: string[]): Record<string, AudioBuffer> {
     const buffers: Record<string, AudioBuffer> = {};
     for (const c of changed) buffers[c.name] = this.bufferFrom(c.pcm);
+    this.pumpDrill();
     const wasPlaying = this.anchor.playing;
     const when = this.startTime();
     const at = wasPlaying ? this.offsetAt(when) : this.anchor.offset;
+    const silent = when + this.correctorDelay();
     this.transport++;
+    if (this.drill) this.dropPasses(when);
     this.stopSources(wasPlaying ? when : undefined);
     for (const name of removed) {
       this.tracks.get(name)?.gain.disconnect();
@@ -285,7 +360,13 @@ export class AudioEngine {
       for (const name of Object.keys(buffers)) this.makeLoopCopy(this.tracks.get(name)!, loop);
     }
     this.applyGains();
-    if (wasPlaying) this.startAll(when, at, this.anchor.rate);
+    if (this.drill && this.loop) {
+      // The new parts from A: half a pass of each would be no pass at all.
+      this.drill.offset = this.loop.start;
+      this.drill.whole = true;
+      if (wasPlaying) this.startPasses(silent);
+      else this.anchor = stoppedAt(this.loop.start, this.anchor.rate);
+    } else if (wasPlaying) this.startAll(when, at, this.anchor.rate);
     else this.anchor = stoppedAt(at, this.anchor.rate);
     return buffers;
   }
@@ -316,18 +397,30 @@ export class AudioEngine {
    * play-along lines and the A and B points follow this one, so they match the sound.
    */
   get heardPosition(): number {
+    const live = this.drill?.live;
+    if (live && live.length > 0) {
+      const t = this.ctx.currentTime - this.outputDelay();
+      const pass = this.passAt(t)!;
+      return positionAt(pass.anchor, t - pass.plan.delay, this.duration);
+    }
     return positionAt(this.anchor, this.ctx.currentTime - this.soundDelay(), this.duration);
   }
 
   /** Seconds between the sources and the speakers: the output's latency and the corrector's delay. */
   soundDelay(): number {
-    if (!this.anchor.playing) return 0;
+    return this.anchor.playing ? this.outputDelay() + this.correctorDelay() : 0;
+  }
+
+  /** Seconds from the graph's output to the speakers, as the browser reports it. */
+  private outputDelay(): number {
     const out = (this.ctx as AudioContext).outputLatency;
-    return (Number.isFinite(out) && out > 0 && out < 0.5 ? out : 0) + this.correctorDelay();
+    return Number.isFinite(out) && out > 0 && out < 0.5 ? out : 0;
   }
 
   /** Seconds the pitch corrector delays the sound at the current speed and transpose (0 when it is out). */
   correctorDelay(): number {
+    const pass = this.passAt(this.ctx.currentTime);
+    if (pass) return pass.plan.delay;
     if (!this.corrector || !this.anchor.playing || !this.wetOn) return 0;
     return shifterLatencyFrames(this.ctx.sampleRate, this.ratio()) / this.ctx.sampleRate;
   }
@@ -338,7 +431,8 @@ export class AudioEngine {
 
   /** The corrector is in the sound path (for checks: at 1.00x and no transpose it must not be). */
   get correctorInPath(): boolean {
-    return this.wetOn;
+    const pass = this.passAt(this.ctx.currentTime);
+    return pass ? pass.plan.delay > 0 : this.wetOn;
   }
 
   /** Start playing from where the playhead is. */
@@ -350,6 +444,10 @@ export class AudioEngine {
       // While the context was waking up, another play(), a pause() or a seek may have run.
       // Starting anyway would play every stem twice, or play after the user pressed pause.
       if (request !== this.transport || this.anchor.playing || this.disposed) return;
+    }
+    if (this.drill) {
+      this.startPasses(this.startTime());
+      return;
     }
     let offset = this.anchor.offset;
     if (offset >= this.duration - 0.01) offset = 0;
@@ -452,6 +550,7 @@ export class AudioEngine {
   /** The track's beat times (track seconds), for the metronome. */
   setBeats(beats: readonly number[]): void {
     this.beats = [...beats].filter((b) => Number.isFinite(b) && b >= 0).sort((a, b) => a - b);
+    this.replanDrill("beats");
     this.restartMetronome();
   }
 
@@ -466,6 +565,7 @@ export class AudioEngine {
     const level = clickLevel(db);
     if (level === this.metronomeLevel) return;
     this.metronomeLevel = level;
+    this.replanDrill("level");
     // The clicks already scheduled (0.2 s ahead) are made again at the new level.
     this.restartMetronome();
   }
@@ -506,10 +606,16 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     const to = now + METRONOME_LOOKAHEAD_S;
     const from = Math.max(this.metronomeUntil, now);
-    const delay = this.wetOn ? this.correctorDelay() : 0;
-    for (const at of metronomeTimes(this.anchor, this.beats, from, to, delay)) {
-      if (this.metronomeLevel <= 0) break;
-      this.metronomeClicks.push({ osc: this.ping(at, METRONOME_HZ, this.metronomeLevel, METRONOME_SECONDS), at });
+    const click = (at: number) => {
+      if (this.metronomeLevel > 0) this.metronomeClicks.push({ osc: this.ping(at, METRONOME_HZ, this.metronomeLevel, METRONOME_SECONDS), at });
+    };
+    if (this.drill) {
+      // Up to B of each pass (a beat on B is the next pass's first): the count-in has its own.
+      for (const { anchor, plan } of this.drill.live) {
+        metronomeTimes(anchor, this.beats, from, Math.min(to, heardEnd(plan) - 0.001), plan.delay).forEach(click);
+      }
+    } else {
+      metronomeTimes(this.anchor, this.beats, from, to, this.wetOn ? this.correctorDelay() : 0).forEach(click);
     }
     this.metronomeClicks = this.metronomeClicks.filter((c) => c.at >= now - 1);
     this.metronomeUntil = to;
@@ -523,6 +629,7 @@ export class AudioEngine {
   pause(): void {
     this.transport++;
     if (!this.anchor.playing) return;
+    if (this.drill) return this.pausePasses();
     const pos = this.heardPosition;
     this.stopSources();
     this.anchor = stoppedAt(pos, this.anchor.rate);
@@ -555,6 +662,8 @@ export class AudioEngine {
     const clamped = region ? { start: clamp(region.start, 0, this.duration), end: clamp(region.end, 0, this.duration) } : null;
     const next = clamped && clamped.end > clamped.start ? clamped : null;
     if (sameRegion(this.requestedLoop, next)) return;
+    // A drill belongs to its loop.
+    this.setDrill(null);
     this.requestedLoop = next;
     let played: LoopRegion | null = null;
     const tracks = [...this.tracks.values(), ...(this.original ? [this.original] : [])];
@@ -591,6 +700,10 @@ export class AudioEngine {
   async seek(seconds: number): Promise<void> {
     const target = clamp(seconds, 0, this.duration);
     this.transport++;
+    if (this.drill && this.loop) {
+      if (target >= this.wholeFrames(this.loop.start) - 1e-6 && target < this.loop.end) return this.seekInDrill(target);
+      this.setDrill(null);
+    }
     if (this.anchor.playing) {
       const when = this.startTime();
       this.stopSources(when);
@@ -602,6 +715,11 @@ export class AudioEngine {
 
   /** Change speed for all stems at one shared context time. */
   setRate(rate: number): void {
+    if (this.drill) {
+      // The ladder sets its own speed; another one ends it.
+      if (Math.abs(this.drill.run.drill.current_speed - rate) < 1e-9) return;
+      this.setDrill(null);
+    }
     const now = this.ctx.currentTime;
     for (const track of this.liveTracks()) track.source?.playbackRate.setValueAtTime(rate, now);
     this.anchor = withRate(this.anchor, now, rate, this.duration);
@@ -611,14 +729,14 @@ export class AudioEngine {
 
   setKeepPitch(keep: boolean): void {
     this.keepPitch = keep;
-    this.updateCorrector();
+    if (!this.replanDrill("pitch")) this.updateCorrector();
     this.restartMetronome();
   }
 
   /** Transpose everything by whole semitones (through the same master-bus shifter). */
   setSemitones(semitones: number): void {
     this.semitones = semitones;
-    this.updateCorrector();
+    if (!this.replanDrill("pitch")) this.updateCorrector();
     this.restartMetronome();
   }
 
@@ -661,6 +779,7 @@ export class AudioEngine {
    * true when it just reached the end.
    */
   tick(): boolean {
+    if (this.drill) return false;
     if (this.anchor.playing && !this.anchor.loop && this.position >= this.duration - 1e-3) {
       this.stopSources();
       this.anchor = stoppedAt(this.duration, this.anchor.rate);
@@ -692,7 +811,7 @@ export class AudioEngine {
       position: this.position,
       heardPosition: this.heardPosition,
       correctorDelay: this.correctorDelay(),
-      correctorInPath: this.wetOn,
+      correctorInPath: this.correctorInPath,
       limiter: this.limited,
       soundDelay: this.soundDelay(),
       duration: this.duration,
@@ -715,6 +834,13 @@ export class AudioEngine {
           }
         : null,
       correctorRatio: this.corrector?.parameters.get("ratio")?.value ?? null,
+      drill: this.drill
+        ? {
+            phase: this.drill.run.phase,
+            drill: this.drill.run.drill,
+            passes: this.drill.live.map((p) => ({ ...p.plan, sources: p.sources.length, looping: p.sources[0]?.source.loop ?? false })),
+          }
+        : null,
       tracks,
     };
   }
@@ -733,6 +859,8 @@ export class AudioEngine {
     if (this.disposed) return;
     this.disposed = true;
     this.transport++;
+    this.dropPasses();
+    this.drill = null;
     this.stopSources();
     this.anchor = stoppedAt(this.anchor.offset, this.anchor.rate);
     this.restartMetronome();
@@ -775,14 +903,7 @@ export class AudioEngine {
     if (!isUnityRatio(ratio)) {
       param?.setValueAtTime(ratio, now);
       if (this.wetOn) return;
-      if (this.unplugTimer) {
-        clearTimeout(this.unplugTimer);
-        this.unplugTimer = null;
-      } else {
-        // Coming back after a while: forget what it held, then let it hear the mix.
-        corrector.port.postMessage("reset");
-        this.mixBus.connect(corrector);
-      }
+      this.plug();
       this.wetOn = true;
       fade(this.wet, 1);
       fade(this.dry, 0);
@@ -792,18 +913,386 @@ export class AudioEngine {
     this.wetOn = false;
     fade(this.wet, 0);
     fade(this.dry, 1);
-    // Unplug once the fade is over (a timer: the main thread cannot wait on the audio clock).
+    this.unplugSoon();
+  }
+
+  /** Let the corrector hear the mix. */
+  private plug(): void {
+    if (this.unplugTimer) clearTimeout(this.unplugTimer);
+    this.unplugTimer = null;
+    if (this.plugged || !this.corrector) return;
+    this.plugged = true;
+    // Coming back after a while: forget what it held, then let it hear the mix.
+    this.corrector.port.postMessage("reset");
+    this.mixBus.connect(this.corrector);
+  }
+
+  /** Unplug once the fade is over (a timer: the main thread cannot wait on the audio clock). */
+  private unplugSoon(): void {
+    const corrector = this.corrector;
+    if (!corrector || !this.plugged) return;
+    if (this.unplugTimer) clearTimeout(this.unplugTimer);
     this.unplugTimer = setTimeout(() => {
       this.unplugTimer = null;
       if (this.wetOn) return;
+      this.plugged = false;
       try {
         this.mixBus.disconnect(corrector);
       } catch {
         // already disconnected
       }
-      param?.setValueAtTime(1, this.ctx.currentTime);
+      corrector.parameters.get("ratio")?.setValueAtTime(1, this.ctx.currentTime);
       corrector.port.postMessage("reset");
     }, (CORRECTOR_FADE_S + 0.05) * 1000);
+  }
+
+  // ---------- Build up speed (drill.ts) ----------
+
+  /**
+   * Play the loop as the ladder `drill` (the loop must be set first), or stop doing so (null):
+   * the loop then goes on as it was, at the speed it had. While playing, it takes over at once
+   * with its count-in; paused, it waits for play().
+   */
+  setDrill(drill: Drill | null, options: DrillOptions = {}): void {
+    const playing = this.anchor.playing;
+    if (!drill) {
+      if (!this.drill) return;
+      const when = this.startTime();
+      const at = playing ? this.offsetAt(when) : this.anchor.offset;
+      const rate = this.passAt(this.ctx.currentTime)?.plan.speed ?? this.anchor.rate;
+      this.dropPasses(when);
+      this.drill = null;
+      this.anchor = playing ? { ctxTime: when, offset: at, rate, playing, loop: this.loop } : stoppedAt(at, rate);
+      this.settleCorrector();
+      if (playing) this.startAll(when, at, rate);
+      return;
+    }
+    const loop = this.loop;
+    if (!loop || this.disposed) return;
+    this.transport++;
+    const when = this.startTime();
+    const silent = when + this.correctorDelay();
+    this.dropPasses(playing ? when : undefined);
+    if (playing) this.stopSources(when);
+    this.drillRatio = null;
+    this.drill = { run: drillReducer({ phase: "idle", drill }, { type: "start", drill }), options, live: [], offset: loop.start, whole: true, timer: null, wall: 0, ctxAt: 0 };
+    if (playing) this.startPasses(silent);
+    else this.anchor = stoppedAt(loop.start, drill.current_speed);
+  }
+
+  /** What the ladder is doing: "idle" without one. */
+  get drillPhase(): DrillPhase {
+    return this.drill?.run.phase ?? "idle";
+  }
+
+  /** The pass heard at context time `t` (its corrector's delay included). */
+  private passAt(t: number): LivePass | null {
+    const live = this.drill?.live;
+    if (!live || live.length === 0) return null;
+    return live.length > 1 && t >= heardEnd(live[0].plan) ? live[1] : live[0];
+  }
+
+  /** The first pass from where the drill waits, once `silent` is reached, and the one after it. */
+  private startPasses(silent: number, atOnce = false): void {
+    const d = this.drill!;
+    this.cancelCountIn();
+    this.drillWet = this.wetOn;
+    this.addPass(d.run.drill, silent, { offset: d.offset, whole: d.whole, atOnce });
+    this.queuePass();
+    this.anchor = d.live[0].anchor;
+    d.wall = performance.now() / 1000;
+    d.ctxAt = this.ctx.currentTime;
+    if (d.timer === null && !isOffline(this.ctx)) d.timer = setInterval(() => this.pumpDrill(), METRONOME_PUMP_MS);
+    this.pumpDrill();
+    this.restartMetronome();
+  }
+
+  /** Schedule one pass (all the passes at its speed, when they run on), with its clicks. */
+  private addPass(drill: Drill, silent: number, opts: { offset?: number; whole?: boolean; atOnce?: boolean; gap?: number } = {}): void {
+    const loop = this.loop!;
+    const start = this.wholeFrames(loop.start);
+    // The loop as it plays: whole samples.
+    const region = { ...drill, start, end: start + (loop.end - loop.start) };
+    const whole = opts.whole ?? true;
+    const last = drill.current_speed >= drill.to_speed - 1e-6;
+    const passes = !runsOn(drill, this.beats) ? 1 : last ? Infinity : passesLeft(drill) + (whole ? 0 : 1);
+    const ratio = pitchRatio(drill.current_speed, this.keepPitch, this.semitones);
+    const delay = this.corrector ? shifterLatencyFrames(this.ctx.sampleRate, ratio) / this.ctx.sampleRate : 0;
+    const plan = planPass(region, this.beats, silent, delay, {
+      token: ++this.drillToken,
+      beatsPerBar: this.drill!.options.beatsPerBar ?? DEFAULT_COUNT,
+      offset: Math.min(this.wholeFrames(opts.offset ?? start), region.end - 1 / this.ctx.sampleRate),
+      passes,
+      atOnce: opts.atOnce,
+      gap: opts.gap,
+      onFrame: (t) => this.onFrame(t),
+    });
+    const anchor: ClockAnchor = { ctxTime: plan.musicAt, offset: plan.offset, rate: plan.speed, playing: true, loop: passes > 1 ? { start, end: region.end } : null };
+    const pass: LivePass = { plan, drill, silent, whole, heard: 0, anchor, sources: [], clicks: [] };
+    if (ratio !== this.drillRatio) this.scheduleCorrector(ratio, silent, plan.musicAt);
+    for (const track of this.tracks.values()) this.startPassTrack(pass, track, plan.musicAt, plan.offset);
+    if (this.original && this.listenOriginal) this.startPassTrack(pass, this.original, plan.musicAt, plan.offset);
+    // The count is what this is for: with the clicks turned off, it keeps their usual level.
+    const level = this.metronomeLevel > 0 ? this.metronomeLevel : METRONOME_LEVEL;
+    for (const at of plan.clicksAt) pass.clicks.push(this.ping(at, METRONOME_HZ, level, METRONOME_SECONDS));
+    const live = this.drill!.live;
+    const before = live[live.length - 1];
+    if (before) before.anchor.queued = { at: before.plan.endsAt, anchor };
+    live.push(pass);
+  }
+
+  /** The pass after the last one scheduled. */
+  private queuePass(): void {
+    const { live } = this.drill!;
+    const last = live[live.length - 1];
+    if (last.plan.passes === Infinity) return;
+    let next = last.drill;
+    for (let i = last.whole ? 0 : 1; i < last.plan.passes; i++) next = completePass(next);
+    this.addPass(next, Math.max(heardEnd(last.plan), this.ctx.currentTime + START_DELAY_S), { gap: SPEED_GAP_S });
+  }
+
+  /** One part of a pass. Its fades are its own, so the part's gain stays the mixer's. */
+  private startPassTrack(pass: LivePass, track: Track, when: number, offset: number): void {
+    const { plan } = pass;
+    const loop = this.loop!;
+    const source = this.ctx.createBufferSource();
+    const looping = plan.passes > 1 && track.loopBuffer !== null;
+    source.buffer = looping ? track.loopBuffer : track.buffer;
+    source.loop = looping;
+    source.playbackRate.value = plan.speed;
+    const fade = this.ctx.createGain();
+    fade.gain.setValueAtTime(0, when);
+    fade.gain.linearRampToValueAtTime(1, when + PASS_FADE_IN_S);
+    if (plan.endsAt < Infinity) {
+      fade.gain.setValueAtTime(1, Math.max(when + PASS_FADE_IN_S, plan.endsAt - PASS_FADE_OUT_S));
+      fade.gain.linearRampToValueAtTime(0, Math.max(when + PASS_FADE_IN_S, plan.endsAt));
+    }
+    source.connect(fade);
+    fade.connect(track.gain);
+    source.start(when, looping ? this.wholeFrames(Math.max(0, offset - this.wholeFrames(loop.start))) : this.wholeFrames(Math.min(offset, track.buffer.duration)));
+    if (plan.endsAt < Infinity) source.stop(plan.endsAt);
+    source.onended = () => {
+      source.disconnect();
+      fade.disconnect();
+    };
+    pass.sources.push({ track, source, fade });
+  }
+
+  /**
+   * Count the passes heard to their end and keep one scheduled ahead. Called by a timer while
+   * playing (never by the animation frame); the audio clock decides, so a late call loses nothing.
+   */
+  pumpDrill(): void {
+    const d = this.drill;
+    if (!d || d.live.length === 0) return;
+    const wall = performance.now() / 1000;
+    const now = this.ctx.currentTime;
+    const state = this.ctx.state;
+    const stalled = wall - d.wall - (now - d.ctxAt) > CLOCK_STALL_S;
+    // From when the audio clock last moved: one that stands still adds up over the looks.
+    if (now > d.ctxAt) {
+      d.wall = wall;
+      d.ctxAt = now;
+    }
+    if (!isOffline(this.ctx) && (state !== "running" || stalled)) {
+      this.transport++;
+      this.pausePasses(false);
+      d.options.onNews?.({ type: "interrupted" });
+      return;
+    }
+    const heard = now - this.outputDelay() + 1e-9;
+    while (d.live.length > 0) {
+      const pass = d.live[0];
+      const start = this.wholeFrames(this.loop!.start);
+      const region = { start, end: start + (this.loop!.end - this.loop!.start) };
+      while (pass.heard < pass.plan.passes && heard >= passEnd(region, pass.plan, pass.heard + 1) + pass.plan.delay) {
+        pass.heard++;
+        if (!pass.whole && pass.heard === 1) continue;
+        const run = drillReducer(d.run, { type: "pass" });
+        if (run === d.run) continue;
+        d.run = run;
+        d.options.onNews?.({ type: "pass", run });
+        if (this.drill !== d || d.live[0] !== pass) return;
+      }
+      if (pass.heard < pass.plan.passes) break;
+      if (d.live.length === 1) this.queuePass();
+      d.live.shift();
+      this.anchor = d.live[0].anchor;
+      this.wetOn = d.live[0].plan.delay > 0;
+      if (d.live.every((p) => p.plan.delay === 0)) this.unplugSoon();
+    }
+    if (d.live.length === 1) this.queuePass();
+    const { plan } = d.live[0];
+    d.run = drillReducer(d.run, { type: heard < plan.musicAt + plan.delay ? "count" : "music" });
+  }
+
+  /** Stop where the sound is. `heard` false: the sound was lost, so the pass starts over. */
+  private pausePasses(heard = true): void {
+    const d = this.drill!;
+    if (heard) {
+      const transport = this.transport;
+      this.pumpDrill();
+      // The pump found the sound already lost, and paused.
+      if (this.transport !== transport) return;
+    }
+    const pass = d.live[0];
+    const t = this.ctx.currentTime - this.outputDelay();
+    d.offset = !heard ? this.loop!.start : t < pass.plan.musicAt + pass.plan.delay ? pass.plan.offset : this.heardPosition;
+    d.whole = !heard || pass.heard > 0 || pass.whole;
+    this.dropPasses();
+    this.anchor = stoppedAt(d.offset, d.run.drill.current_speed);
+    d.run = drillReducer(d.run, { type: "pause" });
+    this.restartMetronome();
+  }
+
+  /** A jump inside the loop: back to A starts the pass over, elsewhere this pass does not count. */
+  private seekInDrill(target: number): void {
+    const d = this.drill!;
+    const playing = this.anchor.playing;
+    if (playing) this.pumpDrill();
+    if (!this.anchor.playing && playing) return;
+    const start = this.loop!.start;
+    const toA = target - start < 0.001;
+    d.offset = toA ? start : target;
+    d.whole = toA;
+    if (!playing) {
+      this.anchor = stoppedAt(d.offset, this.anchor.rate);
+      return;
+    }
+    const when = this.startTime();
+    const silent = when + this.correctorDelay();
+    // The speed stays: once the corrector has it, the sound goes through without a break.
+    const { plan, silent: set } = d.live[0];
+    this.dropPasses(when);
+    if (this.ctx.currentTime >= set + CORRECTOR_SETTLE_S) this.drillRatio = pitchRatio(plan.speed, this.keepPitch, this.semitones);
+    this.startPasses(toA ? silent : when, !toA);
+  }
+
+  /**
+   * Beats, the pitch or the clicks' level changed under a running drill: what is heard goes on
+   * with it, and the pass after is planned again. False without a drill playing.
+   */
+  private replanDrill(what: "pitch" | "beats" | "level"): boolean {
+    const d = this.drill;
+    if (!d || d.live.length === 0) return false;
+    this.pumpDrill();
+    if (d.live.length === 0) return true;
+    const pass = d.live[0];
+    const counting = this.ctx.currentTime - this.outputDelay() < pass.plan.musicAt + pass.plan.delay;
+    if (counting) {
+      if (what === "level") return true;
+      const when = this.startTime();
+      d.offset = pass.plan.offset;
+      d.whole = pass.whole;
+      this.dropPasses(when);
+      this.startPasses(when + pass.plan.delay);
+      return true;
+    }
+    if (d.live.length > 1) this.dropPass(d.live.pop()!);
+    pass.anchor.queued = null;
+    this.cancelCorrector();
+    if (what === "pitch") {
+      this.updateCorrector();
+      this.drillWet = this.wetOn;
+      this.drillRatio = this.ratio();
+      pass.plan.delay = this.corrector ? shifterLatencyFrames(this.ctx.sampleRate, this.drillRatio) / this.ctx.sampleRate : 0;
+    } else {
+      this.drillRatio = pitchRatio(pass.plan.speed, this.keepPitch, this.semitones);
+    }
+    this.queuePass();
+    return true;
+  }
+
+  private dropPass(pass: LivePass, at?: number): void {
+    for (const { source, fade } of pass.sources) {
+      try {
+        source.stop(at ?? 0);
+      } catch {
+        // already over
+      }
+      if (at === undefined || at <= pass.plan.musicAt) {
+        source.disconnect();
+        fade.disconnect();
+      }
+    }
+    for (const osc of pass.clicks) {
+      try {
+        osc.stop();
+      } catch {
+        // already over
+      }
+    }
+  }
+
+  /** Every pass scheduled, off the audio clock (`at`: a handover to other sources). */
+  private dropPasses(at?: number): void {
+    const d = this.drill;
+    if (!d) return;
+    this.drillToken++;
+    if (d.live.length > 0) this.cancelCorrector();
+    for (const pass of d.live) this.dropPass(pass, at);
+    d.live = [];
+    if (d.timer !== null) clearInterval(d.timer);
+    d.timer = null;
+    this.drillRatio = null;
+  }
+
+  /**
+   * The corrector for a pass at another speed. It still rings when the pass before is over (-12 dB
+   * at 0.5x), so its sound is faded out over that pass's last 10 ms; the new ratio and an empty
+   * corrector come at `silent`, and it is let back in as the music starts.
+   */
+  private scheduleCorrector(ratio: number, silent: number, musicAt: number): void {
+    const corrector = this.corrector;
+    if (!corrector) return;
+    this.drillRatio = ratio;
+    const now = this.ctx.currentTime;
+    const wanted = !isUnityRatio(ratio);
+    if (wanted) this.plug();
+    const fadeAt = Math.max(now, silent - PASS_FADE_OUT_S);
+    const fade = (node: GainNode, to: number, at: number) => {
+      const before = this.drillWet === (node === this.wet) ? 1 : 0;
+      node.gain.setValueAtTime(before, fadeAt);
+      node.gain.linearRampToValueAtTime(0, silent);
+      node.gain.setValueAtTime(to, at);
+    };
+    // Without the corrector's delay the plain sound ends exactly at `silent`, faded by the pass.
+    fade(this.wet, wanted ? 1 : 0, musicAt + CORRECTOR_SETTLE_S);
+    fade(this.dry, wanted ? 0 : 1, silent);
+    this.drillWet = wanted;
+    corrector.parameters.get("ratio")?.setValueAtTime(ratio, silent);
+    corrector.port.postMessage({ resetAt: silent });
+  }
+
+  /** Forget the changes still to come: the corrector stays as the pass being heard has it. */
+  private cancelCorrector(): void {
+    const corrector = this.corrector;
+    if (!corrector) return;
+    const now = this.ctx.currentTime;
+    const pass = this.passAt(now);
+    if (pass) this.wetOn = pass.plan.delay > 0;
+    this.drillWet = this.wetOn;
+    for (const node of [this.wet, this.dry]) {
+      node.gain.cancelScheduledValues(now);
+      node.gain.setValueAtTime(this.wetOn === (node === this.wet) ? 1 : 0, now);
+    }
+    corrector.parameters.get("ratio")?.cancelScheduledValues(now);
+    corrector.port.postMessage("cancel");
+  }
+
+  /** The corrector as the speed now needs it, at once (a drill stopped). */
+  private settleCorrector(): void {
+    const corrector = this.corrector;
+    if (!corrector) return;
+    const ratio = this.ratio();
+    const now = this.ctx.currentTime;
+    this.wetOn = !isUnityRatio(ratio);
+    if (this.wetOn) {
+      this.plug();
+      corrector.parameters.get("ratio")?.setValueAtTime(ratio, now);
+    } else this.unplugSoon();
+    this.wet.gain.setValueAtTime(this.wetOn ? 1 : 0, now);
+    this.dry.gain.setValueAtTime(this.wetOn ? 0 : 1, now);
   }
 
   /** Stop every running source, now or at context time `at` (a handover to new sources). */
