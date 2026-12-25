@@ -119,6 +119,7 @@ chaquopy {
                 "music_encoder_engine/links/**", "music_encoder_engine/describe.py", "phone_compat/**",
                 // Play along, run as the desktop's CLI runs it.
                 "music_encoder_engine/cli.py", "music_encoder_engine/progress.py", "music_encoder_engine/decode.py",
+                "music_encoder_engine/storage.py",
                 "music_encoder_engine/playalong/__init__.py", "music_encoder_engine/playalong/common.py",
                 "music_encoder_engine/playalong/chords.py", "music_encoder_engine/playalong/sections.py",
                 "music_encoder_engine/playalong/sheet.py",
@@ -128,7 +129,8 @@ chaquopy {
                 "music_encoder_engine/separation/base.py", "music_encoder_engine/separation/weights.py",
                 // The tabs (Basic Pitch's network runs in Rust: sep/src/basicpitch.rs) and the drum sheet.
                 "music_encoder_engine/playalong/acoustic.py", "music_encoder_engine/playalong/ranking.py",
-                "music_encoder_engine/playalong/tab.py", "music_encoder_engine/playalong/transcribe.py",
+                "music_encoder_engine/playalong/tab.py", "music_encoder_engine/playalong/checks.py",
+                "music_encoder_engine/playalong/transcribe.py",
                 "music_encoder_engine/playalong/fretting.py", "music_encoder_engine/playalong/drums.py",
                 "music_encoder_engine/playalong/vendor/basic_pitch/__init__.py",
                 "music_encoder_engine/playalong/vendor/basic_pitch/notes.py",
