@@ -3188,3 +3188,10 @@ borrowed Python 3.13 with newer libraries, not the locked 3.12 environment. The 
 need packages missing there (`faster_whisper`, `yt_dlp`, `deno`, `rotary_embedding_torch`), and
 `test_fast_roformer.py` was left out for the same reason. `eval_sections.py` was not run (it writes
 audio and the disk was nearly full), so the table in 22.4 predates the new threshold.
+
+### AGENTS.md and ARCHITECTURE.md
+
+Added both, for agents and new contributors: rules, commands, pitfalls, checks by task, and a map
+of the modules and invariants. Written against this version of `main`: CI triggers, tags that
+publish directly, and the hand-built Android APK. Every repository path they name was looked up.
+The macOS, Windows installer and Android commands in them were not run.
