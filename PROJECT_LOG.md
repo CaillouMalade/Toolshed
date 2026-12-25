@@ -3145,3 +3145,18 @@ Verified in app/: npm ci, npm run engine-bundle, npm run build, npm test -- --ma
 ## 2026-12-24 | Guitar rankings, 0.5.1
 
 Trained both tasks on Sim and selected boosted string trees and a guarded chord network. See docs/ACOUSTIC_RESEARCH.md for splits and limits. On Windows, npm run build passed. With a local authorized recording and cached parameters, python -m pytest -q tests/test_acoustic.py passed all eight tests including CLI transcription. Confirmed combined rankings matched the two training exports on 50 rows per task. The parameter archive ships as a release asset.
+
+## 2026-12-25 | Saved songs, chord places, word times, agent docs
+
+Based on f68009a. No version bump, tag or release.
+
+### A finished song survives what fails after it
+
+The engine writes `result.json` before the chords. Stop, an engine error or a crash in that last
+step now returns the saved track instead of an error or a deleted folder. The library lists a
+finished track it cannot open on its own line, and the clean-up of unfinished runs refuses any
+folder with a `result.json`. See `docs/justification/app.md` 23.1. The mock engine gained
+`MOCK_ENGINE_AFTER_RESULT=fail|crash|hang`. `engine/CONTRACT.md` is unchanged by this part.
+
+Checks: `cargo test --workspace --locked -j 2` passed 194 tests with three ignored, on the GNU
+toolchain, not CI's MSVC. The Android copy of the guard in `mobile/mod.rs` was not compiled.

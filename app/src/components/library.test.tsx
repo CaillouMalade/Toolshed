@@ -88,6 +88,13 @@ describe("LibraryPanel", () => {
     expect(two).toContain("Remove the unfinished runs<");
   });
 
+  it("keeps a finished track that cannot be opened out of the unfinished runs", () => {
+    const html = render(ready({ damaged: [{ id: "20261201-100000-x", title: "Old Tune", bytes: 340_000_000 }] }));
+    expect(html).toContain("“Old Tune” cannot be opened");
+    expect(html).toContain('aria-label="Delete Old Tune, 20261201-100000-x"');
+    expect(html).not.toContain("did not finish");
+  });
+
   it("tells two tracks of the same name apart by the time they were separated, in their names too", () => {
     const again = libraryEntry({ id: "20261204-153000-Sea_Glass", run_dir: "C:/runs/20261204-153000-Sea_Glass", created_utc: "2026-12-04T15:30:00Z" });
     const html = render(ready({ entries: [again, libraryEntry()] }));

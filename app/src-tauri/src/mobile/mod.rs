@@ -898,9 +898,13 @@ fn library_open(app: AppHandle, id: String) -> Result<RunOutcome, AppError> {
 }
 
 #[tauri::command(async)]
-fn library_delete(app: AppHandle, id: String) -> Result<library::Library, AppError> {
+fn library_delete(app: AppHandle, id: String, unfinished_only: Option<bool>) -> Result<library::Library, AppError> {
     let root = runs_root(&app)?;
     let active = lock(&RUN).as_ref().map(|r| r.dir.clone());
+    if unfinished_only.unwrap_or(false) {
+        library::delete_unfinished(&root, &id, active.as_deref())?;
+        return Ok(library::scan(&root, active.as_deref()));
+    }
     let dir = library::run_dir_of(&root, &id)?;
     // The track in the player goes first: its files are open.
     {

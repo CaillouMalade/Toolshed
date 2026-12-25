@@ -371,6 +371,8 @@ export interface LibraryEntry {
 export interface Library {
   entries: LibraryEntry[];
   unfinished: { id: string; bytes: number }[];
+  /** Finished tracks that cannot be opened: a part is missing, or result.json does not read. */
+  damaged?: { id: string; title: string; bytes: number }[];
   total_bytes: number;
   dir: string;
 }

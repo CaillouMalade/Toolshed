@@ -108,10 +108,19 @@ pub struct LibraryEntry {
     keys: Vec<String>,
 }
 
-/// A run folder without a readable result: stopped, failed, or still being written.
+/// A run folder without a result.json: stopped, failed, or still being written.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Unfinished {
     pub id: String,
+    pub bytes: u64,
+}
+
+/// A finished run that cannot be opened: result.json is there, but it does not read or a part is
+/// missing. It may hold the user's work, so it is never removed with the unfinished ones.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Damaged {
+    pub id: String,
+    pub title: String,
     pub bytes: u64,
 }
 
@@ -120,6 +129,7 @@ pub struct Library {
     /// Newest first.
     pub entries: Vec<LibraryEntry>,
     pub unfinished: Vec<Unfinished>,
+    pub damaged: Vec<Damaged>,
     pub total_bytes: u64,
     pub dir: String,
 }
@@ -353,6 +363,23 @@ pub fn read_entry(run_dir: &Path) -> Option<LibraryEntry> {
     })
 }
 
+/// Whether a run folder holds a result.json, readable or not. The engine writes it in one step
+/// once every part is saved, so from then on the folder is a finished track that no clean-up may
+/// remove. Doubt (the disk does not answer) counts as yes.
+pub fn holds_result(run_dir: &Path) -> bool {
+    match std::fs::symlink_metadata(run_dir.join(RESULT_FILE)) {
+        Ok(_) => true,
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
+}
+
+/// The result saved in a run folder, if it is complete: it reads under the contract and every
+/// part is there.
+pub fn saved_result(run_dir: &Path) -> Option<EngineResult> {
+    let text = std::fs::read_to_string(run_dir.join(RESULT_FILE)).ok()?;
+    load_result(&text, run_dir).ok()
+}
+
 fn run_folders(root: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(root) else { return vec![] };
     let mut dirs: Vec<PathBuf> = entries
@@ -367,11 +394,12 @@ fn run_folders(root: &Path) -> Vec<PathBuf> {
     dirs
 }
 
-/// Every run folder: finished ones as entries, the others as unfinished. `active` is the folder
-/// of the run in progress, which is neither.
+/// Every run folder: finished ones as entries, finished ones that cannot be opened as damaged,
+/// the others as unfinished. `active` is the folder of the run in progress, which is none of them.
 pub fn scan(root: &Path, active: Option<&Path>) -> Library {
     let mut entries = Vec::new();
     let mut unfinished = Vec::new();
+    let mut damaged = Vec::new();
     for dir in run_folders(root) {
         if active.is_some_and(|a| a == dir) {
             continue;
@@ -380,12 +408,21 @@ pub fn scan(root: &Path, active: Option<&Path>) -> Library {
             Some(entry) => entries.push(entry),
             None => {
                 let id = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
-                unfinished.push(Unfinished { id, bytes: folder_size(&dir) });
+                let bytes = folder_size(&dir);
+                if holds_result(&dir) {
+                    let info = read_track_info(&dir).unwrap_or_default();
+                    let title = info.title.or(info.file.map(|f| f.name)).unwrap_or_else(|| id.clone());
+                    damaged.push(Damaged { id, title, bytes });
+                } else {
+                    unfinished.push(Unfinished { id, bytes });
+                }
             }
         }
     }
-    let total_bytes = entries.iter().map(|e| e.bytes).sum::<u64>() + unfinished.iter().map(|u| u.bytes).sum::<u64>();
-    Library { entries, unfinished, total_bytes, dir: root.to_string_lossy().into_owned() }
+    let total_bytes = entries.iter().map(|e| e.bytes).sum::<u64>()
+        + unfinished.iter().map(|u| u.bytes).sum::<u64>()
+        + damaged.iter().map(|d| d.bytes).sum::<u64>();
+    Library { entries, unfinished, damaged, total_bytes, dir: root.to_string_lossy().into_owned() }
 }
 
 /// The newest finished run of any of `inputs` (file paths or links), if there is one.
@@ -431,6 +468,15 @@ pub fn delete(root: &Path, id: &str, active: Option<&Path>) -> Result<(), AppErr
         return Err(AppError::new(ErrorKind::Busy, "This track is being separated right now; stop it first."));
     }
     std::fs::remove_dir_all(&dir).map_err(|e| AppError::io("deleting the track's folder", e))
+}
+
+/// Delete one unfinished run (the library's bulk clean-up). A folder that has a result by now,
+/// because the list on screen was older than the run, is a finished track and stays.
+pub fn delete_unfinished(root: &Path, id: &str, active: Option<&Path>) -> Result<(), AppError> {
+    if holds_result(&run_dir_of(root, id)?) {
+        return Ok(());
+    }
+    delete(root, id, active)
 }
 
 #[cfg(test)]
@@ -532,13 +578,37 @@ mod tests {
     }
 
     #[test]
-    fn a_run_whose_stem_is_missing_is_unfinished() {
+    fn a_finished_run_that_cannot_be_opened_is_damaged_not_unfinished() {
         let root = tempfile::tempdir().unwrap();
         let dir = finished_run(root.path(), "20261201-100000-x", r"C:\a\x.wav", None);
         std::fs::remove_file(dir.join("stems").join("drums.wav")).unwrap();
         let lib = scan(root.path(), None);
         assert!(lib.entries.is_empty());
-        assert_eq!(lib.unfinished.len(), 1);
+        assert!(lib.unfinished.is_empty(), "a bulk clean-up must not reach it");
+        assert_eq!(lib.damaged.len(), 1);
+        assert_eq!((lib.damaged[0].id.as_str(), lib.total_bytes), ("20261201-100000-x", lib.damaged[0].bytes));
+
+        std::fs::write(dir.join(RESULT_FILE), "{oops").unwrap();
+        let lib = scan(root.path(), None);
+        assert_eq!((lib.unfinished.len(), lib.damaged.len()), (0, 1));
+    }
+
+    #[test]
+    fn the_bulk_clean_up_removes_only_runs_without_a_result() {
+        let root = tempfile::tempdir().unwrap();
+        let half = root.path().join("20261204-100000-half");
+        std::fs::create_dir_all(half.join("stems")).unwrap();
+        // Listed as unfinished, then finished (or damaged) before the clean-up reached it.
+        let done = finished_run(root.path(), "20261201-100000-x", r"C:\a\x.wav", None);
+        let broken = finished_run(root.path(), "20261202-100000-y", r"C:\a\y.wav", None);
+        std::fs::write(broken.join(RESULT_FILE), "{oops").unwrap();
+        for dir in [&half, &done, &broken] {
+            delete_unfinished(root.path(), dir.file_name().unwrap().to_str().unwrap(), None).unwrap();
+        }
+        assert!(!half.exists() && done.exists() && broken.exists());
+        // Asked for by name, a damaged track can still be deleted.
+        delete(root.path(), "20261202-100000-y", None).unwrap();
+        assert!(!broken.exists());
     }
 
     #[test]

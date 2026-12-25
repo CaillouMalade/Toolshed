@@ -16,8 +16,11 @@ const device = thisDevice;
 /** What the library shows: not read yet, read, or why it could not be read. */
 export type LibraryState = { status: "loading" } | { status: "ready"; library: Library } | { status: "error"; message: string };
 
-/** What the confirmation dialog is about: one track, or every unfinished run. */
-type Pending = { kind: "entry"; entry: LibraryEntry } | { kind: "unfinished"; count: number; bytes: number };
+/** What the confirmation dialog is about: one track, one that cannot be opened, or every unfinished run. */
+type Pending =
+  | { kind: "entry"; entry: LibraryEntry }
+  | { kind: "damaged"; id: string; title: string; bytes: number }
+  | { kind: "unfinished"; count: number; bytes: number };
 
 interface Props {
   state: LibraryState;
@@ -27,7 +30,8 @@ interface Props {
   openRunDir: string | null;
   onOpen: (entry: LibraryEntry) => void;
   /** Delete run folders; resolves once they are gone, rejects with a message. */
-  onDelete: (ids: string[]) => Promise<void>;
+  /** `unfinishedOnly`: keep any of them that has finished since the list was read. */
+  onDelete: (ids: string[], unfinishedOnly?: boolean) => Promise<void>;
   /** Where the heading sits in the outline: 2 on the start screen, 3 inside the dialog. */
   headingLevel?: 2 | 3;
   /** A find field of its own, under the heading (the Library dialog, where no search field is). */
@@ -87,7 +91,7 @@ export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, head
     );
   }
 
-  const { entries, unfinished, total_bytes } = state.library;
+  const { entries, unfinished, damaged = [], total_bytes } = state.library;
   const twice = repeatedTitles(entries);
   const unfinishedBytes = unfinished.reduce((sum, u) => sum + u.bytes, 0);
 
@@ -96,7 +100,8 @@ export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, head
     setDeleting(true);
     setDeleteError(null);
     try {
-      await onDelete(pending.kind === "entry" ? [pending.entry.id] : unfinished.map((u) => u.id));
+      if (pending.kind === "unfinished") await onDelete(unfinished.map((u) => u.id), true);
+      else await onDelete([pending.kind === "entry" ? pending.entry.id : pending.id]);
       focusAfterDelete.current = pending.kind === "entry" ? Math.max(0, shown.findIndex((e) => e.id === pending.entry.id)) : -1;
       setPending(null);
     } catch (e) {
@@ -158,6 +163,15 @@ export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, head
         </>
       )}
 
+      {damaged.map((d) => (
+        <p key={d.id} className="hint library-unfinished">
+          “{d.title}” cannot be opened: some of its files are missing or cannot be read. What is left ({formatBytes(d.bytes)}) is in the folder {d.id}.{" "}
+          <button type="button" className="link" aria-label={`Delete ${d.title}, ${d.id}`} onClick={() => setPending({ kind: "damaged", ...d })}>
+            Delete it
+          </button>
+        </p>
+      ))}
+
       {unfinished.length > 0 && (
         <p className="hint library-unfinished">
           {unfinished.length === 1
@@ -177,10 +191,12 @@ export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, head
           canClose={!deleting}
           onClose={cancel}
         >
-          <h2 id="delete-title">{pending.kind === "entry" ? `Delete “${pending.entry.title}”?` : "Remove the unfinished runs?"}</h2>
+          <h2 id="delete-title">{pending.kind === "unfinished" ? "Remove the unfinished runs?" : `Delete “${pending.kind === "entry" ? pending.entry.title : pending.title}”?`}</h2>
           <p>
             {pending.kind === "entry"
               ? `Its separated parts (${formatBytes(pending.entry.bytes)}) are removed from this ${device()}.${pending.entry.is_link ? "" : " The original file is not touched."}`
+              : pending.kind === "damaged"
+              ? `Everything left of this track (${formatBytes(pending.bytes)}) is removed, with its practice notes and chord changes.`
               : `What they left behind (${formatBytes(pending.bytes)}) is removed. Nothing in your library is touched.`}
           </p>
           {deleteError && (
@@ -191,7 +207,7 @@ export function LibraryPanel({ state, filter, openRunDir, onOpen, onDelete, head
           <div className="dialog-actions">
             <button type="button" className="btn btn-danger" onClick={deleting ? undefined : () => void confirm()} aria-disabled={deleting || undefined} data-testid="confirm-delete">
               <Icon name="trash" size={18} />
-              {deleting ? "Deleting…" : pending.kind === "entry" ? "Delete track" : "Remove runs"}
+              {deleting ? "Deleting…" : pending.kind === "unfinished" ? "Remove runs" : "Delete track"}
             </button>
             <button type="button" className="btn" onClick={deleting ? undefined : cancel} aria-disabled={deleting || undefined}>
               Cancel

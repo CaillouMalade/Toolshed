@@ -48,6 +48,8 @@
 //   MOCK_ENGINE_NO_RESOLVE   set to 1: behave like an engine older than `resolve` (exit 2)
 //   MOCK_ENGINE_NO_SEARCH    set to 1: behave like an engine older than `search` (exit 2)
 //   MOCK_ENGINE_CRASH     stage name at which to exit 3 without an error event
+//   MOCK_ENGINE_AFTER_RESULT  "fail", "crash" or "hang" once result.json is saved (the real engine's
+//                         chord step): exit 1 with an error event, exit 3 without, or wait to be stopped
 
 import { mkdirSync, writeFileSync, existsSync, statSync, readFileSync, readdirSync, renameSync, unlinkSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -684,6 +686,14 @@ async function main() {
   result.mix = { path: "mix.wav" };
   const resultPath = join(out, "result.json");
   writeFileSync(resultPath, JSON.stringify(result, null, 2));
+  emit("progress", "describe", 98, "Finding the chords");
+  const after = process.env.MOCK_ENGINE_AFTER_RESULT ?? "";
+  if (after === "crash") process.exit(3);
+  if (after === "fail") {
+    emit("error", "describe", 98, "Simulated failure after the result", { error_type: "internal" });
+    process.exit(1);
+  }
+  if (after === "hang") await sleep(60_000);
   emit("progress", "describe", 99, "Description written");
   emit("done", "done", 100, `Finished in ${timings.total_s.toFixed(1)} s`, { result_path: resultPath });
 }

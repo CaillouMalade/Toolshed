@@ -367,10 +367,14 @@ fn library_open(app: AppHandle, id: String) -> Result<RunOutcome, AppError> {
 
 /// Delete a run folder because the user asked to; returns the library as it is now.
 #[tauri::command(async)]
-fn library_delete(app: AppHandle, state: State<'_, RunState>, id: String) -> Result<library::Library, AppError> {
+fn library_delete(app: AppHandle, state: State<'_, RunState>, id: String, unfinished_only: Option<bool>) -> Result<library::Library, AppError> {
     let root = runs_root(&app)?;
     let active = state.active_dir();
-    library::delete(&root, &id, active.as_deref())?;
+    if unfinished_only.unwrap_or(false) {
+        library::delete_unfinished(&root, &id, active.as_deref())?;
+    } else {
+        library::delete(&root, &id, active.as_deref())?;
+    }
     Ok(library::scan(&root, active.as_deref()))
 }
 
@@ -477,13 +481,53 @@ async fn rework_track(
     let started = RunMessage::Started { run_dir: dir.to_string_lossy().into_owned(), command: argv.join(" ") };
     run.message(&started);
     let _ = on_event.send(started);
+    let before = library::saved_result(&dir).map(|r| r.stem_revision);
     let result = runner::run_engine_args(&cmd, &args, &dir, &engine_env(&app), token, |m| {
         run.message(&m);
         let _ = on_event.send(m);
     })
     .await;
+    // Failed or stopped after the new parts were saved: the old ones may be gone, so show the new.
+    let result = or_saved(result, &dir, &run, |now| before.as_ref().is_some_and(|b| *b != now.stem_revision));
     run.end(&result);
     Ok(RunOutcome { run_dir: dir.to_string_lossy().into_owned(), result: result? })
+}
+
+/// What a run ended with, or the result it had already saved. The engine writes result.json
+/// before its last, optional work (the chords, tidying up): an error or a stop that comes after
+/// that must not lose a finished track. `is_new` says whether what is on disk is this run's.
+fn or_saved(
+    outcome: Result<EngineResult, AppError>,
+    dir: &Path,
+    log: &activity::RunLog,
+    is_new: impl FnOnce(&EngineResult) -> bool,
+) -> Result<EngineResult, AppError> {
+    let e = match outcome {
+        Ok(result) => return Ok(result),
+        Err(e) => e,
+    };
+    match library::saved_result(dir).filter(is_new) {
+        Some(result) => {
+            log.message(&RunMessage::Stderr { line: format!("The result was already saved, so it is kept. What ended the run: {}", e.message) });
+            Ok(result)
+        }
+        None => Err(e),
+    }
+}
+
+/// After a new run failed or was stopped: a stopped run's partial output is useless and is
+/// removed; a failed one stays for a look. A folder holding a result.json is never removed.
+fn clean_up_run(mut e: AppError, run_dir: &Path) -> AppError {
+    if e.kind == ErrorKind::Cancelled && !library::holds_result(run_dir) {
+        let _ = std::fs::remove_dir_all(run_dir);
+        return e;
+    }
+    let folder = format!("Output folder: {}", run_dir.display());
+    e.details = Some(match e.details.take() {
+        Some(d) => format!("{folder}\n\n{d}"),
+        None => folder,
+    });
+    e
 }
 
 /// A model name for one run (instead of the one in Settings): one plain word, or none.
@@ -591,23 +635,12 @@ async fn process_into_library(
         },
     )
     .await;
+    let outcome = or_saved(outcome, &run_dir, &run, |_| true);
     run.end(&outcome);
 
     match outcome {
         Ok(result) => Ok(RunOutcome { run_dir: run_dir.to_string_lossy().into_owned(), result }),
-        Err(e) if e.kind == ErrorKind::Cancelled => {
-            // Partial output of a cancelled run is useless; remove our own folder.
-            let _ = std::fs::remove_dir_all(&run_dir);
-            Err(e)
-        }
-        Err(mut e) => {
-            let folder = format!("Output folder: {}", run_dir.display());
-            e.details = Some(match e.details.take() {
-                Some(d) => format!("{folder}\n\n{d}"),
-                None => folder,
-            });
-            Err(e)
-        }
+        Err(e) => Err(clean_up_run(e, &run_dir)),
     }
 }
 
@@ -1078,6 +1111,104 @@ fn missing_file(input: &str) -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One run of the real mock engine as `process_into_library` ends it: the engine, what it had
+    /// saved, the clean-up. `None` without node. `stop` cancels at the first event it accepts.
+    async fn mock_run(run_dir: &Path, env: &[(&str, &str)], stop: Option<fn(&contract::EngineEvent) -> bool>) -> Option<Result<EngineResult, AppError>> {
+        config::find_program("node")?;
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("mock-engine").join("mock-engine.mjs");
+        let command = config::EngineCommand {
+            program: "node".into(),
+            args: vec![script.to_string_lossy().into_owned()],
+            extra_args: vec!["--device".into(), "cpu".into()],
+            model: None,
+            source: config::CommandSource::Env,
+        };
+        std::fs::create_dir_all(run_dir).unwrap();
+        let input = run_dir.with_extension("mp4");
+        std::fs::write(&input, b"not really a video").unwrap();
+        let mut extra_env = vec![("MOCK_ENGINE_DURATION".to_string(), "2".to_string()), ("MOCK_ENGINE_STEP_MS".into(), "1".into())];
+        extra_env.extend(env.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        let token = Arc::new(CancelToken::default());
+        let outcome = runner::run_engine(
+            RunSpec { command: &command, input: &input.to_string_lossy(), run_dir, extra_env },
+            token.clone(),
+            |m| {
+                if let (RunMessage::Engine { event }, Some(stop)) = (&m, stop) {
+                    if stop(event) {
+                        token.cancel();
+                    }
+                }
+            },
+        )
+        .await;
+        let log = activity::RunLog::new(None, "a test");
+        Some(or_saved(outcome, run_dir, &log, |_| true).map_err(|e| clean_up_run(e, run_dir)))
+    }
+
+    #[tokio::test]
+    async fn an_error_a_crash_or_a_stop_after_the_result_keeps_the_finished_song() {
+        let root = tempfile::tempdir().unwrap();
+        let finding_chords: fn(&contract::EngineEvent) -> bool = |e| e.message == "Finding the chords";
+        for (name, after, stop) in [
+            ("20261225-100000-failed", "fail", None),
+            ("20261225-100001-crashed", "crash", None),
+            ("20261225-100002-stopped", "hang", Some(finding_chords)),
+        ] {
+            let dir = root.path().join(name);
+            let Some(outcome) = mock_run(&dir, &[("MOCK_ENGINE_AFTER_RESULT", after)], stop).await else { return eprintln!("node not found; skipped") };
+            let result = outcome.unwrap_or_else(|e| panic!("{name}: {}", e.message));
+            assert_eq!(result.stems.len(), 6, "{name}");
+            assert!(result.stems.iter().all(|s| Path::new(&s.path).is_file()), "{name}");
+        }
+        let lib = library::scan(root.path(), None);
+        assert_eq!((lib.entries.len(), lib.unfinished.len(), lib.damaged.len()), (3, 0, 0));
+    }
+
+    #[tokio::test]
+    async fn a_run_that_ends_before_its_result_is_cleaned_up_as_before() {
+        let root = tempfile::tempdir().unwrap();
+        let stopped = root.path().join("20261225-100000-stopped");
+        let Some(outcome) = mock_run(&stopped, &[("MOCK_ENGINE_STEP_MS", "50")], Some(|e| e.stage == "separate")).await else { return };
+        assert_eq!(outcome.unwrap_err().kind, ErrorKind::Cancelled);
+        assert!(!stopped.exists());
+
+        let failed = root.path().join("20261225-100001-failed");
+        let e = mock_run(&failed, &[("MOCK_ENGINE_FAIL", "separate")], None).await.unwrap().unwrap_err();
+        assert_eq!(e.kind, ErrorKind::EngineFailed);
+        assert!(e.details.unwrap().starts_with("Output folder: "));
+        let lib = library::scan(root.path(), None);
+        assert_eq!((lib.entries.len(), lib.unfinished.len(), lib.damaged.len()), (0, 1, 0));
+    }
+
+    #[test]
+    fn a_stop_never_removes_a_result_that_does_not_open() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("20261225-100000-x");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(library::RESULT_FILE), "{oops").unwrap();
+        let log = activity::RunLog::new(None, "a test");
+        let e = or_saved(Err(runner::cancelled()), &dir, &log, |_| true).unwrap_err();
+        assert_eq!(clean_up_run(e, &dir).kind, ErrorKind::Cancelled);
+        assert!(dir.exists());
+        assert_eq!(library::scan(root.path(), None).damaged.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_change_of_parts_is_only_taken_as_saved_when_the_revision_moved() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("20261225-100000-x");
+        let Some(first) = mock_run(&dir, &[], None).await else { return };
+        let before = first.unwrap().stem_revision;
+        let log = activity::RunLog::new(None, "a test");
+        let stopped = || or_saved(Err(runner::cancelled()), &dir, &log, |now| before != now.stem_revision);
+        assert_eq!(stopped().unwrap_err().kind, ErrorKind::Cancelled);
+        let path = dir.join(library::RESULT_FILE);
+        let mut saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        saved["stem_revision"] = "new".into();
+        std::fs::write(&path, saved.to_string()).unwrap();
+        assert_eq!(stopped().unwrap().stem_revision.as_deref(), Some("new"));
+    }
 
     #[test]
     fn a_missing_file_is_named_and_its_path_kept_in_the_details() {

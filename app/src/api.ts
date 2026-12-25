@@ -103,9 +103,10 @@ export function libraryOpen(id: string): Promise<RunOutcome> {
   return call("library_open", { id });
 }
 
-/** Delete a finished (or unfinished) run's folder; resolves with the library as it is now. */
-export function libraryDelete(id: string): Promise<Library> {
-  return call("library_delete", { id });
+/** Delete a run's folder; resolves with the library as it is now. With `unfinishedOnly` (the bulk
+ *  clean-up), a run that has a result by now is a finished track and is kept. */
+export function libraryDelete(id: string, unfinishedOnly = false): Promise<Library> {
+  return call("library_delete", { id, unfinishedOnly });
 }
 
 /** What a link would fetch (`<engine> resolve <link> --json`; a few seconds, needs the network). */

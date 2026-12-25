@@ -1320,6 +1320,22 @@ whose result names a stem that is missing, is a run that did not finish and is l
 The run in progress is neither. Nothing is deleted except by the user: the "keep the 5
 newest" pruning was removed, with its test.
 
+**A finished track outlives what goes wrong after it (2026-12-25).** The engine writes
+`result.json` before it looks for the chords. Stopping the run in that last step deleted the
+whole folder, and an engine that failed or crashed there showed an error for a song that was
+done. Now, once `result.json` is valid and its parts exist, any error or stop returns the saved
+track (`or_saved` in `lib.rs`; the reason goes in the run's log), and a stopped run's folder is
+removed only when it holds no `result.json` (`clean_up_run`).
+
+The clean-up of unfinished runs had the same hole: a finished track with one part missing, or a
+`result.json` this version cannot read, counted as "did not finish" and went with "Remove it".
+Such a folder is now listed on its own line as a track that cannot be opened, deleted only by
+its own button, and `library_delete` called for unfinished runs refuses (keeps) any folder with
+a `result.json`, whatever the page's list said. *Alternative:* repairing such a track from what
+is left; not done, since nothing says which parts can be trusted. Tests: `lib.rs` and
+`library.rs` (the mock engine's `MOCK_ENGINE_AFTER_RESULT=fail|crash|hang`),
+`library.test.tsx`. The phone's `library_delete` has the same guard, not compiled here.
+
 **Why.** The stems are already on disk in a folder per run; opening a track again is reading
 `result.json` and decoding the stems, which is what the end of a run does anyway. No copy, no
 database to keep in step with the folders, and no migration: the older runs simply appear.

@@ -704,9 +704,9 @@ export function App() {
   );
 
   const deleteRuns = useCallback(
-    async (ids: string[]) => {
+    async (ids: string[], unfinishedOnly?: boolean) => {
       try {
-        for (const id of ids) showLibrary(await libraryDelete(id));
+        for (const id of ids) showLibrary(await libraryDelete(id, unfinishedOnly));
       } catch (err) {
         refreshLibrary();
         throw new Error(errorMessage(err));
