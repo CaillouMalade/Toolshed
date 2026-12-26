@@ -28,7 +28,7 @@ import {
   validTab,
   type PlayAlongState,
 } from "../playalong/state";
-import { chordName, chordsOverLine, clock, keyName, lineEnds, namedSections, nowAndNext, sectionAt, sectionOpenedBy, tabAsText } from "../playalong/timeline";
+import { chordName, chordsOverLine, clock, keyName, lineEnds, lyricLines, namedSections, nowAndNext, sectionAt, sectionOpenedBy, tabAsText } from "../playalong/timeline";
 import type { ChordSegment, ChordsResult, DrumsResult, Job, LyricLine, LyricsQuery, LyricsResult, Section, TabPart, TabSource } from "../playalong/types";
 import type { LoopState } from "../mixer/practice";
 import { ChordStrip, DrumView, LyricsList, TabView, useReducedMotion } from "../playalong/views";
@@ -798,13 +798,15 @@ function LyricsSection({
   useEffect(() => {
     if (askDownload && moreRef.current) moreRef.current.open = true;
   }, [askDownload]);
-  const lines = lyrics?.lines ?? NONE;
+  const published = lyrics?.lines ?? NONE;
+  const lines = useMemo(() => lyricLines(published), [published]);
   const placed = useMemo(() => {
     const ends = lineEnds(lines);
     return lines.map((l, i) => chordsOverLine(l, ends[i], chords, name, i === lines.length - 1));
   }, [lines, chords, name]);
   const withChords = chords.length > 0;
-  const opens = useMemo(() => sectionOpenedBy(lines, sections), [lines, sections]);
+  // A pickup can sound in the intro while the line still opens the verse.
+  const opens = useMemo(() => sectionOpenedBy(published, sections), [published, sections]);
   const lineName = useCallback(
     (line: LyricLine, i: number) => (opens[i] ? `${opens[i]}: ` : "") + lyricLineName(clock(line.start), placed[i], withChords),
     [placed, withChords, opens],

@@ -2967,6 +2967,24 @@ running app or a screen reader.
   change more than 1 s after a line's last word is still not drawn in the lyrics; the chord
   strip shows it. Checked on 200 generated songs in `timeline.test.ts`, and in the browser
   preview with that example.)
+
+  **2026-12-26.** Placement and emphasis use two times. The word keeps its sung start,
+  and the chord above it changes colour at the segment's start, including edits. Using
+  the word's start for both could show the chord half a second early. A chord that ends
+  before the first word has its own space, so later changes cannot appear to its left.
+  A supplied pickup starts the row for seeking, following and placement. Its published
+  line time still determines the section heading, so a chorus pickup cannot become an
+  intro. The last of simultaneous rows owns a change at their exact start.
+  The one-second allowance includes its endpoint, even on the final line. A chord still
+  in force at the next line can be shown again there as context.
+
+  From `app/`, `npm test -- --maxWorkers=2 timeline.test.ts playalong.test.tsx` includes
+  500 generated timelines with late entries, repeated words, changes at line starts and
+  both sides of the cutoff. Against integer milliseconds, `efff4ac` missed 503 of 24,147
+  eligible changes and used a different cue time for 4,496 shown changes. Now each is
+  present once at its own time. This measures the placement data. In the isolated browser
+  preview a saved edit lit at 5.300 s and its word at 5.400 s when seeking. During playback
+  both follow the player's existing 60 ms lead and depend on when the next frame paints.
 - **M1. Focus dropped to the page, silently, at every stage of a separation.** One status region,
   always on the page (`runAnnounce.ts`), says "Separating x.", "Ready: 6 parts in the mixer.",
   "Stopped." or the error's title and message, and the new screen's heading takes the focus when

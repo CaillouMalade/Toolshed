@@ -131,7 +131,7 @@ def voiced_frames(voice: Voice, a: int, b: int) -> np.ndarray:
     return voiced
 
 
-def sung_span(voiced: np.ndarray, expected_s: float) -> tuple[int, int] | None:
+def sung_span(voiced: np.ndarray, expected_s: float, words: int) -> tuple[int, int] | None:
     """The frames [first, last) of a line that are its words, or None when the voice is silent. It
     starts with the voice when that is within VOICE_LATE_S. It ends with the voice too, or at the
     silence of LINE_GAP_S or more that leaves the singing closest to `expected_s` (its syllables
@@ -140,7 +140,17 @@ def sung_span(voiced: np.ndarray, expected_s: float) -> tuple[int, int] | None:
     if len(idx) == 0:
         return None
     first = int(idx[0]) if idx[0] * HOP_S <= VOICE_LATE_S else 0
-    ends = np.append(np.flatnonzero(np.diff(idx) * HOP_S >= LINE_GAP_S), len(idx) - 1)
+    gaps = (np.diff(idx) - 1) * HOP_S
+    ends = np.append(np.flatnonzero(gaps >= LINE_GAP_S), len(idx) - 1)
+    if len(ends) == 2 and words > 1:
+        # A held vowel can use up the expected time all by itself. Bridge a single
+        # rest only when the sound leading into it lasts at least as long and we
+        # hear one distinct stretch per word. A later stray sound can fool a count alone.
+        breaks = np.flatnonzero(gaps >= RETURN_S)
+        runs = np.diff(np.r_[0, breaks + 1, len(idx)]) * HOP_S
+        before = runs[np.searchsorted(breaks, ends[0])]
+        if before >= gaps[ends[0]] and len(runs) == words and np.all(runs >= MIN_WORD_S):
+            return first, int(idx[-1]) + 1
     off = np.abs(np.log((ends + 1) * HOP_S / expected_s))
     return first, int(idx[ends[int(np.argmin(off))]]) + 1
 
@@ -229,7 +239,7 @@ def _best_path(weights: np.ndarray, sung: np.ndarray, at: np.ndarray, score: np.
 
 def _by_syllables(texts: list[str], weights: np.ndarray, start: float, limit: float) -> list[dict]:
     """No voice to go by: SYLLABLE_S a syllable from the line's start, before the next line."""
-    span = max(min(limit - start, SYLLABLE_S * weights.sum()), MIN_WORD_S * len(texts))
+    span = max(0.0, min(limit - start, SYLLABLE_S * weights.sum()))
     edges = start + np.concatenate([[0], np.cumsum(weights)]) / weights.sum() * span
     return [_word(s, e, t) for s, e, t in zip(edges[:-1], edges[1:], texts)]
 
@@ -247,7 +257,7 @@ def time_line(text: str, start: float, limit: float, voice: Voice, pace: float =
     weights = np.array([syllables(t) for t in texts], dtype=float)
     a = int(round(start / HOP_S))
     voiced = voiced_frames(voice, a, int(round(limit / HOP_S)))
-    span = sung_span(voiced, float(weights.sum()) * pace)
+    span = sung_span(voiced, float(weights.sum()) * pace, len(texts))
     if span is None or (span[1] - span[0]) * HOP_S < MIN_WORD_S * len(texts):
         return _by_syllables(texts, weights, start, limit)
     first, last = span
@@ -263,7 +273,8 @@ def time_line(text: str, start: float, limit: float, voice: Voice, pace: float =
         heard = np.flatnonzero(voiced[int(starts[i]): int(until)])
         if len(heard) and until - (int(starts[i]) + heard[-1] + 1) >= PAUSE_S / HOP_S:
             until = int(starts[i]) + heard[-1] + 1
-        out.append(_word(start + starts[i] * HOP_S, start + until * HOP_S, t))
+        # Rounding both line edges to frames can add up to a hop to the sung span.
+        out.append(_word(min(limit, start + starts[i] * HOP_S), min(limit, start + until * HOP_S), t))
     return out
 
 
@@ -307,13 +318,53 @@ def time_words(lines: list[dict], vocals: np.ndarray | None, sr: int) -> list[di
     return time_lines(lines, listen(vocals, sr))
 
 
+def _fill_words(line: dict, limit: float, voice: Voice, pace: float) -> list[dict]:
+    """A missing LRC tag only leaves a gap up to the next tag. Time each gap independently."""
+    words = line.get("words") or []
+    # Fully timed lines reaching here failed has_times (for instance all at once).
+    # Only use a partial set if it refers to these words and its anchors are ordered.
+    marks = [w[k] for w in words if isinstance(w, dict) for k in ("start", "end") if w.get(k) is not None]
+    if (not marks or len(marks) == 2 * len(words)
+            or [w.get("text") if isinstance(w, dict) else None for w in words] != line["text"].split()
+            or not all(isinstance(t, (int, float)) and np.isfinite(t) and t >= 0 for t in marks)
+            or marks != sorted(marks)):
+        return time_line(line["text"], line["start"], limit, voice, pace)
+    out = []
+    i = 0
+    while i < len(words):
+        j = i + 1
+        while j < len(words) and words[j].get("start") is None and words[j - 1].get("end") is None:
+            j += 1
+        start = words[i].get("start")
+        end = words[j - 1].get("end")
+        a = start if start is not None else (out[-1]["end"] if out else line["start"])
+        b = words[j]["start"] if j < len(words) and end is None else end
+        b = min(limit, b) if b is not None else limit
+        group = time_line(" ".join(w["text"] for w in words[i:j]), a, max(a, b), voice, pace)
+        if start is not None:
+            group[0]["start"] = start
+        if end is not None:
+            group[-1]["end"] = end
+        out.extend(group)
+        i = j
+    return out
+
+
 def time_lines(lines: list[dict], voice: Voice) -> list[dict]:
     """The lines with `words` filled where they had no usable times, from what the vocal stem
     says (else by syllables from each line's start)."""
-    limits = [max(lines[i + 1]["start"] if i + 1 < len(lines) else ln["end"], ln["start"] + MIN_WORD_S)
-              for i, ln in enumerate(lines)]
+    # An empty LRC marker can end a line well before the next one. A timed pickup
+    # can also start before its line tag. Neither belongs to the preceding line.
+    limits = [ln["end"] for ln in lines]
+    for i, following in enumerate(lines[1:]):
+        words = following.get("words")
+        boundary = following["start"]
+        first = words[0].get("start") if words and isinstance(words[0], dict) else None
+        if isinstance(first, (int, float)) and round(boundary - 0.5, 3) <= first < boundary:
+            boundary = first
+        limits[i] = max(lines[i]["start"], min(limits[i], boundary))
     sung = [HOP_S * float(voiced_frames(voice, int(round(ln["start"] / HOP_S)), int(round(end / HOP_S))).sum())
             for ln, end in zip(lines, limits)]
     pace = song_pace(sung, [float(sum(syllables(t) for t in ln["text"].split())) for ln in lines])
-    return [ln if has_times(ln.get("words")) else ln | {"words": time_line(ln["text"], ln["start"], end, voice, pace)}
+    return [ln if has_times(ln.get("words")) else ln | {"words": _fill_words(ln, end, voice, pace)}
             for ln, end in zip(lines, limits)]

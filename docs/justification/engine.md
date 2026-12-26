@@ -2163,6 +2163,41 @@ with an onset, which suits this rule. Real singing has backing vocals and reverb
 stem, so read these as an upper bound. Not measured on real songs (no synced-lyrics data set with
 word times and a licence that allows it was used).
 
+**Desktop check, 2026-12-26.** A line can end at an empty LRC marker or at the next line's
+timed pickup. Looking all the way to the next printed line admitted sounds in the break.
+Estimates now stop at the earlier boundary, even for a line shorter than one analysis frame.
+An enhanced LRC can time just some words. Keep those anchors, assign absolute times to one
+repeat only and estimate the gaps independently. A word missed by transcription goes after
+the preceding word's **end**. Interpolating from its start could put the missing word inside
+a held vowel. Supplied word ends can still cross a line boundary.
+
+Stopping at the silence nearest the expected duration could put all three words on one
+held vowel. Bridge a single long rest when there is a distinct voiced stretch of at least
+80 ms for every word and the sound immediately before the break lasts at least as long as
+the break. Counting stretches alone picked up stray tones when two earlier words blended.
+With several long gaps, keep the existing duration estimate. This is still a heuristic.
+It can miss returns from long silences, several attacks in one syllable or a second voice.
+
+From `engine/`, `python eval/eval_wordtimes.py --desktop --songs 4 --first-seed 300` runs the
+same signals through scaled stereo FLAC, the 16 kHz vocal read, a local LRC reply and the
+written `lyrics.json`. The comparison used the same evaluator on `efff4ac` and the revised
+engine. The last two rows use repeated tokens on fixed-pitch pulses, randomized envelopes
+and known silences. They share no singing generator with the first two.
+
+| Synthetic input | Median absolute start error, ms | 90th percentile, ms | Starts under 150 ms |
+|---|---:|---:|---:|
+| 300–303, three bleed levels | 12 → 12 | 219.7 → 219.7 | 2,565 → 2,565 of 2,904 |
+| `--songs 8 --first-seed 811` | 12 → 12 | 262.0 → 262.0 | 5,164 → 5,164 of 5,886 |
+| Pulses, seed 62047 | 17 → 11 | 2,398.8 → 30.7 | 275 → 378 of 384 |
+| Noisy pulses, seed 20261226 | 16.9 → 16.1 | 1,342.5 → 1,097.5 | 542 → 554 of 718 |
+
+Each bleed level reuses the same words. Both generated singing scores stayed flat.
+The pulse gain comes from holds followed by rests (28 to 88 of 94)
+and empty markers before distractors (59 to 102 of 102). Clean and delayed entries stayed
+at 188 of 188. With noise and echoes, the rest cases improved from 154 to 166 of 184.
+Two attacks on one token still confused the detector (87 of 176 in both runs). These
+controls test boundaries. Real singing and separation remain unmeasured.
+
 ### 22.4 Sections: verse, chorus and the rest
 
 Play along shows the song's sections (Intro, Verse, Chorus, Bridge, Instrumental, Outro) to jump

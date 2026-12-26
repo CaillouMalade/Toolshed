@@ -259,7 +259,7 @@ def run_lyrics(run_dir: Path, reporter: common.PlayAlongReporter, artist: str | 
             payload |= {"source": "lrclib", "instrumental": True, "lines": []}
             return _write(run, payload, reporter, t0)
         if entry.get("syncedLyrics"):
-            lines = parse_lrc(entry["syncedLyrics"])
+            lines = parse_lrc(entry["syncedLyrics"], duration)
             estimated = not all(has_times(ln["words"]) for ln in lines)
             voice = NO_VOICE
             if estimated and "vocals" in run.stem_names and run.stem_present("vocals"):

@@ -568,6 +568,29 @@ _WORDS = ("love", "the", "river", "running", "home", "tonight", "and", "I", "rem
           "open", "window", "a", "summer", "evening", "we", "were", "dancing", "under", "lights")
 
 
+def timed_lyrics(run_dir: Path, audio: np.ndarray, synced: str) -> dict:
+    """Exercise the desktop lyrics command on a generated stem, with a local LRC response."""
+    import io
+
+    from .. import storage
+    from . import checks, common, lyrics
+
+    duration = len(audio) / SR
+    part = run_dir / "test.flac"
+    gain = 0.625  # read back a scaled part, as in a desktop run with peaks above full scale
+    clipped = storage.write_part(part, np.stack([audio, audio]), SR, storage.FLAC, gain)
+    assert not clipped
+    result = {"schema_version": 1, "audio": {"duration_s": duration}, "separator": {"stem_gain": gain, "format": "flac"},
+              "stems": [{"name": "vocals", "path": part.name, "present": True}]}
+    (run_dir / "result.json").write_text(json.dumps(result), encoding="utf-8")
+    entry = {"artistName": "Test", "trackName": "Pulses", "duration": duration, "syncedLyrics": synced}
+    path = lyrics.run_lyrics(run_dir, common.make_reporter(io.StringIO(), True), "Test", "Pulses",
+                             source="lrclib", get=lambda _: entry)
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    assert checks.check_lyrics(doc) == []
+    return doc
+
+
 SINGING = ("plain", "held", "melisma", "legato", "breaths")
 
 

@@ -66,10 +66,10 @@ describe("chords over lyric lines", () => {
       words: [{ start: 3, end: 3.5, text: "one" }, { start: 4.2, end: 4.6, text: "two" }, { start: 5, end: 5.5, text: "three" }, { start: 6.1, end: 6.8, text: "four" }],
     };
     expect(chordsOverLine(line, 7, chords, name)).toEqual([
-      { text: "one", chord: "Am", start: 3 },
-      { text: "two", chord: "F", start: 4.2 }, // F at 4.0: "two" starts 0.2 s later, "one" 1 s before
+      { text: "one", chord: "Am", start: 3, chordStart: 2 },
+      { text: "two", chord: "F", start: 4.2, chordStart: 4 }, // "two" starts 0.2 s later, "one" 1 s before
       { text: "three", chord: null, start: 5 },
-      { text: "four", chord: "C", start: 6.1 }, // C at 6.0, "four" at 6.1
+      { text: "four", chord: "C", start: 6.1, chordStart: 6 },
     ]);
   });
 
@@ -135,6 +135,52 @@ describe("chords over lyric lines", () => {
     expect(placed(words, 5, [[0, "C"], [2.05, "G"], [2.4, "Am"]])).toEqual([["one", "C", 0], ["two", "G", 2], ["", "Am", 2.4]]);
   });
 
+  it("keeps the chord at the line start before changes during a delayed entry", () => {
+    const line = { start: 0, end: 3, text: "nu nu", words: [{ start: 0.8, end: 1.6, text: "nu" }, { start: 2, end: 3, text: "nu" }] };
+    const changes = at([[0, "C"], [0.1, "G"], [1.5, "N"], [1.8, "C"]]);
+    const out = chordsOverLine(line, 3, changes, name, true);
+    expect(out.filter((w) => w.chord).map((w) => w.chord)).toEqual(["C", "G", "C"]);
+    expect(out.filter((w) => w.text).map((w) => w.start)).toEqual([0.8, 2]);
+  });
+
+  it("retains the time of a chord handed to the next row even if it ends before the voice comes in", () => {
+    const changes = at([[0, "C"], [3.8, "G"], [4.3, "Am"]]);
+    const one = { start: 0, end: 4, text: "nu", words: [{ start: 0, end: 3.7, text: "nu" }] };
+    const two = { start: 4, end: 5, text: "nu", words: [{ start: 4.4, end: 5, text: "nu" }] };
+    const rows = [chordsOverLine(one, 4, changes, name), chordsOverLine(two, 5, changes, name, true)];
+    expect(rows.map((row) => row.map((w) => [w.text, w.chord, w.chordStart ?? w.start])))
+      .toEqual([[["nu", "C", 0]], [["", "G", 3.8], ["nu", "Am", 4.3]]]);
+  });
+
+  it("keeps the exact one-second cutoff on the final line and excludes anything later", () => {
+    expect(placed([[1, 2, "nu"]], 2, [[1, "C"], [3, "G"], [3.001, "D"]], true))
+      .toEqual([["nu", "C", 1], ["", "G", 3]]);
+    // 7.162 + 1 falls just below 8.162 in floating point.
+    expect(placed([[6, 7.162, "nu"]], 9, [[8.162, "G"], [8.163, "D"]]))
+      .toEqual([["nu", null, 6], ["", "G", 8.162]]);
+  });
+
+  it("gives a boundary change only to the row the player selects at that time", () => {
+    const lines: LyricLine[] = [
+      { start: 0, end: 1, text: "ba", words: [{ start: 0, end: 1, text: "ba" }] },
+      { start: 1, end: 1, text: "nu", words: null },
+      { start: 1, end: 3, text: "na", words: [{ start: 1, end: 2, text: "na" }] },
+    ];
+    const ends = lineEnds(lines);
+    const changes = at([[0, "C"], [0.999, "G"], [1, "C"], [1.001, "F"]]);
+    const rows = lines.map((l, i) => chordsOverLine(l, ends[i], changes, name, i === 2));
+    expect(rows.map((row) => row.flatMap((w) => w.chord ? [w.chord] : []))).toEqual([["C", "G"], [], ["C", "F"]]);
+    expect(rows[1].map((w) => w.text)).toEqual(["nu"]);
+  });
+
+  it("fits older lyrics without word times to the earlier of the line end and the next start", () => {
+    for (const [end, next] of [[1.137, 5], [5, 1.137]]) {
+      const line = { start: 1, end, text: "nu nu nu nu", words: null };
+      const words = chordsOverLine(line, next, [], name);
+      expect(words.map((w) => Math.round(1000 * w.start))).toEqual([1000, 1034, 1069, 1103]);
+    }
+  });
+
   it("lets a chord from long before the line give way to a change as the line starts", () => {
     const words: [number, number, string][] = [[4, 4.5, "one"], [5, 5.5, "two"]];
     expect(placed(words, 8, [[0, "C"], [4.1, "G"]])).toEqual([["one", "G", 4], ["two", null, 5]]);
@@ -174,7 +220,13 @@ describe("chords over lyric lines", () => {
         expect(out.filter((w) => w.text).map((w) => w.text).join(" ")).toBe(lines[i].text);
         const starts = out.map((w) => w.start);
         expect(starts).toEqual([...starts].sort((a, b) => a - b));
-        for (const w of out) if (w.chord) expect(Math.abs(w.start - list[Number(w.chord.slice(1))][0]) <= 0.6 || w.start === lines[i].start).toBe(true);
+        const cues = out.filter((w) => w.chord);
+        expect(new Set(cues.map((w) => w.chord)).size).toBe(cues.length);
+        for (const w of cues) {
+          const change = list[Number(w.chord!.slice(1))][0];
+          expect(w.chordStart ?? w.start).toBe(change);
+          expect(Math.abs(w.start - change) <= 0.6 || w.start === lines[i].start).toBe(true);
+        }
       });
       const shown = new Set(all.flat().map((w) => w.chord));
       // Only the band's turn (over 1 s after the last word, still the documented rule) may be left out.
@@ -190,6 +242,44 @@ describe("chords over lyric lines", () => {
     const lines: LyricLine[] = [{ start: 0, end: 1, text: "a", words: null }, { start: 3, end: 4, text: "b", words: null }];
     expect(chordsOverLine(lines[0], 3, [], name)).toEqual([{ text: "a", chord: null, start: 0 }]);
     expect(lineEnds(lines)).toEqual([3, 4]);
+  });
+
+  it("keeps each eligible millisecond cue once on its own row, even at the gap cutoff", () => {
+    // Use integer milliseconds for the expected rows. Put a real change on each
+    // line start so there is no carried chord to count as a second change.
+    let seed = 990412;
+    const rnd = (n: number) => (seed = (seed * 16807) % 2147483647) % n;
+    for (let trial = 0; trial < 500; trial++) {
+      let t = rnd(11555);
+      const times = new Set<number>();
+      const lines: LyricLine[] = [];
+      for (let i = 0; i < 3; i++) {
+        const start = t;
+        let a = t + rnd(1001);
+        const words = Array.from({ length: 1 + rnd(5) }, () => {
+          const b = a + 50 + rnd(1500);
+          const word = { start: a / 1000, end: b / 1000, text: "da" };
+          a = b + rnd(740);
+          return word;
+        });
+        const end = Math.round(words.at(-1)!.end * 1000);
+        lines.push({ start: start / 1000, end: end / 1000, text: words.map((w) => w.text).join(" "), words });
+        t = end + 1 + rnd(2600);
+        times.add(start);
+        for (let c = start + 1 + rnd(640); c < t; c += 1 + rnd(600)) times.add(c);
+        if (i === 2 || t > end + 1001) times.add(end + 1000).add(end + 1001);
+      }
+      const sorted = [...times].sort((a, b) => a - b);
+      const changes = at(sorted.map((ms) => [ms / 1000, String(ms)]));
+      const ends = lineEnds(lines);
+      lines.forEach((line, i) => {
+        const row = chordsOverLine(line, ends[i], changes, name, i === 2);
+        const wanted = sorted.filter((ms) => ms >= Math.round(line.start * 1000) && ms <= Math.round(line.end * 1000) + 1000
+          && (i === 2 || ms < Math.round(ends[i] * 1000)));
+        expect(row.filter((w) => w.chord).map((w) => [w.chord, w.chordStart ?? w.start]))
+          .toEqual(wanted.map((ms) => [String(ms), ms / 1000]));
+      });
+    }
   });
 });
 

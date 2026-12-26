@@ -608,7 +608,8 @@ def test_an_lrc_that_times_its_words_keeps_them(tmp_path):
     assert [l["text"] for l in lines] == ["Hello big world", "two words here", "plain"]
     assert lines[0]["words"] == [{"start": 1.0, "end": 1.6, "text": "Hello"}, {"start": 1.6, "end": 2.1, "text": "big"},
                                  {"start": 2.1, "end": 2.5, "text": "world"}]
-    assert lines[1]["words"] is None and lines[2]["words"] is None  # a time for only some of its words
+    assert [w["start"] for w in lines[1]["words"]] == [4.0, None, 4.5]
+    assert not wt.has_times(lines[1]["words"]) and lines[2]["words"] is None
     assert lrc.parse_lrc("[00:09.00]<00:01.00>wrong <00:02.00>place")[0]["words"] is None
 
     run = vocal_run(tmp_path)

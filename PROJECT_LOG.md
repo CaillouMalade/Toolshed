@@ -3217,3 +3217,161 @@ The Rust build used a borrowed GNU toolchain, not MSVC, and the app was built fr
 memory. Not run: Rust tests that write audio (runner, export, some of `lib.rs`, `pcm`, `player`,
 `sep`), because the disk was nearly full; the engine suite, as no Python changed; the Android build,
 so `mobile/playalong.rs` was not compiled; macOS; and listening.
+
+## 2026-12-26 | Desktop vocal timing and chords over lyrics
+
+Sim only. Fast-forwarded a clean `main` to `origin/main` at `efff4ac`. The check at
+`8935e58` includes the engine work in `aefb348` and the UI work in `2b5c527`. No locally
+authorized, labelled singing fixture was available. All inputs were generated, with local
+LRC replies. No personal recordings, downloaded music, weights, training or new dependencies.
+
+### From the saved part to the line on screen
+
+`pipeline.process` records the shared gain and part paths in `result.json`. For synced lines
+that need timing, `run_lyrics` reads the vocal part through `common.load_mono` and
+`storage.read_part`, undoes the gain, mixes to mono and resamples to 16 kHz. The envelope,
+onsets and syllables feed `time_lines`. No usable voice falls back to syllables. Plain text
+uses `align_plain` between heard words. Complete supplied timings stay intact.
+
+The engine writes `playalong/lyrics.json` and `chords.json` separately. The desktop Rust
+loader checks the document and stem revision. React's `chordLine` applies the chosen source
+and saved edits. `lyricLines`, `lineEnds` and `chordsOverLine` place the displayed names.
+`LyricsList` follows the player's cue, with a 60 ms lead while playing and none when paused.
+The file contract and saved user data are unchanged. Existing saved analyses keep their
+word times. Only a fresh lyrics analysis uses the revised estimates.
+
+- Before the fix a held pulse, rest and two repeated tokens at 0.680, 3.250 and 3.650 s
+  yielded 0.680, 1.260 and 1.840 s. All three now match. A distractor after an empty 5.500 s
+  tag moved a token at 5.000 s to 5.600 s. Now it lands at 5.010 s. Keep distinct voiced
+  returns across a rest, stop at markers and pickups, and fit short and simultaneous lines.
+- Keep valid partial LRC anchors on the matching repeat. Bound missing words by the preceding
+  end and next start. In a millisecond sweep of 10,000 half-second pickups (line tags 0.501
+  through 10.500 s), rejected tags fell from 667 to 0 and preceding syllable overruns from
+  1,499 to 0. The regression also checks one millisecond outside the window.
+- A delayed entry displayed G before C. A pickup used the prior row, two coincident rows
+  could draw the same change, and the final row lost the exact one-second endpoint. The
+  first chord now keeps its place before a late voice. A chord over a word keeps its own
+  cue. The row, seek and follow boundaries agree. Use the published time for section
+  headings, so an early chorus entry keeps its name. See `docs/justification/app.md` H1
+  and `docs/justification/engine.md` 22.3.
+
+### Measurements
+
+From `engine/`, ran `python eval/eval_wordtimes.py --songs 4 --first-seed 300`, the same
+with `--desktop`, and `python eval/eval_wordtimes.py --desktop --songs 8 --first-seed 811`.
+For the before comparison the same evaluator imported the three old play-along modules
+from `git show efff4ac:engine/src/music_encoder_engine/playalong/<file>` in scratch space.
+The desktop check starts with a 44.1 kHz stereo FLAC at gain 0.625, calls the real lyrics
+command offline and reads back the validated result. Counts include all three bleed levels.
+
+| Synthetic word starts | Median absolute error in ms | p90 in ms | Under 150 ms |
+|---|---:|---:|---:|
+| Direct helper, seeds 300–303 | 11 → 11 | 209.7 → 209.7 | 2,568 → 2,568 / 2,904 |
+| Stored part, same seeds | 12 → 12 | 219.7 → 219.7 | 2,565 → 2,565 / 2,904 |
+| Stored part, seeds 811–818 | 12 → 12 | 262.0 → 262.0 | 5,164 → 5,164 / 5,886 |
+| Separate fixed-pitch pulse controls, seed 62047 | 17 → 11 | 2,398.8 → 30.7 | 275 → 378 / 384 |
+| Noisy pulse controls, seed 20261226 | 16.9 → 16.1 | 1,342.5 → 1,097.5 | 542 → 554 / 718 |
+
+The original 88% is synthetic. Both singing-style sets are unchanged on the final rule.
+Melisma remains weak at 60.6–66.8% on the additional seeds. The simple pulse controls
+isolate boundaries and do not measure accuracy for human singers.
+
+A broader rule scored 384 of 384 on the simple controls but reached into a second break
+or took a distractor after a short word. The final rule bridges only one long rest after
+a sound at least as long as that rest. Two further offline stress runs varied the held
+token, added short echoes, noise, a continuous tone, split attacks and extra pulses after
+lines. Under 150 ms rose from 253 to 259 of 361 (seed 937231) and 529 to 539 of 717
+(seed 87529). The latter still missed 87 of 192 starts with split attacks. These two
+exploratory runs informed the guard. The corresponding failure cases are in
+`tests/test_wordtimes.py`. The noisy control in the table was run after choosing the rule.
+All 12 additional successes came from holds followed by rests. The other three groups
+stayed flat, including just 87 of 176 with split attacks. Both pulse sets run with
+`--desktop` and are scored separately.
+
+The app tests exercise saved edits, the accessible names and the timing data. Also ran
+`node --experimental-strip-types` on temporary comparisons importing both versions of
+`timeline.ts`. Change identities, row and time were scored separately. The cutoff includes
+one second after the last word. Exclude silence and later instrumental changes, and count
+a held chord restated on the next row as context.
+
+| Controls | Eligible | Lost | Duplicated | Wrong row | Rows out of order | p90 absolute cue error |
+|---|---:|---:|---:|---:|---:|---:|
+| Nine boundary cases at eight offsets | 424 | 48 → 0 | 8 → 0 | 8 → 0 | 8 → 0 | 330 → 0 ms |
+| Six lines through saved lyrics and control chords | 17 | 1 → 0 | 0 → 0 | 1 → 0 | 1 → 0 | 250 → 0 ms |
+
+These are cue timestamps for matched changes (376 → 424 and 16 → 17), independent of
+screen latency. The six lines also lost one spurious gap label. The seeded test in
+`timeline.test.ts` checks all 24,147 eligible cues on 1,500 rows against integer milliseconds.
+Extending it to 30,000 rows found 10,155 → 0 missed changes out of 484,462. A second sweep
+with silence and carries (seed 249653, 40,000 rows) found 16 → 0 misses out of 269,628,
+1,243 → 0 order reversals and zero duplicates in either version.
+
+### Running app
+
+Ran the development UI with Vite on loopback, a job-local public directory and an
+incognito preview. The built-in `?preview=<run>` mock replaces native IPC and loads WAV
+parts. Generated runs used the real `run_lyrics` command, the real React mixer and Web
+Audio with the test channels muted. One set used `chords.finish` on known changes so
+that exactly timed boundaries could be checked independently of chord recognition.
+The first row changed from G, C, F, D to C, G, F, D, B. Seeking the pickup row landed
+at 7.750 s. The row changed once between 10.499 and 10.500 s. A saved edit in
+the silent fallback lit at 5.300 s and its word at 5.400 s.
+
+Also ran `run_chords(model="none")` on a separate part with 11 isolated harmonic test
+blocks. All 11 roots were in order. Absolute detector onset error was 30 ms median and
+469 ms p90. Four starts were 425–474 ms early across silences. No detector change was
+made. The lyric rows showed ten eligible changes plus two carried labels. The strip
+also showed the change in the instrumental gap.
+
+Using `__musicEncoderTest.player().seek(t)`, checked rows, chord strip, word and chord
+emphasis at cues and 1 ms before. All 57 control, 33 fallback/edit and 49 detector
+samples matched. No overlapping lyric slots or horizontal overflow at 1280 × 800.
+Repeated the checks on the final code and checked backward seeks. A first word at 3.850 s
+before the 4.100 s chorus took the pointer and the click at 3.850 s while keeping “Chorus”
+in both the heading and the accessible name.
+
+The unattended preview sometimes painted only once a second and skipped short states.
+While actively sampling the visible list, 26 DOM updates at 1× and 0.5× matched the
+player cue. The 15 observed strip transitions at 1× were 0–220 ms after their cue
+(median 30 ms), and five at 0.5× were 0–41 ms after it in track time. These timings
+include browser scheduling. They do not establish native display or audio latency.
+
+### Verification on Sim
+
+Used existing Python 3.12.10 with the CPU and dev wheels from `engine/uv.lock` installed
+by hash into a temporary `uv pip install --target` directory. No virtual environment.
+The packaging subprocess drops `PYTHONPATH`, so the first two package checks could not
+import NumPy. A job-local `PYTHONUSERBASE` exposed the same wheels to the child, with no
+engine source on that path. All three packaging checks then passed. Node 22.23.1 used a
+temporary dependency tree from an identical lockfile. The project guide specifies Node 24.
+Commands used at most two concurrent workers, a 7 GiB Windows job limit and CPU execution.
+
+- In `engine/`, `python -m pytest -q tests/test_wordtimes.py` gave 14 failures and
+  seven passes against the original modules, then 21 passes on the fix. The final
+  `python -m pytest -q -rs -m "not slow"` gave 442 passes, nine skips (authorized recording,
+  cached weights or CUDA unavailable), seven slow tests deselected and eight warnings.
+- In `app/`, `npm test -- --maxWorkers=2 timeline.test.ts playalong.test.tsx` passed all
+  76 checks. Confirmed the UI failures before changing placement and cue handling.
+  `npm run typecheck` passed. `npm test -- --maxWorkers=2` passed 1,183 tests with one
+  skipped. With `VITE_PRACTICE_MEMORY=1` and `VITE_PROTO_COUNTIN=1`,
+  `npm test -- --maxWorkers=2 practiceStore practiceMemory playhead repeatCard drill`
+  passed all 102 tests.
+- The live check used the app's Vite server with temporary generated fixtures, isolated
+  mock IPC and test hooks. Rust loading was traced in source only. No native or production
+  build, real separation, speech recognition, listening, device test or Mac access.
+  The repository's disk and Mac build rules are now recorded in `AGENTS.md`.
+
+### Resources and cleanup
+
+On Sim, `Get-PSDrive C` showed 79,614,222,336 bytes free on entry, 79,492,612,096 before
+temporary setup and 78,190,256,128 before the first evaluation. Checked free space and
+Windows commit headroom before tests, kept jobs serial and used no more than two workers.
+The largest observed job commit was 1,491.4 MiB. No audio was written near the 50 GB floor.
+
+Stopped only the job's loopback server and closed its isolated preview tabs. Removed the
+job's temporary `app/node_modules`, wheels, caches, synthetic runs, scratch source copies
+and test outputs. Verified the two temporary roots were gone, no ignored output remained,
+no `target`, `dist`, `build`, virtual environment or cache directories appeared in the
+checkout, and the 12 existing worktrees remained. No shared cache, keys or user files
+were removed. Free space immediately after cleanup was 78,404,120,576 bytes. Volume free
+space fluctuated independently of the verified job paths.

@@ -22,16 +22,15 @@ def _seconds(m: re.Match) -> float:
 
 
 def _timed_words(text: str, offset: float) -> tuple[str, list[dict] | None]:
-    """An LRC line's text without its `<mm:ss.xx>` word times, and its words with them when every
-    word has one (`end` is None for a last word with no time after it). A time inside a word
-    is a syllable's: the word keeps its first."""
+    """Strip word tags, keeping the times they give and leaving missing ones for time_lines.
+    A time inside a word is a syllable's: the word keeps its first."""
     tags = list(_WORD_TIME.finditer(text))
     if not tags:
         return text, None
     plain = " ".join(_WORD_TIME.sub("", text).split())
-    words: list[dict] = []
-    complete = not text[: tags[0].start()].strip()
-    joined = False
+    prefix = text[: tags[0].start()]
+    words = [{"start": None, "end": None, "text": t} for t in prefix.split()]
+    joined = bool(prefix) and not prefix[-1].isspace()
     for i, m in enumerate(tags):
         chunk = text[m.end(): tags[i + 1].start() if i + 1 < len(tags) else len(text)]
         at = round(max(0.0, _seconds(m) - offset), 3)
@@ -45,16 +44,16 @@ def _timed_words(text: str, offset: float) -> tuple[str, list[dict] | None]:
             words[-1] |= {"text": words[-1]["text"] + parts[0], "end": None}
         else:
             words.append({"start": at, "end": None, "text": parts[0]})
-        complete = complete and len(parts) == 1
+        words.extend({"start": None, "end": None, "text": t} for t in parts[1:])
         joined = not chunk[-1].isspace()
-    return plain, words if complete and words else None
+    return plain, words or None
 
 
-def parse_lrc(text: str) -> list[dict]:
+def parse_lrc(text: str, duration: float = 0.0) -> list[dict]:
     """LRC text to lines [{start, end, text}] sorted by time. A line with several time tags
-    is repeated at each. `end` is the next line's start (the last line ends 5 s later, or at
-    an empty-line marker). The `[offset:ms]` tag is applied (positive = earlier). `words` is None
-    unless the line times every word itself."""
+    is repeated at each. `end` is the next timestamp, even an empty marker. The last line
+    defaults to 5 s, within the track. The `[offset:ms]` tag is applied (positive = earlier). `words` is None
+    for untagged lines. A missing time inside a tagged line is None until time_lines fills it."""
     stamped: list[tuple[float, str, list[dict] | None]] = []
     offset = 0.0
     for raw in text.splitlines():
@@ -68,20 +67,38 @@ def parse_lrc(text: str) -> list[dict]:
         if not times:
             continue
         words, timed = _timed_words(raw[times[-1].end():].strip(), offset)
-        for m in times:  # a line sung several times is only word-timed for one of them
-            stamped.append((max(0.0, _seconds(m) - offset), words, timed if len(times) == 1 else None))
+        starts = [round(max(0.0, _seconds(m) - offset), 3) for m in times]
+        # A repeated line has only one set of absolute word tags. A pickup can fit
+        # two adjacent windows, so assign it once, to the nearer line tag.
+        owner = 0
+        if timed and len(starts) > 1:
+            first = next((w[key] for w in timed for key in ("start", "end") if w[key] is not None), None)
+            if first is not None:
+                latest = round(first + 0.5, 3) if timed[0]["start"] is not None else first
+                eligible = (i for i, start in enumerate(starts) if start <= latest)
+                owner = min(eligible, key=lambda i: abs(starts[i] - first), default=-1)
+        for i, start in enumerate(starts):
+            stamped.append((start, words, timed if i == owner else None))
     stamped.sort(key=lambda x: x[0])
     lines = []
     for i, (start, words, timed) in enumerate(stamped):
-        end = stamped[i + 1][0] if i + 1 < len(stamped) else start + 5.0
-        if words:
-            start, end = round(start, 3), round(max(end, start), 3)
-            if timed and timed[-1]["end"] is None:
-                timed[-1]["end"] = max(end, timed[-1]["start"])
-            # Word times outside their own line are not to be trusted.
-            if timed and not (start - 0.5 <= timed[0]["start"] and timed[-1]["start"] <= end):
+        if not words:
+            continue
+        marks = [t for w in timed or [] for t in (w["start"], w["end"]) if t is not None]
+        end = stamped[i + 1][0] if i + 1 < len(stamped) else max([start + 5.0, *marks])
+        if duration > 0:
+            end = min(end, duration)
+        end = round(max(end, start), 3)
+        if timed:
+            # Absolute word tags belong only to the matching repeat. The first word
+            # may be a pickup and the last may be held across the following line.
+            earliest = round(start - 0.5, 3) if timed[0]["start"] is not None else start
+            starts = [w["start"] for w in timed if w["start"] is not None]
+            if not marks or marks != sorted(marks) or marks[0] < earliest or any(t > end for t in starts):
                 timed = None
-            lines.append({"start": start, "end": end, "text": words, "words": timed})
+            elif timed[-1]["end"] is None and timed[-1]["start"] is not None:
+                timed = [*timed[:-1], timed[-1] | {"end": end}]
+        lines.append({"start": start, "end": end, "text": words, "words": timed})
     return lines
 
 
@@ -138,8 +155,10 @@ def align_plain(lines: list[str], heard: list[dict], duration: float,
             prev = max((j for j in anchors if j < i), default=None)
             nxt = min((j for j in anchors if j > i), default=None)
             if prev is not None and nxt is not None:
-                f = (i - prev) / (nxt - prev)
-                starts[i] = times[prev][0] + f * (times[nxt][0] - times[prev][0])
+                # The previous word can be held for most of the interval.
+                left, right = times[prev][1], times[nxt][0]
+                f = (i - prev - 1) / (nxt - prev - 1)
+                starts[i] = min(left, right) + f * max(0.0, right - left)
             elif prev is not None:
                 starts[i] = min(duration, times[prev][1] + 0.4 * (i - prev - 1))
             else:
@@ -157,8 +176,13 @@ def align_plain(lines: list[str], heard: list[dict], duration: float,
         if not idx:
             continue
         words = []
-        for n, i in enumerate(idx):
-            end = times[i][1] if times[i] is not None else (starts[idx[n + 1]] if n + 1 < len(idx) else starts[i] + 0.4)
+        for i in idx:
+            if times[i] is not None:
+                end = times[i][1]
+            elif i < idx[-1]:
+                end = starts[i + 1]
+            else:
+                end = min(starts[i] + 0.4, starts[i + 1] if i + 1 < len(starts) else duration)
             words.append({"start": round(starts[i], 3), "end": round(max(end, starts[i]), 3), "text": lyric[i][1]})
         out.append({"start": words[0]["start"], "end": words[-1]["end"], "text": line, "words": words})
     for i in range(len(out) - 1):

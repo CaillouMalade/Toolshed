@@ -4,6 +4,8 @@ Toolshed splits a song into parts and plays them in a practice mixer. `engine/` 
 
 ## Rules
 
+- **Leave the machine as you found it.** On G14, Sim and MacBook, record free disk space and existing outputs before builds or tests. After verification, remove all outputs created by the job, including `target`, `dist`, `build`, temporary `node_modules`, caches, scratch directories, clones, worktrees and test outputs. Keep requested apps and relevant deliverables. Preserve shared caches, keys, user files and anything that was there before. Verify the paths against the baseline and record free space again.
+- **Mac builds run on the MacBook through T3.** Never use GitHub Actions macOS runners. Ask once for each Mac build and wait for an explicit yes. Build, sign and test on the MacBook. Upload only for an authorized release, verify the downloads, then clean up as above.
 - **The contract comes first.** The desktop app and the engine meet only at [engine/CONTRACT.md](engine/CONTRACT.md). Any change to it goes in `PROJECT_LOG.md` with the date, what changed and why. Adding an optional field keeps `schema_version`; changing or removing a field bumps it. Readers ignore unknown fields.
 - **Explain behaviour changes.** Update the matching section of `docs/justification/app.md` or `docs/justification/engine.md` in the same commit: decision, reason, alternatives, and a measurement with its command or the word *unmeasured*.
 - **Log the work.** Add what changed, what ran and what stayed unverified to `PROJECT_LOG.md`. Never report a check that did not run.
@@ -87,7 +89,7 @@ Run the row for your change, then the full suite for each folder you touched.
 | Part storage or `rework` | `test_storage.py`, `test_rework.py`, `test_phone_playalong.py`; `cargo test -p toolshed-pcm` |
 | Separators | `test_registry.py`, `test_chunking.py`, `test_weights.py`; the slow tests with cached weights |
 | Chords, tabs, drums, lyrics | `test_playalong.py`, `test_sections.py`, `test_chord_sheet.py`, `test_chords_v3.py`, `test_acoustic.py`, `test_phone_playalong.py`; accuracy with `engine/eval` |
-| Word times | The row above, then `eval/eval_wordtimes.py` before and after |
+| Word times | The row above, `test_wordtimes.py`, then `eval/eval_wordtimes.py` before and after. Add `--desktop` to check temporary FLAC runs and the saved lyrics. |
 | `describe.py` | `test_describe.py`, `test_phone_compat.py` |
 | Links | `test_links_ranking.py`, `test_links_resolve.py`, `test_links_pipeline.py` |
 | Stop, errors, library clean-up | `cargo test --locked` with `node` on `PATH` (the mock engine's `MOCK_ENGINE_AFTER_RESULT`), `npm test -- library` |

@@ -441,14 +441,16 @@ function columnsOf(list: HTMLOListElement | null): number {
   return n;
 }
 
-/** Where the current line and word are: line * 4096 + the first word still to come, or -1. */
+/** Time of the last line, word or chord reached. Changes only on a cue, not on every frame. */
 function lyricPosition(lines: readonly LyricLine[], placed: readonly WordWithChord[][], t: number): number {
   const i = indexAt(lines, t);
   if (i < 0) return -1;
-  const words = placed[i] ?? [];
-  let ahead = 0;
-  while (ahead < words.length && words[ahead].start <= t) ahead++;
-  return i * 4096 + Math.min(ahead, 4095);
+  let position = lines[i].start;
+  for (const w of placed[i]) {
+    if (w.start <= t) position = Math.max(position, w.start);
+    if (w.chordStart !== undefined && w.chordStart <= t) position = Math.max(position, w.chordStart);
+  }
+  return position;
 }
 
 /**
@@ -489,8 +491,7 @@ export function LyricsList({
 }) {
   const listRef = useRef<HTMLOListElement | null>(null);
   const pos = usePlayheadValue(playhead, (t) => lyricPosition(lines, placed, t));
-  const current = pos < 0 ? -1 : Math.floor(pos / 4096);
-  const ahead = pos < 0 ? 0 : pos % 4096;
+  const current = indexAt(lines, pos);
   useFollowScroll(listRef, lines, playhead, follow, reduced);
 
   const items = useMemo(() => lines.map((line, i) => ({ line, i, start: line.start })), [lines]);
@@ -519,8 +520,7 @@ export function LyricsList({
           <LyricLineView
             words={placed[item.i]}
             at={time(item.line.start)}
-            current={item.i === current}
-            ahead={item.i === current ? ahead : -1}
+            position={item.i === current ? pos : null}
             withChords={withChords}
             pointer={pointer}
             section={sectionOf?.(item.i) ?? null}
@@ -534,17 +534,15 @@ export function LyricsList({
 const LyricLineView = memo(function LyricLineView({
   words,
   at,
-  current,
-  ahead,
+  position,
   withChords,
   pointer,
   section,
 }: {
   words: readonly WordWithChord[];
   at: string;
-  current: boolean;
-  /** On the current line, the first word still to come; -1 elsewhere. */
-  ahead: number;
+  /** Last cue reached on the current line, null on other lines. */
+  position: number | null;
   withChords: boolean;
   pointer: ReactNode;
   section: string | null;
@@ -556,15 +554,15 @@ const LyricLineView = memo(function LyricLineView({
           {section}
         </span>
       )}
-      {current && pointer}
+      {position !== null && pointer}
       <span className="seek-time">{at}</span>
       <span className="lyric-words">
         {words.map((w, j) => (
           <Fragment key={j}>
             {j > 0 && w.text && " "}
-            <span className={`lyric-word${w.text ? "" : " lyric-pause"}${current && j >= ahead ? " lyric-word-ahead" : ""}`}>
+            <span className={`lyric-word${w.text ? "" : " lyric-pause"}${position !== null && w.start > position ? " lyric-word-ahead" : ""}`}>
               {withChords && (
-                <span className="lyric-chord" aria-hidden="true">
+                <span className={`lyric-chord${position !== null && w.chord && (w.chordStart ?? w.start) > position ? " lyric-chord-ahead" : ""}`} aria-hidden="true">
                   {w.chord ?? " "}
                 </span>
               )}

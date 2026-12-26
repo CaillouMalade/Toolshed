@@ -173,13 +173,38 @@ describe("play along: results follow the player", () => {
     const lyrics = { ...LYRICS, lines: [{ start: 0, end: 5, text: "hold on", words: [{ start: 0, end: 3, text: "hold" }, { start: 3, end: 5, text: "on" }] }] };
     const html = render(state({ chords, lyrics }), { position: 1.5 });
     expect(html).toContain('aria-label="0:00, hold on; chords C, G, F"');
-    const words = [...html.matchAll(/<span class="(lyric-word[^"]*)"><span class="lyric-chord" aria-hidden="true">([^<]*)<\/span>(?:<span>([^<]*)<\/span>)?/g)].map((m) => [m[1], m[2].trim(), m[3] ?? ""]);
+    const words = [...html.matchAll(/<span class="(lyric-word[^"]*)"><span class="lyric-chord( lyric-chord-ahead)?" aria-hidden="true">([^<]*)<\/span>(?:<span>([^<]*)<\/span>)?/g)].map((m) => [m[1], m[3].trim(), m[4] ?? "", !!m[2]]);
     expect(words).toEqual([
-      ["lyric-word", "C", "hold"],
-      ["lyric-word lyric-pause", "G", ""],
-      ["lyric-word lyric-pause lyric-word-ahead", "F", ""],
-      ["lyric-word lyric-word-ahead", "", "on"],
+      ["lyric-word", "C", "hold", false],
+      ["lyric-word lyric-pause", "G", "", false],
+      ["lyric-word lyric-pause lyric-word-ahead", "F", "", true],
+      ["lyric-word lyric-word-ahead", "", "on", false],
     ]);
+  });
+
+  it("starts a pickup on the supplied word, before the line tag, without losing either change", () => {
+    const lyrics = { ...LYRICS, lines: [LYRICS.lines[0],
+      { start: 8, end: 9, text: "mi mi", words: [{ start: 7.75, end: 8.25, text: "mi" }, { start: 8.25, end: 8.75, text: "mi" }] },
+    ] };
+    const chords = { ...CHORDS, chords: [{ ...CHORDS.chords[1], start: 7.75 }, CHORDS.chords[2]] };
+    const html = render(state({ chords, lyrics }), { position: 7.8 });
+    expect(html).toContain('aria-current="true" aria-label="0:07, mi mi; chords F, C"');
+    expect(html).toContain('data-testid="chord-now">F</');
+    expect(lyrics.lines[1].start).toBe(8);
+  });
+
+  it("changes a chord's emphasis at the edit time even when it sits on the next word", () => {
+    const lyrics = { ...LYRICS, lines: [{ start: 0, end: 3, text: "na na", words: [
+      { start: 0, end: 1.5, text: "na" }, { start: 1.5, end: 3, text: "na" },
+    ] }] };
+    const edits = [{ start: 1.3, end: 3, root: 2, quality: "maj" as const, label: "D" }];
+    const s = state({ chords: CHORDS, lyrics, chordEdits: { schema_version: 1, kind: "chord_edits", use: "audio", edits } });
+    const before = render(s, { position: 1.299 });
+    expect(before).toContain('class="lyric-chord lyric-chord-ahead" aria-hidden="true">D</span>');
+    const at = render(s, { position: 1.3 });
+    expect(at).toContain('data-testid="chord-now">D</');
+    expect(at).toContain('class="lyric-word lyric-word-ahead"><span class="lyric-chord" aria-hidden="true">D</span><span>na</span>');
+    expect(edits[0].start).toBe(1.3);
   });
 });
 
@@ -376,6 +401,12 @@ describe("sections in Play along", () => {
     const html = render(state({ chords: CHORDS, lyrics: LYRICS, sections: SECTIONS }), { position: 5 });
     expect(html).toContain('<span class="lyric-section" aria-hidden="true">Chorus</span>');
     expect(html).toMatch(/aria-label="Chorus: 0:04, da da da/);
+  });
+
+  it("keeps the section of the published line when its first word is a pickup in the intro", () => {
+    const lyrics = { ...LYRICS, lines: [{ start: 4.1, end: 5, text: "mi", words: [{ start: 3.85, end: 5, text: "mi" }] }] };
+    const html = render(state({ chords: CHORDS, lyrics, sections: SECTIONS }), { position: 3.9 });
+    expect(html).toContain('aria-current="true" aria-label="Chorus: 0:03, mi');
   });
 });
 

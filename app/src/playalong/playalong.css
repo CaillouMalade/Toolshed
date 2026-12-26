@@ -471,7 +471,8 @@
   font-variation-settings: var(--vary-ui);
 }
 
-.lyric-word-ahead {
+.lyric-word-ahead,
+.lyric-chord-ahead {
   color: var(--color-ink-soft);
 }
 

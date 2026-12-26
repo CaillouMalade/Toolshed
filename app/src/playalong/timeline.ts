@@ -106,6 +106,8 @@ export interface WordWithChord {
   /** When the word is sung (spread over the line when the lyrics have no word times), or, for a
    *  chord on its own, when it changes. */
   start: number;
+  /** A chord drawn on a word still changes at its own time. */
+  chordStart?: number;
 }
 
 /** A chord changing this close before the next line, after the line's last word, goes with that line. */
@@ -121,13 +123,17 @@ const LATE_S = 0.6;
 /** The chord of an earlier line that gives way this soon after the line starts is not repeated. */
 const CARRIED_S = 0.25;
 
+// Subtracting decimal seconds can turn an exact 0.5 s into 0.5000000000000004.
+// Allow for that only on inclusive windows. Actual line starts stay exact.
+const within = (distance: number, window: number) => distance <= window + 1e-9;
+
 /**
  * The words of a lyric line with the chords that change on them, in the order they are heard. The
- * chord in force when the line starts goes on its first word. Every other change in the line is
+ * chord in force when the line starts goes on its first word if it lasts that long. Every other change is
  * kept, at its own time: over the word it changes on when that word has no chord yet, else in a
  * place of its own (text "") between the words, which is how a held word or a pause with several
  * changes reads. `last`: no line follows, so nothing is left to the next one. Lines without word
- * times (synced lyrics from lrclib.net) spread the line's time over its words by their length.
+ * times use the same syllable fallback as the engine.
  */
 export function chordsOverLine(
   line: LyricLine,
@@ -138,34 +144,36 @@ export function chordsOverLine(
 ): WordWithChord[] {
   const words = line.words && line.words.length > 0 ? line.words : spreadWords(line, lineEnd);
   const out: WordWithChord[] = words.map((w) => ({ text: w.text, chord: null, start: w.start }));
-  if (out.length === 0 || chords.length === 0) return out;
+  // indexAt selects the last of simultaneous lines. Only that row owns the boundary.
+  if (out.length === 0 || chords.length === 0 || (!last && lineEnd <= line.start)) return out;
   const lastWord = words[words.length - 1];
-  const sungUntil = lastWord.end + AFTER_LINE_S;
-  const end = last ? Math.max(lineEnd, sungUntil) : lineEnd;
 
   // The changes this line shows, each with the word it is on (-1: a place of its own).
-  const changes: { name: string; at: number; word: number }[] = [];
+  const changes: { segment: ChordSegment; at: number; word: number }[] = [];
   const first = indexAt(chords, line.start);
   const inForce = activeAt(chords, line.start);
   if (inForce && inForce.label !== "N") {
     const next = chords[first + 1];
     // Chords and line starts are both estimates: a chord from well before the line that ends as
     // the line begins was shown where it changed. One the line before left to this one stays.
-    const givesWay = next !== undefined && next.label !== "N" && next.start - line.start <= CARRIED_S && inForce.start < line.start - NEXT_LINE_S;
-    if (!givesWay) changes.push({ name: name(inForce), at: line.start, word: 0 });
+    const givesWay = next !== undefined && next.label !== "N" && within(next.start - line.start, CARRIED_S)
+      && !within(line.start - inForce.start, NEXT_LINE_S);
+    // The voice can enter late. Pinning an expired chord to the first word would
+    // put it after changes that happened while the singer was waiting.
+    if (!givesWay) changes.push({ segment: inForce, at: line.start, word: inForce.end <= words[0].start ? -1 : 0 });
   }
-  for (let i = first + 1; i < chords.length && chords[i].start < end; i++) {
+  for (let i = first + 1; i < chords.length; i++) {
     const c = chords[i];
+    // The next line owns its start. The one-second allowance includes its endpoint.
+    if ((!last && c.start >= lineEnd) || !within(c.start - lastWord.end, AFTER_LINE_S)) break;
     if (c.label === "N") continue;
     if (c.start > lastWord.start) {
       // Just before the next line and still sounding when it starts: that line's first word shows
       // it as the chord in force. Drawn here too, it sat over a word sung seconds before it.
       const heldOver = c.end > lineEnd && !(i + 1 < chords.length && chords[i + 1].start <= lineEnd);
-      if (!last && heldOver && lineEnd - c.start <= NEXT_LINE_S) continue;
-      // Changes in the gap after the line (a solo, the band's turn) are not sung over any word.
-      if (c.start > sungUntil) continue;
+      if (!last && heldOver && within(lineEnd - c.start, NEXT_LINE_S)) continue;
     }
-    changes.push({ name: name(c), at: c.start, word: wordOfChange(words, c.start) });
+    changes.push({ segment: c, at: c.start, word: wordOfChange(words, c.start) });
   }
 
   // One chord a word, the change nearest its start; the others keep their own time beside it.
@@ -176,8 +184,14 @@ export function chordsOverLine(
     const off = (x: { at: number }) => Math.abs(x.at - words[c.word].start);
     if (!there || off(c) < off(there)) onWord.set(c.word, c);
   }
-  for (const [w, c] of onWord) out[w].chord = c.name;
-  for (const c of changes) if (onWord.get(c.word) !== c) out.push({ text: "", chord: c.name, start: c.at });
+  for (const c of changes) {
+    if (onWord.get(c.word) === c) {
+      out[c.word].chord = name(c.segment);
+      out[c.word].chordStart = c.segment.start;
+    } else {
+      out.push({ text: "", chord: name(c.segment), start: c.segment.start });
+    }
+  }
   return out.sort((a, b) => a.start - b.start); // stable: words stay in order
 }
 
@@ -188,9 +202,9 @@ function wordOfChange(words: readonly { start: number; end: number }[], t: numbe
   const sung = w >= 0 && t < words[w].end;
   if (w + 1 < words.length) {
     const toNext = words[w + 1].start - t;
-    if (toNext < sinceWord && toNext <= (sung ? EARLY_S : EARLY_IN_GAP_S)) return w + 1;
+    if (toNext < sinceWord && within(toNext, sung ? EARLY_S : EARLY_IN_GAP_S)) return w + 1;
   }
-  return sinceWord <= (sung ? LATE_S : EARLY_S) ? w : -1;
+  return within(sinceWord, sung ? LATE_S : EARLY_S) ? w : -1;
 }
 
 /** A rough syllable count: groups of vowels, a silent final "e" left out, at least one
@@ -215,12 +229,22 @@ function spreadWords(line: LyricLine, lineEnd: number): { start: number; end: nu
   const texts = line.text.split(/\s+/).filter(Boolean);
   const weights = texts.map(syllables);
   const total = weights.reduce((a, b) => a + b, 0);
-  const span = Math.max(0.5, Math.min(lineEnd - line.start, total * SYLLABLE_S));
+  const span = Math.max(0, Math.min(Math.min(line.end, lineEnd) - line.start, total * SYLLABLE_S));
   let at = 0;
   return texts.map((text, i) => {
     const start = line.start + (at / total) * span;
     at += weights[i];
     return { start, end: line.start + (at / total) * span, text };
+  });
+}
+
+/** A published first word can be a pickup before its line tag. Placement, seeking,
+ *  scrolling and highlighting must all use the same boundary, without changing the file. */
+export function lyricLines(lines: readonly LyricLine[]): LyricLine[] {
+  return lines.map((line, i) => {
+    const first = line.words?.[0]?.start ?? line.start;
+    const start = Math.max(lines[i - 1]?.start ?? 0, Math.min(first, line.start));
+    return start === line.start ? line : { ...line, start };
   });
 }
 
